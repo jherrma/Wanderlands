@@ -8,21 +8,25 @@ use bevy::{picking::hover::Hovered, prelude::*, ui_widgets::Button};
 use crate::glass::GLASS_EDGE;
 use crate::text::font::painted_text;
 use crate::theme::{
-    BUTTON_CORNER, BUTTON_HEIGHT, BUTTON_WIDTH, COLUMN_BUTTON_HEIGHT, EDGE_WIDTH, Edge, Fill, Glow,
-    Ink, Paint, Ring, TextStyle, focus_ring,
+    BUTTON_CORNER, BUTTON_HEIGHT, BUTTON_WIDTH, COLUMN_BUTTON_HEIGHT, Edge, Fill, Glow, Ink, Paint,
+    Ring, TextStyle, focus_ring,
 };
 
 /// How far a pressed button moves down (`game-mechanics/INTERFACE.md`,
 /// Interface: shapes).
 const PRESSED_DOWN: f32 = 1.0;
 
-/// The sizes of the buttons at the foot of a panel, of those of a dialog and
-/// of those inside a row, as the approved mockups draw them
+/// The sizes of the buttons at the foot of a panel, of those of a dialog, of
+/// that of the death screen and of those inside a row, as the approved mockups draw them
 /// (`assets-src/ui-mockups/`).
 const FOOT_BUTTON_WIDTH: f32 = 140.0;
 const PRIMARY_FOOT_BUTTON_WIDTH: f32 = 180.0;
 const DIALOG_BUTTON_WIDTH: f32 = 190.0;
+const DEATH_BUTTON_WIDTH: f32 = 280.0;
 const ROW_BUTTON_HEIGHT: f32 = 36.0;
+/// The width of the buttons of the in-game menu (`game-mechanics/INTERFACE.md`,
+/// Interface: screens).
+const PAUSE_BUTTON_WIDTH: f32 = 312.0;
 
 /// What a button is.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -194,9 +198,26 @@ pub(super) fn dialog_button<A: Component>(
     sized_button(action, label, kind, DIALOG_BUTTON_WIDTH, BUTTON_HEIGHT)
 }
 
-/// A row of a list as wide as a menu button, such as a difficulty level.
-pub(super) fn choice_row_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
-    sized_button(action, label, ButtonKind::Row, BUTTON_WIDTH, BUTTON_HEIGHT)
+/// A button of the in-game menu.
+pub(super) fn pause_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
+    sized_button(
+        action,
+        label,
+        ButtonKind::Plain,
+        PAUSE_BUTTON_WIDTH,
+        BUTTON_HEIGHT,
+    )
+}
+
+/// The button of the death screen.
+pub(super) fn death_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
+    sized_button(
+        action,
+        label,
+        ButtonKind::Plain,
+        DEATH_BUTTON_WIDTH,
+        BUTTON_HEIGHT,
+    )
 }
 
 /// A smaller button, `width` wide, that sits inside a row, such as **Rename**
@@ -217,11 +238,6 @@ fn sized_button<A: Component>(
     width: f32,
     height: f32,
 ) -> impl Bundle + use<A> {
-    let edge = if kind == ButtonKind::Row {
-        EDGE_WIDTH
-    } else {
-        GLASS_EDGE
-    };
     (
         action,
         Button,
@@ -230,7 +246,7 @@ fn sized_button<A: Component>(
             width: px(width),
             height: px(height),
             flex_shrink: 0.0,
-            border: UiRect::all(px(edge)),
+            border: UiRect::all(px(GLASS_EDGE)),
             border_radius: BorderRadius::all(px(BUTTON_CORNER)),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,

@@ -26,6 +26,7 @@ use crate::player::health::MAX_HEALTH;
 use crate::player::hunger::PlayerHunger;
 use crate::player::movement::Body;
 
+use super::HudPart;
 use super::hotbar::{HOTBAR_TOP, HOTBAR_WIDTH};
 
 /// How many points one icon stands for, and how many icons a bar has.
@@ -148,6 +149,7 @@ impl Plugin for VitalsPlugin {
 fn spawn_vitals(mut commands: Commands) {
     commands
         .spawn((
+            HudPart,
             DespawnOnExit(AppState::InGame),
             Node {
                 position_type: PositionType::Absolute,

@@ -1,5 +1,5 @@
-//! The death screen (`specification/PLAYER.md`, Death and return): when the
-//! player dies they see that they died and can return to the world. It
+//! The death screen (`specification/PLAYER.md`, Death and return;
+//! `specification/INTERFACE.md`, Death screen): when the player dies they see that they died and can return to the world. It
 //! shows "You died" and one button, **Return to the world**, which the
 //! mouse and Enter press (`specification/MENUS.md`). Space, the jump key,
 //! does not: a tap in play must not skip the screen. Only returning closes
@@ -8,19 +8,26 @@
 
 use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activate};
 
-use super::buttons::{ControlState, menu_button};
-use super::submenu::{submenu_panel, submenu_screen};
+use super::buttons::{ControlState, death_button};
+use super::submenu::{panel_over, world_screen};
 use crate::app_state::InGameOverlay;
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::player::death::ReturnToWorld;
 use crate::text::font::interface_text;
-use crate::theme::TextStyle;
+use crate::theme::{Paint, TextStyle};
 
-/// The text that tells the player they died. No spec states its wording.
+/// The text that tells the player they died. The words of this screen are
+/// recorded in `FEATURE-NAMES.md`.
 pub const DIED_TEXT: &str = "You died";
-/// The label of the button that returns the player to the world. No spec
-/// states its wording.
+/// The label of the button that returns the player to the world.
 pub const RETURN_LABEL: &str = "Return to the world";
+
+/// The size of the panel (`game-mechanics/INTERFACE.md`, Interface: screens).
+const PANEL_SIZE: Vec2 = Vec2::new(420.0, 196.0);
+/// The room above the text and that under the button, less the panel's own,
+/// as the approved mockups draw them (`assets-src/ui-mockups/`).
+const ABOVE_TEXT: f32 = 16.0;
+const UNDER_BUTTON: f32 = 8.0;
 
 /// The death screen.
 #[derive(Component)]
@@ -53,13 +60,27 @@ fn spawn_death_screen(mut commands: Commands) {
     commands.spawn((
         DeathScreen,
         DespawnOnExit(InGameOverlay::Death),
-        submenu_screen(),
+        world_screen(Paint::DeathWash),
         children![(
-            submenu_panel(),
-            children![
-                (Text::new(DIED_TEXT), interface_text(TextStyle::Died)),
-                menu_button(ReturnButton, RETURN_LABEL),
-            ],
+            panel_over(Paint::DeathWash, PANEL_SIZE.x, px(PANEL_SIZE.y)),
+            children![(
+                Node {
+                    flex_grow: 1.0,
+                    flex_direction: FlexDirection::Column,
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    padding: UiRect {
+                        top: px(ABOVE_TEXT),
+                        bottom: px(UNDER_BUTTON),
+                        ..default()
+                    },
+                    ..default()
+                },
+                children![
+                    (Text::new(DIED_TEXT), interface_text(TextStyle::Died)),
+                    death_button(ReturnButton, RETURN_LABEL),
+                ],
+            )],
         )],
     ));
 }
@@ -162,6 +183,16 @@ mod tests {
         // they died. No spec states the wording.
         let mut app = app_with_the_death_screen_open();
         assert!(texts(&mut app).contains(&DIED_TEXT.to_string()));
+    }
+
+    #[test]
+    fn the_world_stays_sharp_behind_the_death_screen() {
+        // specification/INTERFACE.md, Backdrops.
+        use crate::glass::{Glass, GlassKind};
+        let mut app = app_with_the_death_screen_open();
+        let mut glasses = app.world_mut().query::<&Glass>();
+        let kinds: Vec<_> = glasses.iter(app.world()).map(|glass| glass.kind).collect();
+        assert_eq!(kinds, [GlassKind::Panel], "only the panel blurs the world");
     }
 
     #[test]

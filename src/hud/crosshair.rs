@@ -4,6 +4,7 @@
 
 use bevy::prelude::*;
 
+use super::HudPart;
 use crate::app_state::AppState;
 
 /// Length of each bar of the cross, in logical pixels. Template value: the
@@ -48,6 +49,7 @@ fn spawn_crosshair(mut commands: Commands) {
         let size = bar_size(bar);
         commands.spawn((
             DespawnOnExit(AppState::InGame),
+            HudPart,
             bar,
             Node {
                 position_type: PositionType::Absolute,

@@ -8,6 +8,7 @@ use bevy::prelude::*;
 use crate::app_state::AppState;
 use crate::inventory::{HOTBAR_SLOTS, Slot};
 
+use super::HudPart;
 use super::slots::{ItemIcons, SLOT_GAP, SLOT_SIZE, show_slots, slot_view};
 use crate::glass::{GLASS_EDGE, Glass, GlassKind};
 use crate::theme::PANEL_CORNER;
@@ -60,6 +61,7 @@ pub fn hotbar_row() -> impl Bundle {
 fn spawn_hotbar(mut commands: Commands) {
     commands
         .spawn((
+            HudPart,
             HudHotbar,
             DespawnOnExit(AppState::InGame),
             Node {

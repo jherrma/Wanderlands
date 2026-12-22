@@ -387,7 +387,7 @@ pub enum TextStyle {
     /// The name of a setting.
     Setting,
     Label,
-    /// The label of a switch, and a tooltip.
+    /// The label of a switch, a tooltip and the error lines of the pause menu.
     Switch,
     Hint,
     Message,
