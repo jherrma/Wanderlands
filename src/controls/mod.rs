@@ -141,6 +141,7 @@ impl Plugin for ControllerPlugin {
             .init_resource::<WheelSteps>()
             // The input plugin adds it in the game; a test app may not have it.
             .add_message::<MouseWheel>()
+            .init_resource::<ControllerTaken>()
             .add_systems(
                 PreUpdate,
                 (
@@ -291,13 +292,19 @@ fn note_input_in_use(
     }
 }
 
+/// Whether the on-screen keyboard has the controller in this frame
+/// ([`crate::menu::on_screen_keyboard`]): what is pressed on it then does
+/// nothing to the screen below.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct ControllerTaken(pub bool);
+
 /// The controller buttons that were held outside play and are not let go yet.
 #[derive(Resource, Debug, Default)]
-struct HeldOver(HashSet<GamepadButton>);
+pub(crate) struct HeldOver(HashSet<GamepadButton>);
 
 /// A button held while a screen closes needs a new press to act in play: the
 /// bottom face button that presses **Resume** does not also jump.
-fn note_held_over(
+pub(crate) fn note_held_over(
     app: Option<Res<State<AppState>>>,
     pause: Option<Res<State<PauseState>>>,
     overlay: Option<Res<State<InGameOverlay>>>,
@@ -371,6 +378,7 @@ pub struct Controls<'w, 's> {
     bindings: Option<Res<'w, Bindings>>,
     step: Option<Res<'w, Step>>,
     held_over: Option<Res<'w, HeldOver>>,
+    taken: Option<Res<'w, ControllerTaken>>,
 }
 
 impl Controls<'_, '_> {
@@ -384,9 +392,10 @@ impl Controls<'_, '_> {
     /// holds for its frame.
     pub fn pressed(&self, action: Action) -> bool {
         self.on_keyboard_or_mouse(action, ButtonInput::pressed, ButtonInput::pressed)
-            || self.on_controller(action, |pad, button| {
-                pad.pressed(button) && !self.is_held_over(button)
-            })
+            || !self.is_taken()
+                && self.on_controller(action, |pad, button| {
+                    pad.pressed(button) && !self.is_held_over(button)
+                })
     }
 
     /// Whether the keyboard or the mouse has a key or button of `action` in the
@@ -433,6 +442,10 @@ impl Controls<'_, '_> {
         (self.held_over.as_ref()).is_some_and(|over| over.0.contains(&button))
     }
 
+    fn is_taken(&self) -> bool {
+        self.taken.as_ref().is_some_and(|taken| taken.0)
+    }
+
     /// Whether a key or button of `action` went down in this frame.
     pub fn just_pressed(&self, action: Action) -> bool {
         self.just_pressed_on_keyboard_or_mouse(action) || self.just_pressed_on_controller(action)
@@ -470,8 +483,15 @@ impl Controls<'_, '_> {
     }
 
     /// [`Controls::just_pressed`] for the controller alone. A direction also
-    /// counts at each step of the left stick and of a held direction.
+    /// counts at each step of the left stick and of a held direction. Nothing
+    /// counts while the on-screen keyboard has the controller.
     pub fn just_pressed_on_controller(&self, action: Action) -> bool {
+        !self.is_taken() && self.just_pressed_for_keyboard(action)
+    }
+
+    /// [`Controls::just_pressed_on_controller`] for the on-screen keyboard
+    /// itself.
+    pub(crate) fn just_pressed_for_keyboard(&self, action: Action) -> bool {
         self.step
             .as_ref()
             .is_some_and(|step| step.0 == Some(action))

@@ -305,9 +305,12 @@ type ButtonParts = (
     Option<&'static Children>,
 );
 
+/// The buttons whose state or kind changed since the last run.
+type LookChanged = Or<(Changed<ControlState>, Changed<ButtonKind>)>;
+
 /// Gives every button whose state or kind changed the look of it.
 pub(super) fn paint_buttons(
-    mut buttons: Query<ButtonParts, Or<(Changed<ControlState>, Changed<ButtonKind>)>>,
+    mut buttons: Query<ButtonParts, LookChanged>,
     mut labels: Query<(Option<&mut Ink>, Option<&mut Tint>), With<ButtonLabel>>,
 ) {
     for (kind, state, mut fill, mut edge, mut ring, mut glow, mut place, children) in &mut buttons {

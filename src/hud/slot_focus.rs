@@ -17,6 +17,7 @@ use bevy::ui::{RelativeCursorPosition, UiSystems};
 use crate::app_state::{InGameOverlay, OpensOverlay, slots_open};
 use crate::controls::{Action, Controls, InputInUse, ReadsControllers};
 use crate::inventory::Slot;
+use crate::menu::on_screen_keyboard::OnScreenKeyboard;
 use crate::menu::settings_page::rows_offset;
 use crate::menu::text_field::TextField;
 use crate::theme::{Paint, SLOT_CORNER, SPACE_TINY, focus_ring};
@@ -389,13 +390,16 @@ pub(super) fn focus_ring_view() -> impl Bundle {
     )
 }
 
-/// Puts the focus ring around the selected slot.
+/// Puts the focus ring around the selected slot. While the on-screen keyboard
+/// is shown, the ring is on its highlighted key instead.
 pub(super) fn show_focus_ring(
     focus: Res<SlotFocus>,
+    keyboard: Option<Res<OnScreenKeyboard>>,
     mut rings: Query<(&mut Node, &mut Visibility), With<FocusRingView>>,
 ) {
+    let shown = focus.shown && !keyboard.is_some_and(|keyboard| keyboard.is_shown());
     for (mut node, mut visibility) in &mut rings {
-        let Some(place) = focus.place.filter(|_| focus.shown) else {
+        let Some(place) = focus.place.filter(|_| shown) else {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
@@ -916,6 +920,36 @@ mod tests {
         assert_eq!(overlay(&app), InGameOverlay::Inventory, "one step only");
         tap(&mut app, pad, Pad::East);
         assert_eq!(overlay(&app), InGameOverlay::None);
+    }
+
+    #[test]
+    fn the_item_list_is_searched_with_the_on_screen_keyboard() {
+        // specification/CONTROLS.md, On-screen keyboard: it serves every text
+        // field; what is pressed on it does nothing to the screen below.
+        for button in [Pad::South, Pad::West] {
+            let (mut app, pad) = inventory_open(&[stone(5)]);
+            app.add_plugins(crate::menu::ControlsPlugin);
+            go_to::<ItemSearch>(&mut app, pad, |_| true);
+            let search = selected(&app);
+            tap(&mut app, pad, button);
+            let shown = |app: &App| app.world().resource::<OnScreenKeyboard>().is_shown();
+            assert!(shown(&app), "{button:?}");
+            assert_eq!(ring(&mut app), None, "the ring is on the keyboard");
+            // It opens on the middle letter of the capitals.
+            tap(&mut app, pad, Pad::South);
+            tap(&mut app, pad, Pad::DPadLeft);
+            tap(&mut app, pad, Pad::South);
+            tap(&mut app, pad, Pad::North);
+            settle(&mut app);
+            let typed = |app: &App| Some(app.world().get::<TextField>(search?)?.typed.clone());
+            assert_eq!(typed(&app).as_deref(), Some("Gf"));
+            assert_eq!(selected(&app), search, "the selection below stays");
+            tap(&mut app, pad, Pad::East);
+            assert!(!shown(&app));
+            assert_eq!(typed(&app).as_deref(), Some("Gf"));
+            assert_eq!(overlay(&app), InGameOverlay::Inventory);
+            assert_eq!(held(&app), None);
+        }
     }
 
     #[test]

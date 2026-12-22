@@ -1065,7 +1065,7 @@ mod tests {
         let right = bindings::Trigger::Mouse(MouseButton::Right);
         let mut bindings = app.world_mut().resource_mut::<bindings::Bindings>();
         bindings.give_trigger(Action::Drop, right, None);
-        let mut click = |app: &mut App| {
+        let click = |app: &mut App| {
             for held in [true, false] {
                 simulated::set_mouse_button(app, MouseButton::Right, held);
                 app.update();

@@ -16,10 +16,7 @@
 
 use bevy::{
     ecs::system::SystemParam,
-    input::{
-        keyboard::KeyboardInput,
-        mouse::{MouseScrollUnit, MouseWheel},
-    },
+    input::mouse::{MouseScrollUnit, MouseWheel},
     picking::hover::Hovered,
     prelude::*,
     ui::Pressed,
@@ -41,12 +38,13 @@ use super::fit::{WINDOW_ROOM, fit_window, full_size};
 use super::main_menu::{MenuScreen, NEW_WORLD_LABEL, SAVED_WORLDS_LABEL};
 use super::navigation::{pointer_moved, press_selected, press_selected_on_confirm};
 use super::new_world::{NAME_LABEL, label_line};
+use super::on_screen_keyboard::KeyboardAtOnce;
 use super::scrollbar::{SCROLLBAR_ROOM, scrollbar};
 use super::submenu::{
     BACK_LABEL, FIRST_ROW, NAME_HEIGHT, ProblemText, panel_foot, panel_head, panel_over,
     problem_text, show_problem, sized_panel, submenu_screen,
 };
-use super::text_field::{TextField, text_field, type_key};
+use super::text_field::{TextField, Typing, add_typing, text_field, type_key};
 use crate::assets::lookup::AssetLookup;
 use crate::controls::{Action, Controls};
 use crate::hud::status_bar::status_picture;
@@ -508,8 +506,8 @@ pub struct WorldListPlugin;
 
 impl Plugin for WorldListPlugin {
     fn build(&self, app: &mut App) {
+        add_typing(app);
         app.init_resource::<WorldList>()
-            .add_message::<KeyboardInput>()
             .add_message::<MouseWheel>()
             .add_systems(OnEnter(MenuScreen::WorldList), spawn_world_list)
             .add_systems(OnExit(MenuScreen::WorldList), full_size)
@@ -877,6 +875,7 @@ fn rename_question(typed: &str) -> impl Bundle + use<> {
         (
             WorldListAction::NameField,
             Button,
+            KeyboardAtOnce,
             text_field(typed, true, NAME_LABEL),
         ),
         (
@@ -950,7 +949,7 @@ fn select_hovered(
 fn navigate_with_keys(
     mut commands: Commands,
     controls: Controls,
-    mut typed: MessageReader<KeyboardInput>,
+    mut typed: Typing,
     mut list: ResMut<WorldList>,
     buttons: Query<(Entity, &WorldListAction)>,
     mut next: ResMut<NextState<MenuScreen>>,
@@ -958,9 +957,9 @@ fn navigate_with_keys(
     let before = list.selection;
     let typing = list.selection == WorldListAction::NameField;
     if typing {
-        for input in typed.read() {
+        for stroke in typed.read() {
             if let RowMode::Renaming { typed, .. } = &mut list.mode {
-                type_key(typed, input, fits_world_name);
+                type_key(typed, &stroke, fits_world_name);
             }
         }
     } else {
@@ -1219,7 +1218,10 @@ pub(super) fn enter_saved_world(
 mod tests {
     use super::*;
     use bevy::ecs::message::Messages;
-    use bevy::input::{ButtonState, keyboard::Key};
+    use bevy::input::{
+        ButtonState,
+        keyboard::{Key, KeyboardInput},
+    };
     use bevy::state::app::StatesPlugin;
     use bevy::ui_widgets::Activate;
 

@@ -1,0 +1,17 @@
+{
+ "frames": {
+  "keys-settings-input-light": 2,
+  "keys-bindings-light": 225,
+  "keys-waiting-key-light": 813,
+  "keys-waiting-button-light": 1402,
+  "keys-reset-light": 1991,
+  "keys-settings-input-dark": 2587,
+  "keys-bindings-dark": 2817,
+  "keys-waiting-key-dark": 3412,
+  "keys-waiting-button-dark": 4008,
+  "keys-reset-dark": 4604,
+  "keys-bindings-light-854x600": 5207,
+  "keys-whole-list-light": 5795
+ },
+ "count": 6379
+}

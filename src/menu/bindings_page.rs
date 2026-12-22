@@ -928,6 +928,7 @@ fn navigate(
 }
 
 /// Every binding shows what it is now, or that it waits for a new one.
+#[allow(clippy::too_many_arguments)]
 fn show_bindings(
     bindings: Res<Bindings>,
     presses: Res<Presses>,

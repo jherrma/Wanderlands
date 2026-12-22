@@ -2,9 +2,11 @@
 //! A screen says what a field holds and whether the player types into it with
 //! its [`TextField`]; [`show_fields`] gives it the look of both: focused, it
 //! has a green edge, the focus ring and a green caret after the text, and
-//! empty it shows a hint.
+//! empty it shows a hint. While the on-screen keyboard is shown, the ring is on
+//! its highlighted key instead.
 
 use bevy::{
+    ecs::system::SystemParam,
     input::{
         ButtonState,
         keyboard::{Key, KeyboardInput},
@@ -13,6 +15,7 @@ use bevy::{
     prelude::*,
 };
 
+use super::on_screen_keyboard::OnScreenKeyboard;
 use crate::text::font::{interface_text, painted_text};
 use crate::theme::{BUTTON_CORNER, Edge, Fill, Paint, Ring, SPACE_BUTTONS, TextStyle, focus_ring};
 
@@ -96,31 +99,41 @@ pub(crate) fn text_field(typed: &str, focused: bool, hint: &str) -> impl Bundle 
 
 /// The parts of a field that follow its state.
 type FieldParts = (
-    &'static TextField,
-    &'static Hovered,
+    Ref<'static, TextField>,
+    Ref<'static, Hovered>,
     &'static mut Edge,
     &'static mut Fill,
     &'static mut Ring,
     &'static Children,
 );
 
-/// A field whose text, focus or pointer changed.
-type FieldChanged = Or<(Changed<TextField>, Changed<Hovered>)>;
-
 /// The hints and the carets of the fields, which come and go.
 type HintOrCaret = Or<(With<FieldHint>, With<FieldCaret>)>;
 
 /// Gives every field that changed the look of its new state.
 pub(crate) fn show_fields(
-    mut fields: Query<FieldParts, FieldChanged>,
+    keyboard: Option<Res<OnScreenKeyboard>>,
+    mut keyboard_was_shown: Local<bool>,
+    mut fields: Query<FieldParts>,
     mut texts: Query<&mut Text, With<FieldText>>,
     mut parts: Query<(&mut Node, Has<FieldCaret>), HintOrCaret>,
 ) {
+    let keyboard_shown = keyboard.is_some_and(|keyboard| keyboard.is_shown());
+    let keyboard_changed =
+        std::mem::replace(&mut *keyboard_was_shown, keyboard_shown) != keyboard_shown;
     for (field, hovered, mut edge, mut fill, mut ring, children) in &mut fields {
-        let (edge_paint, ring_paint) = if field.focused {
-            (Paint::Focus, Paint::Focus)
+        if !(field.is_changed() || hovered.is_changed() || keyboard_changed) {
+            continue;
+        }
+        let edge_paint = if field.focused {
+            Paint::Focus
         } else {
-            (Paint::SlotEdge, Paint::Clear)
+            Paint::SlotEdge
+        };
+        let ring_paint = if field.focused && !keyboard_shown {
+            Paint::Focus
+        } else {
+            Paint::Clear
         };
         edge.set_if_neq(Edge(edge_paint));
         ring.set_if_neq(Ring(ring_paint));
@@ -148,22 +161,65 @@ pub(crate) fn show_fields(
     }
 }
 
-/// Does to `typed` what a key press does to the text of a focused field:
-/// Backspace takes the last character away, and a key that makes text adds
-/// it, as far as `fits` allows the text it would make. Control characters are
-/// left out.
-pub(crate) fn type_key(typed: &mut String, input: &KeyboardInput, fits: impl Fn(&str) -> bool) {
-    if input.state != ButtonState::Pressed {
-        return;
+/// What the player does to the text of the focused field.
+#[derive(Message, Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Keystroke {
+    Add(String),
+    /// Take the last character away: the caret is always at the end.
+    Delete,
+}
+
+impl Keystroke {
+    /// What a key of the keyboard does to the text, if anything.
+    fn of(input: &KeyboardInput) -> Option<Self> {
+        if input.state != ButtonState::Pressed {
+            return None;
+        }
+        match &input.logical_key {
+            Key::Backspace => Some(Self::Delete),
+            Key::Enter | Key::Escape | Key::Tab => None,
+            _ => input.text.as_ref().map(|text| Self::Add(text.to_string())),
+        }
     }
-    match &input.logical_key {
-        Key::Backspace => {
+}
+
+/// What was typed since the last look: on the keyboard, and on the on-screen
+/// keyboard, which sends [`Keystroke`]s. Every text field is filled from here,
+/// so both follow the same rules.
+#[derive(SystemParam)]
+pub(crate) struct Typing<'w, 's> {
+    keyboard: MessageReader<'w, 's, KeyboardInput>,
+    on_screen: MessageReader<'w, 's, Keystroke>,
+}
+
+impl Typing<'_, '_> {
+    pub fn read(&mut self) -> Vec<Keystroke> {
+        let keyboard = self.keyboard.read().filter_map(Keystroke::of);
+        keyboard.chain(self.on_screen.read().cloned()).collect()
+    }
+
+    pub fn clear(&mut self) {
+        self.keyboard.clear();
+        self.on_screen.clear();
+    }
+}
+
+/// Adds what [`Typing`] reads, for an app that lacks the engine's input or the
+/// on-screen keyboard, as in a test.
+pub(crate) fn add_typing(app: &mut App) {
+    app.add_message::<KeyboardInput>()
+        .add_message::<Keystroke>();
+}
+
+/// Does `stroke` to `typed`, as far as `fits` allows the text it would make.
+/// Control characters are left out.
+pub(crate) fn type_key(typed: &mut String, stroke: &Keystroke, fits: impl Fn(&str) -> bool) {
+    match stroke {
+        Keystroke::Delete => {
             typed.pop();
         }
-        Key::Enter | Key::Escape | Key::Tab => {}
-        _ => {
-            let text = input.text.iter().flat_map(|text| text.chars());
-            for character in text.filter(|character| !character.is_control()) {
+        Keystroke::Add(text) => {
+            for character in text.chars().filter(|character| !character.is_control()) {
                 typed.push(character);
                 if !fits(typed) {
                     typed.pop();
