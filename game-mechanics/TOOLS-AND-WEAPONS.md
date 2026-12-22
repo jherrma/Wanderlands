@@ -4,7 +4,7 @@ Hit damage, the damage formula, sharpness, the attack cooldown and wear of tools
 
 ## Hitting creatures
 
-All damage is in health points per hit (HP); 1 HP is half a heart of the health bar ([Player](PLAYER.md)). The values are not powers of two, because they keep the reference game's values. The reference game's material above diamond is listed for completeness only; it is not in the MVP.
+All damage is in health points per hit (HP); 1 HP is half a segment of the health bar ([Player](PLAYER.md)). The values are not powers of two, because they keep the reference game's values. The reference game's material above diamond is listed for completeness only; it is not in the MVP.
 
 The bare hand deals 1 HP. Status: reference [wiki].
 

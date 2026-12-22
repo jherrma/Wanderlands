@@ -21,7 +21,8 @@ Values carry a status word, defined in [CONVENTIONS.md](CONVENTIONS.md) (Status 
 | [RECIPES.md](RECIPES.md) | What does each crafting recipe take and give, and in which grid? |
 | [FURNACE.md](FURNACE.md) | What does the furnace smelt, how long does it take, and how long does each fuel burn? |
 | [BREAKING-TIMES.md](BREAKING-TIMES.md) | How hard is each block, how long does it take to break, and how does a break show its progress? |
-| [ART-STYLE.md](ART-STYLE.md) | How large are textures, and how are models built? |
+| [ART-STYLE.md](ART-STYLE.md) | How large are textures, how are models built, and how are block textures drawn and coloured? |
+| [INTERFACE.md](INTERFACE.md) | What colours, opacities, blur, corner radii, sizes and text sizes does the interface use, in the light and the dark colour scheme, and which scheme does a new player start with? |
 | [LIGHT.md](LIGHT.md) | Which blocks give light, and how much, how bright is each block face drawn, and how does sky light follow the time of day? |
 | [FIRE.md](FIRE.md) | How does fire start, spread, burn, go out and hurt? |
 | [FLUIDS.md](FLUIDS.md) | How do water and lava spread, what does lava do to the player, and where is lava found? |
@@ -36,7 +37,7 @@ Values carry a status word, defined in [CONVENTIONS.md](CONVENTIONS.md) (Status 
 | [FISHING.md](FISHING.md) | When does a fish bite, and how long is there to catch it? |
 | [CONTROLLER.md](CONTROLLER.md) | What numbers does the game controller use? |
 | [SAVING.md](SAVING.md) | How often does the game save, which versions does a save record, what is the save file, and where are saves, settings and key bindings kept on each platform? |
-| [SOUND.md](SOUND.md) | How loud, how long, how far and how varied is each group of sounds, how often do repeating sounds play, what range does the volume setting have, and which material does each block sound like? |
+| [SOUND.md](SOUND.md) | How loud, how long, how far and how varied is each group of sounds, how often do repeating sounds play, what range does the loudness setting have, and which material does each block sound like? |
 | [MISC.md](MISC.md) | Small definitions: stacking, the hotbar, picking up, items on the ground, trees, world names, the new world's starting choices, sleeping, the main menu's time of day, the script memory. |
 
 ## Dictionary
@@ -46,7 +47,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Term or topic | Defined in |
 |---|---|
 | Air (block) | [BLOCKS.md](BLOCKS.md) |
-| Air under water | [PLAYER.md](PLAYER.md) |
+| Air under water, air bar | [PLAYER.md](PLAYER.md) |
 | Archer | [CREATURES.md](CREATURES.md) |
 | Arrows on the ground | [MISC.md](MISC.md) |
 | Art style (heading) | [ART-STYLE.md](ART-STYLE.md) |
@@ -60,6 +61,9 @@ Every heading of every file in this directory, and the terms they define, with t
 | Biome placement (heading) | [BIOMES.md](BIOMES.md) |
 | Biomes (title) | [BIOMES.md](BIOMES.md) |
 | Bonemeal on flowers (heading) | [FLOWERS.md](FLOWERS.md) |
+| Block highlight (look) | [INTERFACE.md](INTERFACE.md) |
+| Block textures: look (heading) | [ART-STYLE.md](ART-STYLE.md) |
+| Block textures: palette (heading) | [ART-STYLE.md](ART-STYLE.md) |
 | Blast resistance | [OBSIDIAN.md](OBSIDIAN.md) |
 | Block ids and states | [BLOCKS.md](BLOCKS.md) |
 | Block properties, drops, origin | [BLOCKS.md](BLOCKS.md) |
@@ -86,8 +90,10 @@ Every heading of every file in this directory, and the terms they define, with t
 | Cloud, clouds | [BLOCKS.md](BLOCKS.md), [WORLD.md](WORLD.md) |
 | Climate and snow (heading) | [BIOMES.md](BIOMES.md) |
 | Collision height | [BLOCKS.md](BLOCKS.md) |
+| Colour schemes, light and dark | [INTERFACE.md](INTERFACE.md) |
 | Conventions and status words (title) | [CONVENTIONS.md](CONVENTIONS.md) |
 | Convention: powers of two (heading) | [CONVENTIONS.md](CONVENTIONS.md) |
+| Crosshair, message area, debug overlay (sizes) | [INTERFACE.md](INTERFACE.md) |
 | Critical hit | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) |
 | Cow, pig, sheep, chicken | [CREATURES.md](CREATURES.md), [FOOD.md](FOOD.md) |
 | Creative mode values | [PLAYER.md](PLAYER.md), [BREAKING-TIMES.md](BREAKING-TIMES.md) |
@@ -145,9 +151,11 @@ Every heading of every file in this directory, and the terms they define, with t
 | Health (player) | [PLAYER.md](PLAYER.md) |
 | High grass | [CROPS.md](CROPS.md), [BLOCKS.md](BLOCKS.md) |
 | Hitting creatures (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) |
-| Hotbar | [MISC.md](MISC.md) |
+| Hotbar | [MISC.md](MISC.md), [INTERFACE.md](INTERFACE.md) |
 | Hunger bar | [FOOD.md](FOOD.md) |
 | Ids (heading) | [BLOCKS.md](BLOCKS.md) |
+| Interface (title) | [INTERFACE.md](INTERFACE.md) |
+| Interface: units, colour schemes, colour scheme setting, contrast, glass, shapes, text, icons, HUD, tooltip, screens (headings) | [INTERFACE.md](INTERFACE.md) |
 | Item states | [BLOCKS.md](BLOCKS.md) |
 | Items on the ground (heading) | [MISC.md](MISC.md) |
 | Jump height, step height | [PLAYER.md](PLAYER.md) |
@@ -162,6 +170,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Light sources (heading) | [LIGHT.md](LIGHT.md) |
 | Light level for hostile creatures | [CREATURES.md](CREATURES.md), [LIGHT.md](LIGHT.md) |
 | Log orientation | [BLOCKS.md](BLOCKS.md) |
+| Loudness setting (heading) | [SOUND.md](SOUND.md) |
 | Main menu: time of day (heading) | [MISC.md](MISC.md) |
 | Movement speeds | [PLAYER.md](PLAYER.md) |
 | Movement in lava | [FLUIDS.md](FLUIDS.md) |
@@ -216,14 +225,14 @@ Every heading of every file in this directory, and the terms they define, with t
 | Terrain height (heading) | [WORLD.md](WORLD.md) |
 | Rivers (heading) | [WORLD.md](WORLD.md) |
 | Noise scales (heading) | [WORLD.md](WORLD.md) |
-| Textures | [ART-STYLE.md](ART-STYLE.md) |
+| Textures, texture palette per material and tree type | [ART-STYLE.md](ART-STYLE.md) |
+| Tooltip | [INTERFACE.md](INTERFACE.md) |
 | Tick | [BREAKING-TIMES.md](BREAKING-TIMES.md) |
 | Tilled dirt | [BLOCKS.md](BLOCKS.md), [CROPS.md](CROPS.md), [RECIPES.md](RECIPES.md) |
 | Tool materials and tiers | [RECIPES.md](RECIPES.md), [BREAKING-TIMES.md](BREAKING-TIMES.md) |
 | Torch | [RECIPES.md](RECIPES.md), [LIGHT.md](LIGHT.md), [BLOCKS.md](BLOCKS.md) |
 | Trees: leaves and saplings (heading) | [MISC.md](MISC.md) |
 | Tree types (heading) | [BIOMES.md](BIOMES.md) |
-| Volume setting (heading) | [SOUND.md](SOUND.md) |
 | View distance | [WORLD.md](WORLD.md) |
 | New still water | [FLUIDS.md](FLUIDS.md) |
 | View under water (heading) | [FLUIDS.md](FLUIDS.md) |

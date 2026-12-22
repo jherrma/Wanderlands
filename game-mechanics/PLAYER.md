@@ -4,7 +4,7 @@ Player health and healing, movement, falls, air and drowning, and reach. Part of
 
 ## Player: health and healing
 
-- The player's maximum health is 20 points (10 hearts). Status: template.
+- The player's maximum health is 20 points (10 segments of the health bar). Status: template.
 - Healing while fed: 1 point every 4 seconds while the hunger bar is at 18 or more. Status: template.
 - Fast healing: 1 point every 0.5 seconds while the hunger bar is full and saturation is left. Status: operator.
 - Each point healed costs 6.0 exhaustion. Exhaustion uses up saturation first, 2.0 for each saturation point, and then the hunger bar, 4.0 for each hunger point ([Food: exhaustion and falling hunger](FOOD.md)): 3 saturation points, or 1.5 hunger points once saturation is empty, per health point. Status: operator.
@@ -43,14 +43,14 @@ Player health and healing, movement, falls, air and drowning, and reach. Part of
 - While air is empty and the eyes are under water, the player does not heal at all, on every difficulty: not on peaceful, not while fed, and not by fast healing. Status: operator.
 - Air does not run down in creative mode. Status: operator.
 - A player who returns after dying has full air. Status: operator.
-- Air is shown as a row of 10 bubble icons just above the hunger bar (`specification/PLAYER.md`, Air). Status: operator.
-- Each bubble stands for a tenth of full air, counted rounding up: a bubble is shown while any part of its tenth is left, so the last bubble goes at the moment air is empty. There are no half bubbles. Status: operator.
-- Bubbles fill from the left, so the rightmost bubble that is left goes first. Status: operator.
-- A bubble that is used up shows a burst picture for 0.25 seconds and is then gone, leaving a gap; the bubbles that are left keep their places. The 0.25 seconds pass with the game: while the game is paused, the burst holds. Status: operator.
-- A bubble that returns when air comes back above water grows from small to full size over 0.25 seconds. Status: operator.
-- A bubble that comes back while its burst is still showing ends the burst at once and grows from small to full size, like any returning bubble. Status: operator.
-- A bubble that is used up while it is still growing stops growing and bursts at once, like any used-up bubble (burst, then a gap). Status: operator.
-- The row is shown only while air is not full. When air is full again, the row hides once the last bubble has finished growing. Status: operator.
+- Air is shown as the air bar, 10 segments just above the hunger bar (`specification/PLAYER.md`, Air). Status: operator.
+- Each segment stands for a tenth of full air, counted rounding up: a segment is filled while any part of its tenth is left, so the last segment empties at the moment air is empty. There are no half-filled segments. Status: operator.
+- Segments fill from the left, so the rightmost filled segment empties first. Status: operator.
+- A segment that is used up shows a burst for 0.25 seconds and then shows as empty; the segments that are left keep their places. The 0.25 seconds pass with the game: while the game is paused, the burst holds. Status: operator.
+- A segment that returns when air comes back above water fills, growing from small to full size, over 0.25 seconds. Status: operator.
+- A segment that comes back while its burst is still showing ends the burst at once and fills, like any returning segment. Status: operator.
+- A segment that is used up while it is still filling stops filling and bursts at once, like any used-up segment (burst, then empty). Status: operator.
+- The air bar is shown only while air is not full. When air is full again, the bar hides once the last segment has finished filling. Status: operator.
 
 ## Player: swimming
 

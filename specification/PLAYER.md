@@ -41,25 +41,25 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 - The player has health. It goes down when the player is hurt, for example by a fall from a height, by running out of air under water (`FLUIDS.md`), by starving (`FOOD-AND-HUNGER.md`) or by a hostile creature (`MOBS.md`). Every kind of damage follows the damage rule in `TOOLS-AND-WEAPONS.md`.
 - When health runs out, the player dies.
-- The health bar shows health as a row of hearts, each heart standing for 2 points of health and half a heart for 1 point. The maximum is data in `game-mechanics/PLAYER.md`. The bar is on screen during play, just above the hotbar, over its left half (`ITEMS.md`).
+- The health bar shows health as a row of segments, each segment standing for 2 points of health and a half-filled segment for 1 point, and shows the health points as a number at its right end. Its look is in `INTERFACE.md` (Hotbar and status bars). The maximum is data in `game-mechanics/PLAYER.md`. The bar is on screen during play, just above the hotbar, over its left half (`ITEMS.md`).
 - Health comes back slowly over time while the player is fed well enough; on peaceful it comes back even without food (`FOOD-AND-HUNGER.md`); it does not come back while the player's air is empty under water (`FLUIDS.md`, Air under water). Healing uses up hunger (`FOOD-AND-HUNGER.md`). How fast is data in `game-mechanics/PLAYER.md`; peaceful heals at least as fast as the other levels, and also without food, and easy, medium and hard heal alike (`DIFFICULTY.md`).
 - In creative mode the player cannot be hurt at all, and so cannot die (`GAME-MODES.md`).
 
 ## Hunger
 
-- The player has a hunger bar. The bar is on screen during play, just above the hotbar, over its right half, next to the health bar (`ITEMS.md`). The bar shows hunger the same way as the health bar shows health: each icon stands for 2 points of hunger and half an icon for 1 point. It falls over time and with hard work, and eating food fills it (`FOOD-AND-HUNGER.md`). Saturation, the store of food on top of the hunger bar, is shown on the same icons: an icon that has saturation on it gets a thicker yellow-brown border and a soft warm-yellow glow around it, and the glow shows on exactly the icons that have the border. Saturation is counted like hunger: each icon stands for 2 points of saturation, counted from the same end the hunger bar fills from, and an icon with only 1 point of saturation on it gets the border and the glow too. On peaceful neither the hunger bar nor saturation falls (`DIFFICULTY.md`). In creative mode hunger does not fall and has no effect, and the hunger bar is shown as in survival (`GAME-MODES.md`).
+- The player has a hunger bar. The bar is on screen during play, just above the hotbar, over its right half, next to the health bar (`ITEMS.md`). The bar shows hunger the same way as the health bar shows health: each segment stands for 2 points of hunger and a half-filled segment for 1 point, and the hunger points stand as a number at its right end. It falls over time and with hard work, and eating food fills it (`FOOD-AND-HUNGER.md`). Saturation, the store of food on top of the hunger bar, is shown on the same segments: a segment that has saturation on it gets a thicker yellow-brown border and a soft warm-yellow glow around it, and the glow shows on exactly the segments that have the border. Saturation is counted like hunger: each segment stands for 2 points of saturation, counted from the same end the hunger bar fills from, and a segment with only 1 point of saturation on it gets the border and the glow too. On peaceful neither the hunger bar nor saturation falls (`DIFFICULTY.md`). In creative mode hunger does not fall and has no effect, and the hunger bar is shown as in survival (`GAME-MODES.md`).
 - A new player starts with a full hunger bar and empty saturation.
 
 ## Air
 
-- The player's air is shown as a row of bubble icons, just above the hunger bar (`FLUIDS.md`, Air under water). How many icons the row has, and how long the burst and the growth below take, is data in `game-mechanics/PLAYER.md` (Player: falls, air and drowning).
-- The row shows air in whole bubbles, with no half bubbles. Each bubble stands for an equal part of full air. A bubble is shown for as long as any part of its share is left, so the last bubble goes at the moment air is empty.
-- The row fills from the left, so the rightmost bubble that is left is the first to go.
-- A bubble that is used up shows a short burst picture and then is gone. It leaves a gap, and the bubbles that are left keep their places. The burst runs with the game, so it holds while the game is paused.
-- When air comes back above water, each returning bubble grows from small to full size.
-- A bubble that comes back while its burst is still showing ends the burst at once and grows like any returning bubble.
-- A bubble that is used up while it is still growing stops growing and bursts at once, like any used-up bubble.
-- The row is shown only while air is not full. Once air is full again, the row hides when the last returning bubble has finished growing.
+- The player's air is shown as the air bar, a row of segments just above the hunger bar (`FLUIDS.md`, Air under water). It shows no number. Its look is in `INTERFACE.md` (Hotbar and status bars). How many segments the bar has, and how long the burst and the filling below take, is data in `game-mechanics/PLAYER.md` (Player: falls, air and drowning).
+- The bar shows air in whole segments, with no half-filled segments. Each segment stands for an equal part of full air. A segment is filled for as long as any part of its share is left, so the last segment empties at the moment air is empty.
+- The bar fills from the left, so the rightmost filled segment is the first to empty.
+- A segment that is used up shows a short burst and then shows as empty. The segments that are left keep their places. The burst runs with the game, so it holds while the game is paused.
+- When air comes back above water, each returning segment fills, growing from small to full size.
+- A segment that comes back while its burst is still showing ends the burst at once and fills like any returning segment.
+- A segment that is used up while it is still filling stops filling and bursts at once, like any used-up segment.
+- The bar is shown only while air is not full. Once air is full again, the bar hides when the last returning segment has finished filling.
 
 ## Death and return
 

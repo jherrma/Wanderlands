@@ -26,8 +26,23 @@ to 22.
 | Sound effects | SoundCraft | WAV/FLAC/MP3/OGG recordings we made, built-in synths | WAV (OGG encoding is not covered yet, see the OGG row below) | `soundcraft-cli run … --bounce out.wav`, or `soundcraft-cli mcp` |
 | Music | SoundCraft | MIDI we wrote, built-in instruments | WAV | `soundcraft-cli` as above |
 | 3D models for mobs and items | Blender | `.blend` | GLB (glTF 2.0 binary) | `blender -b file.blend --python export.py` (see Blender) |
-| Fonts | Ark Pixel Font (OFL-1.1); English only for now, Noto Sans fallbacks only for later languages | TTF/OTF from the font's release | TTF/OTF in `assets/fonts/<name>/` with `OFL.txt` | Not a tool job: see `## Fonts` |
-| Pixel art (16 to 64 px textures and icons) | Pixelorama (people), PhotoCraft (agents) | `.pxo` (Pixelorama) or `.pcraft` (PhotoCraft) in `assets-src/` | PNG at real size, 8 bit, sRGB | `photocraft-cli` / `mcp --headless`; Pixelorama CLI for export only. See `## Pixel-art editor` |
+| Fonts | Inter (OFL-1.1) for the interface, Liberation Mono (OFL-1.1) for the debug overlay; Ark Pixel Font kept in the repository for now; English only for now, Noto Sans fallbacks only for later languages | TTF/OTF from the font's release | TTF/OTF in `assets/fonts/<name>/` with `OFL.txt` | Not a tool job: see `## Fonts` |
+| Interface mockups | FigCraft | `assets-src/ui-mockups/build_mockups.py` (with `more_screens.py`) writes a command script | `mockups.json`, `frames.json` and the project `wanderlands-ui-mockups.figcraft`; PNG exports are not committed | see `## Interface mockups` |
+| Pixel art (16 to 64 px textures and icons) | Pixelorama (people), PhotoCraft (agents) | `.pxo` (Pixelorama) or `.pcraft` (PhotoCraft) in `assets-src/` | PNG at real size, 8 bit, sRGB | `photocraft-cli` / `mcp --headless`; Pixelorama CLI for export only. See `## Interface mockups
+
+- **What:** the approved mockups of the interface, in a light and a dark colour scheme
+  (`specification/INTERFACE.md`, values in `game-mechanics/INTERFACE.md`).
+- **Folder:** `assets-src/ui-mockups/`. `build_mockups.py` (which runs `more_screens.py`) writes
+  `mockups.json`, a command script for the FigCraft design tool, and `frames.json`, the layer id of
+  each screen's frame; `wanderlands-ui-mockups.figcraft` is the project the script builds.
+  `DESIGN-NOTES.md` describes the drawings; it is notes, not a spec, and the spec wins where they
+  differ.
+- **Rebuild:** `python3 build_mockups.py` from that folder, then run `mockups.json` with
+  `figcraft-cli run`. PNG exports of the screens are not committed (`AGENTS.md` rule 46).
+- **Not verified:** FigCraft's licence and command-line interface are not recorded in this file
+  yet, and the rebuild was not run in this repository.
+
+## Pixel-art editor` |
 | OGG encoding of finished sounds | Not covered | WAV | OGG Vorbis | No approved tool writes OGG today. Settled only by a change to this file, approved by the operator (`AGENTS.md` rule 24). |
 
 ## TextureCraft
@@ -149,7 +164,17 @@ to 22.
 
 ## Fonts
 
-- **Recommendation:** Ark Pixel Font, 12 px, proportional, outline TTF or OTF, as the font for the
+- **Interface font:** Inter (SIL Open Font License 1.1), a proportional typeface, for all
+  interface and in-game text, as the approved interface mockups use it
+  (`specification/INTERFACE.md`). **Debug overlay font:** Liberation Mono (SIL Open Font
+  License 1.1), a fixed-width typeface, for the debug overlay only. Neither is in the repository
+  yet. Whoever adds them puts each in its own folder, `assets/fonts/inter/` and
+  `assets/fonts/liberation-mono/`, with its `OFL.txt` beside it and a line in `ATTRIBUTION.md`
+  (`AGENTS.md` rule 21), checks the licence from the font's own `OFL.txt`, and follows the rules
+  for fonts below.
+- **Ark Pixel Font** stays in the repository for now, as the font loaded until the interface
+  font above is added. What follows describes it.
+- **Former recommendation:** Ark Pixel Font, 12 px, proportional, outline TTF or OTF, as the font for the
   interface and in-game text. It is one author's own design under one licence (OFL-1.1), drawn on a
   12 px grid, and covers Latin, most Greek and Cyrillic, kana and most common CJK ideographs.
   **Scope for now: English only.** The first release offers English, which Ark covers fully, so no
