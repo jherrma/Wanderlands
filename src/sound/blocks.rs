@@ -1,7 +1,8 @@
 //! When blocks make their material's sounds: the player's steps and
-//! landings, the taps while a block is being broken, a block breaking and a
-//! block being placed (`specification/SOUND.md`, Blocks and Steps;
-//! `game-mechanics/SOUND.md`, Reach and timing).
+//! landings, the taps while a block is being broken, a block breaking, a
+//! block being placed, and a door and a chest opening and closing
+//! (`specification/SOUND.md`, Blocks and Steps; `game-mechanics/SOUND.md`,
+//! Reach and timing).
 
 use std::marker::PhantomData;
 
@@ -9,7 +10,8 @@ use bevy::prelude::*;
 
 use super::material::{Material, material};
 use super::play::{BlockEvent, BlockSound, UseSound, UseSoundAt};
-use crate::app_state::{player_controls, playing};
+use crate::app_state::{InGameOverlay, player_controls, playing};
+use crate::blocks::kinds::chest::UsedChest;
 use crate::player::breaking::{BlockBroken, BreakProgress, break_pointed};
 use crate::player::ground::{BlockEditor, Collision};
 use crate::player::movement::{Body, HEIGHT, WIDTH, stands_on_something};
@@ -32,8 +34,8 @@ pub const DIG_TAP_TICKS: u32 = 4;
 const UNDER_FEET: f32 = 0.01;
 
 /// The blocks of the world `G` make sounds when the player walks on them,
-/// lands on them, breaks them and places them. The world area adds it for
-/// the world it shows.
+/// lands on them, breaks them, places them, and opens and closes their doors
+/// and chests. The world area adds it for the world it shows.
 pub struct BlockSoundsPlugin<G>(PhantomData<fn() -> G>);
 
 impl<G> Default for BlockSoundsPlugin<G> {
@@ -59,7 +61,18 @@ impl<G: BlockEditor> Plugin for BlockSoundsPlugin<G> {
                         .run_if(player_controls),
                 ),
             )
-            .add_systems(Update, (breaks, placings, door_uses).run_if(playing));
+            .add_systems(Update, (breaks, placings, door_uses).run_if(playing))
+            // A chest is open as long as its screen is. Escape closes it and
+            // pauses the game at once, and leaving the world closes it too:
+            // then its sound would wait and come after the pause.
+            .add_systems(
+                OnEnter(InGameOverlay::Chest),
+                chest_makes(UseSound::ChestOpens),
+            )
+            .add_systems(
+                OnExit(InGameOverlay::Chest),
+                chest_makes(UseSound::ChestCloses).run_if(playing),
+            );
     }
 }
 
@@ -233,6 +246,21 @@ fn door_uses(mut used: MessageReader<DoorUsed>, mut sounds: MessageWriter<UseSou
     }
 }
 
+/// The used chest makes `sound` once, in its middle: that of a large chest is
+/// between its two halves (`specification/SOUND.md`, Which events make a sound,
+/// Blocks).
+fn chest_makes(sound: UseSound) -> impl Fn(Option<Res<UsedChest>>, MessageWriter<UseSoundAt>) {
+    move |used, mut sounds| {
+        let Some(used) = used else {
+            return;
+        };
+        let places = used.0;
+        let upper = centre(places.upper);
+        let at = (places.lower).map_or(upper, |lower| upper.midpoint(centre(lower)));
+        sounds.write(UseSoundAt { sound, at });
+    }
+}
+
 /// The middle of the block at `pos`.
 fn centre(pos: IVec3) -> Vec3 {
     pos.as_vec3() + Vec3::splat(0.5)
@@ -244,9 +272,12 @@ mod tests {
     use std::time::Duration;
 
     use bevy::ecs::system::RunSystemOnce;
+    use bevy::state::app::StatesPlugin;
 
     use super::*;
+    use crate::app_state::{AppState, PauseState};
     use crate::blocks::access::BlockAccess;
+    use crate::blocks::kinds::chest::ChestPlaces;
     use crate::items::stack::ItemStack;
     use crate::player::ground::Ground;
     use crate::world::block_kinds::collision_of;
@@ -542,5 +573,92 @@ mod tests {
                 },
             ]
         );
+    }
+
+    /// The sounds made when the player opens the chest at `places` and then
+    /// closes it again, with Escape or without, each with the step after which
+    /// it came.
+    fn sounds_of_using(places: ChestPlaces, escape: bool) -> Vec<(&'static str, UseSoundAt)> {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_state::<AppState>()
+            .add_sub_state::<InGameOverlay>()
+            .add_sub_state::<PauseState>()
+            .add_plugins(BlockSoundsPlugin::<Patch>::default())
+            .init_resource::<Patch>()
+            .insert_resource(UsedChest(places));
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        let mut heard = Vec::new();
+        for (step, overlay) in [
+            ("open", InGameOverlay::Chest),
+            ("stays open", InGameOverlay::Chest),
+            ("close", InGameOverlay::None),
+        ] {
+            if step != "stays open" {
+                app.world_mut()
+                    .resource_mut::<NextState<InGameOverlay>>()
+                    .set(overlay);
+            }
+            if escape && step == "close" {
+                app.world_mut()
+                    .resource_mut::<NextState<PauseState>>()
+                    .set(PauseState::Paused);
+            }
+            app.update();
+            let mut messages = app.world_mut().resource_mut::<Messages<UseSoundAt>>();
+            heard.extend(messages.drain().map(|sound| (step, sound)));
+        }
+        heard
+    }
+
+    #[test]
+    fn a_chest_sounds_once_when_it_opens_and_once_when_it_closes() {
+        // game-mechanics/SOUND.md, Loudness and length: a chest opens or
+        // closes, each with its own sound; specification/SOUND.md, Blocks:
+        // heard from the chest.
+        let at = Vec3::new(2.5, 5.5, -0.5);
+        assert_eq!(
+            sounds_of_using(ChestPlaces::single(IVec3::new(2, 5, -1)), false),
+            vec![
+                ("open", use_sound(UseSound::ChestOpens, at)),
+                ("close", use_sound(UseSound::ChestCloses, at)),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_large_chest_makes_one_sound_between_its_halves() {
+        // specification/SOUND.md, Blocks: a large chest makes one sound, not
+        // two.
+        let places = ChestPlaces {
+            upper: IVec3::new(2, 5, -1),
+            lower: Some(IVec3::new(3, 5, -1)),
+        };
+        let at = Vec3::new(3.0, 5.5, -0.5);
+        assert_eq!(
+            sounds_of_using(places, false),
+            vec![
+                ("open", use_sound(UseSound::ChestOpens, at)),
+                ("close", use_sound(UseSound::ChestCloses, at)),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_chest_closed_by_the_pause_makes_no_sound() {
+        // specification/SOUND.md, Goals: while the game is paused, no new
+        // sound starts in the world, so none waits for the end of the pause.
+        let sounds = sounds_of_using(ChestPlaces::single(IVec3::ZERO), true);
+        assert_eq!(
+            sounds,
+            vec![("open", use_sound(UseSound::ChestOpens, Vec3::splat(0.5)))]
+        );
+    }
+
+    fn use_sound(sound: UseSound, at: Vec3) -> UseSoundAt {
+        UseSoundAt { sound, at }
     }
 }

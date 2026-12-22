@@ -85,17 +85,28 @@ pub enum UseSound {
     DoorOpens,
     /// A wooden door closes.
     DoorCloses,
+    /// A chest opens.
+    ChestOpens,
+    /// A chest closes.
+    ChestCloses,
 }
 
 impl UseSound {
     /// Every sound of using a block.
-    pub const ALL: [UseSound; 2] = [UseSound::DoorOpens, UseSound::DoorCloses];
+    pub const ALL: [UseSound; 4] = [
+        UseSound::DoorOpens,
+        UseSound::DoorCloses,
+        UseSound::ChestOpens,
+        UseSound::ChestCloses,
+    ];
 
     /// The name part of its sounds' names.
     pub fn key(self) -> &'static str {
         match self {
             UseSound::DoorOpens => "wooden_door_open",
             UseSound::DoorCloses => "wooden_door_close",
+            UseSound::ChestOpens => "chest_open",
+            UseSound::ChestCloses => "chest_close",
         }
     }
 
@@ -514,7 +525,7 @@ mod tests {
             }
         }
         // game-mechanics/SOUND.md, Loudness and length: a wooden door opens
-        // or closes, 2 variants each.
+        // or closes and a chest opens or closes, 2 variants each.
         for sound in UseSound::ALL {
             for variant in 1..=sound.variants() {
                 assert!(

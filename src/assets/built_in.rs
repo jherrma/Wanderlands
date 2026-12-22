@@ -1175,6 +1175,10 @@ macro_rules! sounds {
 
 /// The sounds built into the program.
 pub(super) const BUILT_IN_SOUNDS: &[(&str, &[u8])] = sounds!(
+    "chest_close_1",
+    "chest_close_2",
+    "chest_open_1",
+    "chest_open_2",
     "cloth_break_1",
     "cloth_break_2",
     "cloth_break_3",
