@@ -12,7 +12,9 @@ use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
 use crate::blocks::kinds::plants::{Flower, Plant, WHEAT_SEEDS_ID};
 use crate::blocks::kinds::stairs::Stairs;
 use crate::blocks::kinds::wood::WoodKind;
-use crate::blocks::kinds::{crops, door, furnace, glass, leaves, sapling, snow, torch, workbench};
+use crate::blocks::kinds::{
+    chest, crops, door, furnace, glass, leaves, sapling, snow, torch, workbench,
+};
 use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::blocks::tree_type::TreeType;
 use crate::crafting::recipes::{GLASS_PANE_ID, code_tree_ids};
@@ -23,7 +25,7 @@ use crate::scripting::content::Content;
 
 /// The blocks with an item that the code defines, outside the scripts, but for
 /// the flowers.
-const CODE_BLOCKS: [&str; 16] = [
+const CODE_BLOCKS: [&str; 17] = [
     snow::SNOW_ID,
     snow::SNOW_BLOCK_ID,
     WoodKind::Log.id(),
@@ -34,6 +36,7 @@ const CODE_BLOCKS: [&str; 16] = [
     Stairs::STONE_ID,
     workbench::WORKBENCH_ID,
     furnace::FURNACE_ID,
+    chest::CHEST_ID,
     torch::ID,
     BED.id,
     door::ID,
@@ -129,7 +132,7 @@ mod tests {
         let trees = |part: &str| ["Oak", "Birch", "Beech", "Pine"].map(|t| format!("{t} {part}"));
         let mut blocks: Vec<String> = [
             "Grass block, Dirt, Stone, Cobblestone, Sand, Gravel, Coal ore, Copper ore, Iron ore",
-            "Gold ore, Diamond ore, Obsidian, Snow, Snow block, Workbench, Furnace, Torch, Bed",
+            "Gold ore, Diamond ore, Obsidian, Snow, Snow block, Workbench, Furnace, Chest, Torch, Bed",
             "Wooden door, Fence, Fence gate, Stone stairs, Glass block, Glass pane, Dandelion",
             "Poppy, Azure bluet, Red tulip, Orange tulip, White tulip, Pink tulip, Oxeye daisy",
             "Cornflower, Pine needles",

@@ -29,6 +29,18 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/blocks/workbench_side.png"),
     ),
     (
+        "wanderlands:block/chest_top",
+        include_bytes!("../../assets/textures/blocks/chest_top.png"),
+    ),
+    (
+        "wanderlands:block/chest_side",
+        include_bytes!("../../assets/textures/blocks/chest_side.png"),
+    ),
+    (
+        "wanderlands:block/chest_front",
+        include_bytes!("../../assets/textures/blocks/chest_front.png"),
+    ),
+    (
         "wanderlands:block/sand",
         include_bytes!("../../assets/textures/blocks/sand.png"),
     ),
@@ -602,6 +614,10 @@ pub(super) const BUILT_IN_ICONS: &[(&str, &[u8])] = &[
     (
         "wanderlands:item/fishing_rod",
         include_bytes!("../../assets/ui/icons/items/fishing_rod.png"),
+    ),
+    (
+        "wanderlands:item/chest",
+        include_bytes!("../../assets/ui/icons/items/chest.png"),
     ),
     (
         "wanderlands:item/furnace",

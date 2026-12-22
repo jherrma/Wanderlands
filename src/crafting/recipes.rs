@@ -1,7 +1,7 @@
 //! Crafting recipes: planks from a log, the sticks and the scissors of the
 //! inventory grid, and the blocks of issues #133, #135, #136 and #137: the
 //! workbench, wooden and stone stairs, the fence, the fence gate, the bed, the
-//! furnace and the torch; bonemeal from a bone (issue #166); and the
+//! furnace and the torch; the chest (issue #1003); bonemeal from a bone (issue #166); and the
 //! pickaxe, the axe, the shovel, the hoe and the sword in each tool material
 //! (issues #206, #163 and #645); glass panes from glass blocks (issue #218).
 //!
@@ -926,6 +926,20 @@ mod tests {
             None,
             "the inventory grid is too small for it"
         );
+    }
+
+    #[test]
+    fn eight_planks_of_any_tree_types_round_an_empty_centre_give_one_chest() {
+        // game-mechanics/RECIPES.md: Chest, 3 by 3, PPP / P.P / PPP, gives 1;
+        // specification/RECIPES.md, Tree types in recipes: planks may be
+        // mixed.
+        let chest = Some((Item::plain("wanderlands:item:chest"), 1));
+        for trees in [&[TreeType::Oak][..], &[TreeType::Birch, TreeType::Pine]] {
+            assert_eq!(bench(&["PPP", "P.P", "PPP"], trees), chest, "{trees:?}");
+        }
+        let oak = &[TreeType::Oak];
+        assert_eq!(bench(&["PPP", "PPP", "PPP"], oak), None, "a filled centre");
+        assert_eq!(bench(&["PPP", "P.P", "PP."], oak), None, "seven planks");
     }
 
     /// A grid of the given size with `top` above a stick in the given column.

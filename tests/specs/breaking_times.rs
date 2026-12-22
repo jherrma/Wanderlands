@@ -9,6 +9,7 @@
 use std::time::Duration;
 
 use wanderlands::blocks::def::{self, BlockDef};
+use wanderlands::blocks::kinds::chest::CHEST;
 use wanderlands::blocks::kinds::fence::{self, FENCE, FENCE_GATE};
 use wanderlands::blocks::kinds::leaves::Leaves;
 use wanderlands::blocks::kinds::stairs::Stairs;
@@ -155,6 +156,16 @@ fn logs_planks_and_wooden_stairs_break_in_the_times_of_their_row() {
 fn the_workbench_breaks_in_the_times_of_its_row() {
     check("workbench", Some(ToolClass::Axe), WORKBENCH_ROW, |tool| {
         def::break_time(&WORKBENCH, tool, SURVIVAL)
+    });
+}
+
+#[test]
+fn the_chest_breaks_in_the_times_of_the_workbench() {
+    // The table has no row for the chest. game-mechanics/BLOCKS.md, Blocks:
+    // drops and tools, gives it the hardness, faster tool and hand time of
+    // the workbench, so the formula gives it the same times.
+    check("chest", Some(ToolClass::Axe), WORKBENCH_ROW, |tool| {
+        def::break_time(&CHEST, tool, SURVIVAL)
     });
 }
 

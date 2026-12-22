@@ -4,6 +4,7 @@
 use bevy::math::IVec3;
 
 use crate::blocks::family::{Family, family};
+use crate::blocks::kinds::chest;
 use crate::blocks::kinds::cloud::CLOUD;
 use crate::blocks::kinds::door::{self, Door};
 use crate::blocks::kinds::fence::{COLLISION_HEIGHT, FENCE_GATE_ID, FENCE_ID, GateState};
@@ -29,8 +30,8 @@ impl TreeSite for BlockWorld {
 
 /// What a block of the kind `id` holds for the player's body to bump into
 /// (`game-mechanics/BLOCKS.md`, Blocks: shapes): the fence and the fence gate
-/// reach 1.5 blocks high, stairs are walked up, and every other block fills
-/// its square. A kind on its own has no states, so a gate is closed, as a placed
+/// reach 1.5 blocks high, stairs are walked up, the chest is a little smaller
+/// than its square, and every other block fills its square. A kind on its own has no states, so a gate is closed, as a placed
 /// gate starts, and stairs face north; [`collision_in`] follows the states. Water, lava, fire and the small plants
 /// (grass, high grass, flowers, saplings), the torch and the cloud are passable
 /// (`game-mechanics/BLOCKS.md`, Blocks: properties).
@@ -48,6 +49,10 @@ pub fn collision_of(id: &str) -> Collision {
         Family::WoodenStairs | Family::StoneStairs => Collision::Stairs {
             facing: Facing::North,
         },
+        Family::Chest => {
+            let (low, high) = chest::BOX;
+            Collision::Part { low, high }
+        }
         _ => Collision::FULL,
     }
 }
@@ -85,6 +90,7 @@ mod tests {
     use crate::fire::FIRE_ID;
     use crate::world::block_world::HIGHEST_LEVEL;
     use crate::world::registry::{AIR, BlockRegistry};
+    use bevy::math::Vec3;
 
     /// A world for growth tests and the kinds it uses.
     struct Grove {
@@ -306,6 +312,19 @@ mod tests {
         // specification/WORLD.md, Sky and clouds: players and creatures pass
         // through clouds; game-mechanics/BLOCKS.md, Blocks: properties.
         assert_eq!(collision_of(CLOUD.id), Collision::Passable);
+    }
+
+    #[test]
+    fn a_chest_stops_the_player_at_its_box_a_little_smaller_than_its_square() {
+        // game-mechanics/BLOCKS.md, Blocks: properties, Chest: a box 14 of 16
+        // wide and deep, in the middle of its square, and 14 of 16 high.
+        assert_eq!(
+            collision_of("wanderlands:block:chest"),
+            Collision::Part {
+                low: Vec3::new(0.0625, 0.0, 0.0625),
+                high: Vec3::new(0.9375, 0.875, 0.9375),
+            }
+        );
     }
 
     #[test]

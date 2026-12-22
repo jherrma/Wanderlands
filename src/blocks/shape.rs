@@ -11,6 +11,7 @@ use crate::blocks::breaking::block_face_texture;
 use crate::blocks::def::Face;
 use crate::blocks::family::{Family, family};
 use crate::blocks::kinds::bed::BED;
+use crate::blocks::kinds::chest::{self, CHEST_ID};
 use crate::blocks::kinds::door::{self, Door};
 use crate::blocks::kinds::fence::{self, FENCE_ID, GateState, Joins, Neighbour};
 use crate::blocks::kinds::snow;
@@ -51,9 +52,11 @@ pub fn shape_in(id: &str, states: &BlockStates) -> Shape {
             let height = snow::height(snow::layers(states));
             Shape::Boxes(vec![(Vec3::ZERO, Vec3::new(1.0, height, 1.0))])
         }
-        Family::Fence(_) | Family::Bed | Family::WoodenStairs | Family::StoneStairs => {
-            Shape::Boxes(boxes(id, states, Joins::default()))
-        }
+        Family::Fence(_)
+        | Family::Bed
+        | Family::Chest
+        | Family::WoodenStairs
+        | Family::StoneStairs => Shape::Boxes(boxes(id, states, Joins::default())),
         Family::Table(_)
         | Family::Stone(_)
         | Family::Furnace
@@ -72,13 +75,14 @@ pub fn shape_in(id: &str, states: &BlockStates) -> Shape {
 }
 
 /// Whether a block of the kind `id` is drawn as the boxes it is built of
-/// ([`boxes_at`]): the fence, the fence gate, stairs and the bed.
+/// ([`boxes_at`]): the fence, the fence gate, stairs, the bed and the chest.
 pub fn is_built_of_boxes(id: &str) -> bool {
     id == FENCE_ID
         || id == fence::FENCE_GATE_ID
         || id == Stairs::WOODEN_ID
         || id == Stairs::STONE_ID
         || id == BED.id
+        || id == CHEST_ID
 }
 
 /// The boxes a block of the kind `id` in the states `states` is built of,
@@ -96,6 +100,7 @@ pub fn boxes(id: &str, states: &BlockStates, joins: Joins) -> Vec<(Vec3, Vec3)> 
         }
         // Each of the bed's two squares holds its half of the bed.
         Family::Bed => vec![(Vec3::ZERO, Vec3::new(1.0, BED.model_height, 1.0))],
+        Family::Chest => vec![chest::BOX],
         _ => Vec::new(),
     }
 }
@@ -117,12 +122,13 @@ pub fn boxes_at(world: &(impl BlockAccess + ?Sized), pos: IVec3) -> Vec<(Vec3, V
 }
 
 /// What a block of the kind `id`, `None` for air, is to a fence beside it. A
-/// fence joins to no door, which counts as not solid here
+/// fence joins to no door and no chest, which count as not solid here
 /// (`specification/BLOCKS.md`, Fence).
 fn neighbour(id: Option<&str>) -> Neighbour {
     match id {
         Some(FENCE_ID) => Neighbour::Fence,
-        Some(id) if id != door::ID && collision_of(id) != Collision::Passable => Neighbour::Solid,
+        Some(door::ID | CHEST_ID) => Neighbour::NotSolid,
+        Some(id) if collision_of(id) != Collision::Passable => Neighbour::Solid,
         _ => Neighbour::NotSolid,
     }
 }
@@ -230,6 +236,30 @@ mod tests {
             assert!(fills(&world, at, towards(side, 0.12, 0.65)), "the post");
             assert!(!fills(&world, at, towards(side, 0.13, 0.65)), "beside it");
         }
+    }
+
+    #[test]
+    fn a_fence_joins_to_no_chest() {
+        // specification/BLOCKS.md, Fence: it does not join to doors or chests.
+        let at = IVec3::new(4, 5, 6);
+        let world = Yard::of(&[(at, FENCE_ID), (at + IVec3::X, CHEST_ID)]);
+        for rail in [14.0 / 16.0, 8.0 / 16.0] {
+            assert!(!fills(&world, at, towards(IVec3::X, 0.5, rail)), "{rail}");
+        }
+    }
+
+    #[test]
+    fn a_chest_is_drawn_a_little_smaller_than_its_square() {
+        // game-mechanics/BLOCKS.md, Blocks: properties, Chest: 14 of 16 wide,
+        // deep and high.
+        let at = IVec3::new(4, 5, 6);
+        let world = Yard::of(&[(at, CHEST_ID)]);
+        for side in [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z] {
+            assert!(fills(&world, at, towards(side, 0.43, 0.5)), "{side}");
+            assert!(!fills(&world, at, towards(side, 0.45, 0.5)), "{side}");
+        }
+        assert!(fills(&world, at, Vec3::new(0.5, 0.87, 0.5)), "the lid");
+        assert!(!fills(&world, at, Vec3::new(0.5, 0.88, 0.5)), "above it");
     }
 
     #[test]

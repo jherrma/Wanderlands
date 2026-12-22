@@ -11,6 +11,7 @@ use crate::blocks::def::{self, BlockDef};
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::bed::BED;
 use crate::blocks::kinds::bedrock::BEDROCK;
+use crate::blocks::kinds::chest::CHEST_ID;
 use crate::blocks::kinds::cloud::CLOUD;
 use crate::blocks::kinds::door;
 use crate::blocks::kinds::fence::{self, FenceDef};
@@ -39,6 +40,8 @@ pub enum Family {
     /// The fence and the fence gate.
     Fence(&'static FenceDef),
     Furnace,
+    /// The chest, a box a little smaller than its square.
+    Chest,
     Bed,
     /// The wooden door, either half.
     Door,
@@ -98,6 +101,7 @@ pub fn family(id: &str) -> Family {
         snow::SNOW_BLOCK_ID => Family::SnowBlock,
         torch::ID => Family::Torch,
         FURNACE_ID => Family::Furnace,
+        CHEST_ID => Family::Chest,
         Stairs::WOODEN_ID => Family::WoodenStairs,
         Stairs::STONE_ID => Family::StoneStairs,
         _ if id == BED.id => Family::Bed,
@@ -145,6 +149,7 @@ mod tests {
         ids.extend(Plant::ALL.map(|p| (p.id(), Family::Plant(p))));
         ids.extend([
             (FURNACE_ID, Family::Furnace),
+            (CHEST_ID, Family::Chest),
             (BED.id, Family::Bed),
             (door::ID, Family::Door),
             (glass::ID, Family::Glass),
@@ -193,7 +198,8 @@ mod tests {
         // game-mechanics/BLOCKS.md, Blocks: plants and properties (the torch
         // is transparent); water, leaves and glass show what is behind them,
         // the door is a thin panel on one edge of its square, and the fence,
-        // the gate, stairs and the bed do not fill theirs (Blocks: shapes).
+        // the gate, stairs, the bed and the chest do not fill theirs (Blocks:
+        // shapes).
         for (id, family) in known() {
             let expected = matches!(
                 family,
@@ -206,6 +212,7 @@ mod tests {
                     | Family::Snow
                     | Family::Fence(_)
                     | Family::Bed
+                    | Family::Chest
                     | Family::WoodenStairs
                     | Family::StoneStairs
             );

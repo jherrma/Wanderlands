@@ -16,7 +16,7 @@
 //! set on as a state; a torch put into water is destroyed into a torch item
 //! (`specification/BLOCKS.md`, Torch). A placed furnace shows its front to
 //! the player who placed it and does not burn yet (`specification/BLOCKS.md`,
-//! Furnace).
+//! Furnace), and a placed chest shows its front to the player too (Chest).
 //!
 //! Where the place above is empty, a hoe used on dirt or a grass block tills
 //! it, and a potato, a carrot or wheat seeds used on tilled dirt are planted
@@ -57,7 +57,7 @@ use crate::blocks::kinds::plants::{Plant, placing_replaces};
 use crate::blocks::kinds::snow;
 use crate::blocks::kinds::torch::{self, Mount};
 use crate::blocks::kinds::wood::{LogAxis, WoodKind};
-use crate::blocks::kinds::{furnace, workbench};
+use crate::blocks::kinds::{chest, furnace, workbench};
 use crate::blocks::state::{BlockStates, FACING, ORIENTATION};
 use crate::crafting::recipes::BONEMEAL_ID;
 use crate::creatures::body::{CreatureBody, CreatureBox};
@@ -142,7 +142,7 @@ pub fn aimed_half(body: &Body, pointed: IVec3) -> door::Hinge {
 /// The states a block placed at `target` against the block `against` by the
 /// player with `body` takes from its item's states `item`: a log also takes
 /// its orientation from where it is placed, a torch the side it is set on,
-/// and a furnace its front toward the player.
+/// and a furnace or a chest its front toward the player.
 /// `None` if the states cannot be made, or if the block cannot be placed
 /// against that side: a torch is never set under a block.
 pub fn placed_states(
@@ -161,6 +161,9 @@ pub fn placed_states(
     }
     if id == furnace::FURNACE_ID {
         return Some(furnace::placed_states(body.yaw));
+    }
+    if id == chest::CHEST_ID {
+        return Some(chest::placed_states(body.yaw));
     }
     if WoodKind::from_id(id) != Some(WoodKind::Log) {
         return Some(item.clone());
