@@ -69,7 +69,6 @@ Player health and healing, movement, falls, air and drowning, and reach. Part of
 - Space in water never jumps; it only swims up. Status: operator.
 
 Open numbers, not yet decided:
-- How deep water must be to soften a fall (`specification/FLUIDS.md`).
 
 ## Field of view
 

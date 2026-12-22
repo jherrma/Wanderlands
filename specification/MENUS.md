@@ -45,8 +45,9 @@ Origin: original.
 
 ## Settings
 
+- A settings page taller than the window scrolls, so every setting can be reached at the smallest window the game allows.
 - The settings are split into sections by topic, in this order: **Input**, **Sound**, **Graphics** and **Mods**. The names of the sections stand in a row at the top of the settings; the settings show the open section's settings only. They open on the first section, and choosing another section's name opens that section. With the keyboard, the selection moves through the names of the sections, then the open section's settings, then **Back**.
-- **Input** holds the mouse sensitivity. **Sound** holds the loudness of all sounds. **Graphics** holds vertical sync, the view distance, anti-aliasing, shadows and corner shading, in that order. **Mods** holds the script memory. Settings added later go into the section of their topic.
+- **Input** holds the mouse sensitivity. **Sound** holds the loudness of all sounds. **Graphics** holds vertical sync, the view distance, the field of view, anti-aliasing, shadows and corner shading, in that order. **Mods** holds the script memory. Settings added later go into the section of their topic.
 - The player can set the field of view in the settings: how wide an angle of the world the view shows, measured from the bottom to the top of the picture, in degrees. A wider angle shows more of the world and makes things look smaller and farther away; a narrower angle looks zoomed in. The range and the starting value are data in `game-mechanics/PLAYER.md` (Field of view). A change applies at once, without leaving the world, and is kept between sessions.
 - The player can set the mouse sensitivity in the settings: how far the view turns for one movement of the mouse. A higher sensitivity turns the view further for the same movement, in proportion; the lowest still turns it. A new player starts at the turn the view had before the setting existed. A change applies at once, without leaving the world. The range and the starting value are open (see Open questions).
 - The player can change the world's difficulty in the settings at any time (`DIFFICULTY.md`).
@@ -67,7 +68,7 @@ Origin: original.
 ## The world list
 
 - The world list shows every saved world with its name, its seed, so the player can share the seed, and its version (`WORLD.md`, Saves).
-- The world list shows, for every saved world, a label with the date and time the world was last saved.
+- The world list shows, for every saved world, a label with the date and time the world was last saved. The label reads "Last saved" followed by the date as year-month-day and the time on a 24-hour clock without seconds, in the player's time zone, whatever the language. The time is that of the world's file, so a world copied to another computer shows when it arrived there. When the time is not known, the label reads "Last saved: unknown" and the world is listed after all others.
 - The world list orders the saved worlds by the date they were last saved, the most recently saved first.
 - The player reaches it from the main menu with **Saved worlds**.
 - The player can open a world from the world list. It loads as it was saved (`WORLD.md`).

@@ -18,6 +18,7 @@ Loudness is relative: 0 dB is the loudest sound of play, and every other group i
 | Blocks | Glass shatters | -4 dB | 0.6 to 1.0 s | 3 |
 | Blocks | Block placed, by material | -8 dB | 0.1 to 0.3 s | 3 per material |
 | Blocks | Fence gate opens or closes | -10 dB | 0.2 to 0.4 s | 2 each |
+| Blocks | Wooden door opens or closes | -10 dB | 0.2 to 0.4 s | 2 each |
 | Items | Pickup | -12 dB | 0.05 to 0.12 s | 3 |
 | Items | Tool or sword breaks | -4 dB | 0.3 to 0.6 s | 1 |
 | Items | Eating bite | -10 dB | 0.1 to 0.2 s | 3 |
@@ -83,7 +84,7 @@ Every block kind of [BLOCKS.md](BLOCKS.md) has one material, which gives its ste
 | Gravel | gravel |
 | Snow | snow, snow_block |
 | Stone | stone, cobblestone, bedrock, coal_ore, copper_ore, iron_ore, gold_ore, diamond_ore, obsidian, stone_stairs, furnace |
-| Wood | log, planks, wooden_stairs, workbench, fence, fence_gate, torch |
+| Wood | log, planks, wooden_stairs, workbench, fence, fence_gate, wooden_door, torch |
 | Plant | leaves, sapling, grass, high_grass, every flower kind ([FLOWERS.md](FLOWERS.md)), potato_crop, carrot_crop, wheat_crop |
 | Glass | glass, glass_pane |
 | Cloth | bed |

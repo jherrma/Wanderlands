@@ -26,6 +26,7 @@ Flammability of each flammable block kind: the spread value says how readily fir
 | Wooden stairs (every tree type) | 5 | 20 | template, to confirm |
 | Fence | 5 | 20 | template, to confirm |
 | Fence gate | 5 | 20 | template, to confirm |
+| Wooden door | 5 | 20 | template, to confirm |
 | Leaves (every tree type) | open | 60 | spread value open; burn value template, to confirm |
 | Saplings (every tree type) | open | open | open |
 | Workbench | open | open | open |

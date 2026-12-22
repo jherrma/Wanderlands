@@ -210,6 +210,7 @@ Open questions:
 - A block is 1 by 1 by 1 metre (`specification/WORLD.md`). Status: reference.
 - The fence's collision is 1.5 blocks high; its model is 1 block high. Status: reference.
 - A closed fence gate's collision is 1.5 blocks high, like the fence's.
+- A wooden door's panel is 1/8 block thick and as high as its two blocks; its collision is the panel only, open or closed. Status: operator.
 - The bed's footprint is 2 by 1 squares; its model is 0.5 blocks high, and its collision fills the full block height of 1.
 - The torch's shape is a thin stick 1/8 block wide and deep (2 to the power of -3) and 7/8 block high, its foot at the bottom of its square; it is not a power of two because the torch reaches nearly to the top of its square. Status: open, proposed value.
 - A torch placed on the ground, on top of a block (`facing` `up`), stands upright in the centre of that block's top face: the middle of its foot is above the middle of the face, and its top is straight above its foot. Status: operator.
