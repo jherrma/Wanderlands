@@ -88,7 +88,9 @@ origin: original.
 - The on-screen keyboard is for typing with a controller. It serves every text field: a world's name when it is made or renamed, the seed, a waypoint's name and every other one.
 - It appears while the controller is the input in use, when the player selects a text field and presses the confirm button, and at once when a dialog for naming opens, such as a new waypoint or renaming a world.
 - While a text field is selected, the left face button shows the keyboard, and pressing it again hides it. Like the other controller buttons, it can be changed (see Changing the keys).
-- The keyboard has the letters, small and capital, the digits, common punctuation, a space, a key that deletes the character before the caret, and **Done**.
+- The keyboard has three pages: small letters, capital letters, and digits with punctuation. The letters stand in the QWERTY order, without accented letters or umlauts. The punctuation is `. , - _ ' " ( ) & + ! ? : ; / @ # % *`.
+- Every page has a space, the comma, the full stop, a key that deletes the character before the caret, **Done** and the two keys that lead to the other pages, and these never change place.
+- After one capital letter the keyboard goes back to the small letters. In an empty field it opens on the capital letters.
 - The left stick and the d-pad move from key to key, and the confirm button presses the highlighted key. The typed text appears in the text field as it is typed, under the same rules as text typed on a keyboard, such as the longest length.
 - **Done** and the cancel button close the keyboard only. The text stays, and the screen or dialog stays open.
 - A real keyboard keeps working while the on-screen keyboard is shown. Using the keyboard or the mouse hides it.

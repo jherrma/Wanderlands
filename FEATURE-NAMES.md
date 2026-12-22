@@ -154,7 +154,9 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - Paused: the title of the in-game menu.
 - Difficulty: Medium (and the other levels): the label of the Difficulty button, which names the current level.
 - Rename, Delete, Play: the buttons of a row of the world list, shown as pictures without words.
-- Save, Cancel: the buttons beside the field in which a saved world is renamed.
+- Save, Cancel: the buttons of the rename dialog.
+- Rename world: the title of the rename dialog.
+- Space, Delete, Done, ABC, abc, 123: the labels of the on-screen keyboard's word keys.
 - Back: the button that goes back one step.
 - Keep it, Delete: the two buttons of the dialog that confirms deleting a world.
 - Last played: the label of the last played world under Continue in the main menu.

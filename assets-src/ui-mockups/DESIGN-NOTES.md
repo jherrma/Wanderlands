@@ -220,7 +220,7 @@ The game's own pixel-grid interface font may replace it; the layout does not dep
 
 For typing with a controller (`specification/CONTROLS.md`, On-screen keyboard). Built by
 `on_screen_keyboard.py` into `on_screen_keyboard.json` and `on-screen-keyboard.figcraft`
-(frame ids in `on_screen_keyboard_frames.json`). Status: proposed, not yet approved.
+(frame ids in `on_screen_keyboard_frames.json`). Status: approved.
 
 - **Panel**: one glass panel, 784 by 216, centred, 10 above the bottom edge of the window,
   padding 16. It has the tint, edge, shadow and blur of every panel and lies above everything

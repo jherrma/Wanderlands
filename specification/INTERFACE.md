@@ -41,7 +41,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 - **Warning box**: a box tinted in the warning colour, with a small warning mark, one bold line and one hint line.
 - **Dialog**: a small glass panel in the middle of the screen, over the screen it came from, which is dimmed.
 
-- **On-screen keyboard** (`CONTROLS.md`, On-screen keyboard): a glass panel along the bottom of the screen, above everything else, with its keys in rows. The highlighted key shows the focus ring. The text field being typed in stays visible above it; where needed, its panel or dialog moves up. It comes and goes with a short, fast, snappy movement: it slides up from the bottom edge when shown and back down when hidden, and what moves up to make room moves with it (Interface: motion). It takes input from the moment it starts to appear.
+- **On-screen keyboard** (`CONTROLS.md`, On-screen keyboard): a glass panel along the bottom of the screen, above everything else, with its keys in rows. The highlighted key is filled green inside the focus ring, like a selected button; the other keys, **Done** included, are glass. The text field being typed in keeps its green edge and caret, without the ring. No line or badge names a controller button. In a small window the keyboard keeps its size and covers the lower part of a panel until it closes. The text field being typed in stays visible above it; where needed, its panel or dialog moves up. It comes and goes with a short, fast, snappy movement: it slides up from the bottom edge when shown and back down when hidden, and what moves up to make room moves with it (Interface: motion). It takes input from the moment it starts to appear.
 
 ## Backdrops
 
@@ -123,6 +123,10 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 - A panel titled "Saved worlds". Each saved world is a list row: its name, then its seed and its version, then its "Last saved:" label (`MENUS.md`, The world list). At the right of every row stand two round buttons without a label: **Rename** with a pencil and **Delete** with a trash can, the trash can in the danger colour. The selected row also has the ring and, before them, a round primary **Play** button with a play triangle.
 - A scrollbar shows at the right when there are more worlds than fit.
 - Below the rows: **Back** at the left, **New world** as the primary button at the right.
+
+## Rename dialog
+
+- **Rename** opens a dialog over the dimmed world list, titled "Rename world": the world's name in a field, then two buttons of the same width, **Cancel** (secondary) and **Save**.
 
 ## Delete confirmation
 

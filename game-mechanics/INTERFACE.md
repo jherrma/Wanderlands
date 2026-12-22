@@ -111,6 +111,7 @@ How strongly the world behind a glass piece is blurred (the blur radius).
 | World name in a world list row | 16, semi-bold |
 | Button label | 15, semi-bold |
 | Name of a setting | 15, medium |
+| Character on a keyboard key (its words are button labels) | 17 |
 | Label, switch label, tooltip | 13 (tooltip and switch: semi-bold; label: medium) |
 | Hint line | 12 |
 | Message | 12, medium |
@@ -161,6 +162,8 @@ Sizes of the panels, at the units above.
 | Main menu column | 380 wide, 56 from the screen edges; its buttons 316 wide, 48 high, 12 apart |
 | World list | panel 800 by 600; rows 84 high, 8 apart |
 | Delete dialog | 420 by 196 |
+| Rename dialog | 420 by 218 |
+| On-screen keyboard | panel 784 by 216, centred, 10 above the bottom edge, padding 16; keys 68 by 40, 8 apart, corner radius 12; the end keys of the two lower rows 106 wide, the space 372; a panel moves up where it would come closer than 12 to the keyboard, and no higher than 10 below the top edge |
 | New world | panel 564 by 472 |
 | Settings | panel 800 by 600; each setting one row 66 high |
 | Pause menu | panel 420 wide; buttons 372 wide, 10 apart |
