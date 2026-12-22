@@ -120,6 +120,23 @@ impl Inventory {
     }
 }
 
+/// A click on `item` in the item list in creative mode, with `held` on the
+/// pointer (`specification/ITEMS.md`, The item list): one of the item goes onto
+/// the pointer, or one more when the pointer carries it already, and with
+/// `full` set a full stack. Another stack on the pointer is replaced.
+pub fn pick_item(item: &ItemStack, held: &mut Option<ItemStack>, full: bool) {
+    let carried = held
+        .as_ref()
+        .filter(|carried| carried.stacks_with(item))
+        .map_or(0, |carried| carried.count);
+    let count = if full {
+        item.limit()
+    } else {
+        carried.saturating_add(1).min(item.limit())
+    };
+    *held = Some(item.of_count(count));
+}
+
 /// A click of `button` on a slot that holds `slot`, with `held` on the
 /// pointer.
 pub(crate) fn click_slot(
@@ -301,6 +318,35 @@ mod tests {
             after(stack(DIRT, 50), stack(DIRT, 30), LEFT),
             (stack(DIRT, 64), stack(DIRT, 16))
         );
+    }
+
+    #[test]
+    fn picking_an_item_puts_it_on_the_pointer_and_replaces_another() {
+        // specification/ITEMS.md, The item list; game-mechanics/MISC.md,
+        // Stacking and inventory: 64 to a stack, one bucket of water to a slot.
+        let water = "wanderlands:item:iron_water_bucket";
+        for (carried, item, full, wanted) in [
+            (None, stack(DIRT, 1), false, stack(DIRT, 1)),
+            (None, stack(DIRT, 1), true, stack(DIRT, 64)),
+            (stack(DIRT, 5), stack(DIRT, 1), false, stack(DIRT, 6)),
+            (stack(DIRT, 5), stack(DIRT, 1), true, stack(DIRT, 64)),
+            (stack(DIRT, 64), stack(DIRT, 1), false, stack(DIRT, 64)),
+            (stack(SAND, 5), stack(DIRT, 1), false, stack(DIRT, 1)),
+            (stack(SAND, 5), stack(DIRT, 1), true, stack(DIRT, 64)),
+            (
+                planks("oak", 5),
+                planks("birch", 1),
+                false,
+                planks("birch", 1),
+            ),
+            (None, stack(water, 1), true, stack(water, 1)),
+        ] {
+            let mut held = carried.clone();
+            if let Some(item) = &item {
+                pick_item(item, &mut held, full);
+            }
+            assert_eq!(held, wanted, "{item:?} with {carried:?}, full: {full}");
+        }
     }
 
     #[test]

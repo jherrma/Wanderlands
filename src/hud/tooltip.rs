@@ -1,6 +1,7 @@
 //! The item tooltip (`specification/INTERFACE.md`, Item tooltip): while a
 //! screen with slots is open, a small glass sheet with the name of the item in
-//! the slot under the pointer, the slots of the hotbar included. It follows the
+//! the slot under the pointer, the slots of the hotbar and the item list
+//! included. It follows the
 //! pointer over everything else on the screen and stays inside the window. It
 //! does not show while the pointer carries a stack.
 
@@ -22,6 +23,7 @@ use crate::theme::{Paint, SHEET_CORNER, TextStyle};
 
 use super::hotbar::HOTBAR_LAYER;
 use super::inventory_screen::{FurnaceSlotView, InventoryScreen};
+use super::item_list::ListedItem;
 use super::slots::SlotView;
 
 /// How far the tooltip lies to the right of and below the tip of the pointer
@@ -92,6 +94,7 @@ pub fn show_tooltip(
     used: Option<Res<UsedBlock>>,
     slots: Query<(&SlotView, &RelativeCursorPosition)>,
     furnace_slots: Query<(&FurnaceSlotView, &RelativeCursorPosition)>,
+    listed: Query<(&ListedItem, &RelativeCursorPosition)>,
     windows: Query<&Window, With<PrimaryWindow>>,
     scale: Option<Res<UiScale>>,
     screens: Query<Entity, With<InventoryScreen>>,
@@ -101,6 +104,9 @@ pub fn show_tooltip(
     let in_slot = || -> Option<&ItemStack> {
         if let Some((view, _)) = slots.iter().find(|(_, cursor)| cursor.cursor_over()) {
             return inventory.as_deref()?.get(view.0);
+        }
+        if let Some((item, _)) = listed.iter().find(|(_, cursor)| cursor.cursor_over()) {
+            return Some(&item.0);
         }
         let (view, _) = furnace_slots
             .iter()

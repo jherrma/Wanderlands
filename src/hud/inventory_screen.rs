@@ -6,6 +6,9 @@
 //! differ. The hotbar of the heads-up display stays below the panel and serves
 //! all three ([`super::hotbar`]).
 //!
+//! Beside the inventory, and beside no other screen, stands the item list
+//! ([`super::item_list`]); the two are centred and drawn smaller as one.
+//!
 //! They are in-game overlays: the world goes on behind them and stays visible
 //! around the panel ([`InGameOverlay`]). E opens and closes the inventory
 //! (`crate::inventory`) and closes the other two, which using a workbench or a
@@ -49,6 +52,7 @@ use crate::theme::{CARD_CORNER, Edge, Fill, PANEL_PADDING, Paint, TextStyle, Tin
 
 use super::character::{EquipmentSlot, character_preview, equipment_slot};
 use super::hotbar::{HOTBAR_LAYER, HOTBAR_TOP, HotbarPanel, hotbar_row};
+use super::item_list::{ItemListPanel, ItemListPlugin, LIST_WIDTH, pick_items, spawn_item_list};
 use super::slots::{
     ICON_SIZE, ItemIcons, PLATE_INSET, SLOT_GAP, SLOT_SIZE, SlotIcon, SlotLabel, SlotLabels,
     SlotPictures, SlotView, count_plate, result_slot_frame, show_stack, sized_slot_view,
@@ -125,28 +129,37 @@ const fn row_width(slots: usize) -> f32 {
 /// 1280 by 720.
 const PANEL_ROOM: f32 = 5.0;
 
-/// How large the panel is drawn in a window of the size `window`, in interface
-/// units: 1 for its full size, less when it would not fit in the room above the
-/// hotbar and its bars.
-fn panel_scale(window: Vec2) -> f32 {
+/// The gap between the inventory panel and the item list
+/// (`game-mechanics/INTERFACE.md`, Interface: screens).
+const BESIDE_PANEL: f32 = 12.0;
+
+/// How large panels that take `size` at full size are drawn in a window of the
+/// size `window`, in interface units: 1 for their full size, less when they
+/// would not fit in the room above the hotbar and its bars.
+fn panel_scale(window: Vec2, size: Vec2) -> f32 {
     let room = window - Vec2::new(2.0 * WINDOW_ROOM, 2.0 * PANEL_ROOM + HOTBAR_ROOM);
-    (room / PANEL).min_element().clamp(0.0, 1.0)
+    (room / size).min_element().clamp(0.0, 1.0)
 }
 
-/// Draws the panel of the open screen smaller while it does not fit. Only the
-/// panel: the hotbar and its bars keep their size
+/// The panels of a screen with slots, side by side, and the room they take
+/// together at full size. They are drawn smaller as one.
+#[derive(Component, Debug)]
+struct SidePanels(Vec2);
+
+/// Draws the panels of the open screen smaller while they do not fit. Only the
+/// panels: the hotbar and its bars keep their size
 /// (`specification/INTERFACE.md`, The look).
 fn fit_panel(
     windows: Query<&Window, With<PrimaryWindow>>,
     scale: Option<Res<UiScale>>,
-    mut panels: Query<&mut UiTransform, With<InventoryPanel>>,
+    mut panels: Query<(&SidePanels, &mut UiTransform)>,
 ) {
     let Ok(window) = windows.single() else {
         return;
     };
     let window = window.size() / scale.map_or(1.0, |scale| scale.0);
-    let fits = panel_scale(window);
-    for mut drawn in &mut panels {
+    for (size, mut drawn) in &mut panels {
+        let fits = panel_scale(window, size.0);
         drawn.set_if_neq(UiTransform::from_scale(Vec2::splat(fits)));
     }
 }
@@ -187,7 +200,8 @@ pub struct InventoryScreenPlugin;
 
 impl Plugin for InventoryScreenPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<DropHeldStack>()
+        app.add_plugins(ItemListPlugin)
+            .add_message::<DropHeldStack>()
             .init_resource::<ItemIcons>()
             .add_systems(
                 OnEnter(InGameOverlay::Inventory),
@@ -208,7 +222,13 @@ impl Plugin for InventoryScreenPlugin {
                 Update,
                 (
                     fit_panel.run_if(slots_open),
-                    (click_slots, follow_pointer, show_held_stack, show_tooltip)
+                    (
+                        click_slots,
+                        pick_items,
+                        follow_pointer,
+                        show_held_stack,
+                        show_tooltip,
+                    )
                         .chain()
                         .run_if(slots_open),
                     show_furnace.after(click_slots).run_if(furnace_shown),
@@ -324,6 +344,13 @@ fn spawn_screen(
 ) {
     let figure = pictures.picture("wanderlands:ui/figure");
     let outlines = EquipmentSlot::ALL.map(|slot| (slot, pictures.picture(slot.outline())));
+    let with_list = overlay == InGameOverlay::Inventory;
+    let beside = if with_list {
+        BESIDE_PANEL + LIST_WIDTH
+    } else {
+        0.0
+    };
+    let size = PANEL + Vec2::new(beside, 0.0);
     commands
         .spawn((
             InventoryScreen,
@@ -343,44 +370,51 @@ fn spawn_screen(
         ))
         .with_children(|screen| {
             screen
-                .spawn((
-                    InventoryPanel,
-                    RelativeCursorPosition::default(),
-                    panel_over(Paint::BehindSlots, PANEL.x, px(PANEL.y)),
-                ))
-                .with_children(|panel| {
-                    panel.spawn(panel_head(title, Node::default()));
-                    panel
-                        .spawn(Node {
-                            margin: UiRect::bottom(px(BELOW_TOP_ROW)),
-                            ..row(PARTS_GAP)
-                        })
-                        .with_children(|top| {
-                            top.spawn(column()).with_children(|left| {
-                                left.spawn(part_label(CHARACTER_LABEL));
-                                left.spawn(character_preview(CHARACTER, figure));
-                            });
-                            // The slots have no label: they start where the
-                            // parts beside them do.
-                            top.spawn(Node {
-                                margin: UiRect::top(px(LABEL_ROOM)),
-                                row_gap: px(SLOT_GAP),
-                                ..column()
-                            })
-                            .with_children(|slots| {
-                                for (slot, outline) in outlines {
-                                    slots.spawn(equipment_slot(slot, outline));
-                                }
-                            });
-                            top.spawn(column()).with_children(|right| {
-                                right.spawn(part_label(card_label));
-                                right.spawn(screen_card()).with_children(card);
-                            });
+                .spawn((SidePanels(size), row(BESIDE_PANEL)))
+                .with_children(|panels| {
+                    panels
+                        .spawn((
+                            InventoryPanel,
+                            RelativeCursorPosition::default(),
+                            panel_over(Paint::BehindSlots, PANEL.x, px(PANEL.y)),
+                        ))
+                        .with_children(|panel| {
+                            panel.spawn(panel_head(title, Node::default()));
+                            panel
+                                .spawn(Node {
+                                    margin: UiRect::bottom(px(BELOW_TOP_ROW)),
+                                    ..row(PARTS_GAP)
+                                })
+                                .with_children(|top| {
+                                    top.spawn(column()).with_children(|left| {
+                                        left.spawn(part_label(CHARACTER_LABEL));
+                                        left.spawn(character_preview(CHARACTER, figure));
+                                    });
+                                    // The slots have no label: they start where the
+                                    // parts beside them do.
+                                    top.spawn(Node {
+                                        margin: UiRect::top(px(LABEL_ROOM)),
+                                        row_gap: px(SLOT_GAP),
+                                        ..column()
+                                    })
+                                    .with_children(|slots| {
+                                        for (slot, outline) in outlines {
+                                            slots.spawn(equipment_slot(slot, outline));
+                                        }
+                                    });
+                                    top.spawn(column()).with_children(|right| {
+                                        right.spawn(part_label(card_label));
+                                        right.spawn(screen_card()).with_children(card);
+                                    });
+                                });
+                            // The hotbar is not part of the screen: the one of the
+                            // heads-up display serves it.
+                            panel.spawn(part_label(BACKPACK_LABEL));
+                            spawn_slot_grid(panel, (GRID_COLUMNS, GRID_ROWS), Slot::Grid);
                         });
-                    // The hotbar is not part of the screen: the one of the
-                    // heads-up display serves it.
-                    panel.spawn(part_label(BACKPACK_LABEL));
-                    spawn_slot_grid(panel, (GRID_COLUMNS, GRID_ROWS), Slot::Grid);
+                    if with_list {
+                        spawn_item_list(panels, PANEL.y);
+                    }
                 });
             screen.spawn(carried_stack());
         });
@@ -622,15 +656,15 @@ fn furnace_flame(body: Handle<Image>, core: Handle<Image>) -> impl Bundle {
     )
 }
 
-/// The panels of a screen with slots: its own and the hotbar.
-type IsPanel = Or<(With<InventoryPanel>, With<HotbarPanel>)>;
+/// The panels of a screen with slots: its own, the item list and the hotbar.
+type IsPanel = Or<(With<InventoryPanel>, With<ItemListPanel>, With<HotbarPanel>)>;
 
 /// A click on a slot of the screen: the left or the right mouse button moves
 /// items between that slot and the pointer, and any button takes what the
 /// output slot holds; a left click on the output slot with shift held
 /// crafts as often as the grid allows. A click on a slot of the furnace screen goes to the
 /// used furnace, which decides what its slots take. The slots of the hotbar
-/// work as those of the panel do. A right click outside the panel and the
+/// work as those of the panel do. A right click outside the panels and the
 /// hotbar while the pointer carries a stack asks for the stack to be
 /// dropped.
 #[allow(
@@ -1185,11 +1219,19 @@ mod tests {
     fn the_screens_with_slots_name_their_parts_and_nothing_else() {
         // specification/INTERFACE.md, Inventory screen, Workbench screen and
         // Furnace screen: the title and the labels; no label under the result
-        // slot. The look: no line that says which key closes the screen.
+        // slot. The look: no line that says which key closes the screen. The
+        // item list has its title and its field's hint, and names no item.
         let named: [(InGameOverlay, &[&str]); 3] = [
             (
                 InGameOverlay::Inventory,
-                &["Backpack", "Character", "Inventory", "Quick crafting"],
+                &[
+                    "Backpack",
+                    "Character",
+                    "Inventory",
+                    "Items",
+                    "Quick crafting",
+                    "Search",
+                ],
             ),
             (
                 InGameOverlay::Workbench,
@@ -1222,7 +1264,11 @@ mod tests {
             let mut texts = app
                 .world_mut()
                 .query_filtered::<&Text, Without<SlotLabel>>();
-            let mut shown: Vec<&str> = texts.iter(app.world()).map(|text| text.as_str()).collect();
+            let mut shown: Vec<&str> = texts
+                .iter(app.world())
+                .map(|text| text.as_str())
+                .filter(|text| !text.is_empty())
+                .collect();
             shown.sort_unstable();
             assert_eq!(shown, names, "{screen:?}");
         }
@@ -1456,7 +1502,11 @@ mod tests {
         // specification/INTERFACE.md, Screens with slots: one panel, the same
         // size in the same place, and the parts they share stay where they are;
         // Furnace screen: the result slot is where the workbench has it.
-        // game-mechanics/INTERFACE.md, Interface: screens: 564 by 546.
+        // Inventory screen: the inventory and the item list are centred together,
+        // so there the panel, and all it holds with it, stands further left by
+        // half the room of the list, and nothing else moves.
+        // game-mechanics/INTERFACE.md, Interface: screens: 564 by 546; the list
+        // 288 wide, 12 from the panel.
         use crate::menu::{laid_out_menu, place_of};
         use crate::storage::DataFolder;
         // The same but for the rounding of the numbers, far below a pixel.
@@ -1514,6 +1564,14 @@ mod tests {
                 if size.y == 720.0 {
                     let panel = parts[1].1.map(|(place, _)| place.size());
                     assert_eq!(panel, Some(Vec2::new(564.0, 546.0)), "{screen:?}");
+                }
+                if screen == InGameOverlay::Inventory {
+                    let wide = parts[1].1.map_or(0.0, |(place, _)| place.width());
+                    let further_left = (12.0 + 288.0) / 2.0 * wide / 564.0;
+                    for (place, _) in parts.iter_mut().filter_map(|(_, place)| place.as_mut()) {
+                        place.min.x += further_left;
+                        place.max.x += further_left;
+                    }
                 }
                 let first = first.get_or_insert_with(|| parts.clone());
                 for ((name, place), (_, before)) in parts.iter().zip(first) {

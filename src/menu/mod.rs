@@ -14,7 +14,7 @@ pub mod settings_page;
 pub mod slider;
 pub mod submenu;
 mod switch;
-mod text_field;
+pub(crate) mod text_field;
 pub mod world_list;
 
 use bevy::prelude::*;
