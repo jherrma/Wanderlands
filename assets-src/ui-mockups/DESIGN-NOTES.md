@@ -7,10 +7,13 @@ The goal states are in `specification/INTERFACE.md` and the values in
 
 ## Decisions after review (the drawings were not redrawn for these, except where noted)
 
-- The inventory and the workbench show no label about how to close them: the drawn
-  "E or Esc closes" is not wanted.
-- No label stands under the result slot of the inventory's quick crafting: the drawn
-  "4 planks" is not wanted. As on the workbench, the item's name shows only in the tooltip.
+- The inventory and the workbench show no label about how to close them. The drawings show
+  this.
+- No label stands under the result slot of the inventory's quick crafting. As on the
+  workbench, the item's name shows only in the tooltip. The drawings show this.
+- The inventory and the workbench have no hotbar row of their own and no "Hotbar" label: the
+  hotbar of play stays at the bottom of the screen with the health and hunger bars above it,
+  and the panel is centred in the room above them. The drawings show this.
 - The main menu has no line describing the game: the drawn tagline is not wanted.
 - No screen shows a line about which keys to press: the drawn lines at the foot of the main
   menu, on the submenus ("Esc goes back") and on the opened message area ("Esc closes") are not
@@ -170,10 +173,12 @@ The game's own pixel-grid interface font may replace it; the layout does not dep
   filled, and shows no number. The air bar appears above the hunger bar only while the
   air is not full. The hotbar shows no item name. The crosshair marks the screen centre (see Crosshair and block highlight).
 - **Inventory** (`inventory-*.png`): one wide panel in three columns. Left: the character
-  preview and under it a row of four equipment slots. Middle: the backpack (3 rows of 9) and,
-  under its own label, the hotbar row with the same selected slot as in play. Right: quick
-  crafting, a 2 by 2 grid above an arrow pointing down to the result slot (the name drawn
-  below it is not wanted, see Decisions after review).
+  preview and under it a row of four equipment slots. Middle: the backpack (3 rows of 9).
+  Right: quick crafting, a 2 by 2 grid above an arrow pointing down to the result slot (no
+  name under it). The panel has no hotbar row: the hotbar of play stays at the bottom of the
+  screen, with the health and hunger bars above it, exactly as in `hotbar-*.png`, and the
+  place of the air bar above the hunger bar stays free. The panel is centred in the room
+  above that place.
 - **Workbench** (`crafting-*.png`): one panel, as wide as the backpack plus the panel padding.
   Top row, all three parts equally high (the height of four slots): at the left the character
   preview, drawn as in the inventory (the same figure in the same frosted preview well); next
@@ -181,11 +186,12 @@ The game's own pixel-grid interface font may replace it; the layout does not dep
   top to bottom); then, filling the rest of the row, an inner card with the 3 by 3 grid, an
   arrow and a larger result slot under the label "Result" (no name under it). Below the top row the backpack
   (3 rows of 9) runs across the whole inner width of the panel, its first and last column
-  flush with the panel padding, and the hotbar row sits under it in the same nine columns.
-  Slot size and gaps are the same as in the inventory. The labels "Character", "Crafting",
-  "Backpack" and "Hotbar" stand above their parts. The workbench screen shows no 2 by 2 quick
-  crafting; that grid appears only in the inventory. Mockup sizes: panel 564 by 636, preview
-  118 by 226, crafting card 326 by 226, 10 between the parts of the top row.
+  flush with the panel padding. The panel has no hotbar row: as on the inventory, the hotbar
+  of play and its bars stay at the bottom of the screen and the panel is centred in the room
+  above them. Slot size and gaps are the same as in the inventory. The labels "Character",
+  "Crafting" and "Backpack" stand above their parts. The workbench screen shows no 2 by 2
+  quick crafting; that grid appears only in the inventory. Mockup sizes: panel 564 by 546,
+  preview 118 by 226, crafting card 326 by 226, 10 between the parts of the top row.
 - **Buttons and controls** (`buttons-*.png`): every state listed above, plus three buttons
   placed straight over the world as in a pause menu (back to game, options, save and quit).
 
@@ -306,7 +312,7 @@ All at 1280 by 720; file names end in `-light.png` and `-dark.png`.
    row can be left out until then.
 4. "Backpack", "Quick crafting", "Equipment" and "Character" are label proposals and are not
    yet in `FEATURE-NAMES.md`.
-5. The hotbar key numbers and the "E or Esc closes" hint are proposals. In the tooltip, the
+5. The hotbar key numbers are a proposal. In the tooltip, the
    flip at the screen edge and hiding it while a stack is carried are proposals too.
 6. The values shown in the further screens are examples, not facts: world names, seeds,
    version, percentages, "12 chunks", "70°", the chosen levels, the debug overlay's lines and
