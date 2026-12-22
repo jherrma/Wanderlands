@@ -21,10 +21,11 @@
 use bevy::math::IVec3;
 use bevy::prelude::Resource;
 
-use crate::blocks::breaking::{LAVA_ID, WATER_ID, drop};
-use crate::blocks::kinds::plants::{Plant, PlantDrop, is_passable_plant, placing_replaces};
+use crate::blocks::breaking::{LAVA_ID, WATER_ID, drop_stacks};
+use crate::blocks::kinds::plants::{is_passable_plant, placing_replaces};
 use crate::blocks::kinds::sapling::SAPLING_ID;
 use crate::blocks::kinds::torch;
+use crate::blocks::state::BlockStates;
 use crate::fire::FIRE_ID;
 use crate::items::stack::ItemStack;
 
@@ -185,33 +186,26 @@ fn drop_roll(now: u64, pos: IVec3) -> u64 {
     z ^ (z >> 31)
 }
 
-/// What the block `id` drops when water sweeps it away: the same as when
-/// the player breaks it by hand (`specification/FLUIDS.md`). `roll` decides
-/// a drop that goes by chance.
-pub fn swept_drop(id: &str, roll: u64) -> Option<(&'static str, u32)> {
-    if let Some(plant) = Plant::from_id(id) {
-        return match plant.drops(None, roll) {
-            PlantDrop::Item(item, count) => Some((item, count)),
-            PlantDrop::Nothing => None,
-        };
-    }
+/// What the block `id` in the states `states` drops when water sweeps it
+/// away: the same as when the player breaks it by hand
+/// (`specification/FLUIDS.md`), so a crop gives what its growth stage gives.
+/// `roll` decides a drop that goes by chance.
+fn swept_drops(id: &str, states: &BlockStates, roll: u64) -> Vec<ItemStack> {
     if id == SAPLING_ID {
-        return Some((SAPLING_ID, 1));
+        return vec![ItemStack::new(SAPLING_ID, 1)];
     }
-    if id == FIRE_ID {
-        return None;
-    }
-    drop(id, None)
+    drop_stacks(id, states, None, roll)
 }
 
 /// Water of `level` flows into the open place `pos`: a block there is swept
-/// away and drops its item. Returns whether the water was put there.
+/// away and drops its items. Returns whether the water was put there.
 fn flow_into(world: &mut (impl FluidWorld + ?Sized), pos: IVec3, level: u8, now: u64) -> bool {
     if let Some(id) = world.block_id(pos)
         && id != WATER_ID
-        && let Some((item, count)) = swept_drop(id, drop_roll(now, pos))
     {
-        world.drop_item(pos, ItemStack::new(item, count));
+        for stack in swept_drops(id, &world.block_states(pos), drop_roll(now, pos)) {
+            world.drop_item(pos, stack);
+        }
     }
     world.replace(pos, Some(WATER_ID), Some(level))
 }
@@ -282,7 +276,9 @@ mod tests {
 
     use super::*;
     use crate::blocks::access::BlockAccess;
+    use crate::blocks::kinds::crops::{self, Crop, GROWN_STAGE, WHEAT_ID};
     use crate::blocks::kinds::leaves;
+    use crate::blocks::kinds::plants::WHEAT_SEEDS_ID;
     use crate::fluids::MOST_ROUNDS;
 
     /// Wakes the water next to every changed place, until no place is left
@@ -321,6 +317,7 @@ mod tests {
     struct TestWorld {
         blocks: HashMap<IVec3, String>,
         levels: HashMap<IVec3, u8>,
+        states: HashMap<IVec3, BlockStates>,
         changed: BTreeSet<(i32, i32, i32)>,
         items: Vec<(IVec3, String, u32)>,
     }
@@ -368,6 +365,10 @@ mod tests {
     impl BlockAccess for TestWorld {
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             self.blocks.get(&pos).map(String::as_str)
+        }
+
+        fn block_states(&self, pos: IVec3) -> BlockStates {
+            self.states.get(&pos).cloned().unwrap_or_default()
         }
 
         fn holds(&self, pos: IVec3) -> bool {
@@ -627,6 +628,44 @@ mod tests {
         run(&mut world, &mut water, SETTLE);
         assert_eq!(world.water(sapling), Some(3));
         assert_eq!(world.items, vec![(sapling, SAPLING_ID.to_owned(), 1)]);
+    }
+
+    #[test]
+    fn a_crop_that_water_sweeps_away_drops_what_its_stage_gives_by_hand() {
+        // specification/FLUIDS.md, Water sweeps small blocks away; the
+        // counts are in game-mechanics/CROPS.md, Crops.
+        let source = IVec3::new(0, 1, 0);
+        let place = source + IVec3::X * 2;
+        let swept = |crop: Crop, stage: u8| {
+            let mut world = poured(source);
+            world.made(place, crop.id(), None);
+            world.states.insert(place, crops::stage_states(stage));
+            run(&mut world, &mut Water::default(), SETTLE);
+            assert_eq!(world.water(place), Some(2), "{crop:?} is swept away");
+            world.items
+        };
+        let count = |items: &[(IVec3, String, u32)], id: &str| -> u32 {
+            let of_id = items
+                .iter()
+                .filter(|(pos, item, _)| *pos == place && item == id);
+            of_id.map(|(_, _, count)| count).sum()
+        };
+
+        let wheat = swept(Crop::Wheat, GROWN_STAGE);
+        assert_eq!(wheat.len(), 2, "{wheat:?}");
+        assert!(
+            (2..=3).contains(&count(&wheat, WHEAT_SEEDS_ID)),
+            "{wheat:?}"
+        );
+        assert!((2..=3).contains(&count(&wheat, WHEAT_ID)), "{wheat:?}");
+        let unripe = swept(Crop::Wheat, GROWN_STAGE - 1);
+        assert_eq!(unripe, [(place, WHEAT_SEEDS_ID.to_owned(), 1)]);
+        for crop in [Crop::Potato, Crop::Carrot] {
+            let grown = swept(crop, GROWN_STAGE);
+            assert_eq!(grown.len(), 1, "{grown:?}");
+            assert!((3..=4).contains(&count(&grown, crop.planted_item())));
+            assert_eq!(swept(crop, GROWN_STAGE - 1), [], "{crop:?} not grown");
+        }
     }
 
     #[test]
