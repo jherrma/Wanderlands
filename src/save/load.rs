@@ -587,6 +587,7 @@ mod tests {
     use crate::modes::GameMode;
     use crate::player::hunger::PlayerHunger;
     use crate::player::movement::Body;
+    use crate::player::poisoning::Poisoning;
     use crate::save::chunk::tests::sample_chunk;
     use crate::save::compress::compress;
     use crate::save::file::{INDEX_ENTRY, METADATA_ENTRY, chunk_entry, write_world};
@@ -1639,6 +1640,28 @@ mod tests {
 
         leave_and_reopen(&mut app, &folder);
         assert_eq!(the_vitals(&mut app), vec![(health, hunger)]);
+    }
+
+    // specification/WORLD.md, Saves (saved worlds load back exactly as they
+    // were saved, the player included): leaving and coming back neither
+    // cures poisoning nor starts its draws over.
+    #[test]
+    fn a_saved_world_reopens_with_the_players_poisoning() {
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player(&folder);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let saved = Poisoning { left: 60, meals: 3 };
+        let mut players = app.world_mut().query::<&mut Poisoning>();
+        for mut poisoning in players.iter_mut(app.world_mut()) {
+            *poisoning = saved;
+        }
+        save(&mut app);
+
+        leave_and_reopen(&mut app, &folder);
+        let mut players = app.world_mut().query::<&Poisoning>();
+        let found: Vec<_> = players.iter(app.world()).copied().collect();
+        assert_eq!(found, [saved]);
     }
 
     /// A new player's health and hunger (specification/FOOD-AND-HUNGER.md:
