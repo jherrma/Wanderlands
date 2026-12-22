@@ -10,7 +10,8 @@
 //! item that is not a placeable block places nothing. In survival mode
 //! placing uses up one item of the block; in creative mode it uses up none
 //! (`specification/GAME-MODES.md`). A flower is placed only on soil
-//! (`specification/BLOCKS.md`, Plants). A torch is set on the top or a side
+//! and a sapling only on a grass block or dirt (`specification/BLOCKS.md`,
+//! Plants; Sapling). A torch is set on the top or a side
 //! of a block that stops the player, never under one, and takes the side it is
 //! set on as a state; a torch put into water is destroyed into a torch item
 //! (`specification/BLOCKS.md`, Torch). A placed furnace shows its front to
@@ -398,8 +399,9 @@ pub(super) fn place_pointed<G: BlockEditor>(
         }
         return;
     }
-    // A plant is placed only on the ground it stands on: a flower on soil
-    // (`specification/BLOCKS.md`, Plants).
+    // A plant is placed only on the ground it stands on: a flower on soil,
+    // a sapling on a grass block or dirt (`specification/BLOCKS.md`, Plants;
+    // Sapling).
     if let Some(plant) = Plant::from_id(&block_id)
         && !world
             .block_id(target - IVec3::Y)

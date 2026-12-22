@@ -7,8 +7,8 @@
 //! Logs, planks and leaves break by their id alone: their tree type changes
 //! only their look, not their breaking time or what they give (issue #522).
 //! A broken log or planks block gives the item of its kind in the block's
-//! tree type ([`drop_stack`]). Kinds whose rules need a state the
-//! world does not keep yet (saplings, wooden stairs, the facing of stairs,
+//! tree type, and so does a sapling ([`drop_stack`]). Kinds whose rules need a
+//! state the world does not keep yet (wooden stairs, the facing of stairs,
 //! the growth of plants) are not answered here yet: they never break and
 //! cannot be placed until the world holds their state.
 
@@ -64,8 +64,7 @@ pub fn break_time(id: &str, tool: Option<Tool>, mode: GameMode) -> Option<Durati
         Family::Leaves => Some(leaves::break_time(tool, mode)),
         Family::Plant(plant) => plant.break_time(tool, mode),
         Family::Torch => Some(torch::break_time(tool, mode)),
-        Family::Sapling
-        | Family::WoodenStairs
+        Family::WoodenStairs
         | Family::StoneStairs
         | Family::Bedrock
         | Family::Cloud
@@ -103,10 +102,10 @@ fn family_drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
         // Logs and planks give one of themselves to the hand and every tool
         // (`WoodBlock::drops`).
         Family::Wood(wood) => Some((wood.id(), 1)),
-        // A flower gives itself. The drop of high grass goes by chance and
-        // is given only by [`drop_stack`], which is handed the roll; grass
-        // gives nothing.
-        Family::Plant(Plant::Flower(flower)) => Some((Plant::Flower(flower).id(), 1)),
+        // A flower and a sapling give themselves. The drop of high grass goes
+        // by chance and is given only by [`drop_stack`], which is handed the
+        // roll; grass gives nothing.
+        Family::Plant(plant @ (Plant::Flower(_) | Plant::Sapling)) => Some((plant.id(), 1)),
         // What the scissors get from leaves goes by chance and is given only
         // by [`drop_stacks`]. A broken furnace gives itself and its contents,
         // which the furnace's own store hands out. Broken glass gives
@@ -115,7 +114,6 @@ fn family_drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
         | Family::Glass
         | Family::Leaves
         | Family::Furnace
-        | Family::Sapling
         | Family::WoodenStairs
         | Family::StoneStairs
         | Family::Bedrock
@@ -130,25 +128,25 @@ fn family_drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
 
 /// What breaking the block `id` in the states `states` with `tool` gives,
 /// as a stack, or `None` when it gives nothing. `roll` is 64 random bits
-/// for a drop that goes by chance, as that of high grass. A log or planks
-/// block gives the item of its own tree type (`specification/ITEMS.md`,
-/// Wood and planks); its orientation is a state of the placed block only.
-/// Every other item has no state.
+/// for a drop that goes by chance, as that of high grass. A log, planks or
+/// sapling block gives the item of its own tree type (`specification/ITEMS.md`,
+/// Wood and planks; Saplings); a log's orientation is a state of the placed
+/// block only. Every other item has no state.
 pub fn drop_stack(
     id: &str,
     states: &BlockStates,
     tool: Option<Tool>,
     roll: u64,
 ) -> Option<ItemStack> {
-    if let Some(plant) = Plant::from_id(id) {
-        return match plant.drops(tool, roll) {
-            PlantDrop::Item(item, count) => Some(ItemStack::new(item, count)),
-            PlantDrop::Nothing => None,
-        };
-    }
-    let (item, count) = drop(id, tool)?;
+    let plant = Plant::from_id(id);
+    let (item, count) = match plant.map(|plant| plant.drops(tool, roll)) {
+        Some(PlantDrop::Item(item, count)) => (item, count),
+        Some(PlantDrop::Nothing) => return None,
+        None => drop(id, tool)?,
+    };
     let stack = ItemStack::new(item, count);
-    let tree = WoodKind::from_id(id).and_then(|_| states.get(TREE_TYPE));
+    let has_tree = WoodKind::from_id(id).is_some() || plant == Some(Plant::Sapling);
+    let tree = states.get(TREE_TYPE).filter(|_| has_tree);
     match tree.map(|tree| BlockStates::new().with(TREE_TYPE, tree)) {
         Some(Ok(item_states)) => Some(stack.with_states(item_states)),
         _ => Some(stack),
@@ -205,7 +203,6 @@ pub fn is_placeable(id: &str) -> bool {
         Family::Door => true,
         Family::Bed
         | Family::Leaves
-        | Family::Sapling
         | Family::WoodenStairs
         | Family::StoneStairs
         | Family::Cloud
@@ -268,7 +265,6 @@ pub fn face_texture(id: &str, face: Face) -> Option<String> {
         // Their look follows their tree type: see [`block_face_texture`].
         Family::Wood(_)
         | Family::Leaves
-        | Family::Sapling
         | Family::WoodenStairs
         | Family::Water
         | Family::Lava
@@ -534,7 +530,7 @@ mod tests {
     }
 
     #[test]
-    fn grass_high_grass_and_flowers_break_at_once_in_both_modes() {
+    fn every_plant_breaks_at_once_in_both_modes() {
         // game-mechanics/BREAKING-TIMES.md, rows "Grass, sapling, torch" and
         // "High grass, flowers": at once, with anything.
         for plant in Plant::ALL {
@@ -546,6 +542,22 @@ mod tests {
                         "{plant:?} with {tool:?} in {mode:?}"
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn a_broken_sapling_gives_one_sapling_of_its_own_tree_type() {
+        // specification/BLOCKS.md, Soft blocks give their drop by hand and
+        // Tree type rule; game-mechanics/BLOCKS.md, Blocks: drops and tools.
+        for tree in TreeType::ALL {
+            let states = tree_states(tree.state_value());
+            for tool in every_breaker() {
+                assert_eq!(
+                    drop_stack(SAPLING_ID, &states, tool, 0),
+                    Some(ItemStack::new(SAPLING_ITEM_ID, 1).with_states(states.clone())),
+                    "{tree:?} with {tool:?}"
+                );
             }
         }
     }

@@ -1,6 +1,6 @@
-//! Grass, high grass (issue #130) and the small flowers of the plains (issue
-//! #512): small passable plants. Their ids, names, properties, drops,
-//! breaking times and textures.
+//! Grass, high grass (issue #130), the small flowers of the plains (issue
+//! #512), the crops and the sapling: small passable plants. Their ids, names,
+//! properties, drops, breaking times and textures.
 //!
 //! The block registry (issue #14) is not on `main` yet, so these kinds are a
 //! small table here, beside the tables of `blocks`, `stone` and `wood`, whose
@@ -24,7 +24,8 @@ use crate::items::tools::Tool;
 
 use super::air::AIR_ID;
 use super::crops::Crop;
-use super::sapling::SAPLING_ID;
+use super::sapling::{SAPLING_ID, Sapling};
+use crate::blocks::tree_type::TreeType;
 use crate::modes::GameMode;
 
 /// The item id of wheat seeds. Item ids are open in the game spec
@@ -118,7 +119,17 @@ pub enum Plant {
     /// A potato, carrot or wheat crop; its growth stage is a state
     /// ([`super::crops`]).
     Crop(Crop),
+    /// The sapling of every tree type; the tree type is a state
+    /// ([`super::sapling`]).
+    Sapling,
 }
+
+/// The sapling whose tree type is not known here: oak, as whatever is given no
+/// tree type (`specification/BLOCKS.md`, Trees: Oak). The saplings differ only
+/// in their name and look.
+const OAK_SAPLING: Sapling = Sapling {
+    tree: TreeType::Oak,
+};
 
 /// What breaking a plant gives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,9 +141,9 @@ pub enum PlantDrop {
 }
 
 impl Plant {
-    /// Every plant kind: grass, high grass, every small flower and the
-    /// crops.
-    pub const ALL: [Plant; 14] = [
+    /// Every plant kind: grass, high grass, every small flower, the
+    /// crops and the sapling.
+    pub const ALL: [Plant; 15] = [
         Plant::Grass,
         Plant::HighGrass,
         Plant::Flower(Flower::Dandelion),
@@ -147,6 +158,7 @@ impl Plant {
         Plant::Crop(Crop::Potato),
         Plant::Crop(Crop::Carrot),
         Plant::Crop(Crop::Wheat),
+        Plant::Sapling,
     ];
 
     /// The full id, `namespace:kind:descriptor` (`game-mechanics/BLOCKS.md`, Blocks: ids
@@ -165,6 +177,7 @@ impl Plant {
             Plant::Flower(Flower::OxeyeDaisy) => "wanderlands:block:oxeye_daisy",
             Plant::Flower(Flower::Cornflower) => "wanderlands:block:cornflower",
             Plant::Crop(crop) => crop.id(),
+            Plant::Sapling => SAPLING_ID,
         }
     }
 
@@ -185,6 +198,7 @@ impl Plant {
             Plant::HighGrass => "high grass",
             Plant::Flower(flower) => flower.name(),
             Plant::Crop(crop) => crop.name(),
+            Plant::Sapling => OAK_SAPLING.name(),
         }
     }
 
@@ -207,6 +221,8 @@ impl Plant {
             // A crop's look follows its growth stage; with none, it is
             // just planted.
             Plant::Crop(crop) => crop.texture(0),
+            // A sapling's look follows its tree type.
+            Plant::Sapling => OAK_SAPLING.texture(),
         }
     }
 
@@ -224,21 +240,21 @@ impl Plant {
     }
 
     /// Placing a block in the place of grass or high grass removes the
-    /// plant; a flower keeps its place (`game-mechanics/BLOCKS.md`, Blocks:
-    /// properties, Blocks: plants). Whether a crop is replaceable is open
+    /// plant; a flower and a sapling keep their place
+    /// (`game-mechanics/BLOCKS.md`, Blocks: properties, Blocks: plants). Whether a crop is replaceable is open
     /// there, so a crop keeps its place, and a misplaced block does not
     /// destroy a field.
     pub fn is_replaceable(self) -> bool {
-        !matches!(self, Plant::Flower(_) | Plant::Crop(_))
+        matches!(self, Plant::Grass | Plant::HighGrass)
     }
 
     /// Whether the player can place it: a flower can be placed
-    /// (`specification/BLOCKS.md`, Plants); for grass and high grass the game
-    /// spec leaves it open, so `None` (`game-mechanics/BLOCKS.md`, Blocks:
-    /// properties).
+    /// (`specification/BLOCKS.md`, Plants) and so can a sapling
+    /// (`game-mechanics/BLOCKS.md`, Blocks: properties); for grass and high
+    /// grass the same table leaves it open, so `None`.
     pub fn is_placeable(self) -> Option<bool> {
         match self {
-            Plant::Flower(_) => Some(true),
+            Plant::Flower(_) | Plant::Sapling => Some(true),
             Plant::Grass | Plant::HighGrass => None,
             // A crop is planted from its produce or seeds, never placed as
             // a block item (`specification/BLOCKS.md`, Crops).
@@ -265,14 +281,17 @@ impl Plant {
     /// one wheat seeds when its top bit is clear, so with a chance of exactly
     /// one half, and nothing otherwise (`game-mechanics/CROPS.md`, Crops).
     /// Grass drops nothing (`game-mechanics/BLOCKS.md`, Blocks: plants); a
-    /// flower drops itself (`specification/BLOCKS.md`, Plants).
+    /// flower drops itself (`specification/BLOCKS.md`, Plants), and so does a
+    /// sapling.
     pub fn drops(self, tool: Option<Tool>, roll: u64) -> PlantDrop {
         let _ = tool;
         match self {
             Plant::Grass => PlantDrop::Nothing,
             Plant::HighGrass if roll >> 63 == 0 => PlantDrop::Item(WHEAT_SEEDS_ID, 1),
             Plant::HighGrass => PlantDrop::Nothing,
-            Plant::Flower(_) => PlantDrop::Item(crate::ids::item_of_defined_block(self.id()), 1),
+            Plant::Flower(_) | Plant::Sapling => {
+                PlantDrop::Item(crate::ids::item_of_defined_block(self.id()), 1)
+            }
             // Without its growth stage a crop counts as just planted; the
             // player's breaking reads the stage ([`super::crops::Crop::drops`]).
             Plant::Crop(Crop::Wheat) => PlantDrop::Item(WHEAT_SEEDS_ID, 1),
@@ -292,12 +311,13 @@ pub const SOIL_IDS: [&str; 3] = [
 impl Plant {
     /// Whether it can stand on the block `ground`: on soil only
     /// (`specification/BLOCKS.md`, Plants: a flower stands only on soil;
-    /// grass grows on a grass block).
+    /// grass grows on a grass block; Sapling: on a grass block or dirt).
     pub fn stands_on(self, ground: &str) -> bool {
         match self {
             Plant::Flower(_) => SOIL_IDS.contains(&ground),
             Plant::Grass | Plant::HighGrass => ground == "wanderlands:block:grass_block",
             Plant::Crop(crop) => crop.stands_on(ground),
+            Plant::Sapling => OAK_SAPLING.can_be_planted_on(ground),
         }
     }
 }
@@ -310,14 +330,10 @@ pub fn placing_replaces(id: &str) -> bool {
 }
 
 /// Whether the block `id` is a small passable plant: grass, high grass, a
-/// flower or a sapling (`game-mechanics/BLOCKS.md`, Blocks: properties,
+/// flower, a crop or a sapling (`game-mechanics/BLOCKS.md`, Blocks: properties,
 /// Solid or passable). Any other id, an unknown one included, is not.
 pub fn is_passable_plant(id: &str) -> bool {
-    match Plant::from_id(id) {
-        Some(plant) => !plant.is_solid(),
-        // Every sapling is a small passable plant (`Sapling::is_solid`).
-        None => id == SAPLING_ID,
-    }
+    Plant::from_id(id).is_some_and(|plant| !plant.is_solid())
 }
 
 #[cfg(test)]

@@ -18,6 +18,7 @@ use crate::blocks::kinds::fence;
 use crate::blocks::kinds::furnace;
 use crate::blocks::kinds::leaves::{self, Leaves};
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
+use crate::blocks::kinds::sapling::SAPLING_ID;
 use crate::blocks::kinds::snow;
 use crate::blocks::kinds::stairs::{Facing, Stairs};
 use crate::blocks::kinds::torch::Mount;
@@ -434,9 +435,9 @@ impl DrawnWorld for MadeWorld {
                 let look = Crop::from_id(id).map(|crop| crop.texture(crops::stage(states)));
                 (look.map(str::to_owned), None)
             }
-            (Some(TILLED_DIRT_ID), _) => {
+            (Some(id @ (TILLED_DIRT_ID | SAPLING_ID)), _) => {
                 let face = face_of(normal);
-                (block_face_texture(TILLED_DIRT_ID, states, face), None)
+                (block_face_texture(id, states, face), None)
             }
             _ => (self.texture(pos, face_of(normal)), None),
         }
@@ -450,6 +451,7 @@ impl DrawnWorld for MadeWorld {
             || id == furnace::FURNACE_ID
             || id == door::ID
             || id == TILLED_DIRT_ID
+            || id == SAPLING_ID
             || Crop::from_id(id).is_some()
     }
 
@@ -612,8 +614,10 @@ impl DrawnWorld for MadeWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocks::kinds::sapling::Sapling;
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::blocks::kinds::torch::ID as TORCH_ID;
+    use crate::blocks::state::tree_states;
     use crate::world::block_world::CHUNK_WIDTH;
     use crate::worldgen::WorldSeed;
 
@@ -727,6 +731,28 @@ mod tests {
             let (look, _) = DrawnWorld::face_look(&world, pos, IVec3::X);
             assert_eq!(look.as_deref(), Some(plant.texture()), "{plant:?}");
         }
+    }
+
+    #[test]
+    fn a_sapling_shows_the_picture_of_its_tree_type_and_its_shape_is_that_picture() {
+        // specification/BLOCKS.md, Trees: Tree type rule: each sapling looks
+        // like its tree; specification/CONTROLS.md, Block highlight and
+        // crosshair: a sapling is outlined by its own shape.
+        let mut world = world();
+        let at = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
+        assert!(world.look_follows_states(SAPLING_ID));
+        let mut looks = std::collections::BTreeSet::new();
+        for sapling in Sapling::all() {
+            let states = tree_states(sapling.tree.state_value());
+            assert!(world.set_block_with_states(at, SAPLING_ID, &states).is_ok());
+            let picture = sapling.texture().to_owned();
+            let (look, _) = DrawnWorld::face_look(&world, at, IVec3::X);
+            assert_eq!(look.as_ref(), Some(&picture), "{sapling:?}");
+            assert_eq!(Ground::shape(&world, at), Shape::Crossed(picture));
+            assert!(DrawnWorld::see_through(&world, at), "{sapling:?}");
+            looks.insert(DrawnWorld::look_state(&world, at));
+        }
+        assert_eq!(looks.len(), 4, "drawing tells the four apart");
     }
 
     #[test]

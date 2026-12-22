@@ -18,7 +18,6 @@ use crate::blocks::kinds::furnace::FURNACE_ID;
 use crate::blocks::kinds::glass;
 use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::plants::Plant;
-use crate::blocks::kinds::sapling::SAPLING_ID;
 use crate::blocks::kinds::snow;
 use crate::blocks::kinds::stairs::Stairs;
 use crate::blocks::kinds::stone::{self, StoneDef};
@@ -50,9 +49,8 @@ pub enum Family {
     /// Logs and planks; the tree type is a state.
     Wood(WoodKind),
     Leaves,
-    /// Grass, high grass and the flowers.
+    /// Grass, high grass, the flowers, the crops and the sapling.
     Plant(Plant),
-    Sapling,
     /// The torch, set on the top or a side of a block.
     Torch,
     WoodenStairs,
@@ -98,7 +96,6 @@ pub fn family(id: &str) -> Family {
         glass::ID => Family::Glass,
         snow::SNOW_ID => Family::Snow,
         snow::SNOW_BLOCK_ID => Family::SnowBlock,
-        SAPLING_ID => Family::Sapling,
         torch::ID => Family::Torch,
         FURNACE_ID => Family::Furnace,
         Stairs::WOODEN_ID => Family::WoodenStairs,
@@ -154,7 +151,6 @@ mod tests {
             (snow::SNOW_ID, Family::Snow),
             (snow::SNOW_BLOCK_ID, Family::SnowBlock),
             (leaves::ID, Family::Leaves),
-            (SAPLING_ID, Family::Sapling),
             (torch::ID, Family::Torch),
             (Stairs::WOODEN_ID, Family::WoodenStairs),
             (Stairs::STONE_ID, Family::StoneStairs),

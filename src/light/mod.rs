@@ -16,10 +16,11 @@
 //!
 //! Left open by the game spec, and so not here: how much water and leaves,
 //! which let light pass in part, dim it beyond its drop with distance
-//! (issue #109; here they dim it no more than air), and whether snow, lava,
-//! saplings, crops, fire, the bed, the fence, the fence gate, stairs and
-//! tilled dirt let it pass (`game-mechanics/BLOCKS.md`, Blocks: properties,
-//! open questions; here they do not). Light from the sky is issue #189.
+//! (issue #109; here they dim it no more than air), whether snow, lava, fire,
+//! the bed, the fence, the fence gate, stairs and tilled dirt let it pass
+//! (`game-mechanics/BLOCKS.md`, Blocks: properties, open questions; here they
+//! do not), and whether saplings and crops do (the same questions; here they
+//! do, as grass and flowers). Light from the sky is issue #189.
 
 use bevy::math::IVec3;
 

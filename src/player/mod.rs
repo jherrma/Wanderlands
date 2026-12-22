@@ -2048,6 +2048,96 @@ mod tests {
         }
     }
 
+    /// The block of the ground that `look_at` points at from above, and the
+    /// place on it.
+    const PLANTING_GROUND: IVec3 = IVec3::new(2, 64, 0);
+    const PLANTING_PLACE: IVec3 = IVec3::new(2, 65, 0);
+
+    fn birch_saplings(count: u32) -> ItemStack {
+        ItemStack::new("wanderlands:item:sapling", count)
+            .with_states(crate::blocks::state::tree_states("birch"))
+    }
+
+    /// The player with 3 birch saplings, after a right click on the top of
+    /// `ground`.
+    fn sapling_used_on(mode: GameMode, ground: &str) -> App {
+        let mut app = app_in_the_yard(mode, yard_with(PLANTING_GROUND, ground));
+        holding(&mut app, &[(0, birch_saplings(3))], 0);
+        look_at(&mut app, PLANTING_GROUND);
+        right_click(&mut app);
+        app
+    }
+
+    #[test]
+    fn a_sapling_is_planted_on_a_grass_block_or_dirt_and_keeps_its_tree_type() {
+        // specification/BLOCKS.md, Sapling: placed on a grass block or dirt;
+        // creative uses nothing up (specification/GAME-MODES.md).
+        for ground in ["wanderlands:block:grass_block", "wanderlands:block:dirt"] {
+            for (mode, left) in [(GameMode::Survival, 2), (GameMode::Creative, 3)] {
+                let app = sapling_used_on(mode, ground);
+                assert_eq!(
+                    block(&app, PLANTING_PLACE).as_deref(),
+                    Some("wanderlands:block:sapling"),
+                    "{ground} in {mode:?}"
+                );
+                let states = app.world().resource::<Yard>().block_states(PLANTING_PLACE);
+                assert_eq!(states.get(crate::blocks::state::TREE_TYPE), Some("birch"));
+                assert_eq!(hotbar_slot(&app, 0), Some(birch_saplings(left)));
+            }
+        }
+    }
+
+    #[test]
+    fn a_sapling_is_not_planted_on_other_ground_and_none_is_used_up() {
+        // specification/BLOCKS.md, Sapling: on a grass block or dirt.
+        for ground in [
+            "wanderlands:block:stone",
+            "wanderlands:block:sand",
+            TILLED_DIRT,
+        ] {
+            let app = sapling_used_on(GameMode::Survival, ground);
+            assert_eq!(block(&app, PLANTING_PLACE), None, "{ground}");
+            assert_eq!(hotbar_slot(&app, 0), Some(birch_saplings(3)), "{ground}");
+        }
+    }
+
+    #[test]
+    fn a_planted_sapling_breaks_at_once_by_hand_and_gives_its_own_sapling() {
+        // game-mechanics/BREAKING-TIMES.md, row "Grass, sapling, torch".
+        let mut app = sapling_used_on(GameMode::Survival, "wanderlands:block:dirt");
+        look_at(&mut app, PLANTING_PLACE);
+        hold_left(&mut app, 1);
+        assert_eq!(
+            block(&app, PLANTING_PLACE),
+            None,
+            "broken on the first tick"
+        );
+        let broken = broken(&app);
+        assert_eq!(broken.len(), 1, "one block broken");
+        assert_eq!(broken[0].drops, vec![birch_saplings(1)]);
+    }
+
+    #[test]
+    fn a_sapling_breaks_with_the_block_under_it_and_gives_its_own_sapling() {
+        // game-mechanics/BLOCKS.md, Blocks: plants: a plant needs the block
+        // under it.
+        let mut yard = yard_with(AHEAD, "wanderlands:block:dirt");
+        let above = AHEAD + IVec3::Y;
+        yard.set(above, Some("wanderlands:block:sapling"));
+        yard.states
+            .insert(above, crate::blocks::state::tree_states("birch"));
+        let mut app = app_in_the_yard(GameMode::Survival, yard);
+        look_east(&mut app);
+        hold_left(&mut app, ticks_of(750));
+        assert_eq!(block(&app, AHEAD), None);
+        assert_eq!(block(&app, above), None);
+        let broken = broken(&app);
+        assert!(
+            broken.iter().any(|one| one.drops == [birch_saplings(1)]),
+            "{broken:?}"
+        );
+    }
+
     #[test]
     fn wheat_seeds_used_on_tilled_dirt_grow_into_a_planted_wheat_crop() {
         // specification/BLOCKS.md, Crops: wheat is planted from wheat seeds

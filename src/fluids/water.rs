@@ -23,7 +23,6 @@ use bevy::prelude::Resource;
 
 use crate::blocks::breaking::{LAVA_ID, WATER_ID, drop_stacks};
 use crate::blocks::kinds::plants::{is_passable_plant, placing_replaces};
-use crate::blocks::kinds::sapling::SAPLING_ID;
 use crate::blocks::kinds::torch;
 use crate::blocks::state::BlockStates;
 use crate::fire::FIRE_ID;
@@ -191,9 +190,6 @@ fn drop_roll(now: u64, pos: IVec3) -> u64 {
 /// (`specification/FLUIDS.md`), so a crop gives what its growth stage gives.
 /// `roll` decides a drop that goes by chance.
 fn swept_drops(id: &str, states: &BlockStates, roll: u64) -> Vec<ItemStack> {
-    if id == SAPLING_ID {
-        return vec![ItemStack::new(SAPLING_ID, 1)];
-    }
     drop_stacks(id, states, None, roll)
 }
 
@@ -279,6 +275,7 @@ mod tests {
     use crate::blocks::kinds::crops::{self, Crop, GROWN_STAGE, WHEAT_ID};
     use crate::blocks::kinds::leaves;
     use crate::blocks::kinds::plants::WHEAT_SEEDS_ID;
+    use crate::blocks::kinds::sapling::{SAPLING_ID, SAPLING_ITEM_ID};
     use crate::fluids::MOST_ROUNDS;
 
     /// Wakes the water next to every changed place, until no place is left
@@ -627,7 +624,7 @@ mod tests {
         let mut water = Water::default();
         run(&mut world, &mut water, SETTLE);
         assert_eq!(world.water(sapling), Some(3));
-        assert_eq!(world.items, vec![(sapling, SAPLING_ID.to_owned(), 1)]);
+        assert_eq!(world.items, vec![(sapling, SAPLING_ITEM_ID.to_owned(), 1)]);
     }
 
     #[test]
