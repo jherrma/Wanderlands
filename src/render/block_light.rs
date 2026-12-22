@@ -14,12 +14,15 @@
 //!
 //! The light from blocks (issue #219), which torches, a burning furnace,
 //! lava and fire give, comes with each corner of a face from the drawing of
-//! the land (`super::flat_world`). A face lit by both the sky and blocks is
-//! as bright as the brighter of the two lights
+//! the land (`super::flat_world`), and so does how much of the light of the
+//! sky is lost on the way to the face, under a roof or in a cave (issue
+//! #189). The time of day comes with the light of the sky around
+//! (`super::sun`), so no face is drawn again as the day goes on. A face lit
+//! by both the sky and blocks is as bright as the brighter of the two lights
 //! (`specification/BLOCKS.md`, Light).
 //!
 //! Water, lava and fire keep the engine's material: water is see-through,
-//! and lava and fire are not lit at all.
+//! and lava and fire are not lit at all. So do creatures and dropped items.
 
 use bevy::{
     asset::uuid_handle,
@@ -104,9 +107,31 @@ const FULL_SKY_LIGHT: f32 = {FULL_SKY_LIGHT};
 // art: the tint is judged on screen.
 const BLOCK_LIGHT_COLOUR: vec3<f32> = vec3<f32>(1.06, 0.99, 0.88);
 
-// The light from blocks on a face, as bright as `share` of the full
-// daylight on a face turned towards the sun, the same from every side.
-fn light_from_blocks(input: PbrInput, share: f32) -> vec3<f32> {
+// How bright a face shows at light level 0, as a share of full daylight:
+// half as bright as at block light level 1, so that the blocks of a closed
+// cave can just be made out (`game-mechanics/LIGHT.md`, Light). Placeholder
+// art: judged on screen.
+const DARKEST: f32 = 0.03;
+
+// The brightest light level.
+const BRIGHTEST: f32 = {BRIGHTEST};
+
+// The share of the open sky's light that reaches a face, where the light of
+// the sky lost `lost` of all light levels on the way to it
+// (`game-mechanics/LIGHT.md`, Light sources). The level of the open sky now,
+// as a share of the brightest, comes as the alpha of the light of the sky
+// around, times its brightness as its other parts (`super::sun`).
+fn share_of_open_sky(lost: f32) -> f32 {
+    let around = view_bindings::lights.ambient_color;
+    let open = around.a / max(around.g, 0.000001);
+    // A level of the open sky is never below that of the night; the lower
+    // bound only keeps an unlit scene from a division by zero.
+    return clamp(1.0 - lost / max(open, 1.0 / BRIGHTEST), 0.0, 1.0);
+}
+
+// A face as bright as `share` of the full daylight on a face turned towards
+// the sun, the same from every side.
+fn daylight_on(input: PbrInput, share: f32) -> vec3<f32> {
     let diffuse_color = input.material.base_color.rgb * (1.0 - input.material.metallic);
     var lighting: LightingInput;
     lighting.layers[0].NdotV = 1.0;
@@ -117,7 +142,7 @@ fn light_from_blocks(input: PbrInput, share: f32) -> vec3<f32> {
     var derived = derive_lighting_input(input.N, input.N, input.N);
     let sun = diffuse_color * Fd_Burley(&lighting, &derived) * FULL_SUNLIGHT;
     let around = EnvBRDFApprox(diffuse_color, F_AB(1.0, 1.0)) * FULL_SKY_LIGHT;
-    return view_bindings::view.exposure * share * (sun + around) * BLOCK_LIGHT_COLOUR;
+    return view_bindings::view.exposure * share * (sun + around);
 }
 
 @fragment
@@ -128,21 +153,32 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         input.material.alpha_cutoff,
         input.material.base_color,
     );
-    var lit = block_light(input);
-    // The light from blocks, as a share of full daylight, comes as the
-    // second texture coordinates of a lit face's corners
-    // (`super::flat_world`, `pack_light`); a mesh without any lit face has
-    // none. The brighter of the two lights lights the face.
+    let sky = block_light(input);
+    // The light from blocks, as a share of full daylight, and the levels the
+    // light of the sky lost, as a share of all levels, come as the second
+    // texture coordinates of a face's corners (`super::flat_world`,
+    // `pack_light`); a mesh whose faces all lie in the open, none lit by a
+    // block, has none.
+    var from_blocks = 0.0;
+    var lost = 0.0;
     @if(VERTEX_UVS_B) {
-        lit = vec4<f32>(max(lit.rgb, light_from_blocks(input, in.uv_b.x)), lit.a);
+        from_blocks = in.uv_b.x;
+        lost = in.uv_b.y;
     }
+    // The light of the sky is never brighter than full daylight, the brighter
+    // of the two lights lights the face, and no face is darker than one at
+    // light level 0.
+    var lit = min(sky.rgb, daylight_on(input, 1.0)) * share_of_open_sky(lost);
+    lit = max(lit, daylight_on(input, from_blocks) * BLOCK_LIGHT_COLOUR);
+    lit = max(lit, daylight_on(input, DARKEST));
     var out: FragmentOutput;
-    out.color = main_pass_post_lighting_processing(input, lit);
+    out.color = main_pass_post_lighting_processing(input, vec4<f32>(lit, sky.a));
     return out;
 }
 "#;
 
-/// The lighting step of blocks with the numbers of full daylight put in.
+/// The lighting step of blocks with the numbers of full daylight and the
+/// brightest light level put in.
 fn block_light_source() -> String {
     BLOCK_LIGHT_SOURCE
         .replace(
@@ -152,6 +188,10 @@ fn block_light_source() -> String {
         .replace(
             "{FULL_SKY_LIGHT}",
             &format!("{:?}", super::sun::DAY_SKY_LIGHT),
+        )
+        .replace(
+            "{BRIGHTEST}",
+            &format!("{:?}", f32::from(crate::light::BRIGHTEST)),
         )
 }
 

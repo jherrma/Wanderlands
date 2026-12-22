@@ -44,7 +44,7 @@ use crate::settings::Settings;
 use super::block_light::{BlockLight, BlockMaterial};
 use super::box_faces::box_faces;
 use super::caves::{self, CaveLayer, CavesShown, SkyReach};
-use super::chunk_light::{self, ChunkLight};
+use super::chunk_light::{self, ChunkLight, Lit};
 use super::crossed_faces::{crossed_faces, plant_faces};
 use super::shading::{
     OPEN_CORNER, Shading, corner_brightness, corner_level, face_brightness, grass_tint, grass_turn,
@@ -485,7 +485,7 @@ struct UnderWay {
 
 /// What the faces of a chunk were worked out from besides its blocks: where
 /// sight from the sky reaches, where the world hides closed caves, and the
-/// light from blocks. Both take in many blocks around the chunk, so where the
+/// light. Both take in many blocks around the chunk, so where the
 /// faces are kept these are kept too, and a change of a few blocks only
 /// brings them up to date.
 struct Surroundings {
@@ -503,16 +503,19 @@ impl Surroundings {
     }
 
     /// The surroundings of `chunk` after the blocks at `places` changed and no
-    /// others, and whether sight from the sky still reaches all other places
-    /// its faces look into as before, and no others.
-    fn after(self, shown: &impl DrawnWorld, chunk: IVec2, places: &[IVec3]) -> (Self, bool) {
-        let light = if ChunkLight::stays_after(self.light.as_deref(), shown, places) {
-            self.light
-        } else {
-            ChunkLight::of(shown, chunk).map(Arc::new)
+    /// others, and what stayed as it was at all other places its faces look
+    /// into.
+    fn after(self, shown: &impl DrawnWorld, chunk: IVec2, places: &[IVec3]) -> (Self, Stayed) {
+        let (light, same_light) = match self.light {
+            Some(light) => light.after(shown, chunk, places),
+            None => (None, true),
         };
         let Some(before) = self.sky else {
-            return (Self { sky: None, light }, true);
+            let stayed = Stayed {
+                sight: true,
+                light: same_light,
+            };
+            return (Self { sky: None, light }, stayed);
         };
         let (sky, same) = match SkyReach::clone(&before).after(shown, places) {
             Some((sky, others)) => (Some(Arc::new(sky)), !others),
@@ -522,7 +525,11 @@ impl Surroundings {
                 (sky, same)
             }
         };
-        (Self { sky, light }, same)
+        let stayed = Stayed {
+            sight: same,
+            light: same_light,
+        };
+        (Self { sky, light }, stayed)
     }
 
     /// The numbers for both ([`SkyReach::mark`], [`ChunkLight::mark_of`]).
@@ -534,12 +541,22 @@ impl Surroundings {
     }
 }
 
+/// What is as before a change of a few blocks at every place the faces of a
+/// chunk look into but the changed ones ([`Surroundings::after`]).
+#[derive(Clone, Copy)]
+struct Stayed {
+    /// Sight from the sky reaches the same places.
+    sight: bool,
+    /// The light is the same.
+    light: bool,
+}
+
 /// The faces of a chunk worked out on other cores, ready to be shown: which
 /// of its places sight from the sky reaches ([`SkyReach::mark`]), its faces
 /// where they are kept, and the mesh of each look.
 struct WorkedFaces {
     caves: Option<u64>,
-    /// The light from blocks at its faces ([`ChunkLight::mark_of`]).
+    /// The light at its faces ([`ChunkLight::mark_of`]).
     light: u64,
     faces: Option<BTreeMap<Look, Faces>>,
     surroundings: Option<Surroundings>,
@@ -593,14 +610,14 @@ struct Drawn {
     /// Which of its places sight from the sky reaches, as
     /// [`SkyReach::mark`] tells, where the world hides closed caves.
     caves: Option<u64>,
-    /// The light from blocks at its faces, as [`ChunkLight::mark_of`] tells.
+    /// The light at its faces, as [`ChunkLight::mark_of`] tells.
     light: u64,
-    /// Whether a change in a chunk around it may have changed the light
-    /// from blocks at its faces (issue #219): it is drawn whole again.
+    /// Whether a change in a chunk around it may have changed the light at
+    /// its faces (issue #219): it is drawn whole again.
     relight: bool,
     /// Whether a change in a chunk around it may have changed its caves
-    /// (issue #719) or its light from blocks (issue #219): it is drawn
-    /// whole again, though none of its own blocks changed (issue #839).
+    /// (issue #719) or its light (issue #219): it is drawn whole again,
+    /// though none of its own blocks changed (issue #839).
     again: bool,
     faces: Option<BTreeMap<Look, Faces>>,
     /// Kept beside `faces`, while no block around the chunk changes.
@@ -1465,10 +1482,10 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
         .filter(|old| !old.again)
         .and_then(|old| changed_places(shown, chunk, old.stamp));
     let before = old.as_mut().and_then(|old| old.surroundings.take());
-    let (surroundings, same_sight) = match (before, &places) {
+    let (surroundings, stayed) = match (before, &places) {
         (Some(before), Some(places)) => {
-            let (now, same) = before.after(shown, chunk, places);
-            (now, Some(same))
+            let (now, stayed) = before.after(shown, chunk, places);
+            (now, Some(stayed))
         }
         _ => (Surroundings::of(shown, chunk), None),
     };
@@ -1486,13 +1503,13 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
             if old.caves != caves {
                 draw_whole_again(&mut drawer.drawn, chunk, places.as_deref());
             }
-            let same_caves = same_sight.unwrap_or(old.caves == caves);
-            // The light from blocks at its faces (issue #219). Where that
-            // changed since the chunk was drawn, a change near it moved a
-            // light or what light passes: the chunk is drawn whole, and the
-            // chunks around it, which the same light may reach, are lit
-            // again.
-            let same_light = old.light == light_mark;
+            let same_caves = stayed.map_or(old.caves == caves, |stayed| stayed.sight);
+            // The light at its faces (issue #219). Where that changed since
+            // the chunk was drawn, a change near it moved a light or what
+            // light passes: the chunk is drawn whole, and the chunks around
+            // it, which the same light may reach, are lit again; unless only
+            // the changed places themselves have another light.
+            let same_light = stayed.map_or(old.light == light_mark, |stayed| stayed.light);
             if !same_light && !only_relit(&old, shown, chunk) {
                 light_again_around(&mut drawer.drawn, chunk);
             }
@@ -1565,10 +1582,10 @@ fn only_relit(old: &Drawn, shown: &impl DrawnWorld, chunk: IVec2) -> bool {
 
 /// Has the drawn chunks around `chunk` drawn whole again from the next
 /// frame on (on other cores where the world gives copies, issue #839),
-/// with their light from blocks worked out anew: a change in `chunk`
-/// changed the light there, and the same light may reach them (issue
-/// #219). The brightest light reaches fewer blocks than a chunk is wide, so
-/// it reaches no chunk beyond them.
+/// with their light worked out anew: a change in `chunk` changed the light
+/// there, and the same light may reach them (issue #219). The brightest light
+/// reaches fewer blocks sideways than a chunk is wide, so it reaches no chunk
+/// beyond them.
 fn light_again_around<W: Resource>(drawn: &mut DrawnChunks<W>, chunk: IVec2) {
     for dz in -1..=1 {
         for dx in -1..=1 {
@@ -1700,7 +1717,7 @@ fn show_worked_faces<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W) {
             if old.caves != worked.caves {
                 draw_whole_again(&mut drawer.drawn, chunk, None);
             }
-            // The light from blocks changed, as in [`draw_chunk`].
+            // The light changed, as in [`draw_chunk`].
             if old.light != worked.light && !only_relit(&old, shown, chunk) {
                 light_again_around(&mut drawer.drawn, chunk);
             }
@@ -1780,13 +1797,14 @@ fn changed_places(shown: &impl DrawnWorld, chunk: IVec2, stamp: u64) -> Option<V
 fn follow_around<W: DrawnWorld>(drawn: &mut DrawnChunks<W>, shown: &W, chunk: IVec2) {
     let old = drawn.chunks.get(&chunk);
     let places = old.and_then(|old| changed_places(shown, chunk, old.stamp));
-    let same_light = old
+    // The light at the changed places now, where it is as before at every
+    // other place.
+    let lights = old
         .filter(|old| !old.again)
         .and_then(|old| old.surroundings.as_ref())
+        .and_then(|before| before.light.as_ref())
         .zip(places.as_ref())
-        .is_some_and(|(before, places)| {
-            ChunkLight::stays_after(before.light.as_deref(), shown, places)
-        });
+        .and_then(|(light, places)| light.lights_after(shown, places));
     for (dx, dz) in (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (dx, dz))) {
         let Some(beside) = chunk.checked_add(IVec2::new(dx, dz)) else {
             continue;
@@ -1814,23 +1832,29 @@ fn follow_around<W: DrawnWorld>(drawn: &mut DrawnChunks<W>, shown: &W, chunk: IV
         // it is drawn, but the others can only be followed together with them.
         let mut own = changed_places(shown, beside, other.stamp).unwrap_or_default();
         let sight = touches(caves::looks_at, &own);
-        if !same_light {
+        let (Some(lights), Some(places)) = (&lights, &places) else {
             if sight || touches(chunk_light::looks_at, &own) {
                 other.surroundings = None;
             }
             continue;
-        }
+        };
         if touches(|chunk, pos| chunk_light::lies_around(chunk, pos, 1), &own) {
             // Its faces look at a block diagonally across its corner, which
             // the world does not name as a change of the chunk's own.
             draw_whole(drawn, beside);
             continue;
         }
+        // Kept right for the next change near them.
+        if let Some(light) = &mut before.light
+            && places.iter().any(|pos| chunk_light::keeps(beside, *pos))
+        {
+            Arc::make_mut(light).take_over(beside, places, lights);
+            other.light = ChunkLight::mark_of(Some(light));
+        }
         let (true, Some(sky)) = (sight, &mut before.sky) else {
             continue;
         };
-        let near = places.iter().flatten();
-        own.extend(near.filter(|pos| caves::looks_at(beside, **pos)));
+        own.extend(places.iter().filter(|pos| caves::looks_at(beside, **pos)));
         match SkyReach::clone(sky).after(shown, &own) {
             Some((now, false)) => *sky = Arc::new(now),
             _ => draw_whole(drawn, beside),
@@ -2057,8 +2081,8 @@ pub(super) struct Faces {
     /// shaded ([`Shading`]), as [`pack_colour`] keeps it; empty where they
     /// are not.
     pub(super) colors: Vec<[u8; 4]>,
-    /// The light from blocks at each corner, as [`pack_light`] keeps it
-    /// (issue #219); empty while no face is lit by a block.
+    /// The light at each corner, as [`pack_light`] keeps it (issue #219);
+    /// empty while every face lies in the open and none is lit by a block.
     pub(super) lights: Vec<[u16; 2]>,
     pub(super) indices: Vec<u32>,
     /// The block each face belongs to, one per face, where the faces of
@@ -2072,8 +2096,7 @@ impl Faces {
     /// counter-clockwise order seen from the side it faces, its outward
     /// direction `normal`, the texture coordinates `uvs` of its corners, their
     /// colours, where the faces are coloured, its cut into two triangles,
-    /// `order`, as [`quad_order`] gives it, and the light from blocks on it,
-    /// `light`.
+    /// `order`, as [`quad_order`] gives it, and the light on it, `light`.
     #[allow(
         clippy::too_many_arguments,
         reason = "each argument is one part of the face"
@@ -2086,7 +2109,7 @@ impl Faces {
         uvs: [[f32; 2]; 4],
         colours: Option<[[f32; 4]; 4]>,
         order: [u32; 6],
-        light: u8,
+        light: Lit,
     ) {
         let Ok(first) = u32::try_from(self.positions.len()) else {
             return;
@@ -2102,9 +2125,10 @@ impl Faces {
         self.blocks.push(block);
     }
 
-    /// Gives the last `corners` corners the light from blocks `packed`, as
-    /// [`pack_light`] keeps it. The lights are kept only once a face is lit:
-    /// then every corner before has its own, unlit.
+    /// Gives the last `corners` corners the light `packed`, as
+    /// [`pack_light`] keeps it. The lights are kept only once a face does not
+    /// lie in the open without light from blocks: then every corner before has
+    /// its own, open and unlit.
     pub(super) fn push_light(&mut self, packed: [u16; 2], corners: usize) {
         if packed == [0; 2] && self.lights.is_empty() {
             return;
@@ -2115,8 +2139,7 @@ impl Faces {
             .extend(std::iter::repeat_n(packed, self.positions.len() - before));
     }
 
-    /// The light from blocks at the corner `corner`, as [`pack_light`]
-    /// keeps it.
+    /// The light at the corner `corner`, as [`pack_light`] keeps it.
     pub(super) fn light_of(&self, corner: usize) -> [u16; 2] {
         self.lights.get(corner).copied().unwrap_or_default()
     }
@@ -2232,12 +2255,11 @@ pub(super) const PACKED_COLOUR: MeshVertexAttribute = MeshVertexAttribute {
     ..Mesh::ATTRIBUTE_COLOR
 };
 
-/// The light from blocks at a corner (issue #219), in the engine's second
-/// texture coordinates, which the block material uses for nothing else:
-/// how bright the light level shows, as a share of full daylight (see
-/// [`pack_light`]), and a part unused, in two bytes each, as the graphics chip reads a corner's parts
-/// in steps of four bytes. The lighting step of blocks reads it
-/// (`super::block_light`).
+/// The light at a corner, in the engine's second texture coordinates, which
+/// the block material uses for nothing else: how bright the light from blocks
+/// shows (issue #219), and how much of the light of the sky by day is lost on
+/// the way to the face (issue #189), as [`pack_light`] keeps them, in two
+/// bytes each. The lighting step of blocks reads it (`super::block_light`).
 pub(super) const PACKED_LIGHT: MeshVertexAttribute = MeshVertexAttribute {
     format: VertexFormat::Unorm16x2,
     ..Mesh::ATTRIBUTE_UV_1
@@ -2247,21 +2269,23 @@ pub(super) const PACKED_LIGHT: MeshVertexAttribute = MeshVertexAttribute {
 /// (`game-mechanics/LIGHT.md`, Light sources): 9 tenths.
 const BRIGHTEST_BLOCK_LIGHT_SHARE: f32 = 0.9;
 
-/// The light level `level` as [`PACKED_LIGHT`] keeps it: how bright a face
-/// lit by it shows, as a share of full daylight, from 0 to 1 in steps of
-/// the highest number. The levels show in even steps, and the brightest
-/// level shows at [`BRIGHTEST_BLOCK_LIGHT_SHARE`] of full daylight
-/// (`game-mechanics/LIGHT.md`, Light sources).
-pub(super) fn pack_light(level: u8) -> [u16; 2] {
+/// The light `lit` as [`PACKED_LIGHT`] keeps it, from 0 to 1 in steps of the
+/// highest number. First how bright a face lit by its light from blocks
+/// shows, as a share of full daylight: the levels show in even steps, and the
+/// brightest level shows at [`BRIGHTEST_BLOCK_LIGHT_SHARE`] of full daylight
+/// (`game-mechanics/LIGHT.md`, Light sources). Then the levels of light from
+/// the sky it lacks, as a share of all levels: 0 in the open.
+pub(super) fn pack_light(lit: Lit) -> [u16; 2] {
     let brightest = crate::light::BRIGHTEST;
-    let level = u16::from(level.min(brightest));
+    let level = u16::from(lit.blocks.min(brightest));
+    let lost = u16::from(lit.lost.min(brightest)) * (u16::MAX / u16::from(brightest));
     // One level's step, whole, so that every step is the same.
     let step = (f32::from(u16::MAX) * BRIGHTEST_BLOCK_LIGHT_SHARE / f32::from(brightest)).round();
-    [level * step as u16, 0]
+    [level * step as u16, lost]
 }
 
-/// The share of full daylight that [`pack_light`] kept as `packed`, as the
-/// lighting step of blocks reads it.
+/// The share of full daylight the light from blocks has that [`pack_light`]
+/// kept as `packed`, as the lighting step of blocks reads it.
 #[cfg(test)]
 pub(super) fn unpack_light(packed: [u16; 2]) -> f32 {
     f32::from(packed[0]) / f32::from(u16::MAX)
@@ -2530,8 +2554,7 @@ fn closed_caves(shown: &impl DrawnWorld, chunk: IVec2) -> Option<Arc<SkyReach>> 
 }
 
 /// [`shaded_chunk_faces`], with the faces that look into a place `sky`
-/// does not reach in looks of their own, lit by the light from blocks
-/// `light`.
+/// does not reach in looks of their own, lit by `light`.
 fn chunk_faces_with(
     shown: &impl DrawnWorld,
     chunk: IVec2,
@@ -2807,7 +2830,7 @@ struct Snapshot<'a, W> {
     /// Which places sight from the open sky reaches, where the world hides
     /// caves closed to the sky (issue #719).
     sky: Option<Arc<SkyReach>>,
-    /// The light from blocks at the places the faces look at (issue #219).
+    /// The light at the places the faces look at (issue #219).
     light: Option<Arc<ChunkLight>>,
     /// Where nothing lies below the world's lowest level and no eye looks
     /// up from there, that level: the space below it hides the faces that
@@ -2865,9 +2888,11 @@ impl<'a, W: DrawnWorld> Snapshot<'a, W> {
         self.sky.as_ref().is_some_and(|sky| !sky.reaches(pos))
     }
 
-    /// The light from blocks at `pos` (issue #219).
-    fn light_at(&self, pos: IVec3) -> u8 {
-        self.light.as_ref().map_or(0, |light| light.at(pos))
+    /// The light at `pos` (issue #219): that of the open where it is not
+    /// known.
+    fn light_at(&self, pos: IVec3) -> Lit {
+        let light = self.light.as_ref();
+        light.map_or_else(Lit::default, |light| light.at(pos))
     }
 
     /// What drawing asks of the kind numbered `kind`.
@@ -3273,7 +3298,7 @@ fn add_door_faces<W: DrawnWorld>(
     });
     let (low, high) = door.panel();
     let state = shown.look_state(pos, kind);
-    // Lit by the light from blocks in its own place, as a plant is.
+    // Lit by the light in its own place, as a plant is.
     let lit = shown.light_at(pos);
     let deep = shown.in_closed_cave(pos);
     for (face, (normal, corners)) in CUBE_FACES.into_iter().enumerate() {
@@ -3344,7 +3369,7 @@ fn add_boxes_faces<W: DrawnWorld>(
         });
         // Light may not pass through the block's own place, so a face takes
         // the light in front of it where that is brighter.
-        let lit = shown.light_at(pos).max(shown.light_at(beside));
+        let lit = shown.light_at(pos).or(shown.light_at(beside));
         let faces = groups.entry(GroupKey {
             kind,
             texture,
@@ -3388,7 +3413,7 @@ fn add_crossed_faces<W: DrawnWorld>(
         // Seen from the place the plant stands in.
         deep: shown.in_closed_cave(pos),
     });
-    // Lit by the light from blocks in its own place (issue #219).
+    // Lit by the light in its own place (issue #219).
     let lit = pack_light(shown.light_at(pos));
     let colour = shading.faces.then(|| {
         let brightness = face_brightness(IVec3::Z);
@@ -3533,7 +3558,7 @@ fn add_block_faces<W: DrawnWorld>(
         // water seen from above is hidden under water already
         // (`super::underwater`), so it is never a cave's.
         let deep = shown.in_closed_cave(pos + normal);
-        // It is lit by the light from blocks there too (issue #219).
+        // It is lit by the light there too (issue #219).
         let lit = shown.light_at(pos + normal);
         let look = |seen| GroupKey {
             kind,
@@ -4668,8 +4693,9 @@ mod tests {
         log: Vec<(u64, IVec3)>,
         /// The one chunk that keeps its faces, where only one does.
         keep: Option<IVec2>,
-        /// The places the tests set a torch in.
-        torches: HashSet<IVec3>,
+        /// The blocks the tests set, by their places: in the floor in place of
+        /// its stone, or above it.
+        blocks: HashMap<IVec3, &'static str>,
     }
 
     impl Floor {
@@ -4684,19 +4710,25 @@ mod tests {
 
         fn remove(&mut self, pos: IVec3) {
             self.removed.insert(pos);
+            self.blocks.remove(&pos);
             self.changed(pos);
         }
 
         /// Puts the block at `pos` back.
         fn put_back(&mut self, pos: IVec3) {
             self.removed.remove(&pos);
-            self.torches.remove(&pos);
+            self.blocks.remove(&pos);
             self.changed(pos);
         }
 
         /// Sets a torch in place of the block at `pos`.
         fn set_torch(&mut self, pos: IVec3) {
-            self.torches.insert(pos);
+            self.set(pos, torch::ID);
+        }
+
+        /// Sets a block of the kind `id` at `pos`.
+        fn set(&mut self, pos: IVec3, id: &'static str) {
+            self.blocks.insert(pos, id);
             self.changed(pos);
         }
 
@@ -4720,15 +4752,15 @@ mod tests {
         }
 
         fn highest_level(&self) -> i32 {
-            2
+            self.blocks.keys().map(|pos| pos.y).fold(2, i32::max)
         }
 
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             let inside = (0..self.width()).contains(&pos.x)
                 && (0..self.width()).contains(&pos.z)
                 && (0..=2).contains(&pos.y);
-            if self.torches.contains(&pos) {
-                return Some(torch::ID);
+            if let Some(id) = self.blocks.get(&pos) {
+                return Some(id);
             }
             if !inside || self.removed.contains(&pos) {
                 return None;
@@ -4736,9 +4768,11 @@ mod tests {
             Some("wanderlands:block:stone")
         }
 
-        /// The torch can be seen through, as the made world says.
+        /// Torches, leaves and glass can be seen through, as the made world
+        /// says.
         fn see_through(&self, pos: IVec3) -> bool {
-            self.torches.contains(&pos)
+            let block = self.blocks.get(&pos);
+            block.is_some_and(|id| [torch::ID, leaves::ID, glass::ID].contains(id))
         }
 
         fn chunk_stamp(&self, chunk: IVec2) -> u64 {
@@ -5354,8 +5388,8 @@ mod tests {
         }
     }
 
-    /// The light from blocks on each face, by its block and its direction, in a
-    /// fixed order.
+    /// The light on each face, by its block and its direction, in a fixed
+    /// order.
     fn face_lights(faces: &BTreeMap<Look, Faces>) -> Vec<([i32; 3], [i8; 4], [u16; 2])> {
         let mut lights: Vec<_> = faces
             .values()
@@ -5448,10 +5482,11 @@ mod tests {
 
     #[test]
     fn caves_and_lights_changed_block_by_block_look_as_if_drawn_anew() {
-        // Blocks broken and put back and torches set around the corner where
-        // four chunks meet, up to three in a frame, so that tunnels open and
-        // close and light comes and goes across the borders. A few steps only, as
-        // every chunk is drawn anew at each.
+        // Blocks broken and put back, torches, and roofs of stone, leaves and
+        // glass set around the corner where four chunks meet, up to three in a
+        // frame, so that tunnels open and close and light comes and goes
+        // across the borders. A few steps only, as every chunk is drawn anew
+        // at each.
         let mut app = App::new();
         app.insert_resource(Floor {
             caves: true,
@@ -5462,14 +5497,21 @@ mod tests {
         settle_floor(&mut app);
         let mut draws = crate::worldgen::seed::SplitMix64(1038);
         let mut draw = |below: u64| (draws.next_u64() % below) as i32;
-        for step in 0..12 {
+        for step in 0..24 {
             for _ in 0..=draw(3) {
-                let at = IVec3::new(CHUNK_SIDE - 4 + draw(8), draw(3), CHUNK_SIDE - 4 + draw(8));
-                let what = draw(12);
+                let mut at =
+                    IVec3::new(CHUNK_SIDE - 4 + draw(8), draw(3), CHUNK_SIDE - 4 + draw(8));
+                let what = draw(16);
+                if what > 11 {
+                    at.y = 3 + draw(3);
+                }
                 let mut floor = app.world_mut().resource_mut::<Floor>();
                 match what {
                     0 => floor.set_torch(at),
                     1..=6 => floor.remove(at),
+                    12 => floor.set(at, leaves::ID),
+                    13 => floor.set(at, glass::ID),
+                    14 | 15 => floor.set(at, "wanderlands:block:stone"),
                     _ => floor.put_back(at),
                 }
             }
@@ -5489,6 +5531,66 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The levels of light from the sky the top of the floor lacks at `x`, in
+    /// the middle of the world, where `floor` lies.
+    fn lost_on_top(floor: &Floor, x: i32) -> Option<u16> {
+        let chunk = IVec2::new(x, CHUNK_SIDE).div_euclid(IVec2::splat(CHUNK_SIDE));
+        let faces = shaded_chunk_faces(floor, chunk, Shading::NONE);
+        let lights = face_lights(&faces);
+        let top = pack_normal(IVec3::Y);
+        let mut lights = lights.iter();
+        let (_, _, light) =
+            lights.find(|(block, normal, _)| *block == [x, 2, CHUNK_SIDE] && *normal == top)?;
+        Some(light[1] / (u16::MAX / 15))
+    }
+
+    #[test]
+    fn the_ground_under_a_roof_gets_less_light_from_the_sky_as_the_roof_tells() {
+        // game-mechanics/LIGHT.md, Sky light and time of day: under a roof
+        // that lets no light through, 1 less for each block in from the open;
+        // leaves take 1, glass none.
+        let under = |id: &'static str| {
+            let mut floor = Floor::default();
+            for x in 8..2 * CHUNK_SIDE {
+                for z in 0..2 * CHUNK_SIDE {
+                    floor.set(IVec3::new(x, 5, z), id);
+                }
+            }
+            [7, 8, 11, 17].map(|x| lost_on_top(&floor, x))
+        };
+        assert_eq!(
+            under("wanderlands:block:stone"),
+            [Some(0), Some(1), Some(4), Some(10)],
+            "stone"
+        );
+        assert_eq!(
+            under(leaves::ID),
+            [Some(0), Some(1), Some(1), Some(1)],
+            "leaves"
+        );
+        assert_eq!(under(glass::ID), [Some(0); 4], "glass");
+    }
+
+    #[test]
+    fn a_face_in_a_closed_cave_gets_no_light_from_the_sky() {
+        // game-mechanics/LIGHT.md, Light: with no light from the sky or from
+        // blocks the level is 0, by day as by night.
+        let cave = IVec3::new(8, 1, 8);
+        let mut floor = Floor::default();
+        floor.remove(cave);
+        let faces = shaded_chunk_faces(&floor, IVec2::ZERO, Shading::NONE);
+        let below = (cave - IVec3::Y).to_array();
+        let up = pack_normal(IVec3::Y);
+        let lights = face_lights(&faces);
+        let mut inside = lights
+            .iter()
+            .filter(|(block, normal, _)| *block == below && *normal == up);
+        assert_eq!(
+            inside.next().map(|(_, _, light)| *light),
+            Some([0, u16::MAX])
+        );
     }
 
     #[test]
@@ -5571,8 +5673,9 @@ mod tests {
     }
 
     /// Takes blocks out of the floor of `app`, drawn with `shading`, step by
-    /// step, and checks after each step that every chunk shows the faces a
-    /// drawing of the whole chunk would show.
+    /// step, and checks after each step that every chunk shows at once as many
+    /// corners as a drawing of the whole chunk would show, and the same faces
+    /// when the chunks around the change have been lit again.
     fn drawn_again_in_part_looks_as_if_drawn_anew(mut app: App, shading: Shading) {
         let last = CHUNK_SIDE - 1;
         let steps: [&[IVec3]; 5] = [
@@ -5594,6 +5697,19 @@ mod tests {
                 app.world_mut().resource_mut::<Floor>().remove(*pos);
             }
             app.update();
+            let floor = app.world().resource::<Floor>();
+            for chunk in floor.drawn_chunks() {
+                let fresh: usize = shaded_chunk_faces(floor, chunk, shading)
+                    .values()
+                    .map(|kind| kind.joined().positions.len())
+                    .sum();
+                assert_eq!(
+                    floor_mesh_corners(&app, chunk),
+                    fresh,
+                    "chunk {chunk} at once after {changes:?}"
+                );
+            }
+            settle_floor(&mut app);
             let floor = app.world().resource::<Floor>();
             let drawn = app.world().resource::<DrawnChunks<Floor>>();
             for chunk in floor.drawn_chunks() {
@@ -6357,8 +6473,8 @@ mod tests {
                     .map(|corner| dirt.light_of(corner))
             })
         };
-        assert_eq!(light_towards(IVec3::Y), Some(pack_light(14)), "the top");
-        assert_eq!(light_towards(IVec3::X), Some(pack_light(12)), "a side");
+        assert_eq!(light_towards(IVec3::Y), Some(by_blocks(14)), "the top");
+        assert_eq!(light_towards(IVec3::X), Some(by_blocks(12)), "a side");
         let mesh = dirt.map(|dirt| {
             dirt.mesh()
                 .map(|mesh| mesh.contains_attribute(PACKED_LIGHT))
@@ -6457,13 +6573,22 @@ mod tests {
         assert!(checked > 0, "faces were drawn");
     }
 
+    /// A face in the open lit by blocks with the light level `level`, as the
+    /// mesh keeps it.
+    fn by_blocks(level: u8) -> [u16; 2] {
+        pack_light(Lit {
+            blocks: level,
+            lost: 0,
+        })
+    }
+
     // game-mechanics/LIGHT.md, Light sources: a face lit by block light of
     // level n shows n over 15 of the brightest block light, so the levels
     // are even steps from dark, and the brightest (level 15) shows at 9
     // tenths of full daylight, to within a ten-thousandth.
     #[test]
     fn block_light_shows_in_even_steps_up_to_nine_tenths_of_full_daylight() {
-        let shown: Vec<u16> = (0..=15u8).map(|level| pack_light(level)[0]).collect();
+        let shown: Vec<u16> = (0..=15u8).map(|level| by_blocks(level)[0]).collect();
         let step = shown[1];
         for (level, packed) in shown.iter().enumerate() {
             assert_eq!(
@@ -6472,7 +6597,7 @@ mod tests {
                 "level {level} is not {level} even steps"
             );
         }
-        let brightest = unpack_light(pack_light(15));
+        let brightest = unpack_light(by_blocks(15));
         assert!(
             (brightest - 0.9).abs() <= 1e-4,
             "the brightest block light shows {brightest} of full daylight"
