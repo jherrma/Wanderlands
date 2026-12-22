@@ -18,7 +18,9 @@ use super::submenu::BACK_KEY;
 use crate::app_state::{AppState, WINDOW_TITLE};
 use crate::glass::{Glass, GlassKind, glass_panel};
 use crate::text::font::{interface_text, painted_text};
-use crate::theme::{Fill, Paint, SPACE_BUTTONS, SPACE_GROUPS, SPACE_SMALL, TextStyle};
+use crate::theme::{
+    BUTTON_WIDTH, Fill, Paint, SPACE_BUTTONS, SPACE_GROUPS, SPACE_SMALL, TextStyle,
+};
 
 /// The line under the game's name that describes the game, restated from
 /// `specification/PRODUCT.md` (What Wanderlands is).
@@ -235,11 +237,19 @@ fn spawn_main_menu(mut commands: Commands, mut selection: ResMut<MenuSelection>)
                     },
                 ),
                 children![
-                    (Text::new(WINDOW_TITLE), interface_text(TextStyle::GameName)),
+                    (
+                        Text::new(WINDOW_TITLE),
+                        interface_text(TextStyle::GameName),
+                        Node {
+                            width: px(BUTTON_WIDTH),
+                            ..default()
+                        },
+                    ),
                     (
                         Text::new(DESCRIPTION),
                         painted_text(TextStyle::Label, Paint::SecondaryText),
                         Node {
+                            width: px(BUTTON_WIDTH),
                             margin: UiRect::bottom(px(SPACE_GROUPS)),
                             ..default()
                         },

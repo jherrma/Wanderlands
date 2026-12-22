@@ -807,7 +807,8 @@ fn section_rows(section: SettingsSection, open: SettingsSection) -> impl Bundle 
 /// The row of the names of the sections, each a button that opens its
 /// section; a mark under the name of the open one.
 fn section_names(open: SettingsSection) -> impl Bundle {
-    let width = (CONTENT_WIDTH - 2.0 * SPACE_BUTTONS) / SettingsSection::ALL.len() as f32;
+    let count = SettingsSection::ALL.len() as f32;
+    let width = (CONTENT_WIDTH - (count - 1.0) * SPACE_BUTTONS) / count;
     let name = move |section: SettingsSection| {
         let opened = section == open;
         (
