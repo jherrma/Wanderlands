@@ -19,7 +19,9 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
   - wooden stairs of every tree type;
   - the fence;
   - the fence gate;
+  - the wooden door;
   - the workbench;
+  - the chest;
   - the bed.
 - Blocks that are not on this list do not burn. Stone, cobblestone, ores, dirt, sand, gravel, bedrock, the furnace, stone stairs, the glass block, the glass pane and obsidian never burn. Lava does not set glass alight.
 - Each flammable block kind has its own flammability: how readily fire spreads to it, and how fast it burns down. The values are in `game-mechanics/FIRE.md` (Fire).
@@ -64,7 +66,7 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
 - Does lightning start fires? Lightning is not in the MVP.
 - Is there a block on which fire burns for ever without going out?
 - Can the player put fire out by hitting it, or by placing a block in its place?
-- Does a block that burns down drop anything, and does it leave air or new fire behind?
+- Does a block that burns down drop anything, and does it leave air or new fire behind, and what becomes of the items in a chest that burns down?
 - Do grass, high grass, flowers and crops burn? Does the torch burn?
 - Does a player who touches fire only briefly start burning at once, or only after a moment? Does burning last longer the longer the player stays in the fire?
 - Does rain stop a player or creature from burning? (Rain is not in the MVP.)
