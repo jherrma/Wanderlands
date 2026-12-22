@@ -86,7 +86,6 @@ How strongly the world behind a glass piece is blurred (the blur radius).
 | Result slot of the workbench | 72 |
 | Result slot of the inventory's quick crafting | 64 |
 | Gap between slots | 6 |
-| Gap between the inventory's four equipment slots, side by side | 8 |
 | Item picture in a slot | 32, centred |
 | Button height | 44 |
 | Round button of a world list row | 36 across, 8 apart, its picture 16 |
