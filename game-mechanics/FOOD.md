@@ -64,6 +64,4 @@ How much each food fills the hunger bar, in hunger points (`specification/FOOD-A
 Poisoning:
 - Poisoning lasts 5 seconds and does 1 point of damage every 1.25 seconds. Status: template.
 - Poisoning never lowers health below 1 point: poisoning cannot kill (`specification/FOOD-AND-HUNGER.md`). Status: operator.
-
-Open numbers, not yet decided (`specification/FOOD-AND-HUNGER.md`):
-- The chance that eating raw pork, raw chicken, raw mutton or raw fish poisons the player. Raw beef never poisons.
+- Eating raw pork, raw chicken, raw mutton or raw fish poisons the player with a chance of 1 in 4 (25 percent). Raw beef never poisons. Status: operator.
