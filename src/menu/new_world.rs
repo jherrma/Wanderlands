@@ -8,27 +8,27 @@
 //! The name and the seed of the new world are not chosen here yet (issue
 //! #72): the world gets a default name and a random seed.
 //!
-//! Each choice is a row that shows its value. Activating a row, by a click
-//! or a confirm key, moves its value on to the next choice; while a row is
+//! Each choice is a row with a switch of its values; choosing a side of the
+//! switch chooses its value. Activating a row, by a click beside its switch or
+//! a confirm key, moves its value on to the next choice; while a row is
 //! selected the left and right keys move its value back and on.
 
-use bevy::{picking::hover::Hovered, prelude::*, ui_widgets::Activate};
+use bevy::{prelude::*, ui_widgets::Activate};
 
+use super::buttons::control_row;
 use super::main_menu::{MenuScreen, NEW_WORLD_LABEL, menu_button};
 use super::navigation::{
-    MenuSelection, press_selected_on_confirm, select_hovered, selection_step, show_button_state,
-    stepped,
+    FocusShown, MenuSelection, press_selected_on_confirm, select_hovered, selection_step,
+    show_button_state, show_focus, stepped,
 };
 use super::submenu::{BACK_KEY, BACK_LABEL, submenu_header, submenu_panel, submenu_screen};
+use super::switch::{NEW_WORLD_SWITCH_HEIGHT, SwitchSide, switch_side, switch_track};
 use crate::app_state::AppState;
 use crate::difficulty::Difficulty;
 use crate::modes::GameMode;
 use crate::save::open_world::NewWorldSettings;
 use crate::text::font::interface_text;
-use crate::theme::{
-    CARD_CORNER, CONTENT_WIDTH, EDGE_WIDTH, ROW_HEIGHT, SPACE_BUTTONS, SPACE_INSIDE, SPACE_SMALL,
-    TextStyle, button_paint,
-};
+use crate::theme::{CONTENT_WIDTH, ROW_HEIGHT, SPACE_BUTTONS, SPACE_SMALL, TextStyle};
 
 /// The line under the screen's name.
 pub const NEW_WORLD_HINT: &str = "Choose how the world is played.";
@@ -135,18 +135,41 @@ impl MenuSelection for NewWorldSelection {
 #[derive(Component)]
 pub struct NewWorldScreen;
 
-/// The text that shows the value of a row.
+/// A side of a row's switch: the value it stands for.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-struct ChoiceValue(NewWorldAction);
+enum WorldChoice {
+    Mode(GameMode),
+    Level(Difficulty),
+}
 
-/// The text a row shows for its value.
-fn value_text(action: NewWorldAction, choices: &NewWorldChoices) -> &'static str {
-    match action {
-        NewWorldAction::GameMode => game_mode_name(choices.0.game_mode),
-        NewWorldAction::Difficulty => difficulty_name(choices.0.difficulty),
-        NewWorldAction::Create | NewWorldAction::Back => "",
+impl WorldChoice {
+    /// Whether the value is the chosen one.
+    fn is_chosen(self, choices: &NewWorldChoices) -> bool {
+        match self {
+            WorldChoice::Mode(mode) => choices.0.game_mode == mode,
+            WorldChoice::Level(level) => choices.0.difficulty == level,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            WorldChoice::Mode(mode) => game_mode_name(mode),
+            WorldChoice::Level(level) => difficulty_name(level),
+        }
+    }
+
+    /// The row whose value it is.
+    fn row(self) -> NewWorldAction {
+        match self {
+            WorldChoice::Mode(_) => NewWorldAction::GameMode,
+            WorldChoice::Level(_) => NewWorldAction::Difficulty,
+        }
     }
 }
+
+/// The width of one side of a switch. Placeholder until the screen has its
+/// own layout.
+const SIDE_WIDTH: f32 = 100.0;
 
 pub struct NewWorldPlugin;
 
@@ -161,12 +184,14 @@ impl Plugin for NewWorldPlugin {
                     select_hovered::<NewWorldSelection>,
                     navigate_with_keys,
                     show_button_state::<NewWorldSelection>,
+                    show_focus::<NewWorldSelection>,
                     show_choices,
                 )
                     .chain()
                     .run_if(in_state(MenuScreen::NewWorld)),
             )
-            .add_observer(on_new_world_action);
+            .add_observer(on_new_world_action)
+            .add_observer(on_choice);
     }
 }
 
@@ -186,8 +211,18 @@ fn spawn_screen(
             submenu_panel(),
             children![
                 submenu_header(NEW_WORLD_LABEL, NEW_WORLD_HINT),
-                choice_row(NewWorldAction::GameMode, GAME_MODE_LABEL, &choices),
-                choice_row(NewWorldAction::Difficulty, DIFFICULTY_LABEL, &choices),
+                choice_row(
+                    NewWorldAction::GameMode,
+                    GAME_MODE_LABEL,
+                    GAME_MODES.map(WorldChoice::Mode),
+                    &choices
+                ),
+                choice_row(
+                    NewWorldAction::Difficulty,
+                    DIFFICULTY_LABEL,
+                    Difficulty::ALL.map(WorldChoice::Level),
+                    &choices
+                ),
                 (
                     Node {
                         width: px(CONTENT_WIDTH),
@@ -205,31 +240,31 @@ fn spawn_screen(
     ));
 }
 
-/// A row of choices: its name at the left and its value at the right, in
-/// a frame as wide as the content column. It is a button, so pointing at
-/// it selects it and a click moves its value on.
-fn choice_row(action: NewWorldAction, label: &str, choices: &NewWorldChoices) -> impl Bundle {
+/// A row of choices: its name at the left and the switch of its values at
+/// the right.
+fn choice_row<const SIDES: usize>(
+    action: NewWorldAction,
+    label: &str,
+    values: [WorldChoice; SIDES],
+    choices: &NewWorldChoices,
+) -> impl Bundle {
+    let sides = values.map(|value| switch_side(value, value.name(), value.is_chosen(choices)));
     (
-        action,
-        bevy::ui_widgets::Button,
-        Hovered::default(),
-        Node {
-            width: px(CONTENT_WIDTH),
-            height: px(ROW_HEIGHT),
-            border: UiRect::all(px(EDGE_WIDTH)),
-            border_radius: BorderRadius::all(px(CARD_CORNER)),
-            padding: UiRect::axes(px(SPACE_INSIDE), px(0)),
-            justify_content: JustifyContent::SpaceBetween,
-            align_items: AlignItems::Center,
-            ..default()
-        },
-        button_paint(false, false, false),
+        control_row(
+            action,
+            Node {
+                height: px(ROW_HEIGHT),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+        ),
         children![
             (Text::new(label), interface_text(TextStyle::Setting)),
             (
-                ChoiceValue(action),
-                Text::new(value_text(action, choices)),
-                interface_text(TextStyle::Setting)
+                switch_track(SIDES as f32 * SIDE_WIDTH, NEW_WORLD_SWITCH_HEIGHT),
+                FocusShown(action),
+                Children::spawn(SpawnIter(sides.into_iter())),
             ),
         ],
     )
@@ -266,13 +301,31 @@ fn navigate_with_keys(
     press_selected_on_confirm(&mut commands, &keys, &buttons, &selection.0);
 }
 
-/// Each row shows the value chosen for it.
-fn show_choices(choices: Res<NewWorldChoices>, mut values: Query<(&ChoiceValue, &mut Text)>) {
-    for (value, mut text) in &mut values {
-        let wanted = value_text(value.0, &choices);
-        if text.0 != wanted {
-            text.0 = wanted.to_owned();
-        }
+/// Each switch shows the value chosen for it.
+fn show_choices(choices: Res<NewWorldChoices>, mut sides: Query<(&WorldChoice, &mut SwitchSide)>) {
+    for (value, mut side) in &mut sides {
+        side.set_if_neq(SwitchSide {
+            chosen: value.is_chosen(&choices),
+            focused: false,
+        });
+    }
+}
+
+/// A side of a switch that the player chose sets its value and selects the
+/// row.
+fn on_choice(
+    activate: On<Activate>,
+    sides: Query<&WorldChoice>,
+    mut selection: ResMut<NewWorldSelection>,
+    mut choices: ResMut<NewWorldChoices>,
+) {
+    let Ok(value) = sides.get(activate.entity) else {
+        return;
+    };
+    selection.0 = value.row();
+    match *value {
+        WorldChoice::Mode(mode) => choices.0.game_mode = mode,
+        WorldChoice::Level(level) => choices.0.difficulty = level,
     }
 }
 
@@ -369,13 +422,13 @@ mod tests {
         texts.iter(app.world()).map(|text| text.0.clone()).collect()
     }
 
-    /// The value text a row shows.
+    /// The value a row's switch shows as chosen.
     fn shown(app: &mut App, action: NewWorldAction) -> Option<String> {
-        let mut values = app.world_mut().query::<(&ChoiceValue, &Text)>();
-        values
+        let mut sides = app.world_mut().query::<(&WorldChoice, &SwitchSide)>();
+        sides
             .iter(app.world())
-            .find(|(value, _)| value.0 == action)
-            .map(|(_, text)| text.0.clone())
+            .find(|(value, side)| value.row() == action && side.chosen)
+            .map(|(value, _)| value.name().to_owned())
     }
 
     fn selected(app: &App) -> NewWorldAction {
@@ -489,6 +542,27 @@ mod tests {
         assert_eq!(
             shown(&mut app, NewWorldAction::GameMode).as_deref(),
             Some(game_mode_name(GameMode::Survival))
+        );
+    }
+
+    #[test]
+    fn choosing_a_side_of_a_switch_chooses_its_value() {
+        // specification/INTERFACE.md, Controls and their states, Switch: the
+        // choices of the game mode and the difficulty lie side by side.
+        let mut app = app_with_the_screen_open();
+        for level in Difficulty::ALL {
+            activate(&mut app, WorldChoice::Level(level));
+            assert_eq!(
+                shown(&mut app, NewWorldAction::Difficulty).as_deref(),
+                Some(difficulty_name(level))
+            );
+        }
+        activate(&mut app, WorldChoice::Mode(GameMode::Creative));
+        activate(&mut app, NewWorldAction::Create);
+        app.update();
+        assert_eq!(
+            world_made(&app),
+            (Some(GameMode::Creative), Some(Difficulty::Hard))
         );
     }
 }

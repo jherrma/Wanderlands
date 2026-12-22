@@ -20,7 +20,7 @@ This file states how the interface looks, as goal states: the two colour schemes
 - The player chooses the scheme in the settings: it is the first row of the Graphics section, a switch with the two sides Light and Dark (`MENUS.md`, Settings). The current scheme is the side on the green thumb.
 - Choosing the other side changes every screen at once, the screen the player is on included, without leaving the world. The choice is kept between sessions.
 - A new player starts with the scheme named in Interface: colour scheme setting.
-- The scheme is the player's choice only; it does not follow the time of day in the world or in the example world.
+- The scheme is the player's choice only; it does not follow the time of day.
 
 ## Controls and their states
 
@@ -42,8 +42,8 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 ## Backdrops
 
-- **Main menu**: the example world (`MENUS.md`, The main menu) lies behind the menu column, sharp.
-- **Submenus** (the world list, the new world screen, the settings): the scene behind them, the example world or, during play, the game world, is softened all over under a veil, so only its colours remain and nothing behind the panel can be read as a shape (Interface: glass, Interface: colour schemes).
+- **Main menu**: the drawn scene (`MENUS.md`, The main menu) lies behind the menu column, sharp.
+- **Submenus** (the world list, the new world screen, the settings): the scene behind them, the main menu's scene or, during play, the game world, is softened all over under a veil, so only its colours remain and nothing behind the panel can be read as a shape (Interface: glass, Interface: colour schemes).
 - **Pause menu, difficulty screen, death screen**: the game world stays sharp behind them and is only slightly dimmed. The death screen lays a dark red wash over it.
 - **Inventory, workbench and every other screen with slots**: the world behind is slightly dimmed (Dark) or slightly lightened (Light), so the panel stands out.
 
@@ -82,6 +82,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
   - middle: **Backpack**, the grid of further slots (its size: `game-mechanics/MISC.md`, Stacking and inventory), and under it, under the label **Hotbar**, the hotbar row with the same selected slot as in play;
   - right: **Quick crafting**, an inner card with the small crafting grid (`RECIPES.md`; its size: `game-mechanics/RECIPES.md`, Recipes: grids) above an arrow pointing down to the result slot.
 - No label stands under the result slot.
+- The item list (`ITEMS.md`, The item list) is a second glass panel titled "Items", to the right of the inventory panel, as high as it; the two are centred together. From the top: the search field, its hint "Search", then the list as a grid of slots, one entry to a slot, showing its item picture only. A name shows only in the item tooltip. The list scrolls, with a scrollbar. In creative mode the slot under the pointer is highlighted. No other screen shows the list.
 
 ## Workbench screen
 
@@ -97,7 +98,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 ## Main menu
 
-- The menu column (`MENUS.md`, The main menu) is a glass column at the left of the screen, over the example world. From the top: the game's name; the **Continue** button as the primary button, with under it the name of the last played world and "Last played:" with the date and time; then **Saved worlds**, **Settings** and **Quit** as secondary buttons, all of the same width (Interface: screens).
+- The menu column (`MENUS.md`, The main menu) is a glass column at the left of the screen, over the scene. From the top: the game's name; the **Continue** button as the primary button, with under it the name of the last played world and "Last played:" with the date and time; then **Saved worlds**, **Settings** and **Quit** as secondary buttons, all of the same width (Interface: screens).
 - When **New world** takes the place of **Continue**, it is the primary button, and no world line shows.
 - No line under the game's name describes the game.
 - The version number is small and white, in the bottom right corner of the screen.

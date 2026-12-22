@@ -9,6 +9,7 @@
 
 use bevy::{prelude::*, ui_widgets::Activate};
 
+use super::buttons::{ControlState, choice_row_button};
 use super::main_menu::menu_button;
 use super::navigation::{
     MenuSelection, press_selected_on_confirm, select_hovered, selection_step, show_button_state,
@@ -153,7 +154,7 @@ fn spawn_screen(
             panel.spawn(submenu_header(DIFFICULTY_LABEL, DIFFICULTY_HINT));
             for level in Difficulty::ALL {
                 panel
-                    .spawn(menu_button(
+                    .spawn(choice_row_button(
                         DifficultyAction::Level(level),
                         difficulty_name(level),
                     ))
@@ -193,14 +194,23 @@ fn mark_visibility(current: bool) -> Visibility {
     }
 }
 
-/// The mark is under the world's current level, and only there.
+/// The mark is under the world's current level, and only there, and its row
+/// has the ring.
 fn show_current_level(
     world: Option<Res<OpenWorld>>,
     mut marks: Query<(&CurrentLevelMark, &mut Visibility)>,
+    mut rows: Query<(&DifficultyAction, &mut ControlState)>,
 ) {
     let current = current_level(world.as_deref());
     for (mark, mut visibility) in &mut marks {
         visibility.set_if_neq(mark_visibility(mark.0 == current));
+    }
+    for (action, mut state) in &mut rows {
+        let wanted = ControlState {
+            current: *action == DifficultyAction::Level(current),
+            ..*state
+        };
+        state.set_if_neq(wanted);
     }
 }
 

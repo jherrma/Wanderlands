@@ -8,7 +8,7 @@ How damage, health and death work for the player and for creatures alike is stat
 
 - **Friendly creatures** never attack. They are animals the player can hunt for food. The word "friendly" is used instead of "peaceful", so that they are not confused with the peaceful difficulty level (`DIFFICULTY.md`).
 - **Neutral creatures** leave the player alone until the player hurts them; then they fight back. The wolf is the one neutral creature of the MVP.
-- **Hostile creatures** belong to the dark. They attack the player when they notice them, and they fight back when attacked.
+- **Hostile creatures** belong to the dark. They attack the player when they see them, and they fight back when attacked.
 - Every kind of creature has its own look, its own sounds and its own way of moving, so the player can tell the kinds apart by sight and by ear.
 - The names below follow `ORIGINALITY.md`.
 
@@ -34,9 +34,9 @@ The friendly animals of the land in the MVP are the cow, the pig, the sheep and 
 origin: reference (young animals that grow up).
 
 - Every friendly creature has a young form: a smaller version of its kind. It looks like the grown-up creature of its kind, but cuter and smaller, with a head that is larger in proportion to its body. A creature born from breeding starts young (see Breeding below).
-- Young creatures may also appear in the wild, among the creatures placed with new land and those that appear from time to time (see Where and when creatures appear). How many of them are young is an open number in `game-mechanics/CREATURES.md`.
+- Young creatures may also appear in the wild, among the creatures placed with new land and those that appear from time to time (see Where and when creatures appear). How many of them are young is data in `game-mechanics/CREATURES.md`.
 - A young creature drops nothing when it dies, and it cannot breed.
-- A young creature grows up over time into a full-grown creature of its kind. How long that takes is an open number in `game-mechanics/CREATURES.md`.
+- A young creature grows up over time into a full-grown creature of its kind. How long that takes is data in `game-mechanics/CREATURES.md`.
 
 ### Neutral creatures
 
@@ -48,11 +48,14 @@ origin: reference (a wild animal that fights back when hurt and can be tamed).
 
 ### Hostile creatures
 
-origin: reference (creatures of the dark that attack the player, one of them from a distance with arrows). The gloomer and the murkling, their looks, names and behaviour are original.
+origin: reference (creatures of the dark that attack the player, one of them from a distance with arrows, one that explodes). The gloomer, the murkling and the cackler, their looks, names and behaviour are original.
 
-- **Gloomer.** A hunched creature about the player's height, that shuffles along slowly and strikes hard at close range. It appears at night in the open and in dark places underground at any time. It makes a low sound now and then, so the player can hear it coming before it is near.
-- **Murkling.** A small, fast creature of the deep dark, about half the player's height. It appears only underground, in unlit caves and ravines (`WORLD.md`), often in a small group. It scurries and leaps at the player and bites; each bite hurts less than a gloomer's blow. Because it is small, it can follow the player through a gap one block high. It makes a sharp chittering sound while it hunts.
-- **Archer.** origin: reference. Its name is "archer". A hostile creature that carries a bow and shoots arrows at the player from a distance. An arrow is an item that the archer shoots (`ITEMS.md`); an arrow that hits the player hurts them by the damage rule (`TOOLS-AND-WEAPONS.md`). The player can see the archer draw and hear it shoot, and can see the arrow fly, so the player can dodge it or take cover behind a block. An arrow does not pass through solid blocks. Killed, the archer drops string (`ITEMS.md`). Arrows that the archer shot stay in the world where they come to rest, and the player can pick them up (`ITEMS.md`; see Arrows below). It appears where the light falls low enough, like every hostile creature (see Where and when creatures appear), and it fades in daylight like every hostile creature (see Where creatures vanish). Its look is decided in an issue, not in this spec; how far it shoots and how much an arrow hurts are open numbers in `game-mechanics/CREATURES.md`.
+There are four hostile creatures, and each has one thing of its own: the gloomer strikes, the archer shoots, the murkling climbs and the cackler explodes. All four can appear wherever it is dark enough (see Where and when creatures appear).
+
+- **Gloomer.** A hunched creature the player's height, that shuffles along and strikes hard at close range. Striking is all it does. While it hunts it is faster than the player walks, so the player has to run to get away. It makes a low sound now and then, so the player can hear it coming before it is near.
+- **Murkling.** A small, fast creature of the dark, low and long: less than half the player's height, and as long as the player is tall. It does not come in groups. It climbs walls (see Climbing). It scurries and leaps at the player and bites; each bite hurts less than a gloomer's blow. Because it is small, it can follow the player through a gap one block high, and its long body bends around corners, so it can turn in a passage one block wide. It makes a sharp chittering sound while it hunts.
+- **Archer.** origin: reference. Its name is "archer". A hostile creature that carries a bow and shoots arrows at the player from a distance. An arrow is an item that the archer shoots (`ITEMS.md`); an arrow that hits the player hurts them by the damage rule (`TOOLS-AND-WEAPONS.md`). The player can see the archer draw and hear it shoot, and can see the arrow fly, so the player can dodge it or take cover behind a block. An arrow does not pass through solid blocks. Killed, the archer drops string (`ITEMS.md`). Arrows that the archer shot stay in the world where they come to rest, and the player can pick them up (`ITEMS.md`; see Arrows below). It appears where the light falls low enough, like every hostile creature (see Where and when creatures appear), and it fades in daylight like every hostile creature (see Where creatures vanish). Its look is decided in an issue, not in this spec; how far it shoots and how much an arrow hurts are data in `game-mechanics/CREATURES.md`.
+- **Cackler.** A manic creature that carries its own explosive and laughs about it. Its only attack is to blow itself up (see The cackler's blast). While it hunts it is faster than the player walks, so the player has to run to get away from it. The player hears its laugh before the blast, and can get away in time. Its look, voice and laugh are our own.
 
 ## Where and when creatures appear
 
@@ -74,7 +77,7 @@ origin: reference (creatures of the dark that attack the player, one of them fro
 - **The ground rule.** A hostile creature appears only on top of a solid block that is a full block with a full top: never on glass, leaves, stairs, a fence, a fence gate, a bed or any other block that does not fill its whole square, and never in water. The place where it appears has room for its size (`game-mechanics/CREATURES.md`, Creatures: sizes).
 - **The distance rule.** Hostile creatures appear around the player: never within a certain distance of any player, and never farther than a certain greater distance from the nearest player. Both distances are data in `game-mechanics/CREATURES.md` (Creatures: appearing and vanishing).
 - Only a limited number of hostile creatures are near the player at any time, so the dark is dangerous but never crowded. The limit is data in `game-mechanics/CREATURES.md` and depends on the difficulty (`DIFFICULTY.md`).
-- Each kind appears where it belongs: the gloomer in the open at night and underground, the murkling only underground, and the archer wherever the light level is low enough, in the open at night and underground alike.
+- No kind of hostile creature is tied to a place: the gloomer, the archer, the murkling and the cackler each appear wherever the rules above allow, in the open at night and underground alike.
 
 ## Where creatures vanish
 
@@ -82,7 +85,10 @@ Three rules make hostile creatures vanish. Each one applies on its own, in the c
 
 - **Far away.** A hostile creature that is farther than the far distance from every player vanishes at once, in any light, so the world does not fill up with them.
 - **Left alone.** A hostile creature that has had no player within the near distance for longer than a set time may vanish, in any light: from then on, at every tick, it vanishes with a small chance. As soon as a player comes within the near distance, the wait starts over.
-- **Daylight.** In daylight, every hostile creature that stands in the open, the gloomer, the murkling and the archer alike, fades away over a short time, however near or far the player is. They fade one after another, not all at once, with some randomness in when each one goes. The timing and its randomness are open numbers in `game-mechanics/CREATURES.md`.
+- **Daylight.** In daylight, every hostile creature that stands in the open, whatever its kind, fades away over a short time, however near or far the player is. They fade one after another, not all at once, with some randomness in when each one goes. The timing and its randomness are data in `game-mechanics/CREATURES.md` (Hostile creatures: daylight fade).
+  - A creature stands in the open when there is nothing but air between it and the sky. A roof protects it, and so do leaves.
+  - A creature in water does not fade.
+  - A creature that gets into shade or water while it is fading stops fading and stays.
 - A hostile creature in a dark place, with a player within the near distance, stays: none of the three rules applies to it.
 - Hostile creatures are saved with the world (`WORLD.md`). Across save and load they keep their places, their health and their state. Saving and loading never makes a hostile creature vanish; it vanishes only by the rules in this section.
 - When the world's difficulty is peaceful, every hostile creature vanishes at once (`DIFFICULTY.md`).
@@ -104,8 +110,32 @@ Three rules make hostile creatures vanish. Each one applies on its own, in the c
 - Friendly creatures avoid walking off a high drop and avoid walking into water on their own.
 - A creature of the land that ends up in water swims at the surface and makes for the nearest shore (`FLUIDS.md`). Flowing water pushes creatures as it pushes the player.
 - The fish swims in the water and stays in it.
-- No MVP creature flies, climbs walls, digs, or breaks or places blocks. Creatures never change the world.
+- No MVP creature flies, digs or places blocks, and only the murkling climbs walls (see Climbing). The only way a creature changes the world is the cackler's blast.
 - Creatures do not walk through each other or through the player; they push each other aside a little.
+
+## Climbing
+
+origin: original.
+
+- The murkling climbs straight up the side of a wall of any height and over its top, to reach the player it hunts or the place where it last saw them. A fence and a closed fence gate do not stop it.
+- It climbs walls only. It does not crawl along ceilings, so an overhang it cannot get around stops it.
+- The player can see that it is climbing.
+
+## The cackler's blast
+
+origin: original.
+
+- When the cackler sees the player and has come close, it stops and laughs.
+- If the player gets far enough away before the laugh ends, it calms down, does not explode and hunts again.
+- Otherwise it explodes when the laugh ends. The cackler is gone and drops nothing.
+- A cackler that is killed before the blast does not explode. A cackler that vanishes does not explode.
+- The blast hurts the player and every creature near it, a tamed wolf included, by the damage rule (`TOOLS-AND-WEAPONS.md`), and pushes them away. It hurts more the nearer they are.
+- The blast destroys the blocks near it. Bedrock and obsidian survive. The blocks immediately around the centre of the blast leave nothing. Every other block it destroys leaves what breaking it with the right tool gives, as items to pick up.
+- What a destroyed furnace holds drops as items to pick up.
+- The blast destroys the items that were lying on the ground near it, landed arrows included. The items the blast itself leaves survive it.
+- Water makes no difference to the blast: under water it destroys, hurts and pushes as anywhere else.
+- The blast destroys the same blocks on every difficulty level and in both game modes. In creative mode it does not hurt the player.
+- A cackler that a tamed wolf attacks does not fight the wolf: its only attack stays its blast, set off by the player.
 
 ## Wandering and fleeing
 
@@ -149,14 +179,26 @@ origin: reference (taming a wild animal).
 
 ## Attacking
 
-- A hostile creature notices the player when the player is within a certain distance and in its sight. It does not see through solid blocks. It also notices a player who hurts it.
-- When it has noticed the player, it follows them, finding its way around blocks, and attacks when it is close enough to reach them. The archer attacks from a distance by shooting arrows, and needs a clear line of flight to the player.
-- A wild wolf attacks in the same way, but only a player who hurt it, on every difficulty level, peaceful included. A tamed wolf that is not sitting attacks a creature that attacks its player or that its player attacks, a friendly creature included (see Taming).
-- A hostile creature fights back when it is attacked: it attacks whatever attacked it, a tamed wolf included. A friendly creature that is attacked tries to run away instead (see Wandering and fleeing).
+- A hostile creature goes after the player only when it sees them (see Sight). When it sees the player, it follows them, finding its way around blocks, and attacks when it is close enough to reach them. The cackler attacks with its blast. The archer attacks from a distance by shooting arrows, and needs a clear line of flight to the player.
+- A wild wolf follows and attacks too, but only a player who hurt it, on every difficulty level, peaceful included. A tamed wolf that is not sitting attacks a creature that attacks its player or that its player attacks, a friendly creature included (see Taming).
+- A hostile creature fights back when it is attacked: it attacks whatever attacked it, a tamed wolf included (for the cackler, see The cackler's blast). A friendly creature that is attacked tries to run away instead (see Wandering and fleeing).
 - An attack is a hit as stated in the damage rule (`TOOLS-AND-WEAPONS.md`). How much each kind of creature hurts is data in `game-mechanics/CREATURES.md`; for hostile creatures it depends on the difficulty (`DIFFICULTY.md`).
 - Before each hit the player can see the creature strike, and can hear it.
-- A hostile creature gives up when the player gets far enough away or stays out of its sight for a while, and then wanders in the dark.
 - Hostile creatures seek out only the player. They never attack friendly creatures or each other; the one exception is fighting back against what attacked them, such as a tamed wolf. Wolves do not hunt friendly creatures on their own; a tamed wolf attacks one only when its player attacks it.
+
+## Sight
+
+origin: original.
+
+The rules of this section are for hostile creatures.
+
+- A hostile creature sees only what is in front of it, within a fixed angle like that of the player's view at its starting field of view, and no farther than its greatest view distance. It does not see through solid blocks, and for now not through glass blocks or glass panes either. Neither the player's field of view setting nor the size or shape of the screen changes what creatures see.
+- A player who comes into that sight is seen, and the creature follows them.
+- When it loses sight of the player, it walks to the place where it last saw them and looks around for them there.
+- If it sees the player again, it follows them again. If it does not, it gives up and wanders in the dark.
+- A creature that is hurt by a player it does not see turns towards where the hit came from and looks for them there, by the same rules.
+- A player behind a creature, or beyond its view distance, is not seen.
+- Hostile creatures ignore a player in creative mode: they do not see, follow or attack them, even when that player hurts them.
 
 ## Health and death
 
@@ -164,7 +206,7 @@ origin: reference (taming a wild animal).
 - A creature's health comes back slowly over time, up to its maximum. How fast is data in `game-mechanics/CREATURES.md`.
 - A creature that is hurt shows it at once, by sight and by sound, and is pushed back a little.
 - When a creature's health runs out, it dies. The player sees it fall and fade away, and it leaves its drops where it died as items to pick up (`ITEMS.md`).
-- A creature dies only when its health runs out. It never dies by vanishing, and vanishing never gives drops.
+- A creature dies only when its health runs out, except the cackler, which is also gone when it explodes. It never dies by vanishing, and neither vanishing nor exploding gives drops.
 - A fish out of the water dies.
 
 ## Air
@@ -197,7 +239,7 @@ origin: reference (taming a wild animal).
 ## Game modes
 
 - Friendly and neutral creatures appear and behave the same in survival and in creative mode (`GAME-MODES.md`).
-- Hostile creatures appear in creative mode as the difficulty allows, as in survival (`DIFFICULTY.md`), but they cannot hurt a player in creative mode (`GAME-MODES.md`). Whether they still notice and follow such a player is an open question in `GAME-MODES.md`.
+- Hostile creatures appear in creative mode as the difficulty allows, as in survival (`DIFFICULTY.md`), but they ignore a player in creative mode (see Sight; `GAME-MODES.md`).
 
 ## Rules
 

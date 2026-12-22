@@ -94,8 +94,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 
 ## Menus (MVP, plain words)
 
-- main menu: the first screen, shown over a live example world.
-- example world: the fixed, unchanging terrain behind the main menu.
+- main menu: the first screen, shown over a drawn scene.
 - new world: the submenu where a player names a world, sets its seed and chooses its game mode and difficulty.
 - Start: the button of the new world screen that makes the world and starts play in it (origin: original).
 - submenu: a screen opened from another menu; its frosted panel lies over a softened or dimmed scene (`specification/INTERFACE.md`, Backdrops).
@@ -124,6 +123,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 
 - colour scheme, Colour scheme: the setting that chooses the look of the interface; also the label of its row in the Graphics settings.
 - Light, Dark: the two colour schemes and the two sides of the colour scheme switch.
+- Name: the hint of the empty field in which a saved world is renamed.
 - Inventory: the title of the inventory screen.
 - Workbench: the title of the workbench screen (the block's name, listed above).
 - Backpack: the label of the grid of further slots, on the inventory and every screen with slots.
@@ -224,8 +224,10 @@ Plain words for real animals, and our own invented names for creatures that do n
 - breed (plain word; friendly creatures fed wheat, or fish fed wheat seeds, make a new young creature)
 - young creature (plain words; the smaller, cuter form of a friendly creature, with a larger head for its body, which grows up over time, drops nothing and cannot breed; origin: reference)
 - deer, hare (removed from the MVP in the operator's third round of answers, replaced by the cow, the pig and the chicken; not in use)
-- gloomer (origin: original; invented name; a slow hostile creature of the night and the dark)
-- murkling (origin: original; invented name; a small, fast hostile creature of the underground dark)
+- gloomer (origin: original; invented name; a slow hostile creature of the dark that strikes at close range)
+- murkling (origin: original; invented name; a small, fast hostile creature of the dark that climbs walls)
+- cackler (origin: original; invented name; a hostile creature that laughs and then explodes)
+- blast (plain word; the cackler's explosion)
 - archer (origin: reference; plain word; the hostile creature that shoots arrows at the player and drops string; the operator chose the name "archer")
 
 ## Weapons and damage (MVP, plain words)

@@ -4,11 +4,8 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 ## The main menu
 
-- The main menu shows a live example world in the background. It is a small, fixed piece of terrain with trees, a few blocks and a little water, generated from a fixed seed. It is always the same: every player sees the same example, on every platform.
-- The example world moves slowly, as if a camera drifts around it. The player cannot move, build or break anything in it.
-- The example world shows the time of day of the system clock: dawn, day, dusk and night follow the player's own clock. Which clock time maps to which time of day is data in `game-mechanics/MISC.md` (Main menu: time of day).
-- The example world is only for looking at. It is never saved, and it does not change the player's own worlds.
-- The menu column sits on the left side of the screen, on top of the example world. It is a frosted glass panel, which keeps the text readable over any part of the example world (`INTERFACE.md`, Main menu).
+- The main menu shows a drawn scene in the background: blocky hills, trees and water under a sky. It is our own picture, a still one, and covers the whole window at every window shape. It shows the scene by day in the Light scheme and by night in the Dark scheme.
+- The menu column sits on the left side of the screen, on top of the scene. It is a frosted glass panel, which keeps the text readable over any part of the scene (`INTERFACE.md`, Main menu).
 - The column shows, from top to bottom:
   - the game's name, with no line describing the game under it;
   - first, the **Continue** button, which continues the last played world. Under it, the name of that world and the time it was last played;
@@ -23,9 +20,8 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 ## Submenus
 
-- Every submenu shows its frosted glass panel over a backdrop: behind the world list, the new world screen and the settings, the example world or the game world is softened all over, so only its colours remain and nothing of it can be read as a shape; behind the pause menu and the difficulty screen the game world stays sharp and is only slightly dimmed (`INTERFACE.md`, Backdrops).
+- Every submenu shows its frosted glass panel over a backdrop: behind the world list, the new world screen and the settings, the main menu's scene or, during play, the game world is softened all over, so only its colours remain and nothing of it can be read as a shape; behind the pause menu and the difficulty screen the game world stays sharp and is only slightly dimmed (`INTERFACE.md`, Backdrops).
 - A submenu has a clear way back to the menu it came from, and the same key that closes a submenu also goes back one step.
-- Moving from the main menu into a submenu does not move or restart the example world. It keeps running behind the menu until play starts.
 
 ## The in-game menu
 
@@ -46,7 +42,7 @@ Origin: original.
 ## Settings
 
 - The settings panel always fits the window (`INTERFACE.md`, The look). A section with more settings than the panel shows scrolls inside the panel, so every setting can be reached at the smallest window the game allows.
-- The settings are split into sections by topic, in this order: **Input**, **Sound**, **Graphics** and **Mods**. The names of the sections stand in a row at the top of the settings; the settings show the open section's settings only. They open on the first section, and choosing another section's name opens that section. With the keyboard, the selection moves through the names of the sections, then the open section's settings, then **Back**.
+- The settings are split into sections by topic, in this order: **Input**, **Sound**, **Graphics** and **Mods**. The names of the sections stand in a row at the top of the settings; the settings show the open section's settings only. They open on the first section, and choosing another section's name opens that section. With the keyboard, left and right move along the names and open the section they move to, so the selected name is always the open one. Down goes from the names to the open section's settings and on to **Back**; up from the first setting goes back to the open section's name.
 - **Input** holds the mouse sensitivity. **Sound** holds the loudness. **Graphics** holds the colour scheme, vertical sync, the view distance, the field of view, anti-aliasing, shadows and corner shading, in that order. **Mods** holds the script memory. Settings added later go into the section of their topic.
 - The player can choose the colour scheme of the interface, **Light** or **Dark**, in the first row of the **Graphics** section (`INTERFACE.md`, Colour schemes). A change applies at once, to every screen, without leaving the world, and is kept between sessions. The scheme a new player starts with is data in `game-mechanics/INTERFACE.md` (Interface: colour scheme setting).
 - The player can set the field of view in the settings: how wide an angle of the world the view shows, measured from the bottom to the top of the picture, in degrees. A wider angle shows more of the world and makes things look smaller and farther away; a narrower angle looks zoomed in. The range and the starting value are data in `game-mechanics/PLAYER.md` (Field of view). A change applies at once, without leaving the world, and is kept between sessions.

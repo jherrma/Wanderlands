@@ -15,7 +15,7 @@ use bevy::ui::RelativeCursorPosition;
 
 use crate::app_state::{AppState, InGameOverlay, OpensOverlay, playing};
 use crate::glass::{GLASS_EDGE, Glass, GlassKind};
-use crate::menu::buttons::repaint_button;
+use crate::menu::buttons::{ButtonLabel, ControlState};
 use crate::menu::navigation::CONFIRM_KEYS;
 use crate::menu::slider::{place_fill, place_thumb, slider_track};
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
@@ -23,8 +23,8 @@ use crate::player::movement::Body;
 use crate::save::ChunkStore;
 use crate::text::font::{interface_text, painted_text};
 use crate::theme::{
-    BUTTON_CORNER, EDGE_WIDTH, Edge, Fill, Paint, SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, TextStyle,
-    button_paint,
+    BUTTON_CORNER, EDGE_WIDTH, Fill, Paint, Ring, SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, TextStyle,
+    focus_ring,
 };
 use crate::world::block_world::HIGHEST_LEVEL;
 use crate::world::streaming::MadeWorld;
@@ -77,9 +77,6 @@ struct KnobThumb(Knob);
 /// The text that shows a slider's value.
 #[derive(Component, Debug, Clone, Copy)]
 struct KnobValue(Knob);
-/// A row of the panel, by its place.
-#[derive(Component, Debug, Clone, Copy)]
-struct PanelRowNode(usize);
 /// The Reset button.
 #[derive(Component)]
 struct ResetButton;
@@ -192,14 +189,11 @@ fn open_panel(
         Text::new(PANEL_TITLE),
         interface_text(TextStyle::PanelTitle),
     ));
-    for (row, knob) in Knob::ALL.into_iter().enumerate() {
-        commands
-            .entity(root)
-            .with_child(slider_row(row, knob, &panel.0));
+    for knob in Knob::ALL {
+        commands.entity(root).with_child(slider_row(knob, &panel.0));
     }
     commands.entity(root).with_child((
         ResetButton,
-        PanelRowNode(RESET_ROW),
         RelativeCursorPosition::default(),
         Node {
             padding: UiRect::axes(px(SPACE_INSIDE), px(SPACE_SMALL)),
@@ -209,8 +203,13 @@ fn open_panel(
             margin: UiRect::top(px(SPACE_SMALL)),
             ..default()
         },
-        button_paint(false, false, false),
-        children![(Text::new(RESET_LABEL), interface_text(TextStyle::Switch))],
+        ControlState::default(),
+        focus_ring(Paint::Clear),
+        children![(
+            ButtonLabel,
+            Text::new(RESET_LABEL),
+            interface_text(TextStyle::Switch)
+        )],
     ));
 }
 
@@ -218,9 +217,8 @@ fn open_panel(
 /// wide as the value, with a handle at the value. The handle travels the
 /// track less its own width, so it never hangs over either end; a press on
 /// the track is read along the same travel ([`along_travel`]).
-fn slider_row(row: usize, knob: Knob, tuning: &Tuning) -> impl Bundle {
+fn slider_row(knob: Knob, tuning: &Tuning) -> impl Bundle {
     (
-        PanelRowNode(row),
         Node {
             flex_direction: FlexDirection::Column,
             padding: UiRect::all(px(SPACE_SMALL)),
@@ -229,7 +227,7 @@ fn slider_row(row: usize, knob: Knob, tuning: &Tuning) -> impl Bundle {
             border_radius: BorderRadius::all(px(BUTTON_CORNER)),
             ..default()
         },
-        button_paint(false, false, false),
+        Fill(Paint::Card),
         children![
             (
                 Node {
@@ -395,14 +393,15 @@ fn lifted_feet(world: &MadeWorld, body: &Body) -> Option<f32> {
 }
 
 /// Each slider shows its value in its text, in its filled part and by the
-/// place of its handle; the selected row has the focus ring.
+/// place of its handle; the handle of the selected slider has the focus ring,
+/// and the selected Reset button is green.
 fn show_panel(
     panel: Res<PanelTuning>,
     row: Res<PanelRow>,
     mut values: Query<(&KnobValue, &mut Text)>,
     mut fills: Query<(&KnobFill, &mut Node), Without<KnobThumb>>,
-    mut thumbs: Query<(&KnobThumb, &mut Node), Without<KnobFill>>,
-    mut rows: Query<(&PanelRowNode, &mut Fill, &mut Edge)>,
+    mut thumbs: Query<(&KnobThumb, &mut Node, &mut Ring), Without<KnobFill>>,
+    mut resets: Query<&mut ControlState, With<ResetButton>>,
 ) {
     for (value, mut text) in &mut values {
         let wanted = value.0.shown(&panel.0);
@@ -413,11 +412,16 @@ fn show_panel(
     for (fill, mut node) in &mut fills {
         place_fill(&mut node, fill.0.fraction(&panel.0) * 100.0);
     }
-    for (thumb, mut node) in &mut thumbs {
+    for (thumb, mut node, mut ring) in &mut thumbs {
         place_thumb(&mut node, thumb.0.fraction(&panel.0) * 100.0);
+        let selected = Knob::ALL.get(row.0) == Some(&thumb.0);
+        ring.set_if_neq(Ring(if selected { Paint::Focus } else { Paint::Clear }));
     }
-    for (place, mut fill, mut edge) in &mut rows {
-        repaint_button(&mut fill, &mut edge, place.0 == row.0, false, false);
+    for mut state in &mut resets {
+        state.set_if_neq(ControlState {
+            focused: row.0 == RESET_ROW,
+            ..default()
+        });
     }
 }
 

@@ -5,12 +5,12 @@
 //! placeholder of our own.
 //!
 //! A screen never names a colour. It gives its nodes and texts a [`Paint`], a
-//! role such as the primary text, through [`Fill`], [`Edge`], [`Ring`] and
-//! [`Ink`], and [`ThemePlugin`] turns the role into the colour of the scheme the player
+//! role such as the primary text, through [`Fill`], [`Edge`], [`Ring`], [`Glow`]
+//! and [`Ink`], and [`ThemePlugin`] turns the role into the colour of the scheme the player
 //! chose. So a change of the scheme changes every screen at once. Panels are
 //! glass: see [`crate::glass`].
 
-use bevy::prelude::*;
+use bevy::{prelude::*, ui::BoxShadow, ui::InteractionDisabled};
 
 use crate::settings::{ColourScheme, Settings};
 
@@ -177,13 +177,23 @@ impl Paint {
     /// colour is made for what usually lies under it: a panel, or a world of
     /// middling brightness.
     pub fn colour(self, scheme: ColourScheme) -> Color {
+        self.faded(scheme, 1.0)
+    }
+
+    /// The same with `strength` times the role's opacity.
+    fn faded(self, scheme: ColourScheme, strength: f32) -> Color {
         const WORLD: Vec3 = Vec3::splat(0.5);
         let surface = if self.on_the_world() {
             WORLD
         } else {
             Paint::Panel.shade(scheme).over(WORLD)
         };
-        self.shade(scheme).blended_on(surface)
+        let shade = self.shade(scheme);
+        Shade {
+            opacity: shade.opacity * strength,
+            ..shade
+        }
+        .blended_on(surface)
     }
 }
 
@@ -201,6 +211,41 @@ pub struct Edge(pub Paint);
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 #[require(Outline)]
 pub struct Ring(pub Paint);
+
+/// The role of the soft glow around a filled control.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[require(BoxShadow)]
+pub struct Glow(pub Paint);
+
+/// The glow's opacity, how far it lies below the control and how soft it is,
+/// as the approved mockups draw it (`assets-src/ui-mockups/`). Placeholder:
+/// the game spec gives no values (issue #899).
+const GLOW_OPACITY: f32 = 0.4;
+const GLOW_BELOW: f32 = 4.0;
+const GLOW_SOFT: f32 = 12.0;
+
+/// Dims a control and everything in it, without a glow, while the setting it
+/// belongs to is switched off. A control with the engine's
+/// [`InteractionDisabled`] is dimmed too.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct Dimmed;
+
+/// The opacity of a dimmed control (`game-mechanics/INTERFACE.md`, Interface:
+/// shapes).
+const DIMMED_OPACITY: f32 = 0.45;
+
+/// The room for the focus ring around a control, in the colour of
+/// `ring`, [`Paint::Clear`] while it has none: 2 thick, its outer side 4 outside the control (`game-mechanics/INTERFACE.md`,
+/// Interface: shapes).
+pub fn focus_ring(ring: Paint) -> impl Bundle {
+    (
+        Outline::new(px(RING_WIDTH), px(RING_REACH - RING_WIDTH), Color::NONE),
+        Ring(ring),
+    )
+}
+
+const RING_WIDTH: f32 = 2.0;
+const RING_REACH: f32 = 4.0;
 
 /// The role of a text's colour, and how much of the text is there: 1 for all
 /// of it, less while it fades away.
@@ -230,34 +275,97 @@ impl Plugin for ThemePlugin {
     }
 }
 
-fn paint(
+/// The controls that are dimmed.
+type IsDimmed = Or<(With<Dimmed>, With<InteractionDisabled>)>;
+
+/// The controls that were dimmed since the last run.
+type NewlyDimmed = Or<(Added<Dimmed>, Added<InteractionDisabled>)>;
+
+/// Tells whether a node is, or lies in, a dimmed control, and whether the
+/// dimmed controls are others than at the last run.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct Dimming<'w, 's> {
+    dimmed: Query<'w, 's, (), IsDimmed>,
+    parents: Query<'w, 's, &'static ChildOf>,
+    begun: Query<'w, 's, (), NewlyDimmed>,
+    ended: RemovedComponents<'w, 's, Dimmed>,
+    enabled: RemovedComponents<'w, 's, InteractionDisabled>,
+}
+
+impl Dimming<'_, '_> {
+    fn changed(&mut self) -> bool {
+        self.ended.read().count() + self.enabled.read().count() > 0 || !self.begun.is_empty()
+    }
+
+    fn dims(&self, node: Entity) -> bool {
+        !self.dimmed.is_empty()
+            && (self.dimmed.contains(node)
+                || self
+                    .parents
+                    .iter_ancestors(node)
+                    .any(|above| self.dimmed.contains(above)))
+    }
+
+    /// The opacity of what `node` shows.
+    fn strength(&self, node: Entity) -> f32 {
+        if self.dims(node) { DIMMED_OPACITY } else { 1.0 }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn paint(
     settings: Res<Settings>,
     mut shown: Local<Option<ColourScheme>>,
-    mut fills: Query<(Ref<Fill>, &mut BackgroundColor)>,
-    mut edges: Query<(Ref<Edge>, &mut BorderColor)>,
-    mut rings: Query<(Ref<Ring>, &mut Outline)>,
-    mut inks: Query<(Ref<Ink>, &mut TextColor)>,
+    mut dimming: Dimming,
+    mut fills: Query<(Entity, Ref<Fill>, &mut BackgroundColor)>,
+    mut edges: Query<(Entity, Ref<Edge>, &mut BorderColor)>,
+    mut rings: Query<(Entity, Ref<Ring>, &mut Outline)>,
+    mut glows: Query<(Entity, Ref<Glow>, &mut BoxShadow)>,
+    mut inks: Query<(Entity, Ref<Ink>, &mut TextColor)>,
 ) {
     let scheme = settings.colour_scheme;
-    let all = shown.replace(scheme) != Some(scheme);
-    for (role, mut colour) in &mut fills {
+    let dimming_changed = dimming.changed();
+    let all = shown.replace(scheme) != Some(scheme) || dimming_changed;
+    for (node, role, mut colour) in &mut fills {
         if all || role.is_changed() {
-            colour.set_if_neq(BackgroundColor(role.0.colour(scheme)));
+            colour.set_if_neq(BackgroundColor(
+                role.0.faded(scheme, dimming.strength(node)),
+            ));
         }
     }
-    for (role, mut colour) in &mut edges {
+    for (node, role, mut colour) in &mut edges {
         if all || role.is_changed() {
-            colour.set_if_neq(BorderColor::all(role.0.colour(scheme)));
+            colour.set_if_neq(BorderColor::all(
+                role.0.faded(scheme, dimming.strength(node)),
+            ));
         }
     }
-    for (role, mut outline) in &mut rings {
+    for (node, role, mut outline) in &mut rings {
         if all || role.is_changed() {
-            outline.color = role.0.colour(scheme);
+            outline.color = role.0.faded(scheme, dimming.strength(node));
         }
     }
-    for (role, mut colour) in &mut inks {
+    for (node, role, mut shadow) in &mut glows {
         if all || role.is_changed() {
-            let own = role.paint.colour(scheme);
+            let glow = if role.0 == Paint::Clear || dimming.dims(node) {
+                BoxShadow(Vec::new())
+            } else {
+                BoxShadow::new(
+                    role.0.faded(scheme, GLOW_OPACITY),
+                    px(0),
+                    px(GLOW_BELOW),
+                    px(0),
+                    // The engine takes the spread of the soft edge, half its
+                    // width.
+                    px(GLOW_SOFT / 2.0),
+                )
+            };
+            shadow.set_if_neq(glow);
+        }
+    }
+    for (node, role, mut colour) in &mut inks {
+        if all || role.is_changed() {
+            let own = role.paint.faded(scheme, dimming.strength(node));
             colour.set_if_neq(TextColor(own.with_alpha(own.alpha() * role.strength)));
         }
     }
@@ -315,8 +423,8 @@ pub const ROW_BUTTON_WIDTH: f32 = 112.0;
 pub const CONTENT_WIDTH: f32 = 752.0;
 /// The height of a row of a list.
 pub const ROW_HEIGHT: f32 = 66.0;
-/// The width of the edge of a button or a row, which is the focus ring while
-/// it is selected.
+/// The width of the edge of a list row, which is its ring while it is selected,
+/// of a focused text field and of a slider's knob.
 pub const EDGE_WIDTH: f32 = 2.0;
 /// The space between a panel's edge and what it holds.
 pub const PANEL_PADDING: f32 = 24.0;
@@ -340,25 +448,6 @@ pub const SPACE_SMALL: f32 = 8.0;
 pub const SPACE_BUTTONS: f32 = 12.0;
 pub const SPACE_INSIDE: f32 = 20.0;
 pub const SPACE_GROUPS: f32 = 24.0;
-
-/// The background and the edge of a button or a row that can be pressed:
-/// pressed, hovered or idle glass, and the focus ring as its edge while it
-/// is selected, that is while a confirm key would press it.
-pub fn button_paint(selected: bool, hovered: bool, pressed: bool) -> (Fill, Edge) {
-    let fill = if pressed {
-        Paint::ButtonPressed
-    } else if hovered || selected {
-        Paint::ButtonHover
-    } else {
-        Paint::Button
-    };
-    let edge = if selected {
-        Paint::Focus
-    } else {
-        Paint::ButtonEdge
-    };
-    (Fill(fill), Edge(edge))
-}
 
 #[cfg(test)]
 mod tests {
