@@ -28,7 +28,6 @@ use bevy::prelude::*;
 use crate::app_state::{
     AppState, InGameOverlay, OpensOverlay, PauseState, overlay_open, player_controls, playing,
 };
-use crate::debug_worldgen::DebugWorldGen;
 use crate::modes::GameMode;
 use crate::tick::TICKS_PER_SECOND;
 use breaking::{BlockBroken, BreakProgress};
@@ -298,6 +297,12 @@ fn note_presses(keys: Res<ButtonInput<KeyCode>>, mut players: Query<&mut KeyPres
     }
 }
 
+/// Marks a player who always flies, as the player of the debug world does
+/// (`specification/MENUS.md`, Debug world generation): space pressed twice
+/// quickly does not stop the flight.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct KeepsFlying;
+
 /// What a tick of the body reads and changes on the player.
 type MovingPlayer<'a> = (
     &'a mut Body,
@@ -306,6 +311,7 @@ type MovingPlayer<'a> = (
     Option<&'a mut hunger::PlayerHunger>,
     &'a mut fall::Fall,
     &'a mut crate::combat::damage::Health,
+    Has<KeepsFlying>,
 );
 
 fn move_player<G: Ground>(
@@ -313,7 +319,6 @@ fn move_player<G: Ground>(
     shown: Res<G>,
     mode: Res<GameMode>,
     overlay: Option<Res<State<InGameOverlay>>>,
-    debug_world: Option<Res<DebugWorldGen>>,
     mut players: Query<MovingPlayer>,
 ) {
     // While an overlay such as the inventory is open, the body still falls
@@ -323,13 +328,13 @@ fn move_player<G: Ground>(
     } else {
         move_input(&keys)
     };
-    for (mut body, mut previous, mut presses, mut hunger, mut fall, mut health) in &mut players {
+    for (mut body, mut previous, mut presses, mut hunger, mut fall, mut health, keeps_flying) in
+        &mut players
+    {
         // Space pressed twice quickly starts and stops flying in creative
-        // mode (`specification/GAME-MODES.md`); the player of the debug
-        // world keeps flying (`specification/MENUS.md`, Debug world
-        // generation).
+        // mode (`specification/GAME-MODES.md`).
         let space_twice = presses.space.double_pressed(FLY_DOUBLE_PRESS_TICKS);
-        if space_twice && *mode == GameMode::Creative && debug_world.is_none() {
+        if space_twice && *mode == GameMode::Creative && !keeps_flying {
             body.flying = !body.flying;
             // A third press is the first of the next two.
             presses.space.forget_last();
@@ -943,16 +948,17 @@ mod tests {
     }
 
     #[test]
-    fn the_player_of_the_debug_world_keeps_flying() {
+    fn a_player_who_keeps_flying_is_not_stopped_by_two_presses_of_space() {
         // specification/MENUS.md, Debug world generation.
         let mut app = app_in_the_yard(GameMode::Creative, Yard::default());
-        app.insert_resource(DebugWorldGen);
-        for mut body in app
-            .world_mut()
-            .query::<&mut Body>()
-            .iter_mut(app.world_mut())
-        {
+        let mut players = app.world_mut().query::<(Entity, &mut Body)>();
+        let mut player = None;
+        for (entity, mut body) in players.iter_mut(app.world_mut()) {
             body.flying = true;
+            player = Some(entity);
+        }
+        if let Some(player) = player {
+            app.world_mut().entity_mut(player).insert(KeepsFlying);
         }
         press_space_twice(&mut app, 3);
         assert!(player_body(&mut app).flying);
