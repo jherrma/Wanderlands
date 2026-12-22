@@ -26,6 +26,7 @@ use crate::blocks::def::falls;
 use crate::blocks::kinds::door;
 use crate::blocks::kinds::plants::{is_passable_plant, placing_replaces};
 use crate::blocks::kinds::torch;
+use crate::faces::FACES;
 use crate::items::stack::ItemStack;
 
 /// Gravity on a falling block, in blocks per tick squared
@@ -122,16 +123,6 @@ pub fn lets_fall(world: &(impl FallingWorld + ?Sized), pos: IVec3) -> bool {
             .is_none_or(|id| id == WATER_ID || placing_replaces(id))
 }
 
-/// The six places next to a place.
-const NEIGHBOURS: [IVec3; 6] = [
-    IVec3::X,
-    IVec3::NEG_X,
-    IVec3::Y,
-    IVec3::NEG_Y,
-    IVec3::Z,
-    IVec3::NEG_Z,
-];
-
 impl FallingBlocks {
     /// Starts the falls that the changed places of `world` cause: every
     /// falling block at or next to a changed place whose place below lets it
@@ -141,7 +132,7 @@ impl FallingBlocks {
         let mut near = BTreeSet::new();
         for pos in world.take_changed() {
             near.insert(<(i32, i32, i32)>::from(pos));
-            for offset in NEIGHBOURS {
+            for offset in FACES {
                 near.insert((pos + offset).into());
             }
         }

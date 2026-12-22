@@ -28,16 +28,6 @@ use water::Water;
 /// The four places beside a place, in a fixed order.
 const SIDES: [IVec3; 4] = [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z];
 
-/// The six places next to a place.
-const NEIGHBOURS: [IVec3; 6] = [
-    IVec3::X,
-    IVec3::NEG_X,
-    IVec3::Y,
-    IVec3::NEG_Y,
-    IVec3::Z,
-    IVec3::NEG_Z,
-];
-
 /// How many rounds of reacting to changes one tick allows at most, so that a
 /// world that keeps changing cannot hold up a tick.
 const MOST_ROUNDS: usize = 64;

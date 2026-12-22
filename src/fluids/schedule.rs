@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::math::IVec3;
 
-use super::NEIGHBOURS;
+use crate::faces::FACES;
 
 /// The fluid places that wait to update, and the game tick each waits for.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -80,7 +80,7 @@ pub(super) fn near(changes: &[IVec3]) -> impl Iterator<Item = IVec3> {
     let mut near = BTreeSet::new();
     for &pos in changes {
         near.insert(<(i32, i32, i32)>::from(pos));
-        for offset in NEIGHBOURS {
+        for offset in FACES {
             near.insert((pos + offset).into());
         }
     }

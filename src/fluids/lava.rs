@@ -20,22 +20,20 @@
 use bevy::math::IVec3;
 use bevy::prelude::Resource;
 
-use crate::blocks::breaking::{LAVA_ID, WATER_ID};
+use crate::blocks::breaking::LAVA_ID;
 use crate::blocks::kinds::obsidian::OBSIDIAN_ID;
 use crate::blocks::kinds::plants::placing_replaces;
 use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
+use crate::faces::FACES;
 use crate::fire::{FIRE_ID, is_flammable};
 
 use super::schedule::{Schedule, near};
-use super::{FluidWorld, NEIGHBOURS, SIDES, is_loaded_around, place_draw};
+use super::water::{is_water, level_at};
+use super::{FluidWorld, SIDES, is_loaded_around, place_draw};
 
-/// The level of still lava (`game-mechanics/FLUIDS.md`, Lava).
-pub const STILL: u8 = 0;
-
-/// The level of lava that falls straight down. Lava spreads by the rules of
-/// water (`specification/FLUIDS.md`, How lava spreads), so it is the falling
-/// level of water (`game-mechanics/FLUIDS.md`, Water).
-pub const FALLING: u8 = 8;
+// Lava spreads by the rules of water (`specification/FLUIDS.md`, How lava
+// spreads), so its levels are the levels of water.
+pub use super::water::{FALLING, STILL};
 
 /// How far and how fast lava spreads in one world
 /// (`game-mechanics/FLUIDS.md`, Lava: Spreading).
@@ -67,9 +65,6 @@ impl LavaRules {
         ticks_per_block: 10,
         step: 1,
     };
-
-    /// The world of floating islands (not in the MVP): as the surface world.
-    pub const FLOATING_ISLANDS: LavaRules = LavaRules::SURFACE;
 
     /// The level of flowing lava `reach` blocks from its still lava: the
     /// highest level flowing lava on flat ground can have.
@@ -161,16 +156,6 @@ impl Lava {
 /// Whether the block at `pos` is lava.
 pub(super) fn is_lava(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
     world.block_id(pos) == Some(LAVA_ID)
-}
-
-/// Whether the block at `pos` is water, still or flowing.
-fn is_water(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
-    world.block_id(pos) == Some(WATER_ID)
-}
-
-/// The level of the lava at `pos`; lava with no level is still.
-fn level_at(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> u8 {
-    world.fluid_level(pos).unwrap_or(STILL)
 }
 
 /// Whether lava can spread into `pos`: a place of the world that holds air
@@ -296,7 +281,7 @@ pub fn fire_area(pos: IVec3) -> [IVec3; 9] {
 fn can_catch_fire(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
     world.holds(pos)
         && world.block_id(pos).is_none()
-        && NEIGHBOURS
+        && FACES
             .iter()
             .any(|&n| world.block_id(pos + n).is_some_and(is_flammable))
 }
@@ -327,6 +312,7 @@ mod tests {
     use std::collections::{BTreeSet, HashMap};
 
     use super::*;
+    use crate::blocks::breaking::WATER_ID;
     use crate::fluids::MOST_ROUNDS;
 
     /// Reacts to the places that changed until no change is left: lava at

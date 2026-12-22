@@ -96,8 +96,8 @@ pub(super) fn is_water(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
     world.block_id(pos) == Some(WATER_ID)
 }
 
-/// The level of the water at `pos`; water with no level is still.
-fn level_at(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> u8 {
+/// The level of the fluid at `pos`; a fluid with no level is still.
+pub(super) fn level_at(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> u8 {
     world.fluid_level(pos).unwrap_or(STILL)
 }
 
