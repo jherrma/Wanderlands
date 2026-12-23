@@ -756,7 +756,7 @@ const KNOB_SIZE: f32 = 20.0;
 const THUMB_SIZE: f32 = 20.0;
 
 // The game spec gives no more sizes of this page; the others are as the
-// approved mockups draw them (`assets-src/ui-mockups/`).
+// approved mockups draw them.
 /// The widths of the switches: of the sections, the colour scheme and the
 /// quality steps.
 const SECTION_SWITCH_WIDTH: f32 = 440.0;

@@ -73,7 +73,7 @@ pub const SAVING_TEXT: &str = "Saving the world...";
 const PANEL_WIDTH: f32 = 420.0;
 const BUTTON_GAP: f32 = 10.0;
 /// The space above the text under the buttons, beyond the gap between the
-/// buttons, as the approved mockups draw it (`assets-src/ui-mockups/`).
+/// buttons, as the approved mockups draw it.
 const ABOVE_NOTE: f32 = 6.0;
 
 /// The label of the Difficulty button of a world at `level`.

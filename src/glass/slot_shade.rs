@@ -18,7 +18,7 @@ use crate::theme::Paint;
 /// node that draws it, in interface units.
 const GLOW_ROOM: f32 = 18.0;
 /// The glow of the slot in hand: its opacity and how soft it is, as the
-/// approved mockups draw it (`assets-src/ui-mockups/`). Placeholder: the game
+/// approved mockups draw it. Placeholder: the game
 /// spec gives no values (issue #899).
 const GLOW_OPACITY: f32 = 0.5;
 const GLOW_SOFT: f32 = 12.0;
