@@ -11,9 +11,9 @@
 //!
 //! How it strikes once it is near enough is in [`super::strikes`], how the
 //! archer shoots in [`super::shooting`], how the cackler blows itself up in
-//! [`super::cackling`], and how a wolf fights in [`super::wolves`]. Not here yet:
-//! it does not fight back against a tamed wolf (issue #252). What each kind does
-//! of its own is in issues #253 and #254.
+//! [`super::cackling`], how a hostile creature fights back against another
+//! creature in [`super::fighting_back`], and how a wolf fights in
+//! [`super::wolves`]. What each kind does of its own is in issues #253 and #254.
 
 use std::f32::consts::TAU;
 
@@ -29,6 +29,7 @@ use super::shooting::aim;
 use super::sight::sees;
 use super::steps::Squares;
 use super::ways::{Goal, Progress, Way};
+use super::wolves::Fight;
 use super::{Asleep, Creature};
 use crate::combat::damage::Health;
 use crate::modes::GameMode;
@@ -99,7 +100,7 @@ pub(super) fn hunt<W: CreatureWorld>(
     mode: Option<Res<GameMode>>,
     mut hits: MessageReader<HurtByPlayer>,
     players: Query<(&Body, Option<&Health>)>,
-    mut creatures: Query<Hunting, (Living, Without<Laughing>)>,
+    mut creatures: Query<Hunting, (Living, Without<Laughing>, Without<Fight>)>,
 ) {
     let hits: Vec<HurtByPlayer> = hits.read().copied().collect();
     let ignored = mode.is_some_and(|mode| *mode == GameMode::Creative);

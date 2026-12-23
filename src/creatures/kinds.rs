@@ -278,22 +278,25 @@ pub const CHICKEN: CreatureKind = CreatureKind {
     )
 };
 
-/// The game spec gives no speeds for it yet (issue #1150), so it stands still.
-pub const HORSE: CreatureKind = animal(
-    "wanderlands:creature:horse",
-    &[Biome::Plains],
-    20.0,
-    form(
-        "wanderlands:model/creature/horse",
-        (0.64, 1.9),
-        [0.64, 2.21, 1.9],
-    ),
-    form(
-        "wanderlands:model/creature/horse_young",
-        (0.31, 1.0),
-        [0.31, 1.0, 1.0],
-    ),
-);
+pub const HORSE: CreatureKind = CreatureKind {
+    wanders: Some(1.2),
+    flees: Some(8.0),
+    ..animal(
+        "wanderlands:creature:horse",
+        &[Biome::Plains],
+        20.0,
+        form(
+            "wanderlands:model/creature/horse",
+            (0.64, 1.9),
+            [0.64, 2.21, 1.9],
+        ),
+        form(
+            "wanderlands:model/creature/horse_young",
+            (0.31, 1.0),
+            [0.31, 1.0, 1.0],
+        ),
+    )
+};
 
 pub const FISH: CreatureKind = CreatureKind {
     wanders: Some(2.0),
@@ -316,9 +319,10 @@ pub const FISH: CreatureKind = CreatureKind {
     )
 };
 
-/// Whom it fights is in [`super::wolves`]. Not here yet: it does not wander
-/// (issue #250).
+/// Whom it fights is in [`super::wolves`].
 pub const WOLF: CreatureKind = CreatureKind {
+    wanders: Some(1.5),
+    area: Some(32.0),
     // The same on every difficulty.
     strikes: Some(Strike {
         damages: [4.0; 4],

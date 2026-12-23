@@ -36,6 +36,8 @@ const BEYOND: f32 = 1.5;
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
 pub struct HurtBy {
     pub creature: Entity,
+    /// The creature that did, if it is still there.
+    pub by: Option<Entity>,
     /// Where the attack came from.
     pub from: Vec3,
 }
@@ -173,14 +175,14 @@ mod tests {
     use crate::modes::GameMode;
     use crate::save::OpenWorld;
 
-    /// The friendly kinds whose speeds the game spec gives, with how fast they
-    /// wander and flee (`game-mechanics/CREATURES.md`, Friendly creatures and
-    /// wolves, Moving).
+    /// The friendly kinds with how fast they wander and flee
+    /// (`game-mechanics/CREATURES.md`, Friendly creatures and wolves, Moving).
     fn friendly() -> impl Iterator<Item = (&'static CreatureKind, f32, f32)> {
         KINDS.iter().filter_map(|kind| {
             let (wanders, flees) = match kind.id.rsplit(':').next()? {
                 "cow" | "sheep" | "chicken" => (1.0, 3.0),
                 "pig" => (1.0, 3.5),
+                "horse" => (1.2, 8.0),
                 "fish" => (2.0, 4.0),
                 _ => return None,
             };
@@ -221,7 +223,11 @@ mod tests {
                 } else {
                     // As a tamed wolf will tell it (issue #60).
                     let from = START + from;
-                    app.world_mut().write_message(HurtBy { creature, from });
+                    app.world_mut().write_message(HurtBy {
+                        creature,
+                        by: None,
+                        from,
+                    });
                 }
                 let case = format!("{} hit from {from}", kind.id);
                 let places = watch(&mut app, creature, 80);
@@ -283,7 +289,11 @@ mod tests {
         for kind in [&WOLF, &GLOOMER] {
             let (mut app, creature) = app_with(kind, 5);
             let from = START + Vec3::Z;
-            app.world_mut().write_message(HurtBy { creature, from });
+            app.world_mut().write_message(HurtBy {
+                creature,
+                by: None,
+                from,
+            });
             watch(&mut app, creature, 3);
             assert!(app.world().get::<Flight>(creature).is_none(), "{}", kind.id);
         }

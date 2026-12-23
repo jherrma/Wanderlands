@@ -3,8 +3,9 @@
 //! Wolves). A wild wolf leaves the player alone until the player hurts it; then
 //! it follows and bites them until they are far enough away or it calms down. A
 //! tamed wolf that does not sit fights every creature that attacks its player
-//! or that its player attacks, one after the other. Difficulty and game mode
-//! play no part.
+//! or that its player attacks, one after the other, but no other tamed wolf. It
+//! gives up on one that is far from its player or that it does not reach for
+//! long. Difficulty and game mode play no part.
 //!
 //! This module says whom a wolf fights and sends it there; how it bites once it
 //! is near enough is in [`super::strikes`]. A wolf with a [`Fight`] is busy, and
@@ -28,6 +29,7 @@ use super::health::{Living, Vitals};
 use super::hunting::{HurtByPlayer, near_enough, towards};
 use super::kinds::WOLF;
 use super::steps::Squares;
+use super::strikes::reaches;
 use super::ways::Goal;
 use crate::combat::damage::Health;
 use crate::player::movement::Body;
@@ -35,10 +37,14 @@ use crate::tick::TICKS_PER_SECOND;
 
 /// How fast a wolf hunts, in blocks per second.
 const SPEED: f32 = 5.5;
-/// A wild wolf calms down when the player is farther away than this, in blocks.
+/// A wild wolf calms down when the player is farther away than this, in blocks,
+/// and a tamed one gives up on a creature farther than this from its player.
 const LETS_GO: f32 = 16.0;
 /// A wild wolf calms down this long after it was last hurt: 32 seconds.
 const ANGRY_TICKS: u32 = 32 * TICKS_PER_SECOND as u32;
+/// A tamed wolf gives up on a creature it has not reached for this long: 32
+/// seconds.
+const UNREACHED_TICKS: u32 = 32 * TICKS_PER_SECOND as u32;
 /// The maximum health of a tamed wolf.
 const TAMED_HEALTH: f32 = 40.0;
 
@@ -81,11 +87,17 @@ pub struct AttacksPlayer {
 enum Against {
     /// The player who hurt it, so many ticks ago.
     Player(u32),
-    /// These creatures, the first one now; never none.
-    Creatures(Vec<Entity>),
+    Creatures {
+        /// The first one now; never none.
+        foes: Vec<Entity>,
+        /// The ticks since it last reached the first one, or since it turned
+        /// to it.
+        unreached: u32,
+    },
 }
 
-/// A wolf that fights.
+/// A creature that fights: a wolf, or a hostile creature that fights back
+/// against another one ([`super::fighting_back`]).
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct Fight {
     against: Against,
@@ -101,11 +113,19 @@ pub(super) enum Foe {
 }
 
 impl Fight {
+    /// A fight against the creature `foe` that turns to `face`.
+    pub(super) fn against(foe: Entity, face: Option<f32>) -> Self {
+        Self {
+            against: Against::Creatures(vec![foe]),
+            face,
+        }
+    }
+
     /// Whom it fights now.
     pub(super) fn foe(&self) -> Option<Foe> {
         match &self.against {
             Against::Player(_) => Some(Foe::Player),
-            Against::Creatures(foes) => foes.first().copied().map(Foe::Creature),
+            Against::Creatures { foes, .. } => foes.first().copied().map(Foe::Creature),
         }
     }
 }
@@ -119,6 +139,10 @@ type Wolf = (
     Option<&'static Fight>,
 );
 
+/// The creatures a tamed wolf may fight: those alive, but no other tamed wolf, as
+/// all of them belong to the one player.
+type Prey = (With<Creature>, Living, Without<Tamed>);
+
 /// One tick of whom every wolf fights and where it goes for that.
 pub(super) fn fight<W: CreatureWorld>(
     mut commands: Commands,
@@ -126,7 +150,7 @@ pub(super) fn fight<W: CreatureWorld>(
     mut hits: MessageReader<HurtByPlayer>,
     mut attacks: MessageReader<AttacksPlayer>,
     players: Query<(&Body, Option<&Health>)>,
-    creatures: Query<&CreatureBody, (With<Creature>, Living)>,
+    creatures: Query<&CreatureBody, Prey>,
     wolves: Query<Wolf, Living>,
 ) {
     let hits: Vec<Entity> = hits.read().map(|hit| hit.creature).collect();
@@ -140,9 +164,20 @@ pub(super) fn fight<W: CreatureWorld>(
         let before = fight.map(|fight| &fight.against);
         let next = match tamed {
             Some(tamed) if tamed.sits => None,
-            Some(_) => joined(entity, before, &foes, |foe| {
-                creatures.get(foe).ok().map(Room::of_creature)
-            }),
+            Some(_) => {
+                let players = players.iter().map(|(player, _)| player.feet);
+                let owner = players.min_by(|a, b| {
+                    let apart = |player: &Vec3| player.distance(body.feet);
+                    apart(a).total_cmp(&apart(b))
+                });
+                let near = |foe: &&CreatureBody| {
+                    owner.is_none_or(|owner| owner.distance(foe.feet) <= LETS_GO)
+                };
+                let prey = |foe| creatures.get(foe).ok().filter(near);
+                joined(before, &foes, prey, |foe| {
+                    reaches(body, foe, |pos| world.collision(pos))
+                })
+            }
             None => {
                 let since = match before {
                     _ if hits.contains(&entity) => Some(0),
@@ -186,30 +221,41 @@ pub(super) fn fight<W: CreatureWorld>(
     }
 }
 
-/// Whom the tamed `wolf` fights after `before` and the creatures `new`, and the
-/// room of the first of them: those that `room` finds alive, in the order in
-/// which they came. It does not fight itself, though its player may hit it.
-fn joined(
-    wolf: Entity,
+/// Whom a tamed wolf fights after `before` and the creatures `new`, and the room
+/// of the first of them: those that `prey` finds, in the order in which they
+/// came. It gives up on the first one if it does not reach it for too long.
+fn joined<'a>(
     before: Option<&Against>,
     new: &[Entity],
-    room: impl Fn(Entity) -> Option<Room>,
+    prey: impl Fn(Entity) -> Option<&'a CreatureBody>,
+    reaches: impl Fn(&CreatureBody) -> bool,
 ) -> Option<(Against, Room)> {
-    let mut foes = match before {
-        Some(Against::Creatures(foes)) => foes.clone(),
-        _ => Vec::new(),
+    let (mut foes, unreached) = match before {
+        Some(Against::Creatures { foes, unreached }) => (foes.clone(), unreached + 1),
+        _ => (Vec::new(), 0),
     };
+    let mut last = foes.first().copied();
+    if unreached >= UNREACHED_TICKS {
+        foes.retain(|&foe| Some(foe) != last);
+        last = None;
+    }
     for &foe in new {
-        if foe != wolf && !foes.contains(&foe) {
+        if !foes.contains(&foe) {
             foes.push(foe);
         }
     }
-    foes.retain(|&foe| room(foe).is_some());
-    let first = room(*foes.first()?)?;
-    Some((Against::Creatures(foes), first))
+    foes.retain(|&foe| prey(foe).is_some());
+    let first = *foes.first()?;
+    let body = prey(first)?;
+    let goes_on = last == Some(first) && !reaches(body);
+    let unreached = if goes_on { unreached } else { 0 };
+    Some((
+        Against::Creatures { foes, unreached },
+        Room::of_creature(body),
+    ))
 }
 
-/// A wolf that fights and stands turns to its foe at the end of the tick, after
+/// A creature that fights and stands turns to its foe at the end of the tick, after
 /// the bodies moved.
 pub(super) fn turn(mut wolves: Query<(&Fight, &Steering, &mut CreatureBody), Living>) {
     for (fight, steering, mut body) in &mut wolves {
@@ -225,7 +271,8 @@ pub(super) fn turn(mut wolves: Query<(&Fight, &Steering, &mut CreatureBody), Liv
 mod tests {
     use super::*;
     use crate::blocks::kinds::fence::FENCE;
-    use crate::creatures::kinds::{CACKLER, COW, CreatureKind, GLOOMER};
+    use crate::creatures::fleeing::Flight;
+    use crate::creatures::kinds::{CACKLER, COW, CreatureKind, GLOOMER, HORSE};
     use crate::creatures::strikes::Striking;
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
@@ -312,6 +359,27 @@ mod tests {
             assert!(bites.iter().all(|(_, lost)| *lost == 4.0), "{case}");
             let apart = |two: &[(u32, f32)]| two[1].0 - two[0].0;
             assert!(bites.windows(2).all(|two| apart(two) >= 20), "{case}");
+        }
+    }
+
+    #[test]
+    fn a_wild_wolf_that_is_not_hurt_attacks_nobody() {
+        // specification/MOBS.md, Neutral creatures, Attacking: only a player
+        // who hurt it, and no friendly creature on its own.
+        let (mut app, wolf, player) = app_on(Difficulty::Hard, 1.2);
+        let cow = put_strong(&mut app, &COW, Vec3::X * 1.4);
+        let other = put_strong(&mut app, &WOLF, Vec3::NEG_X * 3.0);
+        for hurt in [None, Some(cow), Some(other)] {
+            if let Some(hurt) = hurt {
+                player_hits(&mut app, hurt);
+            }
+            for _ in 0..200 {
+                app.update();
+                assert!(app.world().get::<Fight>(wolf).is_none(), "{hurt:?} hurt");
+            }
+            assert_eq!(points(&app, cow), MUCH);
+            // Of the two only the one that was hurt bites.
+            assert_eq!(points(&app, player) < MUCH, hurt == Some(other));
         }
     }
 
@@ -429,6 +497,28 @@ mod tests {
     }
 
     #[test]
+    fn a_horse_bitten_by_a_tamed_wolf_runs_away_from_it() {
+        // specification/MOBS.md, Wandering and fleeing: from whatever hurt it.
+        let (mut app, _, _) = app_tamed(8.0);
+        let horse = put_strong(&mut app, &HORSE, Vec3::X * 2.0);
+        player_hits(&mut app, horse);
+        // The player's hit makes it flee too, so that flight is taken away.
+        let mut bitten = false;
+        for _ in 0..200 {
+            app.world_mut().entity_mut(horse).remove::<(Flight, Goal)>();
+            bitten = !losses(&mut app, horse, 1).is_empty();
+            if bitten {
+                break;
+            }
+        }
+        assert!(bitten, "the wolf bites it");
+        wait(&mut app, 60);
+        let place = app.world().get::<CreatureBody>(horse);
+        let apart = place.map(|body| body.feet.distance(START));
+        assert!(apart.is_some_and(|apart| apart > 15.0), "{apart:?}");
+    }
+
+    #[test]
     fn a_wolf_made_to_sit_as_it_strikes_does_not_hit_and_its_player_is_safe() {
         // It stands between the two and touches both, so it walks no nearer.
         let (mut app, wolf, player) = app_tamed(0.7);
@@ -449,6 +539,8 @@ mod tests {
     #[test]
     fn a_tamed_wolf_fights_one_foe_after_the_other_and_then_nobody() {
         let (mut app, wolf, _) = app_tamed(8.0);
+        // The cows do not get far from the player.
+        fence_in(&mut app, IVec2::ZERO, 6);
         let cows = [Vec3::X * 4.0, Vec3::NEG_X * 4.0].map(|place| {
             let cow = put(&mut app, &COW, START + place);
             player_hits(&mut app, cow);
@@ -463,11 +555,96 @@ mod tests {
     }
 
     #[test]
+    fn tamed_wolves_leave_each_other_alone_when_their_player_hits_one() {
+        // specification/MOBS.md, Taming.
+        let (mut app, wolf, _) = app_tamed(4.0);
+        let other = put(&mut app, &WOLF, START + Vec3::X * 2.0);
+        tame(app.world_mut().entity_mut(other));
+        player_hits(&mut app, other);
+        for _ in 0..60 {
+            app.update();
+            for wolf in [wolf, other] {
+                assert!(app.world().get::<Fight>(wolf).is_none());
+                assert_eq!(points(&app, wolf), 40.0);
+            }
+        }
+    }
+
+    #[test]
+    fn a_tamed_wolf_gives_up_on_a_creature_far_from_its_player() {
+        // game-mechanics/CREATURES.md, Wolves: more than 16 blocks.
+        for (away, gives_up) in [(15.0, false), (17.0, true)] {
+            let (mut app, wolf, player) = app_tamed(4.0);
+            let cow = put_strong(&mut app, &COW, Vec3::X * 5.0);
+            player_hits(&mut app, cow);
+            wait(&mut app, 2);
+            let fights = |app: &App| app.world().get::<Fight>(wolf).is_some();
+            assert!(fights(&app));
+            let place = app.world().get::<CreatureBody>(cow);
+            let place = place.map_or(Vec3::NAN, |body| body.feet);
+            if let Some(mut body) = app.world_mut().get_mut::<Body>(player) {
+                body.feet = place + Vec3::Z * away;
+            }
+            wait(&mut app, 2);
+            assert_eq!(!fights(&app), gives_up, "{away} blocks away");
+            move_player(&mut app, player, 4.0);
+            wait(&mut app, 2);
+            assert_eq!(!fights(&app), gives_up, "and it is over");
+        }
+    }
+
+    /// Puts fences around the square that reaches `reach` blocks from the
+    /// column of `middle` to each side.
+    fn fence_in(app: &mut App, middle: IVec2, reach: i32) {
+        let mut meadow = app.world_mut().resource_mut::<Meadow>();
+        for (x, z) in (-reach..=reach).flat_map(|x| (-reach..=reach).map(move |z| (x, z))) {
+            if x.abs().max(z.abs()) == reach {
+                meadow.put(IVec3::new(middle.x + x, 65, middle.y + z), FENCE.id);
+            }
+        }
+    }
+
+    #[test]
+    fn a_tamed_wolf_gives_up_on_a_creature_it_does_not_reach_for_32_seconds() {
+        // game-mechanics/CREATURES.md, Wolves. Then it turns to the next one.
+        let (mut app, _, player) = app_tamed(8.0);
+        // Near both cows and out of the way of the one that flees.
+        if let Some(mut body) = app.world_mut().get_mut::<Body>(player) {
+            body.feet = START + Vec3::X * 3.0;
+        }
+        let fenced = put_strong(&mut app, &COW, Vec3::NEG_Z * 6.0);
+        fence_in(&mut app, IVec2::new(0, -6), 1);
+        let next = put_strong(&mut app, &COW, Vec3::Z * 3.0);
+        player_hits(&mut app, fenced);
+        app.update();
+        player_hits(&mut app, next);
+        let bites = losses(&mut app, next, 800);
+        let first = bites.first().map(|(tick, _)| *tick);
+        let expected = first.is_some_and(|first| (630..=740).contains(&first));
+        assert!(expected, "the first bite at {first:?}");
+        assert_eq!(points(&app, fenced), MUCH);
+    }
+
+    #[test]
+    fn a_tamed_wolf_does_not_give_up_on_a_creature_it_reaches() {
+        // Both are in one pen, so the cow does not get far.
+        let (mut app, wolf, _) = app_tamed(6.0);
+        let cow = put_strong(&mut app, &COW, Vec3::X * 1.5);
+        fence_in(&mut app, IVec2::ZERO, 3);
+        player_hits(&mut app, cow);
+        for tick in 0..900 {
+            app.update();
+            assert!(app.world().get::<Fight>(wolf).is_some(), "tick {tick}");
+        }
+    }
+
+    #[test]
     fn a_wolf_does_not_bite_a_creature_behind_a_fence() {
         // game-mechanics/CREATURES.md, Creatures: strikes: a hit does not land
         // behind a block.
         for fenced in [false, true] {
-            let (mut app, wolf, _) = app_tamed(8.0);
+            // The cow flees towards the player.
+            let (mut app, wolf, _) = app_tamed(-12.0);
             // Near enough to be bitten over the fence between the two.
             let cow = put_strong(&mut app, &COW, Vec3::NEG_Z * 1.8);
             if fenced {

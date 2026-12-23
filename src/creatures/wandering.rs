@@ -3,10 +3,10 @@
 //! while, walk a little way in some direction, and stand again.
 //!
 //! Every kind that says how fast it wanders does so
-//! ([`super::kinds::CreatureKind::wanders`]). Friendly creatures keep to the
-//! area around their [`Home`], measured across the ground; one outside it, as
-//! after it fled, walks only where it gets nearer to its home. Not here yet:
-//! wolves (issue #250), and horses, whose speeds no spec gives (issue #1150).
+//! ([`super::kinds::CreatureKind::wanders`]). Friendly creatures and wolves keep
+//! to the area around their [`Home`], measured across the ground; one outside
+//! it, as after it fled, walks only where it gets nearer to its home. A tamed
+//! wolf does not wander: it sits, or is to follow its player (issue #251).
 
 use bevy::math::ops;
 use bevy::prelude::*;
@@ -21,7 +21,7 @@ use super::hunting::Hunt;
 use super::kinds::{CreatureKind, kind};
 use super::steps::Squares;
 use super::ways::{Goal, Progress, Way};
-use super::wolves::Fight;
+use super::wolves::{Fight, Tamed};
 use crate::tick::TICKS_PER_SECOND;
 
 /// The least and the most ticks between two walks: 2 to 8 seconds.
@@ -91,7 +91,7 @@ type Idle = (
     &'static Home,
     Option<&'static mut Wandering>,
     Option<&'static Way>,
-    (Has<Hunt>, Has<Flight>, Has<Fight>),
+    (Has<Hunt>, Has<Flight>, Has<Fight>, Has<Tamed>),
 );
 
 /// One tick of wandering. A creature that hunts, flees or fights does not; once it gives
@@ -105,7 +105,9 @@ pub(super) fn wander<W: CreatureWorld>(
     let Some(mut draws) = draws else { return };
     let draws = &mut draws.wandering;
     let squares = Squares::of(&*world);
-    for (entity, creature, body, &home, wandering, way, (hunts, flees, fights)) in &mut creatures {
+    for (entity, creature, body, &home, wandering, way, (hunts, flees, fights, tamed)) in
+        &mut creatures
+    {
         let Some(kind) = kind(creature.kind) else {
             continue;
         };
@@ -115,6 +117,13 @@ pub(super) fn wander<W: CreatureWorld>(
         if hunts || flees || fights {
             if wandering.is_some() {
                 commands.entity(entity).remove::<Wandering>();
+            }
+            continue;
+        }
+        if tamed {
+            // It was on a walk as it was tamed.
+            if wandering.is_some() {
+                commands.entity(entity).remove::<(Wandering, Goal)>();
             }
             continue;
         }
@@ -160,9 +169,11 @@ pub(super) mod tests {
     use super::*;
     use crate::blocks::breaking::WATER_ID;
     use crate::blocks::kinds::stone::STONE_ID;
+    use crate::creatures::appearing::Appearing;
     use crate::creatures::body::Steering;
-    use crate::creatures::kinds::{COW, CreatureKind, FISH, GLOOMER, KINDS, Nature};
+    use crate::creatures::kinds::{COW, CreatureKind, FISH, GLOOMER, KINDS, Nature, WOLF};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
+    use crate::creatures::wolves::tame;
     use crate::difficulty::Difficulty;
     use crate::light::place::PlaceLight;
     use crate::player::movement::Body;
@@ -180,10 +191,11 @@ pub(super) mod tests {
         app.world_mut()
             .resource_mut::<crate::day_night::PlayTime>()
             .start = 18_000;
-        // Nothing else appears: the meadow is too small for a group of friendly
-        // creatures, and in the faint light no hostile one does.
+        // Nothing else appears: the land had its groups of friendly creatures,
+        // and in the faint light no hostile one does.
+        let land = app.world().resource::<Meadow>().settled_chunks();
+        app.world_mut().resource_mut::<Appearing>().settle(land);
         let mut meadow = app.world_mut().resource_mut::<Meadow>();
-        meadow.loaded = 31;
         meadow.light = PlaceLight {
             sky_by_day: 0,
             blocks: 1,
@@ -286,6 +298,44 @@ pub(super) mod tests {
                 .fold(0.0, f32::max);
             assert!((fastest - speed).abs() < 0.05, "{}: {fastest}", kind.id);
         }
+    }
+
+    #[test]
+    fn a_wolf_roams_over_a_wider_area_than_a_friendly_creature() {
+        // game-mechanics/CREATURES.md, Creatures: wandering: within 32 blocks,
+        // a friendly creature within 16; Moving: 1.5 blocks per second.
+        for seed in [1, 2] {
+            let (mut app, wolf) = app_with(&WOLF, seed);
+            let places = watch(&mut app, wolf, 8000);
+            let far = |place: &Vec3| place.xz().distance(START.xz());
+            let farthest = places.iter().map(far).fold(0.0, f32::max);
+            assert!(
+                farthest > 20.0 && farthest <= 32.0,
+                "{farthest} blocks away"
+            );
+            let fastest = places
+                .windows(2)
+                .map(|two| two[0].distance(two[1]) * TICKS_PER_SECOND as f32)
+                .fold(0.0, f32::max);
+            assert!((fastest - 1.5).abs() < 0.05, "at {fastest}");
+        }
+    }
+
+    #[test]
+    fn a_wolf_tamed_on_a_walk_stops_and_wanders_no_more() {
+        // specification/MOBS.md, Taming: a sitting wolf stays where it is, and
+        // one that stands follows its player.
+        let (mut app, wolf) = app_with(&WOLF, 1);
+        let mut ticks = 0;
+        while feet(&app, wolf) == START && ticks < 400 {
+            app.update();
+            ticks += 1;
+        }
+        assert!(feet(&app, wolf) != START, "it walks");
+        tame(app.world_mut().entity_mut(wolf));
+        app.update();
+        let places = watch(&mut app, wolf, 400);
+        assert!(places.iter().all(|place| *place == places[0]));
     }
 
     #[test]
