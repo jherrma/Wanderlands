@@ -8,23 +8,27 @@ here from noise and from decaying sine waves, the way the real event makes
 its sound:
 
 - an impact is a short, low thump (the weight landing) and a click (the
-  first touch), and, for hard materials, the ringing of the struck body
-  (a few decaying sine waves at the material's resonant frequencies:
-  stone and wood low and very briefly, glass high and long);
+  first touch), and, for glass, the ringing of the struck body (a few
+  decaying sine waves at its resonant frequencies);
+- stone, planks and logs are dull, solid knocks with designs of their own,
+  in solid_knocks.py;
 - a loose material (earth, sand, gravel, snow, grass, leaves, cloth) is a
   swarm of tiny grains, each a short burst of noise or a tiny ringing
   pebble, scattered in time and filtered to the material's band;
 - a break is a crack followed by debris: grains or pieces that fall and
-  settle, densest at first; but stone and wood break with one dull, solid
-  knock and no debris.
+  settle, densest at first;
+- a placed block of any material is set down with its whole weight: a very
+  dull, heavy thud, and only a muffled trace of the material on it.
 
 The materials and their block kinds, and the number of variants of each
 sound, are those of game-mechanics/SOUND.md. Each variant is drawn from a
 random generator seeded with the sound's name, so the same script always
 makes the same sounds. Every take is levelled towards the same loudness
-(the loudest 50 ms at -18 dBFS RMS), but its peaks stay at most -1 dBFS,
-so a take with sharp peaks ends up a little quieter; the game sets the
-relative loudness of each group.
+(the loudest 50 ms at -18 dBFS RMS; for the knocks of stone, planks and
+logs and for every placed block at -20, weighted the way the ear hears low
+tones),
+but its peaks stay at most -1 dBFS, so a take with sharp peaks ends up a
+little quieter; the game sets the relative loudness of each group.
 
 The takes are written as 24 bit, 44.1 kHz mono WAV files to a temporary
 folder, and SoundCraft (`soundcraft-cli convert`, TOOLS.md) turns each into
@@ -48,6 +52,10 @@ from pathlib import Path
 import numpy as np
 from scipy import signal
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import solid_knocks  # noqa: E402
+
 SR = 44100
 OUT_DIR = Path("assets/sounds/blocks")
 
@@ -65,7 +73,7 @@ LENGTH = {
 }
 GLASS_BREAK_LENGTH = (0.6, 1.0)
 
-MATERIALS = ["earth", "grass", "sand", "gravel", "snow", "stone", "wood", "plant", "glass", "cloth"]
+MATERIALS = ["earth", "grass", "sand", "gravel", "snow", "stone", "planks", "log", "plant", "glass", "cloth"]
 
 
 # ---------------------------------------------------------------- building blocks
@@ -194,11 +202,11 @@ def norm(x):
 
 # Each material function gets the event, the random generator and the
 # buffer length, and returns the raw take. "strength" makes landing heavier
-# than a step and a dig sharper than a place.
+# than a step.
 
 
 def earth(event, rng, n):
-    s = {"step": 0.6, "land": 1.0, "dig": 0.8, "break": 1.0, "place": 0.8}[event]
+    s = {"step": 0.6, "land": 1.0, "dig": 0.8, "break": 1.0}[event]
     if event == "break":
         x = thump(n, rng, 85, 0.05, 0.7)
         x += burst(n, rng, 200, 1800, 0.06, 0.8)
@@ -213,16 +221,16 @@ def earth(event, rng, n):
 
 def grass(event, rng, n):
     x = earth(event, rng, n) * 0.8
-    count = {"step": 140, "land": 200, "dig": 90, "break": 260, "place": 120}[event]
-    spread = {"step": 0.11, "land": 0.15, "dig": 0.07, "break": 0.4, "place": 0.12}[event]
+    count = {"step": 140, "land": 200, "dig": 90, "break": 260}[event]
+    spread = {"step": 0.11, "land": 0.15, "dig": 0.07, "break": 0.4}[event]
     # The blades: a dry, crisp crunch above the thud.
     x += noise_grains(n, rng, count, 0.003, spread, 2200, 9000, (0.4, 2.0), shape="even", amp=0.55)
     return x
 
 
 def sand(event, rng, n):
-    count = {"step": 420, "land": 600, "dig": 300, "break": 900, "place": 380}[event]
-    spread = {"step": 0.13, "land": 0.18, "dig": 0.08, "break": 0.45, "place": 0.15}[event]
+    count = {"step": 420, "land": 600, "dig": 300, "break": 900}[event]
+    spread = {"step": 0.13, "land": 0.18, "dig": 0.08, "break": 0.45}[event]
     shape = "decay" if event == "break" else "even"
     # Sand is a dense, fine hiss of grains with little body.
     x = noise_grains(n, rng, count, 0.003, spread, 1400, 7500, (0.3, 1.5), shape=shape, amp=0.9)
@@ -233,8 +241,8 @@ def sand(event, rng, n):
 
 
 def gravel(event, rng, n):
-    count = {"step": 45, "land": 70, "dig": 30, "break": 140, "place": 45}[event]
-    spread = {"step": 0.14, "land": 0.18, "dig": 0.08, "break": 0.45, "place": 0.15}[event]
+    count = {"step": 45, "land": 70, "dig": 30, "break": 140}[event]
+    spread = {"step": 0.14, "land": 0.18, "dig": 0.08, "break": 0.45}[event]
     # Gravel: a crunch of small stones knocking on each other.
     x = ringing_grains(n, rng, count, 0.002, spread, 1600, 5500, (2, 7), amp=0.8)
     x += noise_grains(n, rng, count * 3, 0.002, spread, 900, 6000, (0.5, 2.5), amp=0.45)
@@ -243,8 +251,8 @@ def gravel(event, rng, n):
 
 
 def snow(event, rng, n):
-    count = {"step": 260, "land": 360, "dig": 160, "break": 420, "place": 240}[event]
-    spread = {"step": 0.15, "land": 0.18, "dig": 0.08, "break": 0.42, "place": 0.15}[event]
+    count = {"step": 260, "land": 360, "dig": 160, "break": 420}[event]
+    spread = {"step": 0.15, "land": 0.18, "dig": 0.08, "break": 0.42}[event]
     # Snow: a soft, packed crunch, duller than sand, with a faint squeak.
     x = noise_grains(n, rng, count, 0.004, spread, 700, 3800, (0.8, 3.0), shape="even", amp=0.8)
     x *= np.exp(-seconds(n) / (spread * 0.8))
@@ -261,24 +269,6 @@ def stone_ring(n, rng, amp, low=700, high=3600, count=6, decay=(0.006, 0.02), st
     return ring(n, rng, freqs, decays, amps, start)
 
 
-def stone(event, rng, n):
-    # Stone is heard for hours, so every event is one dull, solid knock: a
-    # thump, a short puff of low noise for the blow, and low rings that die
-    # at once. No grains, no rubble, no scuff. The heavier the event, the
-    # lower and longer the knock.
-    f0, tau, blow, hi = {
-        "step": (175, 0.013, 0.010, 850),
-        "land": (135, 0.022, 0.016, 700),
-        "dig": (190, 0.013, 0.010, 900),
-        "break": (125, 0.036, 0.026, 750),
-        "place": (145, 0.020, 0.015, 800),
-    }[event]
-    x = thump(n, rng, f0, tau, 0.7)
-    x += burst(n, rng, 180, hi, blow, 1.0, rise_ms=2)
-    x += stone_ring(n, rng, 0.14, 280, 800, 5, (0.005, 0.010))
-    return lowpass(x * attack(n, 2.0), 1400)
-
-
 def wood_ring(n, rng, amp, f0, start=0.0, decay=0.04):
     f0 = f0 * rng.uniform(0.9, 1.1)
     ratios = [1.0, 2.3, 3.9, 5.4, 7.1]
@@ -288,38 +278,9 @@ def wood_ring(n, rng, amp, f0, start=0.0, decay=0.04):
     return ring(n, rng, freqs, decays, amps, start)
 
 
-def timber(n, rng, amp, f0, decay):
-    """A solid piece of timber struck: a few woody tones that die almost at
-    once, so that they colour the knock but never ring on. (wood_ring is a
-    hollow body, for doors and chests.)"""
-    ratios = [1.0, 1.52, 2.17, 2.9]
-    f0 = f0 * rng.uniform(0.94, 1.06)
-    freqs = [f0 * r * rng.uniform(0.97, 1.03) for r in ratios]
-    decays = [decay * rng.uniform(0.85, 1.15) / (1 + 0.3 * i) for i in range(len(ratios))]
-    amps = [amp * a for a in (1.0, 0.8, 0.5, 0.3)]
-    return ring(n, rng, freqs, decays, amps)
-
-
-def wood(event, rng, n):
-    # Wood is one dull, solid knock like stone, but lighter and warmer: less
-    # thump, and the short tones of timber in the middle. Nothing rings on,
-    # because a ring makes it sound hollow.
-    f0, tau, tone, decay, blow = {
-        "step": (150, 0.013, 520, 0.011, 0.006),
-        "land": (120, 0.024, 440, 0.014, 0.009),
-        "dig": (160, 0.013, 560, 0.011, 0.006),
-        "break": (105, 0.038, 420, 0.018, 0.014),
-        "place": (125, 0.022, 470, 0.014, 0.008),
-    }[event]
-    x = thump(n, rng, f0, tau, 0.5)
-    x += timber(n, rng, 0.55, tone, decay)
-    x += burst(n, rng, 300, 1500, blow, 0.35, rise_ms=2)
-    return lowpass(x * attack(n, 2.0), 1800)
-
-
 def plant(event, rng, n):
-    count = {"step": 140, "land": 180, "dig": 90, "break": 260, "place": 110}[event]
-    spread = {"step": 0.14, "land": 0.18, "dig": 0.08, "break": 0.38, "place": 0.13}[event]
+    count = {"step": 140, "land": 180, "dig": 90, "break": 260}[event]
+    spread = {"step": 0.14, "land": 0.18, "dig": 0.08, "break": 0.38}[event]
     # Leaves rustling against each other, with a soft swish.
     x = noise_grains(n, rng, count, 0.004, spread, 2500, 10000, (0.5, 2.5), shape="even", amp=0.7)
     x *= np.sin(np.pi * np.clip(seconds(n) / (spread + 0.01), 0, 1)) ** 0.7
@@ -348,7 +309,7 @@ def glass(event, rng, n):
         x += ringing_grains(n, rng, 110, 0.01, 0.75, 2500, 10000, (15, 90), amp=0.85, modes=3)
         x += noise_grains(n, rng, 200, 0.0, 0.5, 3000, 14000, (0.2, 1.0), amp=0.35)
         return x
-    heavy = event in ("land", "place")
+    heavy = event == "land"
     # A hard tap on a pane: a click and a short, high ring.
     x = burst(n, rng, 2500, 12000, 0.002, 0.6)
     x += glass_ring(n, rng, 0.45 if event != "dig" else 0.6, 2200, 6500, 5, (0.02, 0.06))
@@ -357,12 +318,51 @@ def glass(event, rng, n):
 
 
 def cloth(event, rng, n):
-    spread = {"step": 0.12, "land": 0.16, "dig": 0.07, "break": 0.35, "place": 0.13}[event]
+    spread = {"step": 0.12, "land": 0.16, "dig": 0.07, "break": 0.35}[event]
     # Fabric and a soft filling: a muffled thud and a low rustle.
     x = thump(n, rng, 120, 0.03 if event != "land" else 0.05, 0.7)
     x += burst(n, rng, 200, 1200, spread * 0.45, 0.5, rise_ms=4)
     x += noise_grains(n, rng, int(spread * 900), 0.005, spread, 800, 4000, (1.0, 4.0), shape="even", amp=0.3)
     return lowpass(x, 3500)
+
+
+def placed(material, rng, n):
+    """A block set down: its weight as a slow, low thud, and on it what its
+    material sounds like under that weight, muffled."""
+    # Hz of the thud, its decay in seconds, the Hz above which the material is
+    # muffled, the material's level.
+    f0, tau, top, level = {
+        "earth": (78, 0.045, 520, 0.55),
+        "grass": (84, 0.040, 650, 0.6),
+        "sand": (88, 0.034, 800, 0.75),
+        "gravel": (80, 0.040, 750, 0.7),
+        "snow": (92, 0.036, 620, 0.8),
+        "plant": (98, 0.030, 850, 0.8),
+        "glass": (108, 0.032, 900, 0.5),
+        "cloth": (86, 0.042, 420, 0.7),
+    }[material]
+    t = seconds(n)
+    if material == "glass":
+        # A pane in its frame: held on all sides, so its tones die at once.
+        x = ring(n, rng, [370, 560, 830], [0.016, 0.012, 0.008], [1.0, 0.8, 0.5])
+    elif material == "gravel":
+        # The stones press into each other once, too dull to rattle.
+        x = noise_grains(n, rng, 60, 0.002, 0.07, 180, 900, (4, 10))
+    elif material == "earth":
+        x = burst(n, rng, 120, 700, 0.03, rise_ms=4)
+    elif material == "cloth":
+        x = burst(n, rng, 100, 500, 0.05, rise_ms=10)
+    else:
+        # Sand, snow, grass and leaves give way in one soft press.
+        length = {"sand": 0.035, "snow": 0.05, "grass": 0.04, "plant": 0.055}[material]
+        x = burst(n, rng, 200, 1500, length, rise_ms=8)
+    x = norm(lowpass(x, top, 4)) * level
+    f0 *= rng.uniform(0.94, 1.06)
+    body = np.sin(2 * np.pi * np.cumsum(f0 * (1 + 0.5 * np.exp(-t / 0.012))) / SR)
+    # A little an octave up, so that small speakers play the thud too.
+    upper = np.sin(2 * np.pi * 2.1 * f0 * t) * np.exp(-t / (tau * 0.6))
+    x += (body * np.exp(-t / tau) + 0.35 * upper) * attack(n, 5.0)
+    return lowpass(x, top)
 
 
 MATERIAL_FN = {
@@ -371,8 +371,6 @@ MATERIAL_FN = {
     "sand": sand,
     "gravel": gravel,
     "snow": snow,
-    "stone": stone,
-    "wood": wood,
     "plant": plant,
     "glass": glass,
     "cloth": cloth,
@@ -387,11 +385,10 @@ def rng_for(name):
     return np.random.default_rng(seed)
 
 
-def finish(x, limits):
-    """Trims, fades and levels a raw take."""
+def trim(x, limits):
+    """Cuts a take where it can no longer be heard, 50 dB under its peak,
+    smoothed, and fades it out."""
     lo, hi = limits
-    x = highpass(x, 35)  # no rumble below hearing
-    # Cut where it can no longer be heard: 50 dB under the peak, smoothed.
     env = np.convolve(np.abs(x), np.ones(220) / 220, mode="same")
     peak = np.max(env)
     loud = np.nonzero(env > peak * 10 ** (-50 / 20))[0]
@@ -400,15 +397,42 @@ def finish(x, limits):
     x = x[:end].copy()
     fade = min(len(x) // 4, int(0.02 * SR))
     x[-fade:] *= np.linspace(1.0, 0.0, fade) ** 2
-    # The loudest 50 ms at -18 dBFS RMS, peaks at most -1 dBFS.
+    return x
+
+
+def ear_weighted(x):
+    """A take as the ear hears it at a moderate level (B-weighting): the
+    lowest tones count for less."""
+    n = 2 * len(x)
+    f2 = np.fft.rfftfreq(n, 1 / SR) ** 2
+    w = 12194**2 * f2**1.5 / ((f2 + 20.6**2) * np.sqrt(f2 + 158.5**2) * (f2 + 12194**2))
+    return np.fft.irfft(np.fft.rfft(x, n) * w * 10 ** (0.17 / 20), n)[: len(x)]
+
+
+def levelled(x, heard, level):
+    """`x` with the loudest 50 ms of `heard` at `level` dBFS RMS, and its own
+    peaks at most -1 dBFS."""
     w = int(0.05 * SR)
-    power = np.convolve(x**2, np.ones(w) / w, mode="valid") if len(x) > w else np.array([np.mean(x**2)])
+    power = np.convolve(heard**2, np.ones(w) / w, mode="valid") if len(x) > w else np.array([np.mean(heard**2)])
     rms = np.sqrt(np.max(power))
-    x *= 10 ** (-18 / 20) / max(rms, 1e-9)
+    x = x * (10 ** (level / 20) / max(rms, 1e-9))
     p = np.max(np.abs(x))
     if p > 10 ** (-1 / 20):
         x *= 10 ** (-1 / 20) / p
     return x
+
+
+def finish(x, limits):
+    """Trims, fades and levels a raw take."""
+    x = trim(highpass(x, 35), limits)  # no rumble below hearing
+    return levelled(x, x, -18)
+
+
+def finish_low(x, limits):
+    """As `finish`, for takes of low tones: levelled as the ear hears them, to
+    the -20 dB at which the takes of `finish` are heard on average."""
+    x = trim(x, limits)
+    return levelled(x, ear_weighted(x), -20)
 
 
 def write_wav24(path, x):
@@ -436,8 +460,12 @@ def build(material, cli, tmp):
             name = f"{material}_{event}_{i}"
             rng = rng_for(name)
             n = int(SR * (limits[1] + 0.3))
-            x = MATERIAL_FN[material](event, rng, n)
-            x = finish(x, limits)
+            if material in solid_knocks.DESIGNS:
+                x = finish_low(solid_knocks.knock(material, event, i, limits[1]), limits)
+            elif event == "place":
+                x = finish_low(highpass(placed(material, rng, n), 35), limits)
+            else:
+                x = finish(MATERIAL_FN[material](event, rng, n), limits)
             raw = Path(tmp) / f"{name}.wav"
             write_wav24(raw, x)
             out = OUT_DIR / f"{name}.wav"
@@ -446,7 +474,7 @@ def build(material, cli, tmp):
 
 
 def main(names):
-    unknown = [m for m in names if m not in MATERIAL_FN]
+    unknown = [m for m in names if m not in MATERIALS]
     if unknown:
         sys.exit(f"unknown material: {', '.join(unknown)}; known: {', '.join(MATERIALS)}")
     cli = soundcraft()

@@ -12,7 +12,8 @@ pub enum Material {
     Gravel,
     Snow,
     Stone,
-    Wood,
+    Log,
+    Planks,
     Plant,
     Glass,
     Cloth,
@@ -20,14 +21,15 @@ pub enum Material {
 
 impl Material {
     /// Every material that makes a sound.
-    pub const ALL: [Material; 10] = [
+    pub const ALL: [Material; 11] = [
         Material::Earth,
         Material::Grass,
         Material::Sand,
         Material::Gravel,
         Material::Snow,
         Material::Stone,
-        Material::Wood,
+        Material::Log,
+        Material::Planks,
         Material::Plant,
         Material::Glass,
         Material::Cloth,
@@ -42,7 +44,8 @@ impl Material {
             Material::Gravel => "gravel",
             Material::Snow => "snow",
             Material::Stone => "stone",
-            Material::Wood => "wood",
+            Material::Log => "log",
+            Material::Planks => "planks",
             Material::Plant => "plant",
             Material::Glass => "glass",
             Material::Cloth => "cloth",
@@ -68,8 +71,9 @@ pub fn material(id: &str) -> Option<Material> {
         "snow" | "snow_block" => Material::Snow,
         "stone" | "cobblestone" | "bedrock" | "coal_ore" | "copper_ore" | "iron_ore"
         | "gold_ore" | "diamond_ore" | "obsidian" | "stone_stairs" | "furnace" => Material::Stone,
-        "log" | "planks" | "wooden_stairs" | "workbench" | "chest" | "fence" | "fence_gate"
-        | "wooden_door" | "torch" => Material::Wood,
+        "log" => Material::Log,
+        "planks" | "wooden_stairs" | "workbench" | "chest" | "fence" | "fence_gate"
+        | "wooden_door" | "torch" => Material::Planks,
         "leaves" => Material::Plant,
         "glass" | "glass_pane" => Material::Glass,
         "bed" => Material::Cloth,
@@ -91,9 +95,9 @@ mod tests {
     }
 
     #[test]
-    fn a_chest_sounds_like_wood() {
+    fn a_chest_sounds_like_planks() {
         // specification/BLOCKS.md, Chest: a wooden box.
-        assert_eq!(material("wanderlands:block:chest"), Some(Material::Wood));
+        assert_eq!(material("wanderlands:block:chest"), Some(Material::Planks));
     }
 
     #[test]
