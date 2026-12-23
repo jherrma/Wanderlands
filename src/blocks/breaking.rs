@@ -26,6 +26,7 @@ use crate::blocks::kinds::fence;
 use crate::blocks::kinds::furnace;
 use crate::blocks::kinds::glass;
 use crate::blocks::kinds::leaves::{self, DropDraws, Leaves};
+use crate::blocks::kinds::obsidian::OBSIDIAN_ID;
 use crate::blocks::kinds::plants::{Plant, PlantDrop};
 use crate::blocks::kinds::sapling::{SAPLING_ID, Sapling};
 use crate::blocks::kinds::snow;
@@ -37,7 +38,7 @@ use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::ids::{block_of_item, item_of_defined_block, parse_id};
 use crate::items::stack::ItemStack;
-use crate::items::tools::Tool;
+use crate::items::tools::{Material, Tool, ToolClass};
 use crate::modes::GameMode;
 
 /// The id of water (`game-mechanics/BLOCKS.md`, Ids).
@@ -78,6 +79,53 @@ pub fn break_time(id: &str, tool: Option<Tool>, mode: GameMode) -> Option<Durati
     }
 }
 
+/// Whether the cackler's blast leaves the block `id` whole: bedrock and
+/// obsidian survive it (`specification/MOBS.md`, The cackler's blast), and so
+/// does what is never broken, whatever breaks it: water, lava and the cloud.
+pub fn survives_blast(id: &str) -> bool {
+    match family(id) {
+        Family::Bedrock
+        | Family::Cloud
+        | Family::Water
+        | Family::Lava
+        | Family::Air
+        | Family::Other => true,
+        Family::Stone(block) => block.id == OBSIDIAN_ID,
+        Family::Table(_)
+        | Family::Fence(_)
+        | Family::Furnace
+        | Family::Chest
+        | Family::Bed
+        | Family::Door
+        | Family::Glass
+        | Family::Snow
+        | Family::SnowBlock
+        | Family::Wood(_)
+        | Family::Leaves
+        | Family::Plant(_)
+        | Family::Torch
+        | Family::WoodenStairs
+        | Family::StoneStairs
+        | Family::Fire => false,
+    }
+}
+
+/// A tool with which the block `id` gives its drop, if it gives any
+/// (`game-mechanics/BLOCKS.md`, Blocks: drops and tools).
+pub fn right_tool(id: &str) -> Tool {
+    let class = match family(id) {
+        Family::Leaves => ToolClass::Scissors,
+        Family::Snow | Family::SnowBlock => ToolClass::Shovel,
+        // Every other block gives its drop to a good enough pickaxe or to
+        // anything.
+        _ => ToolClass::Pickaxe,
+    };
+    Tool {
+        class,
+        material: Material::Diamond,
+    }
+}
+
 /// What breaking the block `id` with `tool` gives: the item's full id and
 /// the count, or `None` when it gives nothing. A block that gives itself
 /// gives the item that stands for it (`game-mechanics/BLOCKS.md`, Ids).
@@ -93,6 +141,8 @@ fn family_drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
         Family::Stone(block) => stone::drops(block, tool),
         Family::Fence(block) => Some(fence::drops(block, tool)),
         Family::Chest => Some(def::drops(&CHEST, tool)),
+        // The furnace itself; what it holds is left by `furnace_work`.
+        Family::Furnace => Some((furnace::FURNACE_ID, 1)),
         Family::Bed => Some(bed::drops(tool)),
         // One door, whichever half breaks; the other half gives nothing
         // (`player::breaking`).
@@ -110,13 +160,10 @@ fn family_drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
         // roll; grass gives nothing.
         Family::Plant(plant @ (Plant::Flower(_) | Plant::Sapling)) => Some((plant.id(), 1)),
         // What the scissors get from leaves goes by chance and is given only
-        // by [`drop_stacks`]. A broken furnace gives itself and its contents,
-        // which the furnace's own store hands out. Broken glass gives
-        // nothing, whatever breaks it.
+        // by [`drop_stacks`]. Broken glass gives nothing, whatever breaks it.
         Family::Plant(_)
         | Family::Glass
         | Family::Leaves
-        | Family::Furnace
         | Family::WoodenStairs
         | Family::StoneStairs
         | Family::Bedrock
@@ -345,7 +392,6 @@ mod tests {
     use crate::blocks::kinds::stone::{COBBLESTONE_ITEM_ID, STONE_ID};
     use crate::blocks::state::tree_states;
     use crate::crafting::recipes::STICK_ID;
-    use crate::items::tools::{Material, ToolClass};
 
     const DIRT: &str = "wanderlands:block:dirt";
     const WOODEN_PICKAXE: Option<Tool> = Some(Tool {

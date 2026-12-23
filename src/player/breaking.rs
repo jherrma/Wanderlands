@@ -22,6 +22,7 @@ use crate::blocks::kinds::chest;
 use crate::blocks::kinds::door::{self, Half};
 use crate::blocks::kinds::plants::Plant;
 use crate::blocks::kinds::torch;
+use crate::blocks::state::BlockStates;
 use crate::blocks::{breaking, times};
 use crate::controls::{Action, Controls};
 use crate::inventory::Inventory;
@@ -188,17 +189,8 @@ pub(crate) fn break_with_attached<G: BlockEditor>(
     let Some(done) = break_whole(world, pos, id, tool) else {
         return Vec::new();
     };
-    let mut attached = torch::set_on(world, pos);
-    let above = pos + IVec3::Y;
-    if world
-        .block_id(above)
-        .is_some_and(|id| Plant::from_id(id).is_some())
-        || door::door_at(world, above).is_some_and(|door| door.half == Half::Lower)
-    {
-        attached.push(above);
-    }
     let mut broken = vec![done];
-    for place in attached {
+    for place in attached_to(world, pos) {
         if let Some(id) = world.block_id(place).map(str::to_owned)
             && let Some(done) = break_whole(world, place, id, tool)
         {
@@ -208,25 +200,63 @@ pub(crate) fn break_with_attached<G: BlockEditor>(
     broken
 }
 
-/// Breaks the block `id` at `pos` as [`break_block`] does; a door's other
-/// half goes with it and gives nothing, and the other half of a large chest
-/// stays as a single one (`specification/BLOCKS.md`, Chest).
-pub(super) fn break_whole<G: BlockEditor>(
+/// The places of the blocks that need the block at `pos`: the plant on top of
+/// it, the torches set on it and the door standing on it. The block itself may
+/// be gone already.
+pub(crate) fn attached_to<G: BlockEditor>(world: &G, pos: IVec3) -> Vec<IVec3> {
+    let mut attached = torch::set_on(world, pos);
+    let above = pos + IVec3::Y;
+    if world
+        .block_id(above)
+        .is_some_and(|id| Plant::from_id(id).is_some())
+        || door::door_at(world, above).is_some_and(|door| door.half == Half::Lower)
+    {
+        attached.push(above);
+    }
+    attached
+}
+
+/// Takes the block `id` at `pos` away as [`take_whole`] does and leaves its
+/// drop for `tool` lying there for the player to pick up
+/// (`specification/PLAYER.md`, `ITEMS.md`), in every game mode
+/// (`GAME-MODES.md`). `None` if nothing was taken away.
+pub(crate) fn break_whole<G: BlockEditor>(
     world: &mut G,
     pos: IVec3,
     id: String,
     tool: Option<Tool>,
 ) -> Option<BlockBroken> {
-    let states = (id == door::ID).then(|| world.block_states(pos));
+    let states = take_whole(world, pos, &id)?;
+    let drops = breaking::drop_stacks(&id, &states, tool, drop_roll(pos));
+    for stack in &drops {
+        world.drop_item(pos, stack.clone());
+    }
+    Some(BlockBroken { pos, id, drops })
+}
+
+/// Takes the block `id` at `pos` away and leaves nothing of it; a door's other
+/// half goes with it, and the other half of a large chest stays as a single
+/// one (`specification/BLOCKS.md`, Chest). Returns the states it had, `None`
+/// if nothing was taken away.
+pub(crate) fn take_whole<G: BlockEditor>(
+    world: &mut G,
+    pos: IVec3,
+    id: &str,
+) -> Option<BlockStates> {
+    let states = world.block_states(pos);
     let other_chest = chest::other_half(world, pos);
-    let done = break_block(world, pos, id, tool)?;
+    if !world.remove_block(pos) {
+        return None;
+    }
     if let Some(other) = other_chest {
         chest::make_single(world, other);
     }
-    if let Some(other) = states.and_then(|states| door::other_half(world, pos, &states)) {
+    if id == door::ID
+        && let Some(other) = door::other_half(world, pos, &states)
+    {
         world.remove_block(other);
     }
-    Some(done)
+    Some(states)
 }
 
 /// A block broken by the player is work for them (`game-mechanics/FOOD.md`,
@@ -235,26 +265,6 @@ fn tire(players: &mut Query<&mut PlayerHunger>) {
     for mut hunger in players {
         hunger.work += BREAK_UNITS;
     }
-}
-
-/// Takes the block `id` at `pos` away and leaves its drop for `tool` lying
-/// there for the player to pick up (`specification/PLAYER.md`, `ITEMS.md`),
-/// in every game mode (`GAME-MODES.md`). `None` if nothing was taken away.
-fn break_block<G: BlockEditor>(
-    world: &mut G,
-    pos: IVec3,
-    id: String,
-    tool: Option<Tool>,
-) -> Option<BlockBroken> {
-    let states = world.block_states(pos);
-    if !world.remove_block(pos) {
-        return None;
-    }
-    let drops = breaking::drop_stacks(&id, &states, tool, drop_roll(pos));
-    for stack in &drops {
-        world.drop_item(pos, stack.clone());
-    }
-    Some(BlockBroken { pos, id, drops })
 }
 
 /// The random bits for a drop that goes by chance, as that of high grass or

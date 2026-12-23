@@ -109,19 +109,30 @@ fn drop_what_broken_blocks_held<W: BlockEditor>(
         return;
     };
     for broken in broken.read() {
-        let held: Vec<ItemStack> = match broken.id.as_str() {
-            FURNACE_ID => store
-                .take_furnace(broken.pos)
-                .map(|furnace| furnace.slots.stacks().cloned().collect()),
-            CHEST_ID => store
-                .take_chest(broken.pos)
-                .map(|chest| chest.stacks().cloned().collect()),
-            _ => None,
-        }
-        .unwrap_or_default();
-        for stack in held {
-            world.drop_item(broken.pos, stack);
-        }
+        drop_what_it_held(&mut *world, &mut store, broken.pos, &broken.id);
+    }
+}
+
+/// Drops the items the block `id` that stood at `pos` held, if it was a
+/// furnace or a chest, and forgets them.
+pub(crate) fn drop_what_it_held<W: BlockEditor>(
+    world: &mut W,
+    store: &mut ChunkStore,
+    pos: IVec3,
+    id: &str,
+) {
+    let held: Vec<ItemStack> = match id {
+        FURNACE_ID => store
+            .take_furnace(pos)
+            .map(|furnace| furnace.slots.stacks().cloned().collect()),
+        CHEST_ID => store
+            .take_chest(pos)
+            .map(|chest| chest.stacks().cloned().collect()),
+        _ => None,
+    }
+    .unwrap_or_default();
+    for stack in held {
+        world.drop_item(pos, stack);
     }
 }
 

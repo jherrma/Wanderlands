@@ -1289,6 +1289,36 @@ mod tests {
         anew
     }
 
+    #[test]
+    fn the_crater_of_a_blast_is_still_there_after_the_world_is_saved_and_loaded() {
+        // Issue #890, acceptance.
+        use crate::creatures::blast::{Blast, BlastPlugin};
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_fluids(&folder);
+        app.add_plugins(BlastPlugin::<MadeWorld>::default());
+        enter_new_world(&mut app, IVec2::ZERO);
+        let places = || (0..9).map(|x| IVec3::new(x, 150, 8));
+        for pos in places() {
+            set_block(&mut app, pos, STONE);
+        }
+        app.world_mut().write_message(Blast {
+            at: Vec3::new(0.5, 150.5, 8.5),
+            creature_damage: 0.0,
+        });
+        app.update();
+        let stone = |app: &App| -> Vec<bool> {
+            let here = places().map(|pos| block(app, pos).is_some());
+            here.collect()
+        };
+        let left = stone(&app);
+        assert!(
+            left.contains(&true) && left.contains(&false),
+            "a crater in the stone: {left:?}"
+        );
+        let app = save_and_start_anew(app, &folder);
+        assert_eq!(stone(&app), left);
+    }
+
     /// Ticks until water, or lava, has spread some blocks, but not all.
     const HALF_WAY: [(&str, u32); 2] = [(WATER, 17), (LAVA, 47)];
 
