@@ -116,6 +116,9 @@ pub const FIELD: Moments = 1 << 3;
 /// While the message area is open.
 pub const MESSAGES: Moments = 1 << 4;
 
+/// The name of [`Action::FullScreen`] in the bindings file.
+const FULL_SCREEN: &str = "full_screen";
+
 /// The actions whose key or button the player can change, with their names in
 /// the bindings file. The steps of the selection are in the file too, though
 /// they stay on the d-pad ([`Action::can_have`]).
@@ -137,6 +140,7 @@ const CHANGEABLE: &[(Action, &str)] = &[
     (Action::PauseMenu, "pause_menu"),
     (Action::OpenMessages, "open_messages"),
     (Action::DebugOverlay, "debug_overlay"),
+    (Action::FullScreen, FULL_SCREEN),
     (Action::MenuUp, "menu_up"),
     (Action::MenuDown, "menu_down"),
     (Action::MenuLeft, "menu_left"),
@@ -182,6 +186,7 @@ impl Action {
             Self::Slot(slot) => Trigger::Key(*HOTBAR_KEYS.get(usize::from(slot))?),
             Self::OpenMessages => Trigger::Key(crate::messages::MESSAGES_KEY),
             Self::DebugOverlay => Trigger::Key(crate::hud::debug_overlay::TOGGLE_KEY),
+            Self::FullScreen => Trigger::Key(crate::settings::display::FULL_SCREEN_KEY),
             _ => return None,
         })
     }
@@ -359,6 +364,22 @@ impl Bindings {
         fits
     }
 
+    /// Moves [`Action::FullScreen`] to another function key if its default is
+    /// taken, as it may be in a file from before the action existed.
+    fn free_full_screen(&mut self) {
+        let taken = |key: &Trigger| {
+            (self.triggers.iter())
+                .any(|(action, held)| *action != Action::FullScreen && held == key)
+        };
+        let keys = [Action::FullScreen.first_trigger()].into_iter().flatten();
+        // The function keys are last in the list.
+        let others = KEYS.iter().rev().map(|(key, _)| Trigger::Key(*key));
+        let free = keys.chain(others).find(|key| !taken(key));
+        if let Some(free) = free {
+            self.triggers.insert(Action::FullScreen, free);
+        }
+    }
+
     /// Whether no two actions that can happen at the same moment share a key or
     /// a button.
     fn is_clear(&self) -> bool {
@@ -460,6 +481,9 @@ impl Written {
         };
         take(&mut bindings.triggers, &self.keys, Trigger::read)?;
         take(&mut bindings.buttons, &self.buttons, button)?;
+        if !self.keys.contains_key(FULL_SCREEN) {
+            bindings.free_full_screen();
+        }
         if let Some((action, button)) =
             (bindings.buttons.iter()).find(|(action, button)| !action.can_have(**button))
         {

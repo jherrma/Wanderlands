@@ -195,6 +195,11 @@ const GROUPS: [(&str, &[Row]); 6] = [
                 Cell::Own(Action::DebugOverlay),
                 Cell::Nothing,
             ),
+            (
+                "Switch between window and full screen",
+                Cell::Own(Action::FullScreen),
+                Cell::Nothing,
+            ),
         ],
     ),
     (
@@ -386,12 +391,18 @@ struct Waiting {
 
 /// What the screen does with what the player presses.
 #[derive(Resource, Debug, Default)]
-struct Presses {
+pub(crate) struct Presses {
     waiting: Option<Waiting>,
     /// The press of this frame ended the waiting, so it does nothing else.
     taken: bool,
     /// The same of a mouse button until it is let go, which would click.
     click_taken: bool,
+}
+
+/// Whether what the player presses in this frame only becomes, or cancels, a
+/// binding.
+pub(crate) fn waits_for_press(presses: Option<&Presses>) -> bool {
+    presses.is_some_and(|presses| presses.waiting.is_some() || presses.taken)
 }
 
 /// The dialog that asks before resetting.

@@ -122,6 +122,10 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - auto-save: the setting that saves the world every few minutes.
 - simulation distance: how far from the player the world keeps working, such as a burning furnace; not a setting of its own, it follows the view distance.
 - view distance: the setting for how far from the player the world is shown; it sets the simulation distance too.
+- window mode (plain words): the setting for how the game is shown, with its choices Window and Full screen (`specification/MENUS.md`, Settings).
+- render resolution (common game term): the setting for how finely the world is drawn, as a share of the window's resolution (`specification/MENUS.md`, Settings).
+- frame rate limit (plain words): the setting for how many pictures a second the game draws at most; its last choice: Unlimited (`specification/MENUS.md`, Settings).
+- vertical sync (common term): the setting for whether the game waits for the screen before it shows a picture (`specification/MENUS.md`, Settings).
 - shadows (plain word): the setting for how blocks cast shadows from the sun and the moon, from Off to High; desktop versions only (`specification/MENUS.md`, Settings).
 - anti-aliasing (common game term): the setting for how the jagged edges of blocks are smoothed, from Off to High (`specification/MENUS.md`, Settings).
 - Off, Low, Medium, High (plain words): the steps of a graphics setting's ladder (`specification/MENUS.md`, Settings).

@@ -2,7 +2,8 @@
 //! file at the top level of the data folder (`game-mechanics/SAVING.md`,
 //! Save locations).
 //!
-//! The settings hold vertical sync (issue #497), the view distance, which
+//! The settings hold the window mode, the render resolution, the frame rate
+//! limit (issue #1098; [`display`]), vertical sync (issue #497), the view distance, which
 //! sets the simulation distance too (issue #644), corner shading (issue #566),
 //! the shadows and the anti-aliasing, each switched on or off and with a
 //! quality step (issues #569, #647 and #679), the volume of all sounds and
@@ -16,10 +17,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use bevy::prelude::*;
-use bevy::window::{PresentMode, PrimaryWindow};
+use bevy::window::{MonitorSelection, PrimaryWindow};
 use serde::{Deserialize, Serialize};
 
 use crate::storage::{DataFolder, write_replacing};
+use display::{FULL_RESOLUTION, ScreenMode, nearest_frame_rate, nearest_resolution};
+
+pub mod display;
 
 /// The name of the settings file at the top level of the data folder.
 pub const SETTINGS_FILE: &str = "settings.json";
@@ -476,10 +480,20 @@ pub struct Settings {
     /// a new player.
     #[serde(deserialize_with = "colour_scheme_from_file")]
     pub colour_scheme: ColourScheme,
+    /// The window mode: a window or borderless full screen
+    /// (`specification/MENUS.md`, Settings). A file written before the setting
+    /// existed starts it as for a new player.
+    #[serde(deserialize_with = "display::screen_mode_from_file")]
+    pub window_mode: ScreenMode,
+    /// The render resolution: how finely the world is drawn, in percent of the
+    /// window's width and height, one of [`display::RENDER_RESOLUTIONS`].
+    pub render_resolution: u32,
+    /// The most pictures a second the game draws, one of
+    /// [`display::FRAME_RATE_LIMITS`]; unlimited without one.
+    pub frame_rate_limit: Option<u32>,
     /// Whether the game waits for the screen before showing each picture
-    /// (vertical sync). No spec sets the starting value; it starts on, so a
-    /// new player sees no tearing and the game draws no more pictures than
-    /// the screen shows.
+    /// (vertical sync). Off for a new player (`game-mechanics/GRAPHICS.md`,
+    /// Display settings).
     pub vsync: bool,
     /// The view distance: how far from the player the world is shown, in
     /// chunks, one of [`DISTANCE_CHOICES`] (`specification/MENUS.md`,
@@ -543,7 +557,10 @@ impl Default for Settings {
         Self {
             version: SETTINGS_VERSION,
             colour_scheme: ColourScheme::default(),
-            vsync: true,
+            window_mode: ScreenMode::default(),
+            render_resolution: FULL_RESOLUTION,
+            frame_rate_limit: None,
+            vsync: false,
             view_distance: STARTING_DISTANCE,
             corner_shading: true,
             shadows: STARTING_SHADOWS,
@@ -558,14 +575,16 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// The settings with the view distance, the volume, the mouse
-    /// sensitivity, the controller turn speed, the field of view and the script memory made valid, each
+    /// The settings with the render resolution, the frame rate limit, the view
+    /// distance, the volume, the mouse sensitivity, the controller turn speed, the field of view and the script memory made valid, each
     /// the nearest choice, and with a quality step that is off replaced by
     /// the starting step.
     pub fn checked(self) -> Self {
         Self {
             shadows: self.shadows.checked(STARTING_SHADOW_STEP),
             anti_aliasing: self.anti_aliasing.checked(STARTING_ANTI_ALIASING),
+            render_resolution: nearest_resolution(self.render_resolution),
+            frame_rate_limit: nearest_frame_rate(self.frame_rate_limit),
             view_distance: nearest_distance(self.view_distance),
             volume: nearest_volume(self.volume),
             mouse_sensitivity: nearest_sensitivity(self.mouse_sensitivity),
@@ -733,21 +752,10 @@ pub fn store_settings(folder: Option<&DataFolder>, settings: &Settings) {
     }
 }
 
-/// How the window shows its pictures for the vertical sync setting. With
-/// vertical sync off the game shows each picture at once where the system
-/// allows it, and falls back to waiting where it does not.
-pub fn present_mode(vsync: bool) -> PresentMode {
-    if vsync {
-        PresentMode::AutoVsync
-    } else {
-        PresentMode::AutoNoVsync
-    }
-}
-
 /// Reads the settings at start and keeps them as the [`Settings`]
-/// resource, and gives the window the present mode they ask for, at start
-/// and whenever they change. Added after the storage plugin, whose data
-/// folder it reads. A test app can insert its own [`Settings`] first; then
+/// resource, and gives the window the mode and the vertical sync they ask for,
+/// before it opens and whenever they change. Added after the window plugin and
+/// the storage plugin, whose data folder it reads. A test app can insert its own [`Settings`] first; then
 /// this plugin leaves them alone.
 pub struct SettingsPlugin;
 
@@ -762,22 +770,17 @@ impl Plugin for SettingsPlugin {
                 .unwrap_or_else(|| Settings::default().checked());
             app.insert_resource(settings);
         }
-        app.add_systems(Update, apply_present_mode);
-    }
-}
-
-/// Gives the primary window the present mode the settings ask for. It
-/// changes the window only when the mode differs, so nothing else of the
-/// window is touched.
-fn apply_present_mode(
-    settings: Res<Settings>,
-    mut windows: Query<&mut Window, With<PrimaryWindow>>,
-) {
-    let wanted = present_mode(settings.vsync);
-    for mut window in &mut windows {
-        if window.present_mode != wanted {
-            window.present_mode = wanted;
+        let settings = *app.world().resource::<Settings>();
+        let mut windows = app
+            .world_mut()
+            .query_filtered::<&mut Window, With<PrimaryWindow>>();
+        for mut window in windows.iter_mut(app.world_mut()) {
+            display::show_as(&mut window, &settings, MonitorSelection::Primary);
         }
+        app.add_systems(
+            Update,
+            (display::switch_with_key, display::show_window).chain(),
+        );
     }
 }
 
@@ -888,33 +891,6 @@ mod tests {
         settings.set_field_of_view(u32::MAX);
         assert_eq!(settings.field_of_view, 110, "no wider than 110 degrees");
     }
-
-    /// A test app with a primary window and `settings`.
-    fn app_with(settings: Settings) -> App {
-        let mut app = App::new();
-        app.add_plugins(MinimalPlugins)
-            .insert_resource(settings)
-            .add_plugins(SettingsPlugin);
-        app.world_mut().spawn((Window::default(), PrimaryWindow));
-        app.update();
-        app
-    }
-
-    fn window_mode(app: &mut App) -> Option<PresentMode> {
-        let mut windows = app
-            .world_mut()
-            .query_filtered::<&Window, With<PrimaryWindow>>();
-        windows.iter(app.world()).next().map(|w| w.present_mode)
-    }
-
-    #[test]
-    fn changing_vsync_changes_the_window_without_a_restart() {
-        let mut app = app_with(Settings::default());
-        assert_eq!(window_mode(&mut app), Some(present_mode(true)));
-        app.world_mut().resource_mut::<Settings>().vsync = false;
-        app.update();
-        assert_eq!(window_mode(&mut app), Some(present_mode(false)));
-    }
 }
 
 #[cfg(test)]
@@ -942,6 +918,9 @@ mod file_tests {
         // written or not read shows; and the starting values themselves.
         let start = Settings::default();
         let changed = Settings {
+            window_mode: start.window_mode.other(),
+            render_resolution: 70,
+            frame_rate_limit: Some(144),
             vsync: !start.vsync,
             view_distance: DISTANCE_CHOICES[0],
             corner_shading: !start.corner_shading,
@@ -961,7 +940,10 @@ mod file_tests {
             ..start
         };
         assert!(
-            changed.vsync != start.vsync
+            changed.window_mode != start.window_mode
+                && changed.render_resolution != start.render_resolution
+                && changed.frame_rate_limit != start.frame_rate_limit
+                && changed.vsync != start.vsync
                 && changed.view_distance != start.view_distance
                 && changed.corner_shading != start.corner_shading
                 && changed.shadows.step != start.shadows.step
@@ -1039,7 +1021,7 @@ mod file_tests {
         let file = settings_file(&root);
         for (on, wanted) in [(true, Quality::High), (false, Quality::Off)] {
             let old = format!(
-                "{{\"version\": 1, \"vsync\": false, \"view_distance\": 49, \"corner_shading\": false, \"shadows\": {on}, \"volume\": 40, \"mouse_sensitivity\": 150}}"
+                "{{\"version\": 1, \"vsync\": true, \"view_distance\": 49, \"corner_shading\": false, \"shadows\": {on}, \"volume\": 40, \"mouse_sensitivity\": 150}}"
             );
             assert!(std::fs::write(&file, old).is_ok());
             assert!(read_settings(&file).is_ok(), "the file is understood");
@@ -1054,7 +1036,7 @@ mod file_tests {
                     read.volume,
                     read.mouse_sensitivity
                 ),
-                (false, 49, false, 40, 150)
+                (true, 49, false, 40, 150)
             );
         }
         let _ = std::fs::remove_dir_all(root);
@@ -1066,7 +1048,7 @@ mod file_tests {
         let file = settings_file(&root);
         for written in ["\"ultra\"", "7", "null", "[1]"] {
             let json = format!(
-                "{{\"version\": 1, \"vsync\": false, \"shadows\": {written}, \"anti_aliasing\": {written}}}"
+                "{{\"version\": 1, \"vsync\": true, \"shadows\": {written}, \"anti_aliasing\": {written}}}"
             );
             assert!(std::fs::write(&file, json).is_ok());
             assert!(read_settings(&file).is_ok(), "{written} is not damage");
@@ -1077,7 +1059,7 @@ mod file_tests {
                 Settings::default().anti_aliasing,
                 "{written}"
             );
-            assert!(!read.vsync, "the other settings are kept");
+            assert!(read.vsync, "the other settings are kept");
         }
         let _ = std::fs::remove_dir_all(root);
     }
@@ -1091,7 +1073,7 @@ mod file_tests {
         let file = settings_file(&root);
         for written in Quality::ALL {
             let json = format!(
-                "{{\"version\": 1, \"vsync\": false, \"shadows\": \"{0}\", \"anti_aliasing\": \"{0}\"}}",
+                "{{\"version\": 1, \"vsync\": true, \"shadows\": \"{0}\", \"anti_aliasing\": \"{0}\"}}",
                 written.name().to_lowercase()
             );
             assert!(std::fs::write(&file, json).is_ok());
@@ -1103,7 +1085,7 @@ mod file_tests {
                 assert_eq!(read.shadows, Settings::default().shadows);
                 assert_eq!(read.anti_aliasing.step, STARTING_ANTI_ALIASING);
             }
-            assert!(!read.vsync, "the other settings are kept");
+            assert!(read.vsync, "the other settings are kept");
         }
         let _ = std::fs::remove_dir_all(root);
     }
@@ -1148,16 +1130,16 @@ mod file_tests {
         let root = scratch("separate-simulation");
         let file = settings_file(&root);
         for json in [
-            br#"{"version": 1, "vsync": false, "view_distance": 49, "simulation_distance": 9}"#
+            br#"{"version": 1, "vsync": true, "view_distance": 49, "simulation_distance": 9}"#
                 .as_slice(),
-            br#"{"version": 1, "vsync": false, "view_distance": 49, "simulation_distance": 81}"#
+            br#"{"version": 1, "vsync": true, "view_distance": 49, "simulation_distance": 81}"#
                 .as_slice(),
         ] {
             assert!(std::fs::write(&file, json).is_ok());
             let read = read_settings(&file);
             assert!(read.is_ok(), "{read:?}");
             let read = load_settings(&file);
-            assert!(!read.vsync, "the other settings are kept");
+            assert!(read.vsync, "the other settings are kept");
             assert_eq!((read.view_distance, read.simulation_distance()), (49, 49));
         }
         let _ = std::fs::remove_dir_all(root);
@@ -1243,7 +1225,7 @@ mod file_tests {
         // Field of view: the starting value is 70 degrees.
         let root = scratch("before-field-of-view");
         let file = settings_file(&root);
-        let old = br#"{"version": 1, "vsync": false, "view_distance": 49, "volume": 40, "mouse_sensitivity": 150}"#;
+        let old = br#"{"version": 1, "vsync": true, "view_distance": 49, "volume": 40, "mouse_sensitivity": 150}"#;
         assert!(std::fs::write(&file, old).is_ok());
         assert!(read_settings(&file).is_ok(), "the file is understood");
         let read = load_settings(&file);
@@ -1255,7 +1237,7 @@ mod file_tests {
                 read.volume,
                 read.mouse_sensitivity
             ),
-            (false, 49, 40, 150),
+            (true, 49, 40, 150),
             "the other settings are kept"
         );
         let _ = std::fs::remove_dir_all(root);
@@ -1350,15 +1332,15 @@ mod file_tests {
     #[test]
     fn the_plugin_reads_the_settings_of_the_data_folder_at_start() {
         let root = scratch("plugin");
-        let off = Settings {
-            vsync: false,
+        let on = Settings {
+            vsync: true,
             ..default()
         };
-        assert!(write_settings(&settings_file(&root), &off).is_ok());
+        assert!(write_settings(&settings_file(&root), &on).is_ok());
         let mut app = App::new();
         app.insert_resource(DataFolder::Ready(root.clone()))
             .add_plugins(SettingsPlugin);
-        assert_eq!(app.world().get_resource::<Settings>(), Some(&off));
+        assert_eq!(app.world().get_resource::<Settings>(), Some(&on));
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1385,11 +1367,11 @@ mod file_tests {
     #[test]
     fn a_damaged_colour_scheme_starts_as_for_a_new_player_and_keeps_the_rest() {
         for written in ["\"purple\"", "7", "null", "{\"dark\": true}"] {
-            let file = format!("{{\"colour_scheme\": {written}, \"vsync\": false}}");
+            let file = format!("{{\"colour_scheme\": {written}, \"vsync\": true}}");
             let read = serde_json::from_str::<Settings>(&file).ok();
             assert_eq!(
                 read.map(|read| (read.colour_scheme, read.vsync)),
-                Some((ColourScheme::Light, false)),
+                Some((ColourScheme::Light, true)),
                 "{written}"
             );
         }
