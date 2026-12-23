@@ -112,7 +112,7 @@ pub fn point<T>(
 /// The first block that stops the line from `eye` along the unit vector
 /// `direction`, within `reach`, with the distance at which the line enters
 /// it. Visits the block positions the line crosses, in order.
-fn first_block(
+pub(crate) fn first_block(
     eye: Vec3,
     direction: Vec3,
     reach: f32,

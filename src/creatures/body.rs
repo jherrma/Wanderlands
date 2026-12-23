@@ -141,7 +141,7 @@ impl Steering {
 /// direction one block long: 0 faces -Z and a positive turn is to the left.
 /// It is worked out from the basic operations alone, so that it is the same
 /// to the bit on every platform; it is off by less than a millionth.
-fn yaw_along(towards: Vec2) -> f32 {
+pub(super) fn yaw_along(towards: Vec2) -> f32 {
     let (ahead, left) = (-towards.y, -towards.x);
     let (least, most) = (
         ahead.abs().min(left.abs()),
@@ -331,11 +331,14 @@ pub fn has_room(area: CreatureBox, collision: impl Fn(IVec3) -> Collision) -> bo
         min: area.min - Vec3::Y,
         ..area
     };
-    squares_in(lower).all(|pos| {
-        collision(pos).boxes().all(|(low, high)| {
-            let (low, high) = (pos.as_vec3() + low, pos.as_vec3() + high);
-            (0..3).any(|axis| area.min[axis] >= high[axis] || area.max[axis] <= low[axis])
-        })
+    squares_in(lower).all(|pos| is_clear(area, pos, collision(pos)))
+}
+
+/// Whether `area` is free of the block of `collision` in the square `pos`.
+pub(super) fn is_clear(area: CreatureBox, pos: IVec3, collision: Collision) -> bool {
+    collision.boxes().all(|(low, high)| {
+        let (low, high) = (pos.as_vec3() + low, pos.as_vec3() + high);
+        (0..3).any(|axis| area.min[axis] >= high[axis] || area.max[axis] <= low[axis])
     })
 }
 

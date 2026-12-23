@@ -7,13 +7,14 @@
 //! All of them are saved with the world ([`saved`]). The arrows they shoot are in
 //! [`arrows`].
 //!
-//! A creature walks where its [`Steering`] says; so far nothing sets that in
-//! play, so creatures stand still.
+//! A creature walks where its [`Steering`] says, which follows the way to its
+//! [`ways::Goal`]; a hostile creature that is after a player gets one
+//! ([`hunting`]), and all others stand still.
 //!
-//! Not here yet: creatures do not decide where to go, push each other or the
-//! player aside, look about, attack, breed and are not tamed. A creature of
-//! the land in water sinks instead of swimming (issue #239), so one in deep
-//! water drowns. Fire and lava hurt none yet (issue #1113).
+//! Not here yet: creatures do not wander, push each other or the player aside,
+//! strike, breed and are not tamed. A creature of the land in water sinks
+//! instead of swimming (issue #239), so one in deep water drowns. Fire and
+//! lava hurt none yet (issue #1113).
 
 pub mod appearing;
 pub mod arrows;
@@ -23,11 +24,16 @@ pub mod drops;
 pub mod gait;
 pub mod ground;
 pub mod health;
+pub mod hunting;
 pub mod kinds;
 pub mod places;
 pub mod saved;
+mod search;
+mod sight;
+mod steps;
 pub mod summon;
 pub mod vanishing;
+pub mod ways;
 
 use std::marker::PhantomData;
 
@@ -121,12 +127,17 @@ impl<W> Default for CreatureLifePlugin<W> {
 impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
     fn build(&self, app: &mut App) {
         app.add_message::<summon::SummonCreature>()
+            .add_message::<hunting::HurtByPlayer>()
             .add_systems(
                 FixedUpdate,
                 (
                     wake_and_sleep::<W>,
                     vanishing::vanish::<W>,
+                    hunting::hunt::<W>,
+                    ways::rest,
+                    ways::find_ways::<W>,
                     move_bodies::<W>,
+                    hunting::turn,
                     appearing::groups_appear::<W>,
                     appearing::hostile_appear::<W>,
                     summon::summon::<W>,
@@ -256,6 +267,7 @@ pub(crate) mod tests {
     use crate::blocks::access::BlockAccess;
     use crate::blocks::kinds::bed::BED;
     use crate::blocks::kinds::fence::FENCE;
+    use crate::blocks::state::BlockStates;
     use crate::day_night::PlayTime;
     use crate::difficulty::Difficulty;
     use crate::inventory::drops::{ItemWorld, LyingItem};
@@ -264,7 +276,7 @@ pub(crate) mod tests {
     use crate::player::ground::Collision;
     use crate::save::OpenWorld;
     use crate::tick::{TICK, TICKS_PER_SECOND};
-    use crate::world::block_kinds::collision_of;
+    use crate::world::block_kinds::collision_in;
     use crate::worldgen::Tuning;
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
@@ -278,6 +290,7 @@ pub(crate) mod tests {
         pub loaded: i32,
         pub light: PlaceLight,
         put: HashMap<IVec3, Option<&'static str>>,
+        states: HashMap<IVec3, BlockStates>,
         items: Vec<LyingItem>,
     }
 
@@ -287,6 +300,7 @@ pub(crate) mod tests {
                 loaded: 64,
                 light: PlaceLight::OPEN,
                 put: HashMap::new(),
+                states: HashMap::new(),
                 items: Vec::new(),
             }
         }
@@ -305,6 +319,11 @@ pub(crate) mod tests {
             self.put.insert(pos, Some(id));
         }
 
+        pub fn put_in_states(&mut self, pos: IVec3, id: &'static str, states: BlockStates) {
+            self.put(pos, id);
+            self.states.insert(pos, states);
+        }
+
         pub fn take(&mut self, pos: IVec3) {
             self.put.insert(pos, None);
         }
@@ -315,6 +334,10 @@ pub(crate) mod tests {
             let ground = (pos.y <= 64).then_some(crate::blocks::def::GRASS_BLOCK_ID);
             let here = self.put.get(&pos).copied().unwrap_or(ground);
             here.filter(|_| self.is_loaded(pos))
+        }
+
+        fn block_states(&self, pos: IVec3) -> BlockStates {
+            self.states.get(&pos).cloned().unwrap_or_default()
         }
 
         fn holds(&self, pos: IVec3) -> bool {
@@ -338,7 +361,9 @@ pub(crate) mod tests {
         }
 
         fn collision(&self, pos: IVec3) -> Collision {
-            self.block_id(pos).map_or(Collision::Passable, collision_of)
+            self.block_id(pos).map_or(Collision::Passable, |id| {
+                collision_in(id, &self.block_states(pos))
+            })
         }
 
         fn is_water(&self, pos: IVec3) -> bool {

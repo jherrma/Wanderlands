@@ -146,6 +146,7 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
         wear::add_messages(app);
         app.init_resource::<hitting::Hitting>()
             .add_message::<treading::Trodden>()
+            .add_message::<crate::creatures::hunting::HurtByPlayer>()
             .add_systems(OnEnter(AppState::InGame), spawn_player::<G>)
             .add_systems(
                 FixedUpdate,
@@ -1401,6 +1402,21 @@ mod tests {
             (pushed - Vec3::NEG_Z).length() < 1.0e-4,
             "pushed by {pushed}"
         );
+    }
+
+    #[test]
+    fn a_creature_gets_to_know_where_the_player_who_hit_it_stands() {
+        // specification/MOBS.md, Sight: it turns towards where the hit came
+        // from.
+        use crate::creatures::hunting::HurtByPlayer;
+        let mut app = app_in_the_world();
+        let creature = creature_ahead(&mut app, 1.0);
+        app.update();
+        click(&mut app);
+        let hurts = app.world().resource::<Messages<HurtByPlayer>>();
+        let told: Vec<HurtByPlayer> = hurts.get_cursor().read(hurts).copied().collect();
+        let from = Floor.start_feet();
+        assert_eq!(told, [HurtByPlayer { creature, from }]);
     }
 
     #[test]

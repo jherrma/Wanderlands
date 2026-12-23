@@ -13,6 +13,7 @@ use crate::combat::hit_damage;
 use crate::combat::push_back::pushed_back;
 use crate::controls::{Action, Controls};
 use crate::creatures::body::CreatureBody;
+use crate::creatures::hunting::HurtByPlayer;
 use crate::inventory::Inventory;
 use crate::modes::GameMode;
 use crate::player::ground::Ground;
@@ -48,7 +49,7 @@ pub(super) fn end_hit(mut hitting: ResMut<Hitting>) {
 
 /// Hurts the pointed creature when the player hits in this frame
 /// ([`Hitting`]), by the damage of the item in hand, or of the bare hand, and
-/// pushes it back. The hit wears the tool or sword in hand by one use. A hit
+/// pushes it back; the creature gets to know of it. The hit wears the tool or sword in hand by one use. A hit
 /// that the short protection of the creature ignores does none of this
 /// (`specification/TOOLS-AND-WEAPONS.md`, Short protection).
 #[allow(
@@ -63,6 +64,7 @@ pub(super) fn hit_pointed<G: Ground>(
     mut inventory: Option<ResMut<Inventory>>,
     mut creatures: Query<(&mut Health, &mut CreatureBody)>,
     mut players: Query<(&Body, Option<&mut PlayerHunger>)>,
+    mut hurts: MessageWriter<HurtByPlayer>,
     mut wear: ToolWear,
 ) {
     if !hitting.0.now() {
@@ -82,6 +84,10 @@ pub(super) fn hit_pointed<G: Ground>(
             },
         );
         if hurt && let Some((player, _)) = players.iter().next() {
+            hurts.write(HurtByPlayer {
+                creature,
+                from: player.feet,
+            });
             target.feet = pushed_back(
                 target.feet,
                 (target.form.width, target.form.height),
