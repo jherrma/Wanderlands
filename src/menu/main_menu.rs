@@ -468,23 +468,32 @@ fn navigate_with_keys(
 }
 
 /// Closing the window on the main menu asks first, as **Quit** does. During
-/// play it saves the world instead ([`super::close_window`]).
+/// play the game closes at once, without saving
+/// (`specification/MENUS.md`, Starting and leaving play).
 fn ask_before_closing(
     mut commands: Commands,
     mut requests: MessageReader<WindowCloseRequested>,
     state: Res<State<AppState>>,
     next_screen: Option<ResMut<NextState<MenuScreen>>>,
     mut selection: ResMut<MenuSelection>,
+    mut exit: MessageWriter<AppExit>,
 ) {
-    if requests.read().count() == 0 || *state.get() != AppState::MainMenu {
+    if requests.read().count() == 0 {
         return;
     }
-    // From a submenu, back to the column first, so the confirmation is not
-    // hidden under the submenu.
-    if let Some(mut next_screen) = next_screen {
-        next_screen.set(MenuScreen::Column);
+    match state.get() {
+        // From a submenu, back to the column first, so the confirmation
+        // is not hidden under the submenu.
+        AppState::MainMenu => {
+            if let Some(mut next_screen) = next_screen {
+                next_screen.set(MenuScreen::Column);
+            }
+            open_quit_dialog(&mut commands, &mut selection);
+        }
+        AppState::InGame => {
+            exit.write(AppExit::Success);
+        }
     }
-    open_quit_dialog(&mut commands, &mut selection);
 }
 
 #[allow(clippy::too_many_arguments)]

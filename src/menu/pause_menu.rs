@@ -25,15 +25,12 @@
 //! answering, the menu shows that the world is being saved and takes no
 //! other choice. Save and Quit opens the main menu only once the file is
 //! completely written; Save leaves the menu open. A save that fails shows
-//! the red error text. Closing the window saves the same way
-//! ([`super::close_window`]).
+//! the red error text.
 
 use bevy::tasks::{AsyncComputeTaskPool, Task, futures::check_ready};
-use bevy::{ecs::system::SystemParam, prelude::*, ui_widgets::Activate};
+use bevy::{prelude::*, ui_widgets::Activate};
 
 use super::buttons::{ButtonLabel, pause_button};
-use super::close_window::{CloseWindowPlugin, Closing};
-use super::death_screen::DeathScreen;
 use super::navigation::{
     MenuSelection, press_selected_on_confirm, select_hovered, selection_step, show_button_state,
     stepped,
@@ -99,15 +96,13 @@ pub struct SavingText;
 #[derive(Resource)]
 pub struct SaveInProgress(pub Task<Result<Saved, SaveWorldError>>, pub AfterSave);
 
-/// What happens once a save is written.
+/// What happens once a save of the in-game menu is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AfterSave {
     /// Save: the menu stays open and the player stays in the world.
     Stay,
     /// Save and Quit: the world is left for the main menu.
     Quit,
-    /// The window was closed: the game closes.
-    Close,
 }
 
 /// What a button of the in-game menu does when the player activates it.
@@ -181,14 +176,6 @@ pub struct PauseMenu;
 #[derive(Component)]
 struct PausePanel;
 
-/// The systems that read the keys of the in-game menu.
-#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) struct PauseMenuKeys;
-
-/// The systems that end a save that is written and show how it goes.
-#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) struct FinishesSave;
-
 pub struct PauseMenuPlugin;
 
 impl Plugin for PauseMenuPlugin {
@@ -197,7 +184,7 @@ impl Plugin for PauseMenuPlugin {
             .add_sub_state::<PauseScreen>()
             .add_sub_state::<InGameOverlay>()
             .init_resource::<PauseSelection>()
-            .add_plugins((PauseDifficultyPlugin, CloseWindowPlugin))
+            .add_plugins(PauseDifficultyPlugin)
             .add_systems(Update, open_on_escape.after(OpensOverlay).run_if(playing))
             .add_systems(
                 OnEnter(PauseState::Paused),
@@ -222,7 +209,6 @@ impl Plugin for PauseMenuPlugin {
                     show_button_state::<PauseSelection>,
                 )
                     .chain()
-                    .in_set(PauseMenuKeys)
                     .run_if(in_state(PauseScreen::Menu)),
             )
             .add_systems(
@@ -232,10 +218,7 @@ impl Plugin for PauseMenuPlugin {
                     show_saving,
                 )
                     .chain()
-                    .in_set(FinishesSave)
-                    // The world of a dead player is saved from the death
-                    // screen, without the menu.
-                    .run_if(in_state(AppState::InGame)),
+                    .run_if(in_state(PauseState::Paused)),
             )
             .add_systems(OnExit(AppState::InGame), forget_save)
             .add_observer(on_pause_action);
@@ -422,27 +405,11 @@ fn saving_text() -> impl Bundle {
     )
 }
 
-/// `text` in a panel of its own under the panel of the death screen, whose
-/// size the game spec gives.
-fn under_the_death_screen(text: impl Bundle) -> impl Bundle {
-    (
-        Node {
-            margin: UiRect::top(px(BUTTON_GAP)),
-            ..default()
-        },
-        children![(
-            panel_over(Paint::DeathWash, PANEL_WIDTH, auto()),
-            children![text],
-        )],
-    )
-}
-
 /// Shows the saving text exactly while a save is being written.
 fn show_saving(
     mut commands: Commands,
     saving: Option<Res<SaveInProgress>>,
     menus: Query<Entity, With<PausePanel>>,
-    death_screens: Query<Entity, With<DeathScreen>>,
     shown: Query<Entity, With<SavingText>>,
     errors: Query<Entity, With<CannotSaveText>>,
 ) {
@@ -456,16 +423,6 @@ fn show_saving(
             for menu in &menus {
                 commands.entity(menu).with_child(saving_text());
             }
-            for screen in &death_screens {
-                commands.entity(screen).with_child((
-                    SavingText,
-                    under_the_death_screen((
-                        note(),
-                        Text::new(SAVING_TEXT),
-                        interface_text(TextStyle::Hint),
-                    )),
-                ));
-            }
         }
         (false, false) => {
             for text in &shown {
@@ -476,14 +433,25 @@ fn show_saving(
     }
 }
 
-/// Once the save is written, does what was to follow it; a save that failed
-/// keeps the world open and shows the error text.
-fn finish_save(mut saving: ResMut<SaveInProgress>, mut saves: Saves) {
+/// Once the save is written, leaves the world for the main menu after Save
+/// and Quit, or keeps the menu open after Save; a save that failed keeps
+/// the world open and shows the error text.
+fn finish_save(
+    mut commands: Commands,
+    mut saving: ResMut<SaveInProgress>,
+    mut next_state: ResMut<NextState<AppState>>,
+    menus: Query<Entity, With<PausePanel>>,
+    shown_errors: Query<(), With<CannotSaveText>>,
+) {
     let Some(saved) = check_ready(&mut saving.0) else {
         return;
     };
-    saves.commands.remove_resource::<SaveInProgress>();
-    saves.finish(saved, saving.1);
+    let after = saving.1;
+    commands.remove_resource::<SaveInProgress>();
+    match saved {
+        Ok(saved) => saved_then(saved, after, &mut next_state),
+        Err(error) => show_save_error(&mut commands, &error, &menus, &shown_errors),
+    }
 }
 
 /// A save is never carried over into another world.
@@ -491,79 +459,29 @@ fn forget_save(mut commands: Commands) {
     commands.remove_resource::<SaveInProgress>();
 }
 
-/// Starts the saves of the open world and does what follows them.
-#[derive(SystemParam)]
-pub(super) struct Saves<'w, 's> {
-    commands: Commands<'w, 's>,
-    next_state: ResMut<'w, NextState<AppState>>,
-    exit: MessageWriter<'w, AppExit>,
-    menus: Query<'w, 's, Entity, With<PausePanel>>,
-    death_screens: Query<'w, 's, Entity, With<DeathScreen>>,
-    shown_errors: Query<'w, 's, (), With<CannotSaveText>>,
+/// Reports where the save went and, after Save and Quit, leaves the world
+/// for the main menu.
+fn saved_then(saved: Saved, after: AfterSave, next_state: &mut NextState<AppState>) {
+    match saved {
+        Saved::File(file) => info!("the world is saved to {}", file.display()),
+    }
+    if after == AfterSave::Quit {
+        next_state.set(AppState::MainMenu);
+    }
 }
 
-impl Saves<'_, '_> {
-    /// Copies the world now, quickly; it is packed and written on another
-    /// thread, and what `after` says follows once that is done.
-    pub(super) fn start(&mut self, saver: &mut WorldSaver, after: AfterSave) {
-        // Whatever came of the last try, this is a new one.
-        self.commands.remove_resource::<Closing>();
-        match saver.snapshot() {
-            Ok(job) => match AsyncComputeTaskPool::try_get() {
-                Some(pool) => self.commands.insert_resource(SaveInProgress(
-                    pool.spawn(async move { job.write() }),
-                    after,
-                )),
-                // Without a pool to write on, the save is written here.
-                None => self.finish(job.write(), after),
-            },
-            Err(error) => self.finish(Err(error), after),
-        }
-    }
-
-    /// Reports where the save went and leaves the world for the main menu
-    /// after Save and Quit, or the game after the window was closed. When the
-    /// save failed, the world stays open and the last good save as it was;
-    /// the player is told and can go on or try again.
-    fn finish(&mut self, saved: Result<Saved, SaveWorldError>, after: AfterSave) {
-        match saved {
-            Ok(Saved::File(file)) => {
-                info!("the world is saved to {}", file.display());
-                match after {
-                    AfterSave::Stay => {}
-                    AfterSave::Quit => self.next_state.set(AppState::MainMenu),
-                    AfterSave::Close => {
-                        self.exit.write(AppExit::Success);
-                    }
-                }
-            }
-            Err(error) => {
-                error!("the world is not saved: {error}");
-                if after == AfterSave::Close {
-                    self.commands.insert_resource(Closing::Refused);
-                }
-                self.show_error();
-            }
-        }
-    }
-
-    /// Shows the error text on the screen that is open, once.
-    fn show_error(&mut self) {
-        if !self.shown_errors.is_empty() {
-            return;
-        }
-        for menu in &self.menus {
-            self.commands.entity(menu).with_child(cannot_save_text());
-        }
-        for screen in &self.death_screens {
-            self.commands.entity(screen).with_child((
-                CannotSaveText,
-                under_the_death_screen((
-                    note(),
-                    Text::new(CANNOT_SAVE_TEXT),
-                    painted_text(TextStyle::Switch, Paint::Danger),
-                )),
-            ));
+/// The world stays open and the last good save as it was; the player is
+/// told and can resume or try again.
+fn show_save_error(
+    commands: &mut Commands,
+    error: &SaveWorldError,
+    menus: &Query<Entity, With<PausePanel>>,
+    shown_errors: &Query<(), With<CannotSaveText>>,
+) {
+    error!("the world is not saved: {error}");
+    if shown_errors.is_empty() {
+        for menu in menus {
+            commands.entity(menu).with_child(cannot_save_text());
         }
     }
 }
@@ -594,14 +512,17 @@ fn navigate_with_keys(
 #[allow(clippy::too_many_arguments)]
 fn on_pause_action(
     activate: On<Activate>,
+    mut commands: Commands,
     actions: Query<&PauseAction>,
     mut selection: ResMut<PauseSelection>,
     mut next_pause: ResMut<NextState<PauseState>>,
     screen: Option<Res<State<PauseScreen>>>,
     mut next_screen: ResMut<NextState<PauseScreen>>,
+    mut next_state: ResMut<NextState<AppState>>,
     mut saver: WorldSaver,
-    mut saves: Saves,
     saving: Option<Res<SaveInProgress>>,
+    menus: Query<Entity, With<PausePanel>>,
+    shown_errors: Query<(), With<CannotSaveText>>,
     unsaved: Option<Res<UnsavedWorld>>,
 ) {
     let Ok(action) = actions.get(activate.entity) else {
@@ -618,15 +539,34 @@ fn on_pause_action(
         PauseAction::Resume => next_pause.set(PauseState::Playing),
         PauseAction::Settings => next_screen.set(PauseScreen::Settings),
         PauseAction::Difficulty => next_screen.set(PauseScreen::Difficulty),
+        // The world is copied now, quickly; it is packed and written on
+        // another thread, and the main menu opens once that is done.
         // A world that is never saved is left without saving it
         // (`specification/MENUS.md`, Debug world generation).
-        PauseAction::SaveAndQuit if unsaved.is_some() => {
-            saves.next_state.set(AppState::MainMenu);
-        }
+        PauseAction::SaveAndQuit if unsaved.is_some() => next_state.set(AppState::MainMenu),
         // Save keeps a world that is never saved as it is, and the menu open.
         PauseAction::Save if unsaved.is_some() => {}
-        PauseAction::Save => saves.start(&mut saver, AfterSave::Stay),
-        PauseAction::SaveAndQuit => saves.start(&mut saver, AfterSave::Quit),
+        PauseAction::Save | PauseAction::SaveAndQuit => {
+            let after = if *action == PauseAction::Save {
+                AfterSave::Stay
+            } else {
+                AfterSave::Quit
+            };
+            match saver.snapshot() {
+                Ok(job) => match AsyncComputeTaskPool::try_get() {
+                    Some(pool) => commands.insert_resource(SaveInProgress(
+                        pool.spawn(async move { job.write() }),
+                        after,
+                    )),
+                    // Without a pool to write on, the save is written here.
+                    None => match job.write() {
+                        Ok(saved) => saved_then(saved, after, &mut next_state),
+                        Err(error) => show_save_error(&mut commands, &error, &menus, &shown_errors),
+                    },
+                },
+                Err(error) => show_save_error(&mut commands, &error, &menus, &shown_errors),
+            }
+        }
     }
 }
 
@@ -1814,6 +1754,82 @@ mod tests {
                 Some(b"last good save".to_vec()),
                 "the last good save is as it was"
             );
+        }
+    }
+
+    // specification/MENUS.md, Starting and leaving play: closing the window
+    // closes the game at once, without saving.
+    #[test]
+    fn closing_the_window_in_a_world_closes_the_game_at_once_without_saving() {
+        for paused in [false, true] {
+            let mut app = app_in_a_new_world_with_time_and_hotbar();
+            if paused {
+                tap(&mut app, KeyCode::Escape);
+            }
+            let (id, folder) = id_and_folder(&app);
+            let window = app.world_mut().spawn_empty().id();
+            app.world_mut()
+                .write_message(bevy::window::WindowCloseRequested { window });
+            app.update();
+            let exits = app
+                .world()
+                .resource::<bevy::ecs::message::Messages<AppExit>>();
+            assert!(!exits.is_empty(), "the game closes, menu open: {paused}");
+            assert!(!saving(&app), "no save starts, menu open: {paused}");
+            let file = id.and_then(|id| folder.world_file(&id));
+            assert!(
+                file.is_some_and(|file| !file.exists()),
+                "nothing is saved, menu open: {paused}"
+            );
+        }
+    }
+
+    // specification/WORLD.md, Saves: the rest of the save is read while the
+    // player carries on, and a world loads back as it was saved. So a save
+    // made before the rest is read still holds all of it.
+    save_test! {
+        fn saving_right_after_opening_a_world_keeps_all_of_its_save() {
+            use crate::save::chunk::tests::sample_chunk;
+            // The player's chunk, one beside it and one far away.
+            let places = [IVec2::ZERO, IVec2::new(1, 0), IVec2::new(40, -40)];
+            for action in [PauseAction::Save, PauseAction::SaveAndQuit] {
+                let mut app = app_in_the_world();
+                let (id, folder) = id_and_folder(&app);
+                tap(&mut app, KeyCode::Escape);
+                save_and_quit(&mut app).await;
+                let file = id.and_then(|id| folder.world_file(&id)).unwrap_or_default();
+                let settings = id
+                    .and_then(|id| crate::save::open_saved_world(&folder, id).ok())
+                    .map(|opening| opening.metadata().settings.clone());
+                let mut bytes = Vec::new();
+                assert!(settings.is_some_and(|settings| {
+                    let chunks = places.map(sample_chunk);
+                    crate::save::write_world(&mut bytes, &settings, &chunks).is_ok()
+                }));
+                assert!(std::fs::write(&file, bytes).is_ok());
+
+                let opening = id.and_then(|id| crate::save::open_saved_world(&folder, id).ok());
+                assert!(opening.is_some(), "the world opens");
+                if let Some(opening) = opening {
+                    opening.enter(app.world_mut());
+                }
+                app.update();
+                tap(&mut app, KeyCode::Escape);
+                press(&mut app, action);
+                finish_saving(&mut app).await;
+
+                let saved = std::fs::read(&file)
+                    .ok()
+                    .and_then(|bytes| crate::save::open_world(std::io::Cursor::new(bytes)).ok());
+                assert!(saved.is_some(), "the save opens, {action:?}");
+                if let Some(mut saved) = saved {
+                    assert_eq!(saved.chunks().len(), places.len(), "{action:?}");
+                    for place in places {
+                        let chunk = saved.load_chunk(place).map(|loaded| loaded.chunk);
+                        assert!(chunk == Some(sample_chunk(place)), "{place}, {action:?}");
+                    }
+                }
+            }
         }
     }
 

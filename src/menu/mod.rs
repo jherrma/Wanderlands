@@ -2,7 +2,6 @@
 
 pub mod bindings_page;
 pub mod buttons;
-mod close_window;
 pub mod death_screen;
 pub(crate) mod fit;
 pub mod main_menu;
