@@ -60,7 +60,8 @@ pub(super) struct HeldLight {
 /// The light of a torch in hand, and what it was worked out from.
 struct Carried {
     from: CarriedFrom,
-    light: ChunkLight,
+    /// `None` where it cannot be worked out ([`ChunkLight::of_one`]).
+    light: Option<ChunkLight>,
 }
 
 /// Where a torch in hand gives its light, and the stamps of the chunks its
@@ -72,7 +73,8 @@ impl HeldLight {
     pub(super) fn at(&self, pos: IVec3) -> Lit {
         self.carried
             .as_ref()
-            .map_or(Lit::DARK, |carried| carried.light.at(pos))
+            .and_then(|carried| carried.light.as_ref())
+            .map_or(Lit::DARK, |light| light.at(pos))
     }
 }
 
@@ -100,14 +102,14 @@ pub(super) fn carry_light<W: DrawnWorld>(
     if held.carried.as_ref().map(|carried| &carried.from) == from.as_ref() {
         return;
     }
-    held.carried = from.and_then(|from| {
-        let light = ChunkLight::of_one(&*world, from.0, TORCH_LIGHT)?;
-        Some(Carried { from, light })
+    held.carried = from.map(|from| Carried {
+        light: ChunkLight::of_one(&*world, from.0, TORCH_LIGHT),
+        from,
     });
-    let texels = held
-        .carried
-        .as_ref()
-        .map(|carried| texels(&*world, &carried.light, carried.from.0));
+    let texels = held.carried.as_ref().and_then(|carried| {
+        let light = carried.light.as_ref()?;
+        Some(texels(&*world, light, carried.from.0))
+    });
     show(images, texels);
 }
 
