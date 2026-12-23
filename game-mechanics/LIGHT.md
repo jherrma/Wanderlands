@@ -75,7 +75,7 @@ Corner shading darkens each corner of a face by the blocks around that corner in
 | Step | Bands | Map size | Edges | Reach |
 |---|---|---|---|---|
 | Off | none | none | none | none |
-| Low | 1 | 1024 | hard | 48 |
+| Low | 1 | 1024 | soft (operator) | 48 |
 | Medium | 2 | 2048 | soft | 64 |
 | High | 4 | 2048 | soft | 96 |
 
