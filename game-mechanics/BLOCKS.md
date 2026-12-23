@@ -115,15 +115,15 @@ How to read the table:
 | Furnace | yes | yes | solid | full | no | no | yes: opens its screen | yes: one input, one fuel and one output slot | 13 while it burns, 0 otherwise | reference |
 | Chest | yes | yes | solid | a box 14 of 16 wide and deep and 14 of 16 high; a large chest is one box over both places | no | no | yes: opens its screen | yes: 27 slots (9 by 3); a large chest 54 (9 by 6) | 0 | reference |
 | Torch | yes | yes, on the side or top of a solid block | passable | a small block | yes | no | no | no | 14 | reference |
-| Bed | yes | yes, on a solid block, where both squares are free | solid | 2 by 1 squares; see [Blocks: shapes](#blocks-shapes) | open | no | yes: sets the spawn point; sleeping at night | no | 0 | reference |
-| Fence | yes | yes, on a solid block | solid | joins to the solid blocks next to it; see [Blocks: shapes](#blocks-shapes) | open | no | no | no | 0 | reference |
-| Wooden door | yes | yes, on a solid block; two blocks high | only its thin panel is solid, open or closed (see [Blocks: shapes](#blocks-shapes)) | a thin panel on one edge of each of its two blocks | open | no | yes: opens and closes | no | 0 | reference |
-| Fence gate | yes | yes, on a solid block | solid while closed, passable while open | as the fence while closed; see [Blocks: shapes](#blocks-shapes) | open | no | yes: opens and closes | no | 0 | reference |
-| Wooden stairs (every tree type) | yes | yes; faces the player who placed it | solid | a step | open | no | no | no | 0 | reference |
-| Stone stairs | yes | yes; faces the player who placed it | solid | a step | open | no | no | no | 0 | reference |
+| Bed | yes | yes, on a solid block, where both squares are free | solid | 2 by 1 squares; see [Blocks: shapes](#blocks-shapes) | light: in part; sight: open | no | yes: sets the spawn point; sleeping at night | no | 0 | reference |
+| Fence | yes | yes, on a solid block | solid | joins to the solid blocks next to it; see [Blocks: shapes](#blocks-shapes) | light: yes; sight: open | no | no | no | 0 | reference |
+| Wooden door | yes | yes, on a solid block; two blocks high | only its thin panel is solid, open or closed (see [Blocks: shapes](#blocks-shapes)) | a thin panel on one edge of each of its two blocks | light: in part, open or closed; sight: open | no | yes: opens and closes | no | 0 | reference |
+| Fence gate | yes | yes, on a solid block | solid while closed, passable while open | as the fence while closed; see [Blocks: shapes](#blocks-shapes) | light: yes, open or closed; sight: open | no | yes: opens and closes | no | 0 | reference |
+| Wooden stairs (every tree type) | yes | yes; faces the player who placed it | solid | a step | light: no; sight: open | no | no | no | 0 | reference |
+| Stone stairs | yes | yes; faces the player who placed it | solid | a step | light: no; sight: open | no | no | no | 0 | reference |
 | Glass block | yes | yes | solid | full | yes, with no loss of light | no | no | no | 0 | original |
 | Glass pane | yes | yes; it can share its place with water | solid where its sheet is; the open part of its square is passable | a thin upright post that joins sideways to panes, glass blocks and full solid blocks | yes | no | no | no | 0 | original |
-| Snow | yes | yes, on a solid block; placed on snow, it adds one layer, up to 8 | open | a layer as high as its number of layers, in eighths of a block; 8 layers as high as a full block ([Blocks: snow](#blocks-snow)) | open | open | no | no | 0 | reference |
+| Snow | yes | yes, on a solid block; placed on snow, it adds one layer, up to 8 | open | a layer as high as its number of layers, in eighths of a block; 8 layers as high as a full block ([Blocks: snow](#blocks-snow)) | light: yes up to 7 layers, no at 8 ([Light sources](LIGHT.md#light-sources)); sight: open | open | no | no | 0 | reference |
 | Snow block | yes | yes | solid | full | no | no | no | no | 0 | reference |
 | Cloud | no | no | passable | full for its look; no collision: it lies only in the cloud layer of the sky ([Sky and clouds](WORLD.md)) | no | no | no | no | 0 | reference |
 
@@ -135,7 +135,8 @@ Open questions:
 - Are crops replaceable, and what shape do they have at each growth stage?
 - Is lava replaceable, so that placing a block in still or flowing lava removes it?
 - Is snow solid or passable, how high is its collision at each number of layers, and is a single layer replaceable (`specification/BLOCKS.md`, Open questions)?
-- Which of these let light and sight pass: snow, lava, saplings, crops, fire, the bed, the fence, the fence gate and both stairs? Tilled dirt is listed above.
+- Which of these let light and sight pass: lava, saplings, crops and fire? Tilled dirt is listed above.
+- Does sight pass through snow, the bed, the fence, the wooden door, the fence gate and both stairs?
 
 ## Blocks: drops and tools
 

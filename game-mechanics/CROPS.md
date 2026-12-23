@@ -20,6 +20,7 @@ Wetting tilled dirt, crop growth time, light, bonemeal and harvests, and the ref
 - A crop takes 10 to 15 minutes to grow from planting to grown. This holds for potatoes, carrots and wheat. Not a power of two, because the operator chose the range.
 - A potato, a carrot or wheat seeds can be planted only where the light level is 8 or more, and a crop grows only where the light level is 9 or more ([Light](LIGHT.md)). This holds for potatoes, carrots and wheat. Status: reference.
 - Bonemeal applied to a crop that is not yet grown raises its growth stage by a random 2 to 5 stages, but never past grown, and one bonemeal is used up. This holds for potatoes, carrots and wheat. Status: reference.
+- Bonemeal works on a crop that is not yet grown in any light, also in the dark. Status: operator.
 - Bonemeal applied to a grown crop does nothing and is not used up (`specification/ITEMS.md`, Bonemeal). This holds for potatoes, carrots and wheat. Status: operator.
 - A wheat crop broken before it is grown gives 1 wheat seeds. Status: reference.
 
