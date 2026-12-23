@@ -39,6 +39,7 @@ mod tests {
     use crate::falling::hurt::Buried;
     use crate::falling::tests::TestWorld;
     use crate::player::hunger::PlayerHunger;
+    use crate::player::poisoning::Poisoning;
     use crate::player::{GroundPlugin, PlayerPlugin};
     use crate::save::OpenWorld;
     use crate::tick::TICK;
@@ -244,6 +245,22 @@ mod tests {
                 .within_limits();
             }
             assert_eq!(losses(&mut app, lava, nowhere, 5), [(1, lost)]);
+        }
+    }
+
+    #[test]
+    fn poisoning_due_in_the_same_tick_comes_after_the_lava() {
+        // game-mechanics/FLUIDS.md, Lava: 4 points; game-mechanics/FOOD.md,
+        // Poisoning: 1 point, but never the last one. No source of truth for
+        // which comes first: with 5 points left, the lava first leaves 1.
+        for (lava, lost) in [(nowhere as fn(IVec3) -> bool, 1.0), (at_the_feet, 4.0)] {
+            let mut app = app_in_survival();
+            let mut players = app.world_mut().query::<(&mut Poisoning, &mut Health)>();
+            for (mut poisoning, mut health) in players.iter_mut(app.world_mut()) {
+                poisoning.left = 1;
+                *health = Health::of(5.0);
+            }
+            assert_eq!(losses(&mut app, lava, nowhere, 1), [(1, lost)]);
         }
     }
 

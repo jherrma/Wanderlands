@@ -31,7 +31,8 @@ const BURNING_DAMAGE: f32 = 1.0;
 
 /// The tick of lava and burning for the player. Starving and a landed block
 /// come after it, so that in a tick in which both are due their steady 1
-/// point does not hold off the lava's 4. The hit of a block as it lands,
+/// point does not hold off the lava's 4. Poisoning comes after it too, so that
+/// a tick in which both are due always ends the same way. The hit of a block as it lands,
 /// which can be larger, comes after it too, and the damage of a fall comes
 /// before it, with the move of the tick.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
