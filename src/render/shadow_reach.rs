@@ -161,7 +161,7 @@ fn keep_shadows_near_their_band(
                 let own_reach = from_the_eye(band);
                 // The same land casts shadows into every band, or a long
                 // shadow would end where a sharper band begins.
-                let reach = SUNWARD_REACH + 0.0 * (widest - own_reach);
+                let reach = SUNWARD_REACH + widest - own_reach;
                 let band_from_world = band.world_from_cascade.inverse();
                 let land = LandInView::within(
                     &view_corners(eye, projection, own_reach)
