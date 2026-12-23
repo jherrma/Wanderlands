@@ -28,6 +28,8 @@
 //! place, it moves out to the nearest free place, upward first, at the next
 //! tick ([`push_out`]; `game-mechanics/MISC.md`, Items on the ground).
 //!
+//! In water an item floats and is carried along ([`super::floating`]).
+//!
 //! The world area keeps the lying items with the world's blocks, so they are
 //! saved and unloaded with their chunk, and implements [`ItemWorld`] for it.
 
@@ -45,6 +47,7 @@ use crate::player::movement::{Body, WIDTH};
 use crate::world::block_world::BlockWorld;
 
 use super::Inventory;
+use super::floating::fall_or_float;
 use super::pointer::{DropHeldStack, HeldStack};
 
 /// A request to drop this stack at the player's feet, as items the player
@@ -67,7 +70,7 @@ pub const LYING_TICKS: u32 = 6000;
 
 /// How far above a block's top an item still counts as lying on it, in
 /// blocks: what is left of rounding.
-const RESTING: f32 = 1.0e-4;
+pub(super) const RESTING: f32 = 1.0e-4;
 
 /// One item lying in the world: a stack of its own, never joined with
 /// another lying item.
@@ -183,7 +186,7 @@ pub fn drop_from_selected(
 /// The top of what a block's collision fills, if it fills anything, at the
 /// point `at` across the ground: a part of its square, such as a door's
 /// panel or a stair's step, fills only the ground it stands on.
-fn top_of(collision: Collision, level: i32, at: Vec3) -> Option<f32> {
+pub(super) fn top_of(collision: Collision, level: i32, at: Vec3) -> Option<f32> {
     let within = at - at.floor();
     collision
         .boxes()
@@ -496,9 +499,9 @@ fn with_grid_rest<W: ItemWorld>(
 }
 
 /// One tick of the lying items: each that a block has come to fill moves out
-/// of it, each falls, then each item in lava or fire is destroyed, then each
-/// player picks up what lies within reach, then each item that has lain its
-/// time disappears. Moving out at every tick covers every way a block comes to
+/// of it, each falls or is carried by water, then each item in lava or fire
+/// is destroyed, then each player picks up what lies within reach, then each
+/// item that has lain its time disappears. Moving out at every tick covers every way a block comes to
 /// an item's place; the destroying runs after the moving, so an item moved
 /// into lava or fire is destroyed in the same tick.
 pub(crate) fn tick_items<W: ItemWorld>(
@@ -514,7 +517,12 @@ pub(crate) fn tick_items<W: ItemWorld>(
     let mut items = std::mem::take(world.lying_items_mut());
     for item in &mut items {
         push_out(item, |pos| world.collision(pos), |pos| world.holds(pos));
-        fall(item, |pos| world.collision(pos), |pos| world.holds(pos));
+        fall_or_float(
+            item,
+            |pos| world.collision(pos),
+            |pos| world.holds(pos),
+            |pos| world.water_level(pos),
+        );
     }
     // Before pickup, so an item that fell into lava or fire is never picked
     // up from there.

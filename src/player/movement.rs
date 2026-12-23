@@ -167,7 +167,7 @@ const SINK_FASTER_PER_TICK: f32 = SINK_FASTER_SPEED / TICKS_PER_SECOND as f32;
 /// The top sinking speed in water, in blocks per tick.
 pub(crate) const TOP_SINK_PER_TICK: f32 = TOP_SINK_SPEED / TICKS_PER_SECOND as f32;
 /// The push of flowing or falling water in one tick.
-const FLOW_PUSH_PER_TICK: f32 = FLOW_PUSH_SPEED / TICKS_PER_SECOND as f32;
+pub(crate) const FLOW_PUSH_PER_TICK: f32 = FLOW_PUSH_SPEED / TICKS_PER_SECOND as f32;
 /// Under water in flowing water, the part of a tick's swim that follows the
 /// keys: with the flow it adds to [`FLOW_SWIM_PER_TICK`] and against it
 /// takes away from it, which gives the speeds with and against the flow.
@@ -399,7 +399,7 @@ pub fn tick_in_water(
         body.vertical_speed = JUMP_SPEED;
         body.jumped = true;
     }
-    let (flow, falling_water) = flow_of(body.feet, height, &water);
+    let (flow, falling_water) = flow_of(covered(body.feet, height), &water);
     // The move down or up of this tick, beyond the body's own speed.
     let mut extra_rise = 0.0;
     if let Some(surface) = surface {
@@ -520,19 +520,22 @@ fn water_surface(feet: Vec3, height: f32, water: impl Fn(IVec3) -> bool) -> Opti
         .map(|y| (y + 1) as f32)
 }
 
-/// How the water a body `height` blocks high, with its feet at `feet`, is in
-/// pushes it: the direction across the ground of the flowing water it
-/// covers, of length 1 (or none), and whether it covers falling water.
+/// How the water in the blocks `places`, which a body or a lying item is in,
+/// pushes it: the direction across the ground of the flowing water in them,
+/// of length 1 (or none), and whether any of them holds falling water.
 ///
 /// Flowing water flows away from the water that feeds it: from each flowing
 /// block towards the water beside it of a higher level, and away from the
 /// water beside it of a lower one. Water that falls feeds the water it lands
 /// in as still water does. Still water does not push.
-fn flow_of(feet: Vec3, height: f32, water: impl Fn(IVec3) -> Option<u8>) -> (Vec3, bool) {
+pub(crate) fn flow_of(
+    places: impl IntoIterator<Item = IVec3>,
+    water: impl Fn(IVec3) -> Option<u8>,
+) -> (Vec3, bool) {
     let fed_level = |level: u8| if level == FALLING { STILL } else { level };
     let mut flow = Vec3::ZERO;
     let mut falling = false;
-    for pos in covered(feet, height) {
+    for pos in places {
         match water(pos) {
             Some(FALLING) => falling = true,
             Some(level) if level != STILL => {

@@ -1620,6 +1620,61 @@ mod tests {
         }
     }
 
+    // specification/FLUIDS.md, The player and water; issue #237: flowing
+    // water pushes an item in the direction it flows. The water spreads by
+    // itself from still water at one end of a channel to the other.
+    #[test]
+    fn water_that_flows_down_a_channel_carries_an_item_along() {
+        use crate::fluids::lava::{Lava, LavaRules};
+        use crate::fluids::tick;
+        use crate::fluids::water::Water;
+        use crate::inventory::drops::tick_items;
+        use bevy::ecs::system::RunSystemOnce;
+        let mut world = world();
+        let start = world.start_feet().floor().as_ivec3() + IVec3::Y * 4;
+        for x in -1..=6 {
+            for side in -1..=1 {
+                let floor = start + IVec3::new(x, -1, side);
+                assert!(world.set_block(floor, STONE_ID).is_ok());
+                let id = if side == 0 && (0..6).contains(&x) {
+                    AIR_ID
+                } else {
+                    STONE_ID
+                };
+                assert!(world.set_block(floor + IVec3::Y, id).is_ok());
+            }
+        }
+        assert!(FluidWorld::replace(
+            &mut world,
+            start,
+            Some(WATER_ID),
+            Some(STILL)
+        ));
+        let (mut lava, mut water) = (Lava::default(), Water::default());
+        for _ in 0..50 {
+            tick(&mut world, &mut lava, &mut water, LavaRules::SURFACE);
+        }
+        BlockAccess::drop_item(
+            &mut world,
+            start + IVec3::X,
+            ItemStack::new("wanderlands:item:sand", 4),
+        );
+        let from = world.items()[0].position;
+        let mut app = App::new();
+        app.insert_resource(world);
+        for _ in 0..30 {
+            assert!(
+                app.world_mut()
+                    .run_system_once(tick_items::<MadeWorld>)
+                    .is_ok()
+            );
+        }
+        let went = app.world().resource::<MadeWorld>().items()[0].position - from;
+        assert!(went.x > 1.0, "carried away from the still water: {went}");
+        assert_eq!(went.z, 0.0, "along the channel");
+        assert!(went.y > 0.0, "afloat");
+    }
+
     #[test]
     fn blocks_built_of_boxes_are_drawn_in_their_own_shape_and_look() {
         // game-mechanics/BLOCKS.md, Blocks: shapes; specification/BLOCKS.md,

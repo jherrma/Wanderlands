@@ -2438,7 +2438,10 @@ pub fn eye_in_water(shown: &impl DrawnWorld, eye: Vec3) -> bool {
 
 /// [`water_height`], with the water of each block told by `water`: `None`
 /// where a block holds no water, otherwise the water's fluid level.
-fn water_height_of(water: impl Fn(IVec3) -> Option<Option<u8>>, pos: IVec3) -> Option<f32> {
+pub(crate) fn water_height_of(
+    water: impl Fn(IVec3) -> Option<Option<u8>>,
+    pos: IVec3,
+) -> Option<f32> {
     let level = water(pos)?;
     if water(pos.saturating_add(IVec3::Y)).is_some() {
         return Some(1.0);
