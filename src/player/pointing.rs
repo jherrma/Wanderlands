@@ -220,7 +220,7 @@ pub fn eye_and_view(body: &Body) -> (Vec3, Vec3) {
 
 /// The distance along the line from `eye` along `direction` at which it
 /// enters `area`, or 0 if `eye` is inside it; `None` if it misses.
-fn entry_distance(eye: Vec3, direction: Vec3, area: CreatureBox) -> Option<f32> {
+pub(crate) fn entry_distance(eye: Vec3, direction: Vec3, area: CreatureBox) -> Option<f32> {
     let mut enter = 0.0_f32;
     let mut leave = f32::INFINITY;
     for axis in 0..3 {

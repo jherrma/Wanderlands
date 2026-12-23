@@ -1,5 +1,5 @@
 //! The light on what is drawn and belongs to no chunk: falling blocks, lying
-//! items and creatures show the light of the place they are in, all over, as the
+//! items, arrows and creatures show the light of the place they are in, all over, as the
 //! blocks around them do (`game-mechanics/LIGHT.md`, Light sources). It is
 //! handed to the lighting step of blocks (`super::block_light`) as the tag of
 //! their meshes.

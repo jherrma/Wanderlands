@@ -31,7 +31,7 @@
 //! dropping items and picking them up again in [`drops`].
 
 pub mod drops;
-mod floating;
+pub(crate) mod floating;
 pub mod pointer;
 
 use bevy::prelude::*;

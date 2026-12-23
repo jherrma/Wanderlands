@@ -4,7 +4,8 @@
 //! box and drawing gives it a look. Creatures appear by the rules of
 //! [`appearing`], and hostile ones vanish by those of [`vanishing`]. How they
 //! are hurt, heal and die is in [`health`], and what they leave in [`drops`].
-//! All of them are saved with the world ([`saved`]).
+//! All of them are saved with the world ([`saved`]). The arrows they shoot are in
+//! [`arrows`].
 //!
 //! A creature walks where its [`Steering`] says; so far nothing sets that in
 //! play, so creatures stand still.
@@ -15,6 +16,7 @@
 //! water drowns. Fire and lava hurt none yet (issue #1113).
 
 pub mod appearing;
+pub mod arrows;
 pub mod body;
 pub mod draws;
 pub mod drops;
@@ -33,7 +35,9 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
 use crate::combat::damage::{Damage, Health, Source, Target};
+use crate::inventory::drops::tick_items;
 use crate::player::fall::{Fall, fall_damage};
+use crate::player::move_player;
 use crate::sound::creatures::CreatureSound;
 use crate::worldgen::WorldSeed;
 use appearing::Appearing;
@@ -137,6 +141,16 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     breathe::<W>.after(move_bodies::<W>).before(live),
                     leave_drops::<W>.after(live).before(remove_dead),
                 )
+                    .run_if(playing)
+                    .run_if(resource_exists::<W>),
+            )
+            // After the player has moved and picked up what lies on the ground.
+            .add_systems(
+                FixedUpdate,
+                (arrows::move_arrows::<W>, arrows::pick_up_arrows)
+                    .chain()
+                    .after(move_player::<W>)
+                    .after(tick_items::<W>)
                     .run_if(playing)
                     .run_if(resource_exists::<W>),
             )
