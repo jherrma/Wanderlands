@@ -2,7 +2,8 @@
 //! young, standing where it stands and facing the way it faces, lit and shaded
 //! as the blocks around it are. The model comes from the asset lookup by its logical
 //! name; where no source has a usable one, a plain box of the creature's size
-//! is shown.
+//! is shown. A hostile creature that fades away in daylight is seen through
+//! more and more.
 
 use std::sync::Arc;
 
@@ -13,6 +14,7 @@ use crate::assets::lookup::AssetLookup;
 use crate::assets::model::Model;
 use crate::creatures::body::CreatureBody;
 use crate::creatures::kinds::{Form, Hit};
+use crate::creatures::vanishing::Fading;
 use crate::creatures::{Asleep, Creature};
 
 use super::block_light::{CreatureLight, CreatureMaterial};
@@ -191,17 +193,58 @@ pub(super) fn dress_creatures(
     }
 }
 
-/// Takes the look from every creature that fell asleep: nothing of the part
-/// of the world it is in is drawn.
-pub(super) fn undress_sleepers(
+/// Marks a creature drawn partly gone, and each of its parts that has a
+/// material of its own for it.
+#[derive(Component)]
+pub(super) struct Faded;
+
+/// Draws each fading creature as far gone as it is.
+pub(super) fn fade(
     mut commands: Commands,
-    sleepers: Query<Entity, (With<Dressed>, With<Asleep>)>,
+    mut materials: ResMut<Assets<CreatureMaterial>>,
+    creatures: Query<(Entity, &Fading), With<Dressed>>,
+    children: Query<&Children>,
+    mut parts: Query<(&mut MeshMaterial3d<CreatureMaterial>, Has<Faded>)>,
 ) {
-    for creature in &sleepers {
+    for (creature, fading) in &creatures {
+        let shows = fading.shows();
+        if shows >= 1.0 {
+            continue;
+        }
+        commands.entity(creature).insert(Faded);
+        for part in children.iter_descendants(creature) {
+            let Ok((mut look, own)) = parts.get_mut(part) else {
+                continue;
+            };
+            if !own {
+                let Some(mut shared) = materials.get(&look.0).cloned() else {
+                    continue;
+                };
+                shared.base.alpha_mode = AlphaMode::Blend;
+                look.0 = materials.add(shared);
+                commands.entity(part).insert(Faded);
+            }
+            if let Some(mut material) = materials.get_mut(&look.0) {
+                material.base.base_color.set_alpha(shows);
+            }
+        }
+    }
+}
+
+type Outdated = (
+    With<Dressed>,
+    Or<(With<Asleep>, (With<Faded>, Without<Fading>))>,
+);
+
+/// Takes the look from every creature that fell asleep, as nothing of the
+/// part of the world it is in is drawn, and from every one that stopped
+/// fading, which then gets its whole look again.
+pub(super) fn undress(mut commands: Commands, creatures: Query<Entity, Outdated>) {
+    for creature in &creatures {
         commands
             .entity(creature)
             .despawn_related::<Children>()
-            .remove::<(Dressed, LooseBlock)>();
+            .remove::<(Dressed, Faded, LooseBlock)>();
     }
 }
 
@@ -255,7 +298,7 @@ mod tests {
             .insert_resource(AssetLookup::new(vec![Box::new(Pack(body_and_head()))]))
             .add_systems(
                 Update,
-                (undress_sleepers, dress_creatures, follow_bodies).chain(),
+                (undress, follow_bodies, dress_creatures, fade).chain(),
             );
         app
     }
@@ -329,6 +372,44 @@ mod tests {
         app.world_mut().entity_mut(cow).remove::<Asleep>();
         app.update();
         assert_eq!(drawn(&mut app).1, 2);
+    }
+
+    /// How much each drawn face of the creatures shows: 1 is all of it.
+    fn shown(app: &mut App) -> Vec<f32> {
+        let mut looks = app.world_mut().query::<&MeshMaterial3d<CreatureMaterial>>();
+        let materials = app.world().resource::<Assets<CreatureMaterial>>();
+        looks
+            .iter(app.world())
+            .filter_map(|look| materials.get(&look.0))
+            .map(|material| match material.base.alpha_mode {
+                AlphaMode::Opaque => 1.0,
+                _ => material.base.base_color.alpha(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn only_the_creature_that_fades_is_seen_through_until_it_stops() {
+        // specification/MOBS.md, Where creatures vanish, Daylight.
+        let mut app = app();
+        let spawn = |app: &mut App| {
+            let cow = creature(&COW, false, Vec3::ZERO, 0.0);
+            app.world_mut().spawn(cow).id()
+        };
+        let fading = spawn(&mut app);
+        spawn(&mut app);
+        app.update();
+        app.world_mut()
+            .entity_mut(fading)
+            .insert(Fading::half_gone());
+        app.update();
+        let mut half = shown(&mut app);
+        half.sort_by(f32::total_cmp);
+        assert_eq!(half, [0.5, 0.5, 1.0, 1.0], "two faces of each");
+        app.world_mut().entity_mut(fading).remove::<Fading>();
+        app.update();
+        app.update();
+        assert_eq!(shown(&mut app), [1.0; 4], "it has its whole look again");
     }
 
     #[test]

@@ -1,17 +1,22 @@
 //! Creatures: their kinds, their bodies and their health
 //! (`specification/MOBS.md`). Other areas find a creature by its components:
 //! the player points at its hit box and hits it, the highlight outlines that
-//! box and drawing gives it a look.
+//! box and drawing gives it a look. Creatures appear by the rules of
+//! [`appearing`], and hostile ones vanish by those of [`vanishing`].
 //!
 //! Not here yet: creatures do not walk, look about, make a sound, attack,
 //! breed, are not tamed and are not saved (issue #76): leaving a world ends
 //! them. A creature of the land in water sinks instead of swimming.
 
+pub mod appearing;
 pub mod body;
+pub mod draws;
 pub mod ground;
 pub mod health;
 pub mod kinds;
+pub mod places;
 pub mod summon;
+pub mod vanishing;
 
 use std::marker::PhantomData;
 
@@ -20,10 +25,13 @@ use bevy::prelude::*;
 use crate::app_state::{AppState, playing};
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::player::fall::{Fall, fall_damage};
+use crate::worldgen::WorldSeed;
+use appearing::Appearing;
 use body::{CreatureBody, squares_in};
+use draws::CreatureDraws;
 use ground::CreatureWorld;
 use health::remove_dead;
-use kinds::{CreatureKind, kind};
+use kinds::{CreatureKind, Nature, kind};
 
 /// A creature, of the kind with this full id.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +39,11 @@ pub struct Creature {
     pub kind: &'static str,
     /// Whether it is young.
     pub young: bool,
+}
+
+/// Whether `creature` is of a hostile kind.
+fn is_hostile(creature: &Creature) -> bool {
+    kind(creature.kind).is_some_and(|kind| kind.nature == Nature::Hostile)
 }
 
 /// Marks a creature in a part of the world that is not loaded: it stands
@@ -72,8 +85,8 @@ impl Plugin for CreaturesPlugin {
     }
 }
 
-/// The creatures in the world `W`: they are summoned into it, and stand and
-/// fall on its blocks. The world area adds it for the world it shows.
+/// The creatures in the world `W`: they appear in it or are summoned into it,
+/// stand and fall on its blocks, and the hostile ones vanish. The world area adds it for the world it shows.
 pub struct CreatureLifePlugin<W>(PhantomData<fn() -> W>);
 
 impl<W> Default for CreatureLifePlugin<W> {
@@ -84,18 +97,48 @@ impl<W> Default for CreatureLifePlugin<W> {
 
 impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
     fn build(&self, app: &mut App) {
-        app.add_message::<summon::SummonCreature>().add_systems(
-            FixedUpdate,
-            (
-                wake_and_sleep::<W>,
-                stand_and_fall::<W>,
-                summon::summon::<W>,
+        app.add_message::<summon::SummonCreature>()
+            .add_systems(
+                FixedUpdate,
+                (
+                    wake_and_sleep::<W>,
+                    vanishing::vanish::<W>,
+                    stand_and_fall::<W>,
+                    appearing::groups_appear::<W>,
+                    appearing::hostile_appear::<W>,
+                    summon::summon::<W>,
+                )
+                    .chain()
+                    .run_if(playing)
+                    .run_if(resource_exists::<W>),
             )
-                .chain()
-                .run_if(playing)
-                .run_if(resource_exists::<W>),
-        );
+            .init_resource::<Appearing>()
+            .add_systems(OnEnter(AppState::InGame), start_draws)
+            .add_systems(OnExit(AppState::InGame), forget_draws)
+            .add_systems(
+                Update,
+                vanishing::vanish_on_peaceful.run_if(in_state(AppState::InGame)),
+            );
     }
+}
+
+/// Takes the seed of this stay's creatures ([`draws`]), unless one was chosen
+/// before.
+fn start_draws(mut commands: Commands, chosen: Option<Res<CreatureDraws>>) {
+    if chosen.is_some() {
+        return;
+    }
+    match WorldSeed::random() {
+        Ok(seed) => commands.insert_resource(CreatureDraws::of(seed)),
+        Err(error) => error!("no creature appears in this world: {error}"),
+    }
+}
+
+/// Forgets the seed and which land had its creatures: they end with the
+/// player's stay in the world.
+fn forget_draws(mut commands: Commands, mut appearing: ResMut<Appearing>) {
+    commands.remove_resource::<CreatureDraws>();
+    *appearing = Appearing::default();
 }
 
 /// Puts the creatures whose surroundings are no longer loaded to sleep, and
@@ -152,26 +195,90 @@ fn stand_and_fall<W: CreatureWorld>(
 mod tests {
     use super::*;
     use crate::app_state::PauseState;
+    use crate::blocks::access::BlockAccess;
+    use crate::day_night::PlayTime;
+    use crate::difficulty::Difficulty;
+    use crate::light::place::PlaceLight;
+    use crate::player::ground::Collision;
+    use crate::save::OpenWorld;
     use crate::tick::{TICK, TICKS_PER_SECOND};
+    use crate::world::block_kinds::collision_of;
+    use crate::worldgen::Tuning;
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
+    use std::collections::HashMap;
 
-    /// A world of ground up to level 64, loaded within `loaded` blocks of
-    /// its middle.
+    /// A world of grass blocks up to level 64, loaded within `loaded` blocks
+    /// of its middle, with the blocks put into it and the same light
+    /// everywhere.
     #[derive(Resource)]
     pub(super) struct Meadow {
         pub loaded: i32,
+        pub light: PlaceLight,
+        put: HashMap<IVec3, Option<&'static str>>,
     }
 
     impl Default for Meadow {
         fn default() -> Self {
-            Self { loaded: 64 }
+            Self {
+                loaded: 64,
+                light: PlaceLight::OPEN,
+                put: HashMap::new(),
+            }
         }
+    }
+
+    impl Meadow {
+        /// The meadow in the same light `light` everywhere.
+        pub fn lit(light: PlaceLight) -> Self {
+            Self {
+                light,
+                ..Self::default()
+            }
+        }
+
+        pub fn put(&mut self, pos: IVec3, id: &'static str) {
+            self.put.insert(pos, Some(id));
+        }
+
+        pub fn take(&mut self, pos: IVec3) {
+            self.put.insert(pos, None);
+        }
+    }
+
+    impl BlockAccess for Meadow {
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            let ground = (pos.y <= 64).then_some(crate::blocks::def::GRASS_BLOCK_ID);
+            let here = self.put.get(&pos).copied().unwrap_or(ground);
+            here.filter(|_| self.is_loaded(pos))
+        }
+
+        fn holds(&self, pos: IVec3) -> bool {
+            self.is_loaded(pos)
+        }
+
+        fn remove_block(&mut self, _pos: IVec3) -> bool {
+            false
+        }
+
+        fn put_block(&mut self, _pos: IVec3, _id: &str) -> bool {
+            false
+        }
+
+        fn drop_item(&mut self, _pos: IVec3, _stack: crate::items::stack::ItemStack) {}
     }
 
     impl crate::player::ground::Ground for Meadow {
         fn is_solid(&self, pos: IVec3) -> bool {
-            self.is_loaded(pos) && pos.y <= 64
+            self.block_id(pos).is_some()
+        }
+
+        fn collision(&self, pos: IVec3) -> Collision {
+            self.block_id(pos).map_or(Collision::Passable, collision_of)
+        }
+
+        fn is_water(&self, pos: IVec3) -> bool {
+            self.block_id(pos) == Some(crate::blocks::breaking::WATER_ID)
         }
 
         fn start_feet(&self) -> Vec3 {
@@ -183,17 +290,65 @@ mod tests {
         fn is_loaded(&self, pos: IVec3) -> bool {
             pos.x.abs().max(pos.z.abs()) < self.loaded
         }
+
+        fn settled_chunks(&self) -> Vec<IVec2> {
+            let reach = self.loaded / 16 - 1;
+            (-reach..reach)
+                .flat_map(|z| (-reach..reach).map(move |x| IVec2::new(x, z)))
+                .collect()
+        }
+
+        fn lowest(&self) -> i32 {
+            60
+        }
+
+        fn highest_in(&self, _column: IVec2) -> i32 {
+            90
+        }
+
+        fn light_at(&self, _pos: IVec3) -> PlaceLight {
+            self.light
+        }
+
+        fn land(&self) -> (WorldSeed, Tuning) {
+            (WorldSeed::chosen(1), Tuning::default())
+        }
     }
 
-    /// A test app in play in a meadow, one tick for each update.
-    fn app_in_the_meadow() -> App {
+    /// A test app in play in a meadow on peaceful, one tick for each update,
+    /// in which no creature appears by itself.
+    pub(super) fn app_in_the_meadow() -> App {
+        let unloaded = Meadow {
+            loaded: 0,
+            ..Meadow::default()
+        };
+        let mut app = app_in(unloaded, Difficulty::Peaceful);
+        app.world_mut().remove_resource::<CreatureDraws>();
+        app.insert_resource(Meadow::default());
+        app
+    }
+
+    /// A test app in play in `meadow` on `difficulty`, at noon, one tick for
+    /// each update.
+    pub(super) fn app_in(meadow: Meadow, difficulty: Difficulty) -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
             .insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
             .init_state::<AppState>()
             .add_sub_state::<PauseState>()
-            .init_resource::<Meadow>()
+            .insert_resource(meadow)
+            .insert_resource(CreatureDraws::of(WorldSeed::chosen(7)))
+            .insert_resource(PlayTime {
+                start: 6_000,
+                ticks: 0,
+            })
+            .insert_resource(OpenWorld {
+                id: None,
+                name: String::new(),
+                difficulty,
+                time_of_day: 0,
+            })
             .add_plugins((CreaturesPlugin, CreatureLifePlugin::<Meadow>::default()));
         app.update();
         app.world_mut()
@@ -203,18 +358,18 @@ mod tests {
         app
     }
 
-    fn set_pause(app: &mut App, pause: PauseState) {
+    pub(super) fn set_pause(app: &mut App, pause: PauseState) {
         app.world_mut()
             .resource_mut::<NextState<PauseState>>()
             .set(pause);
         app.update();
     }
 
-    fn put(app: &mut App, kind: &CreatureKind, feet: Vec3) -> Entity {
+    pub(super) fn put(app: &mut App, kind: &CreatureKind, feet: Vec3) -> Entity {
         app.world_mut().spawn(creature(kind, false, feet, 0.0)).id()
     }
 
-    fn creatures(app: &mut App) -> usize {
+    pub(super) fn creatures(app: &mut App) -> usize {
         let mut creatures = app.world_mut().query::<&Creature>();
         creatures.iter(app.world()).count()
     }
