@@ -64,6 +64,8 @@ pub struct CreatureDraws {
     pub(super) hostile: Draws,
     /// For hostile creatures that vanish and fade.
     pub(super) vanishing: Draws,
+    /// For the sounds creatures make now and then.
+    pub(crate) calls: Draws,
 }
 
 impl CreatureDraws {
@@ -73,6 +75,7 @@ impl CreatureDraws {
             over_time: Draws::named(seed, "creatures/over_time"),
             hostile: Draws::named(seed, "creatures/hostile"),
             vanishing: Draws::named(seed, "creatures/vanishing"),
+            calls: Draws::named(seed, "creatures/calls"),
         }
     }
 }

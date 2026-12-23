@@ -9,8 +9,7 @@
 //! the water.
 //!
 //! Not here yet: a tick in lava halves the fall (`game-mechanics/FLUIDS.md`,
-//! Lava), but the player does not move in lava yet. Creatures do not move
-//! yet, so they cannot fall.
+//! Lava), but the player does not move in lava yet.
 
 use bevy::prelude::*;
 

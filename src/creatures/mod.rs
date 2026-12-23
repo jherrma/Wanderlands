@@ -4,13 +4,18 @@
 //! box and drawing gives it a look. Creatures appear by the rules of
 //! [`appearing`], and hostile ones vanish by those of [`vanishing`].
 //!
-//! Not here yet: creatures do not walk, look about, make a sound, attack,
-//! breed, are not tamed and are not saved (issue #76): leaving a world ends
-//! them. A creature of the land in water sinks instead of swimming.
+//! A creature walks where its [`Steering`] says; so far nothing sets that in
+//! play, so creatures stand still.
+//!
+//! Not here yet: creatures do not decide where to go, push each other or the
+//! player aside, look about, attack, breed, are not tamed and are not saved
+//! (issue #76): leaving a world ends them. A creature of the land in water
+//! sinks instead of swimming.
 
 pub mod appearing;
 pub mod body;
 pub mod draws;
+pub mod gait;
 pub mod ground;
 pub mod health;
 pub mod kinds;
@@ -23,12 +28,16 @@ use std::marker::PhantomData;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
+use crate::blocks::kinds::bed::BED;
+use crate::blocks::kinds::fence::COLLISION_HEIGHT as FENCE_HEIGHT;
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::player::fall::{Fall, fall_damage};
+use crate::player::ground::Collision;
 use crate::worldgen::WorldSeed;
 use appearing::Appearing;
-use body::{CreatureBody, squares_in};
+use body::{CreatureBody, Steering, squares_in};
 use draws::CreatureDraws;
+use gait::Stride;
 use ground::CreatureWorld;
 use health::remove_dead;
 use kinds::{CreatureKind, Nature, kind};
@@ -55,6 +64,8 @@ pub struct Asleep;
 pub type CreatureBundle = (
     Creature,
     CreatureBody,
+    Steering,
+    Stride,
     Health,
     Fall,
     DespawnOnExit<AppState>,
@@ -69,6 +80,8 @@ pub fn creature(kind: &CreatureKind, young: bool, feet: Vec3, yaw: f32) -> Creat
             young,
         },
         CreatureBody::at(kind.form(young), feet, yaw),
+        Steering::default(),
+        Stride::of(kind, young),
         Health::of(kind.health),
         Fall::at(feet.y),
         DespawnOnExit(AppState::InGame),
@@ -86,7 +99,7 @@ impl Plugin for CreaturesPlugin {
 }
 
 /// The creatures in the world `W`: they appear in it or are summoned into it,
-/// stand and fall on its blocks, and the hostile ones vanish. The world area adds it for the world it shows.
+/// walk and fall on its blocks, and the hostile ones vanish. The world area adds it for the world it shows.
 pub struct CreatureLifePlugin<W>(PhantomData<fn() -> W>);
 
 impl<W> Default for CreatureLifePlugin<W> {
@@ -103,7 +116,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                 (
                     wake_and_sleep::<W>,
                     vanishing::vanish::<W>,
-                    stand_and_fall::<W>,
+                    move_bodies::<W>,
                     appearing::groups_appear::<W>,
                     appearing::hostile_appear::<W>,
                     summon::summon::<W>,
@@ -166,17 +179,46 @@ fn wake_and_sleep<W: CreatureWorld>(
     }
 }
 
-/// One tick of every creature's body: it stands on the blocks under it or
-/// falls, and a long fall hurts it by the player's rule
+/// What the block at `pos` of `world` holds for a creature that walks across
+/// the ground. A placed bed is only one block high, but no creature passes over
+/// it (issue #182), so for a walk it is as high as a fence.
+fn wall<W: CreatureWorld>(world: &W, pos: IVec3) -> Collision {
+    if world.block_id(pos) == Some(BED.id) {
+        Collision::of_height(FENCE_HEIGHT)
+    } else {
+        world.collision(pos)
+    }
+}
+
+/// What a tick of a creature's body reads and moves.
+type Moving = (
+    &'static Creature,
+    &'static Steering,
+    &'static mut CreatureBody,
+    &'static mut Stride,
+    &'static mut Fall,
+    &'static mut Health,
+);
+
+/// One tick of every creature's body: it walks where it is steered, stands on
+/// the blocks under it or falls, and a long fall hurts it by the player's rule
 /// (`game-mechanics/CREATURES.md`, Friendly creatures and wolves, Moving).
-fn stand_and_fall<W: CreatureWorld>(
+pub(crate) fn move_bodies<W: CreatureWorld>(
     world: Res<W>,
-    mut creatures: Query<(&Creature, &mut CreatureBody, &mut Fall, &mut Health), Without<Asleep>>,
+    mut creatures: Query<Moving, Without<Asleep>>,
 ) {
-    for (creature, mut body, mut fall, mut health) in &mut creatures {
+    for (creature, steering, mut body, mut stride, mut fall, mut health) in &mut creatures {
         let swims = kind(creature.kind).is_some_and(|kind| kind.swims);
         let wet = squares_in(body.creature_box()).any(|pos| world.is_water(pos));
-        let landed = body.tick(swims, wet, |pos| world.collision(pos));
+        let landed = body.tick(
+            *steering,
+            swims,
+            wet,
+            |pos| world.collision(pos),
+            |pos| wall(&*world, pos),
+        );
+        let walked = (body.feet - body.before).with_y(0.0).length();
+        stride.tick(if landed || wet { walked } else { 0.0 });
         let fallen = fall.follow(body.feet.y, landed, wet);
         let amount = fall_damage(fallen);
         if amount > 0.0 {
@@ -192,7 +234,7 @@ fn stand_and_fall<W: CreatureWorld>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::app_state::PauseState;
     use crate::blocks::access::BlockAccess;
@@ -212,7 +254,7 @@ mod tests {
     /// of its middle, with the blocks put into it and the same light
     /// everywhere.
     #[derive(Resource)]
-    pub(super) struct Meadow {
+    pub(crate) struct Meadow {
         pub loaded: i32,
         pub light: PlaceLight,
         put: HashMap<IVec3, Option<&'static str>>,
@@ -317,7 +359,7 @@ mod tests {
 
     /// A test app in play in a meadow on peaceful, one tick for each update,
     /// in which no creature appears by itself.
-    pub(super) fn app_in_the_meadow() -> App {
+    pub(crate) fn app_in_the_meadow() -> App {
         let unloaded = Meadow {
             loaded: 0,
             ..Meadow::default()
@@ -365,7 +407,7 @@ mod tests {
         app.update();
     }
 
-    pub(super) fn put(app: &mut App, kind: &CreatureKind, feet: Vec3) -> Entity {
+    pub(crate) fn put(app: &mut App, kind: &CreatureKind, feet: Vec3) -> Entity {
         app.world_mut().spawn(creature(kind, false, feet, 0.0)).id()
     }
 
@@ -420,6 +462,51 @@ mod tests {
         assert_eq!(feet_of(&app, cow), Some(Vec3::new(0.5, 65.0, 0.5)));
         let left = app.world().get::<Health>(cow).map(|health| health.points);
         assert_eq!(left, Some(kinds::COW.health - 2.0));
+    }
+
+    /// Steers `creature` to +X at 1 block a second for `ticks` ticks.
+    fn walk_east(app: &mut App, creature: Entity, ticks: u32) -> Option<Vec3> {
+        app.world_mut()
+            .entity_mut(creature)
+            .insert(Steering::walk(Vec2::X, 1.0));
+        for _ in 0..ticks {
+            app.update();
+        }
+        feet_of(app, creature)
+    }
+
+    #[test]
+    fn a_creature_passes_over_a_block_in_its_way_and_not_over_a_bed() {
+        // Issue #182: a creature climbs a one-block step, and cannot pass
+        // over or through a placed bed.
+        for (block, passes) in [(crate::blocks::def::GRASS_BLOCK_ID, true), (BED.id, false)] {
+            let mut app = app_in_the_meadow();
+            for z in -2..=2 {
+                app.world_mut()
+                    .resource_mut::<Meadow>()
+                    .put(IVec3::new(3, 65, z), block);
+            }
+            let cow = put(&mut app, &kinds::COW, Vec3::new(0.5, 65.0, 0.5));
+            let x = walk_east(&mut app, cow, 120).map(|feet| feet.x);
+            assert_eq!(x > Some(4.0), passes, "{block}: at {x:?}");
+        }
+    }
+
+    #[test]
+    fn a_creature_that_falls_onto_a_bed_lies_on_it_and_can_leave_it() {
+        // game-mechanics/BLOCKS.md, Blocks: shapes: its collision is 1 block
+        // high.
+        let mut app = app_in_the_meadow();
+        app.world_mut()
+            .resource_mut::<Meadow>()
+            .put(IVec3::new(0, 65, 0), BED.id);
+        let cow = put(&mut app, &kinds::COW, Vec3::new(0.5, 67.0, 0.5));
+        for _ in 0..20 {
+            app.update();
+        }
+        assert_eq!(feet_of(&app, cow), Some(Vec3::new(0.5, 66.0, 0.5)));
+        let feet = walk_east(&mut app, cow, 60);
+        assert_eq!(feet.map(|feet| feet.y), Some(65.0), "at {feet:?}");
     }
 
     #[test]

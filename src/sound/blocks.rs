@@ -11,10 +11,11 @@ use bevy::prelude::*;
 use super::material::{Material, material};
 use super::play::{BlockEvent, BlockSound, UseSound, UseSoundAt};
 use crate::app_state::{InGameOverlay, player_controls, playing};
+use crate::blocks::access::BlockAccess;
 use crate::blocks::kinds::chest::UsedChest;
 use crate::player::breaking::{BlockBroken, BreakProgress, break_pointed};
-use crate::player::ground::{BlockEditor, Collision};
-use crate::player::movement::{Body, HEIGHT, WIDTH, stands_on_something};
+use crate::player::ground::{BlockEditor, Collision, Ground};
+use crate::player::movement::{Body, HEIGHT, WIDTH, rests_on_something, stands_on_something};
 use crate::player::placing::{BlockPlaced, DoorUsed};
 
 /// How far the player walks on the ground between two steps, in blocks
@@ -124,7 +125,16 @@ impl Footing {
 /// corners of the player's box, whose collision the feet rest on. A block
 /// taller than one block, such as a fence, is found one block lower.
 pub fn ground_material<G: BlockEditor>(world: &G, feet: Vec3) -> Option<Material> {
-    let half = WIDTH / 2.0;
+    material_under(world, feet, WIDTH)
+}
+
+/// [`ground_material`] for a body `width` blocks wide, a creature's.
+pub(super) fn material_under<G: Ground + BlockAccess>(
+    world: &G,
+    feet: Vec3,
+    width: f32,
+) -> Option<Material> {
+    let half = width / 2.0;
     let spots = [
         Vec2::ZERO,
         Vec2::new(-half, -half),
@@ -145,7 +155,7 @@ pub fn ground_material<G: BlockEditor>(world: &G, feet: Vec3) -> Option<Material
                     Collision::Passable
                 }
             };
-            if !stands_on_something(feet, HEIGHT, only_this) {
+            if !rests_on_something(feet, width, HEIGHT, only_this) {
                 return None;
             }
             world.block_id(pos).and_then(material)
@@ -276,10 +286,8 @@ mod tests {
 
     use super::*;
     use crate::app_state::{AppState, PauseState};
-    use crate::blocks::access::BlockAccess;
     use crate::blocks::kinds::chest::ChestPlaces;
     use crate::items::stack::ItemStack;
-    use crate::player::ground::Ground;
     use crate::world::block_kinds::collision_of;
 
     /// A few blocks in the air, with the collision the made world gives them.

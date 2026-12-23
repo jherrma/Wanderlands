@@ -2,9 +2,11 @@
 //! young, standing where it stands and facing the way it faces, lit and shaded
 //! as the blocks around it are. The model comes from the asset lookup by its logical
 //! name; where no source has a usable one, a plain box of the creature's size
-//! is shown. A hostile creature that fades away in daylight is seen through
+//! is shown. The model's parts move as the creature walks
+//! ([`crate::creatures::gait`]). A hostile creature that fades away in daylight is seen through
 //! more and more.
 
+use std::f32::consts::TAU;
 use std::sync::Arc;
 
 use bevy::platform::collections::HashMap;
@@ -13,6 +15,7 @@ use bevy::prelude::*;
 use crate::assets::lookup::AssetLookup;
 use crate::assets::model::Model;
 use crate::creatures::body::CreatureBody;
+use crate::creatures::gait::{Motion, Stride};
 use crate::creatures::kinds::{Form, Hit};
 use crate::creatures::vanishing::Fading;
 use crate::creatures::{Asleep, Creature};
@@ -28,6 +31,15 @@ const BOX_TEXTURE: &str = "wanderlands:creature/placeholder_cube";
 /// each with the part's name.
 #[derive(Component)]
 pub(super) struct Dressed;
+
+/// A part of a creature's model that moves as the creature walks.
+#[derive(Component)]
+pub(super) struct MovingPart {
+    creature: Entity,
+    /// How it turns when the creature stands still.
+    rest: Quat,
+    motions: Vec<&'static Motion>,
+}
 
 /// A model ready to be drawn, whose meshes and materials every creature with
 /// this look shares.
@@ -132,7 +144,15 @@ fn drawn_place(body: &CreatureBody, fraction: f32) -> Transform {
     } else {
         body.before.lerp(body.feet, fraction)
     };
-    Transform::from_translation(feet).with_rotation(Quat::from_rotation_y(body.yaw))
+    // It turns the shorter way round.
+    let turned = body.yaw - body.yaw_before;
+    let turned = turned - (turned / TAU).round() * TAU;
+    let yaw = if turned == 0.0 {
+        body.yaw
+    } else {
+        body.yaw_before + turned * fraction
+    };
+    Transform::from_translation(feet).with_rotation(Quat::from_rotation_y(yaw))
 }
 
 type Undressed = (Without<Dressed>, Without<Asleep>);
@@ -150,9 +170,9 @@ pub(super) fn dress_creatures(
     mut models: ResMut<CreatureModels>,
     lookup: Res<AssetLookup>,
     time: Res<Time<Fixed>>,
-    creatures: Query<(Entity, &CreatureBody), (With<Creature>, Undressed)>,
+    creatures: Query<(Entity, &CreatureBody, &Stride), (With<Creature>, Undressed)>,
 ) {
-    for (creature, body) in &creatures {
+    for (creature, body, stride) in &creatures {
         let form = body.form;
         let model = models
             .0
@@ -183,6 +203,15 @@ pub(super) fn dress_creatures(
             let mut entity = commands.spawn((part.place, Visibility::default(), ChildOf(hangs_on)));
             if let Some(name) = &part.name {
                 entity.insert(name.clone());
+                let moves = stride.motions().iter();
+                let motions: Vec<_> = moves.filter(|it| it.part == name.as_str()).collect();
+                if !motions.is_empty() {
+                    entity.insert(MovingPart {
+                        creature,
+                        rest: part.place.rotation,
+                        motions,
+                    });
+                }
             }
             let entity = entity.id();
             drawn.push(entity);
@@ -259,6 +288,25 @@ pub(super) fn follow_bodies(
     }
 }
 
+/// Turns the moving parts of every creature to where they are in its stride
+/// between the last two ticks.
+pub(super) fn move_parts(
+    time: Res<Time<Fixed>>,
+    creatures: Query<&Stride>,
+    mut parts: Query<(&MovingPart, &mut Transform)>,
+) {
+    let fraction = time.overstep_fraction();
+    for (part, mut place) in &mut parts {
+        let Ok(stride) = creatures.get(part.creature) else {
+            continue;
+        };
+        let turned = (part.motions.iter())
+            .fold(part.rest, |turned, it| turned * stride.turned(it, fraction));
+        let moved = place.with_rotation(turned);
+        place.set_if_neq(moved);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -298,7 +346,7 @@ mod tests {
             .insert_resource(AssetLookup::new(vec![Box::new(Pack(body_and_head()))]))
             .add_systems(
                 Update,
-                (undress, follow_bodies, dress_creatures, fade).chain(),
+                (undress, follow_bodies, dress_creatures, move_parts, fade).chain(),
             );
         app
     }
@@ -431,6 +479,30 @@ mod tests {
             .get::<Transform>(cow)
             .map(|look| look.translation);
         assert_eq!(look, Some(pushed));
+    }
+
+    #[test]
+    fn the_head_of_a_walking_cow_moves_and_is_at_rest_when_it_stands() {
+        // specification/MOBS.md, Kinds of creature: its own way of moving.
+        let mut app = app();
+        let mut cow = creature(&COW, false, Vec3::ZERO, 0.0);
+        for _ in 0..10 {
+            cow.3.tick(0.05);
+        }
+        let cow = app.world_mut().spawn(cow).id();
+        let head = |app: &mut App| {
+            let mut parts = app.world_mut().query::<(&Name, &Transform)>();
+            (parts.iter(app.world()))
+                .find(|(name, _)| name.as_str() == "head")
+                .map(|(_, place)| place.rotation)
+        };
+        app.update();
+        assert_ne!(head(&mut app), Some(Quat::IDENTITY), "it walks");
+        if let Some(mut stride) = app.world_mut().get_mut::<Stride>(cow) {
+            *stride = Stride::of(&COW, false);
+        }
+        app.update();
+        assert_eq!(head(&mut app), Some(Quat::IDENTITY), "it stands");
     }
 
     /// The lowest and the highest corner of the faces of `model`.

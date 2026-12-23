@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+"""Builds the sound each creature kind makes now and then, finished with SoundCraft.
+
+Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). No recording
+and no sample from others goes into these sounds: each one is synthesised
+here the way a throat makes it. A train of pulses (the voice) with a little
+breath is shaped by a few resonances (the mouth), which move as the mouth
+opens and closes. The kinds differ in how low the voice is, how it moves, how
+rough it is and how the sound is broken up:
+
+- cow: one long low moo that swells as the mouth opens
+- pig: a few short, rough, very low grunts
+- sheep: one shaking bleat, higher than the cow
+- chicken: a row of short clucks, the last one drawn up
+- horse: a high whinny that shakes and falls
+- fish: a few round bubbles, no voice
+- wolf: one clear howl that rises, holds and falls
+- gloomer: a very low, breathy groan that sinks
+- murkling: a thin hiss with dry clicks in it
+- archer: two quiet hummed notes behind the wrap over its mouth
+- cackler: a hurried, high mutter of broken syllables, not its laugh
+
+The variants and the lengths are those of game-mechanics/SOUND.md, Loudness
+and length (Creatures, sound now and then: 3 variants per kind, 0.3 to
+1.2 s). Each variant is drawn from a random generator seeded with the sound's
+name, so the same script always makes the same sounds. Each take is levelled
+like the block sounds; the game sets the loudness of the group.
+
+The helpers are those of make_block_sounds.py. SoundCraft
+(`soundcraft-cli convert`, TOOLS.md) turns each take into the finished 16 bit
+WAV `assets/sounds/creatures/<kind>_call_<n>.wav`, dithered. Needs numpy,
+scipy and `soundcraft-cli` (path in $SOUNDCRAFT_CLI, else on PATH). Run it
+from the repository root, for all kinds or for those named:
+
+    python3 scripts/make_creature_sounds.py [kind ...]
+"""
+
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import make_block_sounds as b
+import numpy as np
+from scipy import signal
+
+OUT_DIR = Path("assets/sounds/creatures")
+
+# Variants and length in seconds (game-mechanics/SOUND.md, Loudness and length).
+VARIANTS = 3
+LENGTH = (0.3, 1.2)
+
+
+def curve(n, points):
+    """A smooth curve over n samples through (place from 0 to 1, value) points."""
+    places, values = zip(*points)
+    x = np.interp(np.linspace(0, 1, n), places, values)
+    k = max(3, n // 20)
+    pad = np.pad(x, k, mode="edge")
+    return np.convolve(pad, np.hanning(k) / np.sum(np.hanning(k)), mode="same")[k:-k]
+
+
+def voice(rng, pitch, rough=0.01, breath=0.05, soft=1.2):
+    """A train of voice pulses at the pitches `pitch` (Hz, one for each sample).
+
+    `rough` shakes each moment's pitch and strength, `breath` mixes noise in, and
+    a higher `soft` takes more of the high harmonics away."""
+    n = len(pitch)
+    wander = b.lowpass(rng.standard_normal(n), 40)
+    wander /= np.max(np.abs(wander)) + 1e-12
+    phase = np.cumsum(pitch * (1 + 3 * rough * wander)) / b.SR
+    x = np.zeros(n)
+    for k in range(1, 60):
+        audible = pitch * k < 9000
+        if not audible.any():
+            break
+        x += np.sin(2 * np.pi * k * phase) * audible / k**soft
+    x *= 1 + 8 * rough * b.lowpass(rng.standard_normal(n), 60)
+    x = b.norm(x)
+    return x + breath * b.norm(b.highpass(rng.standard_normal(n), 300))
+
+
+def mouth(x, resonances):
+    """Shapes x by resonances (Hz, width in Hz, strength)."""
+    out = np.zeros(len(x))
+    for f, width, amp in resonances:
+        num, den = signal.iirpeak(f, f / width, fs=b.SR)
+        out += amp * signal.lfilter(num, den, x)
+    return out
+
+
+def opening(x, closed, opened, how_far):
+    """x through a mouth that moves from `closed` to `opened` as how_far goes from 0 to 1."""
+    return mouth(x, closed) * (1 - how_far) + mouth(x, opened) * how_far
+
+
+def put(out, x, start):
+    s = int(start * b.SR)
+    m = min(len(x), len(out) - s)
+    if m > 0:
+        out[s : s + m] += x[:m]
+
+
+def samples(length):
+    return int(length * b.SR)
+
+
+def cow(rng, n):
+    m = samples(rng.uniform(0.95, 1.1))
+    base = rng.uniform(108, 122)
+    pitch = base * curve(m, [(0, 0.92), (0.3, 1.12), (0.7, 1.05), (1, 0.8)])
+    x = voice(rng, pitch, rough=0.008, breath=0.04)
+    x = opening(x, [(260, 90, 1.0), (750, 160, 0.15)], [(480, 120, 1.0), (880, 160, 0.6), (2300, 300, 0.12)],
+                curve(m, [(0, 0), (0.25, 0.15), (0.5, 1), (0.8, 0.8), (1, 0.2)]))
+    return x * curve(m, [(0, 0), (0.15, 0.6), (0.5, 1), (0.85, 0.7), (1, 0)])
+
+
+def pig(rng, n):
+    out = np.zeros(n)
+    at = 0.0
+    for _ in range(int(rng.integers(2, 4))):
+        m = samples(rng.uniform(0.11, 0.17))
+        pitch = rng.uniform(62, 80) * curve(m, [(0, 1.0), (0.4, 1.25), (1, 0.8)])
+        x = voice(rng, pitch, rough=0.08, breath=0.55, soft=0.7)
+        x = mouth(x, [(380, 130, 1.0), (1150, 220, 0.7), (2100, 400, 0.25)])
+        put(out, b.norm(x * curve(m, [(0, 0), (0.12, 1), (0.6, 0.7), (1, 0)])) * rng.uniform(0.7, 1), at)
+        at += m / b.SR + rng.uniform(0.04, 0.09)
+    return out
+
+
+def sheep(rng, n):
+    m = samples(rng.uniform(0.65, 0.85))
+    t = b.seconds(m)
+    shake = np.sin(2 * np.pi * rng.uniform(8.5, 10.5) * t)
+    pitch = rng.uniform(265, 310) * curve(m, [(0, 0.95), (0.2, 1.06), (1, 0.9)]) * (1 + 0.035 * shake)
+    x = voice(rng, pitch, rough=0.015, breath=0.12, soft=0.8)
+    x = mouth(x, [(780, 150, 1.0), (1650, 220, 0.8), (2700, 350, 0.35)])
+    return x * (0.62 + 0.38 * shake) * curve(m, [(0, 0), (0.08, 1), (0.7, 0.8), (1, 0)])
+
+
+def chicken(rng, n):
+    out = np.zeros(n)
+    at, count = 0.0, int(rng.integers(3, 5))
+    base = rng.uniform(470, 540)
+    for i in range(count):
+        last = i == count - 1
+        m = samples(rng.uniform(0.2, 0.26) if last else rng.uniform(0.05, 0.07))
+        rise = [(0, 0.9), (0.5, 1.25), (1, 1.6)] if last else [(0, 1.3), (1, 0.85)]
+        x = voice(rng, base * curve(m, rise), rough=0.02, breath=0.12, soft=1.0)
+        x = mouth(x, [(1050, 260, 1.0), (2300, 400, 0.6), (3600, 600, 0.25)])
+        put(out, b.norm(x * curve(m, [(0, 0), (0.1, 1), (0.6, 0.7), (1, 0)])) * (0.9 if last else 0.75), at)
+        at += m / b.SR + rng.uniform(0.07, 0.12)
+    return out
+
+
+def horse(rng, n):
+    m = samples(rng.uniform(1.0, 1.15))
+    t = b.seconds(m)
+    shake = np.sin(2 * np.pi * np.cumsum(curve(m, [(0, 13), (1, 9)])) / b.SR)
+    pitch = rng.uniform(820, 920) * curve(m, [(0, 0.75), (0.12, 1.1), (0.4, 0.95), (1, 0.42)])
+    pitch *= 1 + curve(m, [(0, 0.01), (0.3, 0.06), (1, 0.09)]) * shake
+    x = voice(rng, pitch, rough=0.015, breath=0.3, soft=1.1)
+    x = mouth(x, [(900, 350, 1.0), (1900, 450, 0.7), (3100, 700, 0.35)])
+    x *= 0.75 + 0.25 * shake
+    return x * curve(m, [(0, 0), (0.08, 0.9), (0.4, 1), (0.8, 0.5), (1, 0)]) * np.minimum(1, t / 0.02)
+
+
+def fish(rng, n):
+    out = np.zeros(n)
+    at = 0.0
+    for _ in range(int(rng.integers(4, 7))):
+        m = samples(rng.uniform(0.05, 0.09))
+        f = rng.uniform(330, 620)
+        pitch = f * np.linspace(1.0, rng.uniform(1.5, 1.9), m) ** 1.5
+        x = np.sin(2 * np.pi * np.cumsum(pitch) / b.SR) * np.exp(-b.seconds(m) / 0.028) * b.attack(m, 4)
+        put(out, x * rng.uniform(0.5, 1) * np.linspace(1, 0, m), at)
+        at += rng.uniform(0.06, 0.15)
+    return out
+
+
+def wolf(rng, n):
+    m = samples(rng.uniform(1.05, 1.18))
+    pitch = rng.uniform(400, 450) * curve(m, [(0, 0.62), (0.25, 1.0), (0.65, 1.03), (1, 0.72)])
+    pitch *= 1 + 0.006 * np.sin(2 * np.pi * 5 * b.seconds(m))
+    x = voice(rng, pitch, rough=0.003, breath=0.02, soft=2.2)
+    x = mouth(x, [(430, 260, 1.0), (900, 260, 0.35)])
+    return x * curve(m, [(0, 0), (0.2, 0.8), (0.6, 1), (1, 0)])
+
+
+def gloomer(rng, n):
+    m = samples(rng.uniform(1.0, 1.15))
+    pitch = rng.uniform(56, 64) * curve(m, [(0, 1.1), (0.3, 1.0), (1, 0.7)])
+    x = voice(rng, pitch, rough=0.05, breath=0.45, soft=0.9)
+    x = opening(x, [(210, 80, 1.0), (520, 140, 0.4)], [(330, 110, 1.0), (640, 160, 0.5), (1500, 400, 0.08)],
+                curve(m, [(0, 0), (0.4, 1), (1, 0)]))
+    return x * curve(m, [(0, 0), (0.25, 1), (0.6, 0.8), (1, 0)])
+
+
+def murkling(rng, n):
+    m = samples(rng.uniform(0.55, 0.8))
+    hiss = b.norm(b.band(rng.standard_normal(m), 3200, 7500)) * curve(m, [(0, 0), (0.3, 0.45), (0.7, 0.3), (1, 0)])
+    out = np.zeros(n)
+    put(out, hiss, 0)
+    at = rng.uniform(0.03, 0.08)
+    while at < m / b.SR - 0.06:
+        click = b.ring(samples(0.03), rng, [rng.uniform(1900, 2600), rng.uniform(3600, 4800)], [0.004, 0.003], [1.0, 0.6])
+        put(out, click * rng.uniform(0.5, 1), at)
+        at += rng.uniform(0.045, 0.12)
+    return out
+
+
+def archer(rng, n):
+    out = np.zeros(n)
+    base = rng.uniform(150, 170)
+    up = rng.choice([1.19, 0.84, 1.26])
+    at = 0.0
+    for ratio, length in [(1.0, rng.uniform(0.28, 0.36)), (up, rng.uniform(0.42, 0.55))]:
+        m = samples(length)
+        x = voice(rng, base * ratio * curve(m, [(0, 0.97), (0.2, 1), (1, 0.98)]), rough=0.006, breath=0.1, soft=1.6)
+        x = mouth(x, [(240, 100, 1.0), (1050, 200, 0.12)])
+        put(out, b.norm(x * curve(m, [(0, 0), (0.2, 1), (0.7, 0.8), (1, 0)])), at)
+        at += length + rng.uniform(0.02, 0.05)
+    return out
+
+
+def cackler(rng, n):
+    out = np.zeros(n)
+    at = 0.0
+    mouths = [[(400, 110, 1.0), (1900, 250, 0.5)], [(650, 130, 1.0), (1150, 200, 0.7)], [(320, 90, 1.0), (2300, 300, 0.45)],
+              [(550, 120, 1.0), (900, 180, 0.7)]]
+    for _ in range(int(rng.integers(5, 8))):
+        m = samples(rng.uniform(0.06, 0.12))
+        start, end = rng.uniform(210, 380, 2)
+        x = voice(rng, np.linspace(start, end, m), rough=0.03, breath=0.2, soft=0.9)
+        x = mouth(x, mouths[int(rng.integers(len(mouths)))] + [(3000, 500, 0.2)])
+        put(out, b.norm(x * curve(m, [(0, 0), (0.15, 1), (0.7, 0.8), (1, 0)])) * rng.uniform(0.6, 1), at)
+        at += m / b.SR + rng.uniform(0.01, 0.06)
+    return out
+
+
+KINDS = {f.__name__: f for f in (cow, pig, sheep, chicken, horse, fish, wolf, gloomer, murkling, archer, cackler)}
+
+
+def main(names):
+    unknown = [k for k in names if k not in KINDS]
+    if unknown:
+        sys.exit(f"unknown creature: {', '.join(unknown)}; known: {', '.join(KINDS)}")
+    cli = b.soundcraft()
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        for kind in names or KINDS:
+            for i in range(1, VARIANTS + 1):
+                name = f"{kind}_call_{i}"
+                take = KINDS[kind](b.rng_for(name), samples(LENGTH[1] + 0.3))
+                x = b.finish(b.norm(take), LENGTH)
+                raw = Path(tmp) / f"{name}.wav"
+                b.write_wav24(raw, x)
+                out = OUT_DIR / f"{name}.wav"
+                subprocess.run([cli, "convert", str(raw), str(out), "--bit-depth", "16", "--dither"], check=True, stdout=subprocess.DEVNULL)
+                print(f"{out}  {len(x) / b.SR:.3f} s")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

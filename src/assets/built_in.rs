@@ -1244,12 +1244,14 @@ pub(super) const PIXEL_FONT: &[u8] =
 /// The sounds built into the program: the block sounds (`game-mechanics/SOUND.md`,
 /// Block materials), named `wanderlands:sound/block/<material>_<event>_<variant>`,
 /// the sounds of using a block, named `wanderlands:sound/block/<sound>_<variant>`,
-/// and the item sounds (`game-mechanics/SOUND.md`, Loudness and length), named
-/// `wanderlands:sound/item/<name>`. Like `BUILT_IN`, this table names the files:
+/// the item sounds (`game-mechanics/SOUND.md`, Loudness and length), named
+/// `wanderlands:sound/item/<name>`, and the creature sounds, named
+/// `wanderlands:sound/creature/<kind>_<event>_<variant>`. Like `BUILT_IN`, this table names the files:
 /// each block name here is the name of a file in `assets/sounds/blocks/`, each
-/// item name that of a file in `assets/sounds/items/`.
+/// item name that of a file in `assets/sounds/items/`, each creature name that
+/// of a file in `assets/sounds/creatures/`.
 macro_rules! sounds {
-    ($($block:literal,)* ; $($item:literal,)*) => {
+    ($($block:literal,)* ; $($item:literal,)* ; $($creature:literal,)*) => {
         &[
             $((
                 concat!("wanderlands:sound/block/", $block),
@@ -1258,6 +1260,10 @@ macro_rules! sounds {
             $((
                 concat!("wanderlands:sound/item/", $item),
                 include_bytes!(concat!("../../assets/sounds/items/", $item, ".wav")),
+            ),)*
+            $((
+                concat!("wanderlands:sound/creature/", $creature),
+                include_bytes!(concat!("../../assets/sounds/creatures/", $creature, ".wav")),
             ),)*
         ]
     };
@@ -1454,6 +1460,40 @@ pub(super) const BUILT_IN_SOUNDS: &[(&str, &[u8])] = sounds!(
     "eating_bite_2",
     "eating_bite_3",
     "tool_break_1",
+    ;
+    "archer_call_1",
+    "archer_call_2",
+    "archer_call_3",
+    "cackler_call_1",
+    "cackler_call_2",
+    "cackler_call_3",
+    "chicken_call_1",
+    "chicken_call_2",
+    "chicken_call_3",
+    "cow_call_1",
+    "cow_call_2",
+    "cow_call_3",
+    "fish_call_1",
+    "fish_call_2",
+    "fish_call_3",
+    "gloomer_call_1",
+    "gloomer_call_2",
+    "gloomer_call_3",
+    "horse_call_1",
+    "horse_call_2",
+    "horse_call_3",
+    "murkling_call_1",
+    "murkling_call_2",
+    "murkling_call_3",
+    "pig_call_1",
+    "pig_call_2",
+    "pig_call_3",
+    "sheep_call_1",
+    "sheep_call_2",
+    "sheep_call_3",
+    "wolf_call_1",
+    "wolf_call_2",
+    "wolf_call_3",
 );
 
 /// The base game's content scripts (`data/scripts/core/`): the items, the block table, the
