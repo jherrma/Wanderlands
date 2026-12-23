@@ -98,7 +98,9 @@ impl CreatureJson {
 
     /// The creature, if its kind is an id, it stands somewhere in the world,
     /// faces somewhere and is alive. It burns no longer than play can make it
-    /// ([`Burning::within_limits`]).
+    /// ([`Burning::within_limits`]); a burning that is negative, not whole or
+    /// too large for a `u32` is an error already when the line is read, and
+    /// the creature is left out.
     fn creature(self) -> Option<SavedCreature> {
         // `as` turns a value beyond the range of f32 into infinity, which is
         // refused below.
