@@ -5,6 +5,7 @@ use crate::creatures::kinds::{BLACKBIRD, BLUE_TIT, ROBIN, SPARROW};
 use crate::creatures::tests::{Meadow, app_in_the_meadow};
 use crate::inventory::drops::ItemWorld;
 use crate::save::{SavedCreature, SavedCreatures};
+use crate::sound::creatures::{CreatureEvent, CreatureSound, CreatureSoundsPlugin};
 use crate::worldgen::WorldSeed;
 
 const NOON: u32 = 6_000;
@@ -308,6 +309,66 @@ fn day_birds_leave_one_by_one_at_dusk_and_are_gone_far_from_the_player() {
     assert_eq!(left.last(), Some(&0), "all are gone");
     left.dedup();
     assert!(left.len() > 3, "one after another: {left:?}");
+}
+
+#[test]
+fn a_bird_calls_now_and_then_as_it_sits_and_never_as_it_flies() {
+    // game-mechanics/BIRDS.md, Calls: a chance of 1 in 8 in each second.
+    let (mut app, _) = app_at(NOON, &[(0, 0), (13, 0), (0, 13)], FAR_OFF);
+    app.add_plugins(CreatureSoundsPlugin::<Meadow>::default());
+    let flock: Vec<Entity> = (-1..=1)
+        .flat_map(|x| (-1..=1).map(move |z| (x, z)))
+        .map(|(x, z)| put_bird(&mut app, &ROBIN, on_the_tree(x, z)))
+        .collect();
+    let (mut sat, mut flew, mut calls) = (0, 0, 0);
+    // Not so long that a new group of animals comes.
+    for _ in 0..4700 {
+        app.world_mut()
+            .resource_mut::<Messages<CreatureSound>>()
+            .clear();
+        app.update();
+        let sitting: Vec<Vec3> = flock
+            .iter()
+            .filter(|&&bird| sits(&app, bird))
+            .filter_map(|&bird| feet(&app, bird))
+            .collect();
+        sat += sitting.len();
+        flew += flock.len() - sitting.len();
+        let mut sounds = app.world_mut().resource_mut::<Messages<CreatureSound>>();
+        for sound in sounds.drain() {
+            assert_eq!((sound.kind, sound.event), (ROBIN.id, CreatureEvent::Call));
+            let from = |at: &Vec3| sound.at.distance(*at) < 0.5;
+            assert!(sitting.iter().any(from), "from where one sits");
+            calls += 1;
+        }
+    }
+    assert!(flew > 1000, "they flew for {flew} ticks");
+    let expected = sat / (8 * 20);
+    assert!(
+        calls > expected / 2 && calls < expected * 2,
+        "{calls} calls, about {expected} are due"
+    );
+}
+
+#[test]
+fn a_bird_that_is_hurt_or_killed_is_heard() {
+    // specification/BIRDS.md, What the player hears.
+    let (mut app, _) = app_at(NOON, &[(0, 0)], FAR_OFF);
+    let bird = put_bird(&mut app, &SPARROW, on_the_tree(0, 0));
+    for (left, event) in [(1.0, CreatureEvent::Hurt), (0.0, CreatureEvent::Death)] {
+        if let Some(mut health) = app.world_mut().get_mut::<Health>(bird) {
+            health.points = left;
+        }
+        app.world_mut()
+            .resource_mut::<Messages<CreatureSound>>()
+            .clear();
+        app.update();
+        let mut sounds = app.world_mut().resource_mut::<Messages<CreatureSound>>();
+        let heard: Vec<_> = sounds.drain().map(|it| (it.kind, it.event)).collect();
+        assert_eq!(heard, [(SPARROW.id, event)]);
+        let made = CreatureSound::all().any(|sound| sound == (SPARROW.id, event));
+        assert!(made, "there is a sound for it");
+    }
 }
 
 #[test]

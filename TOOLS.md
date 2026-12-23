@@ -168,7 +168,8 @@ to 22.
   (`assets/sounds/blocks/chest_<open|close>_<n>.wav`) from
   `python3 scripts/make_chest_sounds.py`, and those
   of creatures (`assets/sounds/creatures/<kind>_<event>_<n>.wav`) from
-  `python3 scripts/make_creature_sounds.py [kind ...]`.
+  `python3 scripts/make_creature_sounds.py [kind ...]`, for the birds from
+  `python3 scripts/make_bird_sounds.py [bird ...]`.
 - **Limits:** pre-alpha. Recordings we import MUST be made by us (or allowed licence, recorded).
 
 ## FFmpeg
