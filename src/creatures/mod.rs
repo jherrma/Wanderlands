@@ -13,17 +13,19 @@
 //! wanders and when it flees ([`fleeing`]); all others stand still.
 //!
 //! Creatures and the player push each other aside where they meet ([`apart`]).
+//! Hostile ones strike the player up close ([`strikes`]), and the cackler laughs
+//! and blows itself up ([`cackling`]).
 //!
-//! Not here yet: wolves and horses do not wander, no creature
-//! strikes or breeds, and none is tamed. A creature of the land in water sinks
-//! instead of swimming (issue #239), so one in deep water drowns. Fire hurts
-//! none yet (issue #1113).
+//! Not here yet: wolves and horses do not wander, no creature breeds, and none
+//! is tamed. A creature of the land in water sinks instead of swimming (issue
+//! #239), so one in deep water drowns. Fire hurts none yet (issue #1113).
 
 mod apart;
 pub mod appearing;
 pub mod arrows;
 pub mod blast;
 pub mod body;
+pub mod cackling;
 pub mod draws;
 pub mod drops;
 pub mod fleeing;
@@ -38,6 +40,7 @@ pub mod saved;
 mod search;
 mod sight;
 mod steps;
+pub mod strikes;
 pub mod summon;
 pub mod vanishing;
 pub mod wandering;
@@ -146,12 +149,14 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
         app.add_message::<summon::SummonCreature>()
             .add_message::<hunting::HurtByPlayer>()
             .add_message::<fleeing::HurtBy>()
+            .add_message::<blast::Blast>()
             .add_systems(
                 FixedUpdate,
                 (
                     wake_and_sleep::<W>,
                     vanishing::vanish::<W>,
                     hunting::hunt::<W>,
+                    cackling::cackle,
                     fleeing::flee::<W>,
                     wandering::wander::<W>,
                     idle::hold_heads,
@@ -173,6 +178,16 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                 apart::keep_apart::<W>
                     .after(move_bodies::<W>)
                     .after(crate::player::PlayerMoves)
+                    .run_if(playing)
+                    .run_if(resource_exists::<W>),
+            )
+            // Once everybody stands where the tick leaves them, and before the
+            // creatures killed in it die.
+            .add_systems(
+                FixedUpdate,
+                strikes::strike::<W>
+                    .after(apart::keep_apart::<W>)
+                    .before(live)
                     .run_if(playing)
                     .run_if(resource_exists::<W>),
             )

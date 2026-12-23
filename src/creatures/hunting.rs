@@ -9,10 +9,10 @@
 //! it a [`Goal`]. One without is free and wanders ([`super::wandering`]); a hunt
 //! that starts takes the place of its walk.
 //!
-//! Not here yet: it does not strike, as the specs do not say how near it has to
-//! be nor how long a strike takes before it lands, so it follows the player and
-//! stands before them. Nor does it fight a tamed wolf (issue #60). What each
-//! kind does of its own is in issues #253, #254, #256 and #891.
+//! How it strikes once it is near enough is in [`super::strikes`], and how the
+//! cackler blows itself up in [`super::cackling`]. Not here yet:
+//! it does not fight a tamed wolf (issue #60). What each kind does of its own is
+//! in issues #253, #254, #256 and #891.
 
 use std::f32::consts::TAU;
 
@@ -20,6 +20,7 @@ use bevy::prelude::*;
 
 use super::apart::Room;
 use super::body::{CreatureBody, Steering, yaw_along};
+use super::cackling::Laughing;
 use super::ground::CreatureWorld;
 use super::health::Living;
 use super::kinds::{Hunter, kind};
@@ -49,6 +50,8 @@ pub struct HurtByPlayer {
 pub struct Hunt {
     /// The place on the ground where it last knew the player to be.
     last_seen: Vec3,
+    /// Whether it sees the player now.
+    sees: bool,
     /// The ticks it has looked around there; `None` while it sees the player
     /// or is on its way.
     looked: Option<u32>,
@@ -80,7 +83,7 @@ pub(super) fn hunt<W: CreatureWorld>(
     mode: Option<Res<GameMode>>,
     mut hits: MessageReader<HurtByPlayer>,
     players: Query<(&Body, Option<&Health>)>,
-    mut creatures: Query<Hunting, Living>,
+    mut creatures: Query<Hunting, (Living, Without<Laughing>)>,
 ) {
     let hits: Vec<HurtByPlayer> = hits.read().copied().collect();
     let ignored = mode.is_some_and(|mode| *mode == GameMode::Creative);
@@ -113,6 +116,7 @@ pub(super) fn hunt<W: CreatureWorld>(
             let place = squares.ground_under(player.feet, WIDTH);
             let next = Hunt {
                 last_seen: place.unwrap_or(player.feet),
+                sees: true,
                 looked: None,
                 face: towards(body.feet, player.feet),
                 at_once: false,
@@ -130,6 +134,7 @@ pub(super) fn hunt<W: CreatureWorld>(
             let place = squares.ground_under(hit.from, WIDTH);
             let next = Hunt {
                 last_seen: place.unwrap_or(hit.from),
+                sees: false,
                 looked: None,
                 face: towards(body.feet, hit.from),
                 at_once: true,
@@ -138,6 +143,7 @@ pub(super) fn hunt<W: CreatureWorld>(
             commands.entity(entity).insert((next, goal, Way::default()));
         } else if let Some(mut hunt) = hunt {
             hunt.face = None;
+            hunt.sees = false;
             if let Some(looked) = hunt.looked.as_mut() {
                 *looked += 1;
                 if *looked > LOOK_TICKS {
@@ -157,6 +163,11 @@ pub(super) fn hunt<W: CreatureWorld>(
 }
 
 impl Hunt {
+    /// Whether it sees the player now.
+    pub fn sees(&self) -> bool {
+        self.sees
+    }
+
     /// The goal to go where it last knew the player to be, or `within` so many
     /// blocks of there.
     fn goal(&self, hunter: Hunter, within: f32) -> Goal {
@@ -187,7 +198,7 @@ mod tests {
     use crate::blocks::kinds::fence::FENCE;
     use crate::blocks::kinds::glass;
     use crate::blocks::kinds::stone::STONE_ID;
-    use crate::creatures::kinds::{COW, CreatureKind, GLOOMER, KINDS, Nature, WOLF};
+    use crate::creatures::kinds::{CACKLER, COW, CreatureKind, GLOOMER, KINDS, Nature, WOLF};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
     use crate::save::OpenWorld;
@@ -246,7 +257,12 @@ mod tests {
 
     #[test]
     fn every_hostile_kind_follows_a_player_it_sees_and_no_other_kind_does() {
-        for kind in KINDS.iter().filter(|kind| !kind.swims) {
+        // The cackler stops farther away and blows itself up
+        // ([`crate::creatures::cackling`]).
+        let walkers = KINDS
+            .iter()
+            .filter(|kind| !kind.swims && kind.id != CACKLER.id);
+        for kind in walkers {
             let player = Vec3::new(0.0, 0.0, -10.0);
             let (mut app, creature) = app_with(kind, player);
             wait(&mut app, 60);

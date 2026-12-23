@@ -3,9 +3,8 @@
 //! and the lying items near its centre, and hurts and pushes the player and
 //! every creature near it.
 //!
-//! Whatever sets one off sends a [`Blast`]. Nothing sends one yet: the cackler,
-//! which laughs first and is gone with its blast, is issue #891. How the blast
-//! looks and sounds is issue #892.
+//! Whatever sets one off sends a [`Blast`], as the cackler does after its laugh
+//! ([`super::cackling`]). How the blast looks and sounds is issue #892.
 //!
 //! How the spec is read where it leaves room:
 //! - The blocks are counted from the block that holds the centre: those whose
@@ -57,10 +56,10 @@ const REACH: f32 = 6.0;
 /// How far it pushes at its centre, in blocks.
 const PUSH: f32 = 3.0;
 
-/// The health points the blast takes from a player at its centre
-/// (`game-mechanics/CREATURES.md`, Hostile creatures: damage). On peaceful
-/// nothing hostile hurts the player.
-fn player_damage(difficulty: Difficulty) -> f32 {
+/// The health points the blast takes from a player or a creature at its centre
+/// (`game-mechanics/CREATURES.md`, Hostile creatures: damage, The cackler's
+/// blast). On peaceful nothing hostile hurts the player.
+fn full_damage(difficulty: Difficulty) -> f32 {
     match difficulty {
         Difficulty::Peaceful => 0.0,
         Difficulty::Easy => 8.0,
@@ -74,10 +73,6 @@ fn player_damage(difficulty: Difficulty) -> f32 {
 pub struct Blast {
     /// Its centre.
     pub at: Vec3,
-    /// The health points it takes from a creature at its centre. No spec gives
-    /// them yet: the numbers there are for the player only, and difficulty
-    /// changes only those. So whatever sets it off says.
-    pub creature_damage: f32,
 }
 
 /// Carries out the blasts in the world `W`. The world area adds it for the
@@ -238,12 +233,8 @@ fn blast<W: CreatureWorld + BlockEditor>(
     mut screen: BlockScreen,
 ) {
     let mode = mode.as_deref().copied().unwrap_or_default();
-    let full = player_damage(difficulty_of(open.as_deref()));
-    for &Blast {
-        at,
-        creature_damage,
-    } in blasts.read()
-    {
+    let full = full_damage(difficulty_of(open.as_deref()));
+    for &Blast { at } in blasts.read() {
         let centre = at.floor().as_ivec3();
         if !at.is_finite() || !world.is_loaded(centre) {
             continue;
@@ -270,7 +261,7 @@ fn blast<W: CreatureWorld + BlockEditor>(
         }
         for (creature, mut body, mut health) in &mut creatures {
             let area = body.creature_box();
-            let push = hurt(at, creature_damage, area, Target::Creature, &mut health);
+            let push = hurt(at, full, area, Target::Creature, &mut health);
             if push > 0.0 {
                 hurts.write(HurtBy { creature, from: at });
             }

@@ -4,14 +4,15 @@
 //!
 //! Friendly creatures and wolves come in groups, on land that is made for the
 //! first time and near a player as time passes. Hostile creatures come one at
-//! a time, in the dark around a player, up to the limit of the difficulty.
+//! a time and by chance, in the dark around a player, up to the limit of the
+//! difficulty.
 //!
 //! Each chunk gets its creatures once, however often it is unloaded and
 //! loaded again: which ones had theirs is saved with the world. A world saved
 //! before creatures were gets them when it is next entered.
 
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 
@@ -47,6 +48,10 @@ const TOO_NEAR: f32 = 24.0;
 /// Around a player means within this many blocks of them.
 pub(super) const AROUND: f32 = 128.0;
 
+/// At every tick a hostile creature falls due for each player with a chance of
+/// one in this many: 1 in 10 in each second.
+const HOSTILE_ONE_IN: u32 = 10 * TICKS_PER_SECOND as u32;
+
 /// How many newly made chunks one tick looks at, so that entering a world
 /// holds up no frame. No rule of the game: every chunk gets its turn.
 const CHUNKS_IN_A_TICK: usize = 8;
@@ -55,6 +60,9 @@ const CHUNKS_IN_A_TICK: usize = 8;
 /// No rules of the game: they end the search where hardly any place fits.
 const COLUMNS_TRIED: u32 = 16;
 const CHUNKS_TRIED: u32 = 64;
+/// How many random columns, one each tick, are tried for a hostile creature
+/// that is due. No rule of the game either.
+const HOSTILE_COLUMNS_TRIED: u32 = 64;
 
 /// The most hostile creatures around a player on `difficulty`
 /// (`game-mechanics/CREATURES.md`, Hostile creatures: spawn limits).
@@ -76,7 +84,7 @@ pub(super) fn difficulty_of(world: Option<&OpenWorld>) -> Difficulty {
     )
 }
 
-/// How the search for friendly creatures stands.
+/// How the search for creatures that are to appear stands.
 #[derive(Resource, Debug, Default)]
 pub struct Appearing {
     /// What the land is made from.
@@ -87,6 +95,9 @@ pub struct Appearing {
     waited: u32,
     /// How many chunks may still be tried for the new group now due.
     tries: u32,
+    /// The players for whom a hostile creature is due, each with how many
+    /// columns may still be tried for it.
+    hostile_due: HashMap<Entity, u32>,
 }
 
 impl Appearing {
@@ -282,9 +293,10 @@ pub(super) fn groups_appear<W: CreatureWorld>(
     }
 }
 
-/// Hostile creatures appear in the dark: for each player with fewer around
-/// them than the limit, one random column is tried each tick. How soon the
-/// next one comes is not in the game spec.
+/// Hostile creatures appear in the dark: now and then one falls due for a
+/// player with fewer around them than the limit. One random column is tried for
+/// it at each tick until a place is found; with none after
+/// [`HOSTILE_COLUMNS_TRIED`] it does not appear.
 #[allow(
     clippy::too_many_arguments,
     reason = "a system takes each resource it reads as its own argument"
@@ -295,16 +307,21 @@ pub(super) fn hostile_appear<W: CreatureWorld>(
     open: Option<Res<OpenWorld>>,
     time: Option<Res<PlayTime>>,
     draws: Option<ResMut<CreatureDraws>>,
-    players: Query<&Body>,
+    mut appearing: ResMut<Appearing>,
+    players: Query<(Entity, &Body)>,
     creatures: Query<(&Creature, &CreatureBody)>,
 ) {
     let Some(mut draws) = draws else { return };
     let most = most_hostile(difficulty_of(open.as_deref()));
     if most == 0 {
+        appearing.hostile_due.clear();
         return;
     }
     let open_sky = open_sky_level(time.map_or(0, |time| time.time_of_day()));
-    let players: Vec<Vec3> = players.iter().map(|body| body.feet).collect();
+    let (seekers, players): (Vec<Entity>, Vec<Vec3>) = players
+        .iter()
+        .map(|(entity, body)| (entity, body.feet))
+        .unzip();
     let mut hostile: Vec<Vec3> = creatures
         .iter()
         .filter(|(creature, _)| super::is_hostile(creature))
@@ -315,14 +332,27 @@ pub(super) fn hostile_appear<W: CreatureWorld>(
         .filter(|kind| kind.nature == Nature::Hostile)
         .collect();
     let mut chunks = None;
-    for &player in &players {
+    for (seeker, &player) in seekers.into_iter().zip(&players) {
         let full = |hostile: &[Vec3], player: Vec3| {
             hostile.iter().filter(|&&at| around(player, at)).count() >= most
         };
+        let draws = &mut draws.hostile;
+        let falls_due = draws.one_in(HOSTILE_ONE_IN);
         if full(&hostile, player) {
+            appearing.hostile_due.remove(&seeker);
             continue;
         }
-        let draws = &mut draws.hostile;
+        if falls_due {
+            let tries = HOSTILE_COLUMNS_TRIED;
+            appearing.hostile_due.insert(seeker, tries);
+        }
+        let Some(tries) = appearing.hostile_due.get_mut(&seeker) else {
+            continue;
+        };
+        *tries -= 1;
+        if *tries == 0 {
+            appearing.hostile_due.remove(&seeker);
+        }
         let chunks = chunks.get_or_insert_with(|| world.settled_chunks());
         let (Some(chunk), Some(kind)) = (draws.pick(chunks), draws.pick(&kinds)) else {
             return;
@@ -343,6 +373,7 @@ pub(super) fn hostile_appear<W: CreatureWorld>(
                 .any(|&other| around(other, place) && full(&hostile, other));
         // The light last: it takes the longest to work out.
         if allowed && is_dark(world.light_at(place.floor().as_ivec3()), open_sky) {
+            appearing.hostile_due.remove(&seeker);
             hostile.push(place);
             spawn(&mut commands, (kind, false, body));
         }
@@ -351,11 +382,11 @@ pub(super) fn hostile_appear<W: CreatureWorld>(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeSet, HashMap};
+    use std::collections::BTreeSet;
 
     use super::*;
     use crate::blocks::access::BlockAccess;
-    use crate::creatures::kinds::COW;
+    use crate::creatures::kinds::{COW, GLOOMER};
     use crate::creatures::tests::{Meadow, app_in, creatures, put};
     use crate::creatures::wandering::Home;
     use crate::light::place::PlaceLight;
@@ -515,57 +546,106 @@ mod tests {
         assert_eq!(creatures(&mut app), 16);
     }
 
-    /// Where the hostile creatures around a player after a while of night on
-    /// `difficulty` in a meadow lit by `light` appeared, from where they may
-    /// have wandered since, and where the player stands.
-    fn hostile_after_a_while(difficulty: Difficulty, light: PlaceLight) -> (Vec<Vec3>, Vec3) {
+    /// A test app at night on `difficulty` in a meadow lit by `light`, and
+    /// where a player stands in it.
+    fn app_at_night(difficulty: Difficulty, light: PlaceLight) -> (App, Vec3) {
         let mut app = app_in(Meadow::lit(light), difficulty);
         app.world_mut().resource_mut::<PlayTime>().start = 18_000;
         let player = put_player(&mut app);
-        let mut appeared: HashMap<Entity, Vec3> = HashMap::new();
-        let mut there = Vec::new();
-        for _ in 0..300 {
-            app.update();
+        (app, player)
+    }
+
+    /// The hostile creatures that appear during `ticks` ticks: when, and where.
+    fn appear(app: &mut App, ticks: u32) -> Vec<(u32, Vec3)> {
+        let mut known: BTreeSet<Entity> = BTreeSet::new();
+        let mut appeared = Vec::new();
+        for tick in 0..=ticks {
             let mut found = app
                 .world_mut()
                 .query::<(Entity, &Creature, &CreatureBody)>();
-            there = found
-                .iter(app.world())
-                .filter(|(_, creature, _)| crate::creatures::is_hostile(creature))
-                .map(|(entity, _, body)| *appeared.entry(entity).or_insert(body.feet))
-                .collect();
+            for (entity, creature, body) in found.iter(app.world()) {
+                let new = crate::creatures::is_hostile(creature) && known.insert(entity);
+                if new && tick > 0 {
+                    appeared.push((tick, body.feet));
+                }
+            }
+            app.update();
         }
-        (there, player)
+        appeared
     }
 
     #[test]
-    fn hostile_creatures_come_in_the_dark_up_to_the_limit_of_the_difficulty() {
-        // game-mechanics/CREATURES.md, Hostile creatures: spawn limits;
-        // Creatures: appearing and vanishing: never within 24 blocks, only
-        // within 128, never on peaceful.
+    fn hostile_creatures_come_in_the_dark_now_and_then_and_one_at_a_time() {
+        // game-mechanics/CREATURES.md, Creatures: appearing and vanishing: 1 in
+        // 10 in each second, never within 24 blocks, only within 128.
+        let (mut app, player) = app_at_night(Difficulty::Hard, PlaceLight::DARK);
+        let appeared = appear(&mut app, 200 * TICKS_PER_SECOND as u32);
+        let count = appeared.len();
+        assert!((10..=32).contains(&count), "about 20 come: {count}");
+        let mut waits: Vec<u32> = appeared.windows(2).map(|two| two[1].0 - two[0].0).collect();
+        waits.sort_unstable();
+        assert!(waits.first() > Some(&0), "never two at once");
+        let (shortest, longest) = (waits.first(), waits.last());
+        assert!(
+            longest > shortest.map(|wait| wait * 4).as_ref(),
+            "at random moments: {waits:?}"
+        );
+        for (_, place) in appeared {
+            let apart = place.distance(player);
+            assert!(apart > 24.0 && apart <= 128.0, "{apart} blocks away");
+        }
+    }
+
+    #[test]
+    fn no_more_hostile_creatures_come_than_the_difficulty_allows() {
+        // game-mechanics/CREATURES.md, Hostile creatures: spawn limits; none
+        // on peaceful.
         for (difficulty, most) in [
             (Difficulty::Peaceful, 0),
             (Difficulty::Easy, 8),
             (Difficulty::Medium, 16),
             (Difficulty::Hard, 32),
         ] {
-            let (hostile, player) = hostile_after_a_while(difficulty, PlaceLight::DARK);
-            assert_eq!(hostile.len(), most, "{difficulty:?}");
-            for place in hostile {
-                let apart = place.distance(player);
-                assert!(apart > 24.0 && apart <= 128.0, "{apart} blocks away");
+            let (mut app, _) = app_at_night(difficulty, PlaceLight::DARK);
+            // All but one of the limit are there, near enough to the player
+            // that they do not vanish.
+            for i in 1..most {
+                let (x, z) = (i % 8 * 2 - 8, i / 8 * 2 - 28);
+                put(&mut app, &GLOOMER, Vec3::new(x as f32, 65.0, z as f32));
             }
+            let mut found = 0;
+            for _ in 0..80 * TICKS_PER_SECOND as u32 {
+                app.update();
+                let mut kinds = app.world_mut().query::<&Creature>();
+                let there = kinds.iter(app.world());
+                let hostile = there.filter(|creature| crate::creatures::is_hostile(creature));
+                found = found.max(hostile.count());
+            }
+            assert_eq!(found, most as usize, "the most at once on {difficulty:?}");
         }
     }
 
     #[test]
-    fn no_hostile_creature_comes_where_a_block_gives_light() {
+    fn no_hostile_creature_comes_where_it_is_too_bright_or_a_block_gives_light() {
         // Issue #222: even where the light there is 7 or less.
-        let faint = PlaceLight {
-            sky_by_day: 0,
-            blocks: 1,
-        };
-        assert!(hostile_after_a_while(Difficulty::Hard, faint).0.is_empty());
+        for (light, comes) in [
+            (PlaceLight::DARK, true),
+            (
+                PlaceLight {
+                    sky_by_day: 0,
+                    blocks: 1,
+                },
+                false,
+            ),
+        ] {
+            let (mut app, _) = app_at_night(Difficulty::Hard, light);
+            let appeared = appear(&mut app, 60 * TICKS_PER_SECOND as u32);
+            assert_eq!(!appeared.is_empty(), comes, "{light:?}");
+        }
+        let (mut app, _) = app_at_night(Difficulty::Hard, PlaceLight::OPEN);
+        app.world_mut().resource_mut::<PlayTime>().start = 6_000;
+        let appeared = appear(&mut app, 60 * TICKS_PER_SECOND as u32);
+        assert!(appeared.is_empty(), "in the open by day");
     }
 
     #[test]

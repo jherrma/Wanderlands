@@ -1315,7 +1315,6 @@ mod tests {
         }
         app.world_mut().write_message(Blast {
             at: Vec3::new(0.5, 150.5, 8.5),
-            creature_damage: 0.0,
         });
         app.update();
         let stone = |app: &App| -> Vec<bool> {

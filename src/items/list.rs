@@ -142,7 +142,7 @@ mod tests {
         .map(str::to_owned)
         .collect();
         blocks.extend(
-            ["wood", "planks", "sapling", "stairs"]
+            ["log", "planks", "sapling", "stairs"]
                 .iter()
                 .flat_map(|part| trees(part)),
         );

@@ -1,0 +1,269 @@
+//! Hostile creatures strike the player up close (`specification/MOBS.md`,
+//! Attacking; `game-mechanics/CREATURES.md`, Creatures: strikes, Hostile
+//! creatures: damage). One that sees the player it hunts and is near enough
+//! begins a strike, which is seen and heard; a moment later the hit lands,
+//! unless the player got out of reach or behind a block.
+//!
+//! The gloomer and the murkling strike. The archer shoots (issue #256) and the
+//! cackler blows itself up ([`super::cackling`]). Not here yet: the wolf's bite and
+//! fighting a tamed wolf (issue #60), and the murkling's leap (issue #254).
+
+use bevy::prelude::*;
+
+use super::Creature;
+use super::appearing::difficulty_of;
+use super::arrows::body_box;
+use super::body::CreatureBody;
+use super::ground::CreatureWorld;
+use super::health::Living;
+use super::hunting::Hunt;
+use super::kinds::kind;
+use super::sight::is_behind_a_block;
+use crate::combat::damage::{Damage, Health, Source, Target};
+use crate::combat::push_back::pushed_back;
+use crate::modes::GameMode;
+use crate::player::movement::{Body, WIDTH};
+use crate::save::OpenWorld;
+use crate::sound::creatures::{CreatureEvent, CreatureSound};
+
+/// How near its hit box is to the player whom a creature strikes, in blocks.
+const REACH: f32 = 0.5;
+/// The hit lands this many ticks after the strike began: 0.4 seconds.
+pub const LANDS_AFTER: u32 = 8;
+
+/// A creature that strikes, until it may strike again.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Striking {
+    /// The ticks since the strike began.
+    ticks: u32,
+}
+
+impl Striking {
+    /// The ticks since the strike began, `fraction` of the way from the last
+    /// tick to this one.
+    pub fn since(&self, fraction: f32) -> f32 {
+        (self.ticks as f32 - 1.0 + fraction).max(0.0)
+    }
+
+    /// A strike that began `ticks` ticks ago.
+    #[cfg(test)]
+    pub(crate) fn begun(ticks: u32) -> Self {
+        Self { ticks }
+    }
+}
+
+/// What striking reads and changes of a creature.
+type Striker = (
+    Entity,
+    &'static Creature,
+    &'static CreatureBody,
+    Option<&'static Hunt>,
+    Option<&'static mut Striking>,
+);
+
+/// One tick of every creature that strikes.
+pub(super) fn strike<W: CreatureWorld>(
+    mut commands: Commands,
+    world: Res<W>,
+    open: Option<Res<OpenWorld>>,
+    mode: Option<Res<GameMode>>,
+    mut creatures: Query<Striker, Living>,
+    mut players: Query<(&mut Body, &mut Health), Without<Creature>>,
+    mut sounds: MessageWriter<CreatureSound>,
+) {
+    let mode = mode.as_deref().copied().unwrap_or_default();
+    let difficulty = difficulty_of(open.as_deref());
+    let collision = |pos: IVec3| world.collision(pos);
+    for (entity, creature, body, hunt, striking) in &mut creatures {
+        let Some(strike) = kind(creature.kind).and_then(|kind| kind.strikes) else {
+            continue;
+        };
+        let mut lands = false;
+        let mut ready = true;
+        let began = striking.is_some();
+        if let Some(mut striking) = striking {
+            striking.ticks += 1;
+            lands = striking.ticks == LANDS_AFTER;
+            ready = striking.ticks >= strike.every;
+        }
+        if !lands && !ready {
+            continue;
+        }
+        // The nearest player alive in reach.
+        let hit_box = body.hit_box();
+        let in_reach = players
+            .iter_mut()
+            .filter(|(_, health)| !health.is_gone())
+            .map(|(player, health)| (hit_box.distance_to(body_box(&player)), player, health))
+            .filter(|(apart, player, _)| {
+                *apart <= REACH && !is_behind_a_block(body, player, collision)
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if ready {
+            if in_reach.is_some() && hunt.is_some_and(Hunt::sees) {
+                commands.entity(entity).insert(Striking::default());
+                sounds.write(CreatureSound {
+                    kind: creature.kind,
+                    event: CreatureEvent::Strike,
+                    at: body.feet + Vec3::Y * body.form.height,
+                });
+            } else if began {
+                commands.entity(entity).remove::<Striking>();
+            }
+        } else if let Some((_, mut player, mut health)) = in_reach {
+            let damage = Damage {
+                source: Source::Hit,
+                amount: strike.damage(difficulty),
+            };
+            if health.take(Target::Player(mode), damage) {
+                let size = (WIDTH, player.height());
+                player.feet = pushed_back(player.feet, size, body.feet, body.yaw, collision);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::blocks::kinds::door;
+    use crate::blocks::kinds::stone::STONE_ID;
+    use crate::blocks::state::{BlockStates, FACING};
+    use crate::creatures::kinds::{ARCHER, CACKLER, CreatureKind, GLOOMER, MURKLING};
+    use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
+    use crate::difficulty::Difficulty;
+
+    const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
+
+    /// A test app in a meadow on `difficulty` with a `kind` that stands right
+    /// before a player with much health.
+    fn app_with(kind: &CreatureKind, difficulty: Difficulty) -> App {
+        let mut app = app_in_the_meadow();
+        app.world_mut().resource_mut::<OpenWorld>().difficulty = difficulty;
+        let player = Body::at(START + Vec3::NEG_Z, 0.0);
+        app.world_mut().spawn((player, Health::of(1000.0)));
+        put(&mut app, kind, START);
+        app
+    }
+
+    fn with_player<T>(app: &mut App, act: impl FnOnce(&mut Body, &mut Health) -> T) -> Option<T> {
+        let mut players = app
+            .world_mut()
+            .query_filtered::<(&mut Body, &mut Health), Without<Creature>>();
+        let (mut body, mut health) = players.iter_mut(app.world_mut()).next()?;
+        Some(act(&mut body, &mut health))
+    }
+
+    /// The ticks of `ticks` in which a strike was heard, and those in which
+    /// the player lost health, with how much.
+    fn watch(app: &mut App, ticks: u32) -> (Vec<u32>, Vec<(u32, f32)>) {
+        let (mut heard, mut hurt) = (Vec::new(), Vec::new());
+        let points = |app: &mut App| with_player(app, |_, health| health.points).unwrap_or(0.0);
+        let mut before = points(app);
+        for tick in 0..ticks {
+            app.world_mut()
+                .resource_mut::<Messages<CreatureSound>>()
+                .clear();
+            app.update();
+            let mut sounds = app.world_mut().resource_mut::<Messages<CreatureSound>>();
+            let strikes = sounds
+                .drain()
+                .filter(|it| it.event == CreatureEvent::Strike);
+            heard.extend(strikes.map(|_| tick));
+            let now = points(app);
+            if now < before {
+                hurt.push((tick, before - now));
+            }
+            before = now;
+        }
+        (heard, hurt)
+    }
+
+    #[test]
+    fn a_strike_is_heard_and_then_hurts_by_the_difficulty_as_often_as_the_spec_says() {
+        // game-mechanics/CREATURES.md, Hostile creatures: damage, Creatures:
+        // strikes: 0.4 seconds are 8 ticks.
+        for (kind, every, amounts) in [
+            (&GLOOMER, 30, [3.0, 4.0, 6.0]),
+            (&MURKLING, 20, [2.0, 3.0, 4.0]),
+        ] {
+            let levels = [Difficulty::Easy, Difficulty::Medium, Difficulty::Hard];
+            for (difficulty, amount) in levels.into_iter().zip(amounts) {
+                let mut app = app_with(kind, difficulty);
+                let (heard, hurt) = watch(&mut app, 3 * every + 15);
+                let case = format!("{} on {difficulty:?}: {heard:?} {hurt:?}", kind.id);
+                assert!(hurt.len() >= 3, "{case}");
+                for (at, (tick, lost)) in hurt.iter().enumerate() {
+                    assert_eq!(*tick, heard[at] + 8, "{case}");
+                    assert_eq!(*lost, amount, "{case}");
+                }
+                for two in heard.windows(2) {
+                    assert_eq!(two[1] - two[0], every, "{case}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_player_who_gets_away_or_behind_a_block_in_time_is_not_hit() {
+        // specification/MOBS.md, Attacking.
+        for (escape, hit) in [("none", true), ("away", false), ("door", false)] {
+            let mut app = app_with(&GLOOMER, Difficulty::Easy);
+            for _ in 0..30 {
+                if !watch(&mut app, 1).0.is_empty() {
+                    break;
+                }
+            }
+            match escape {
+                "away" => {
+                    with_player(&mut app, |body, _| body.feet.z -= 3.0);
+                }
+                "door" => {
+                    // A closed door between the two, thin enough that the
+                    // player is still near, and walls that keep the gloomer
+                    // from going around it.
+                    let shut = BlockStates::new().with(FACING, "south");
+                    let shut = shut.unwrap_or_default();
+                    let mut meadow = app.world_mut().resource_mut::<Meadow>();
+                    for y in 65..=66 {
+                        meadow.put_in_states(IVec3::new(0, y, -1), door::ID, shut.clone());
+                        for (x, z) in [(-1, 0), (1, 0), (0, 1)] {
+                            meadow.put(IVec3::new(x, y, z), STONE_ID);
+                        }
+                    }
+                }
+                _ => {}
+            }
+            let (_, hurt) = watch(&mut app, 10);
+            assert_eq!(!hurt.is_empty(), hit, "{escape}: {hurt:?}");
+        }
+    }
+
+    #[test]
+    fn a_hit_pushes_the_player_away_from_the_creature() {
+        // specification/TOOLS-AND-WEAPONS.md, Being hit.
+        let mut app = app_with(&GLOOMER, Difficulty::Easy);
+        let place = |app: &mut App| with_player(app, |body, _| body.feet.z).unwrap_or(0.0);
+        let mut furthest: f32 = 0.0;
+        for _ in 0..30 {
+            let before = place(&mut app);
+            app.update();
+            furthest = furthest.max(before - place(&mut app));
+        }
+        assert!((0.99..=1.2).contains(&furthest), "by {furthest} blocks");
+    }
+
+    #[test]
+    fn the_archer_and_the_cackler_do_not_strike_and_no_one_in_creative_mode() {
+        for (kind, mode) in [
+            (&ARCHER, GameMode::Survival),
+            (&CACKLER, GameMode::Survival),
+            (&GLOOMER, GameMode::Creative),
+        ] {
+            let mut app = app_with(kind, Difficulty::Hard);
+            app.insert_resource(mode);
+            let (heard, hurt) = watch(&mut app, 60);
+            assert!(heard.is_empty() && hurt.is_empty(), "{} {mode:?}", kind.id);
+        }
+    }
+}

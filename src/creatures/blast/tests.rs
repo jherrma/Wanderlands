@@ -28,9 +28,9 @@ use crate::worldgen::WorldSeed;
 const CENTRE: IVec3 = IVec3::new(8, 200, 8);
 const COAL: &str = "wanderlands:item:coal";
 const SAND: &str = "wanderlands:block:sand";
-/// What a blast takes from a creature at its centre here. No spec gives it;
-/// the rules tested hold for any.
-const CREATURE_DAMAGE: f32 = 6.0;
+/// What a blast on hard takes at its centre (`game-mechanics/CREATURES.md`,
+/// Hostile creatures: damage), from a creature as from the player.
+const FULL_DAMAGE: f32 = 18.0;
 
 /// The middle of [`CENTRE`].
 fn middle() -> Vec3 {
@@ -97,10 +97,7 @@ fn put(app: &mut App, pos: IVec3, id: &str) {
 }
 
 fn set_off(app: &mut App) {
-    app.world_mut().write_message(Blast {
-        at: middle(),
-        creature_damage: CREATURE_DAMAGE,
-    });
+    app.world_mut().write_message(Blast { at: middle() });
     app.update();
 }
 
@@ -305,15 +302,17 @@ fn a_push_stops_at_a_block_that_survives() {
 }
 
 #[test]
-fn a_blast_hurts_and_pushes_every_creature_near_it() {
+fn a_blast_hurts_creatures_as_much_as_the_player_and_pushes_them() {
+    // More health than the blast takes, to see how much that is.
+    let health = 100.0;
     let mut app = app();
     let creatures = [(COW, 2.0), (WOLF, 4.0), (COW, 9.0)].map(|(kind, distance)| {
         let feet = middle() + Vec3::Z * distance;
-        let spawned = app.world_mut().spawn(creature(&kind, false, feet, 0.0));
-        (spawned.id(), kind.health, feet)
+        let mut spawned = app.world_mut().spawn(creature(&kind, false, feet, 0.0));
+        (spawned.insert(Health::of(health)).id(), feet)
     });
     set_off(&mut app);
-    let [near, further, far] = creatures.map(|(entity, health, feet)| {
+    let [near, further, far] = creatures.map(|(entity, feet)| {
         let left = app.world().get::<Health>(entity).map(|h| h.points);
         let now = app.world().get::<CreatureBody>(entity).map(|b| b.feet);
         (
@@ -322,7 +321,11 @@ fn a_blast_hurts_and_pushes_every_creature_near_it() {
         )
     });
     assert!(near.0 > further.0 && further.0 > 0.0, "hurt");
-    assert!(near.0 < CREATURE_DAMAGE, "less than at the centre");
+    assert!(near.0 < FULL_DAMAGE, "less than at the centre");
+    assert!(
+        near.0 > FULL_DAMAGE / 2.0,
+        "1.55 of 6 blocks away: {near:?}"
+    );
     assert!(near.1 > further.1 && further.1 > 0.0, "pushed");
     assert_eq!(far, (0.0, 0.0), "beyond 6 blocks");
 }
