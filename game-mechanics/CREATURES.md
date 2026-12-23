@@ -34,7 +34,7 @@ Hostile creatures appear:
 - Never within 24 blocks of any player. Status: reference.
 - Only within 128 blocks of a player. Status: reference.
 - Never on peaceful (`specification/DIFFICULTY.md`). Status: operator.
-- While the limit allows (Hostile creatures: spawn limits), in each second there is a chance of 1 in 10 for each player that one hostile creature appears near them, in a place that meets these rules. With no such place, none appears. Status: open, starting value.
+- While the limit allows (Hostile creatures: spawn limits), in each second there is a chance, for each player, of 1 in 12 on easy, 1 in 10 on medium and 1 in 8 on hard that one hostile creature appears near them, in a place that meets these rules. With no such place, none appears. Status: open, starting value.
 
 Hostile creatures vanish:
 - Far away: a hostile creature more than 128 blocks from every player vanishes at once. Status: reference.
@@ -86,6 +86,17 @@ Speeds in blocks per second; the player walks at 4.317 and runs at 7.0 ([Player:
 - The murkling climbs at 2.5 blocks per second.
 - The archer shoots when it sees the player within 16 blocks.
 - A hostile creature looks around where it last saw the player for 8 seconds before it gives up.
+
+## The archer's shot
+
+`specification/MOBS.md` (Attacking). Status of all values: operator.
+
+- The archer draws its bow for 1 second, then the arrow leaves.
+- The time between attacks counts from the start of one draw to the start of the next.
+- It stands still while it draws.
+- If the player gets behind a block, or farther than 16 blocks away, while it draws, it lowers the bow and starts over once it has a clear line of flight again.
+- It comes no nearer than it needs: it stops where it has a clear line of flight within 16 blocks, and follows only when it has none.
+- It aims at where the player is as the arrow leaves, not ahead of a player who moves.
 
 ## Creatures: wandering
 
