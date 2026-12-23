@@ -21,6 +21,7 @@ use super::hunting::Hunt;
 use super::kinds::{CreatureKind, kind};
 use super::steps::Squares;
 use super::ways::{Goal, Progress, Way};
+use super::wolves::Fight;
 use crate::tick::TICKS_PER_SECOND;
 
 /// The least and the most ticks between two walks: 2 to 8 seconds.
@@ -90,10 +91,10 @@ type Idle = (
     &'static Home,
     Option<&'static mut Wandering>,
     Option<&'static Way>,
-    (Has<Hunt>, Has<Flight>),
+    (Has<Hunt>, Has<Flight>, Has<Fight>),
 );
 
-/// One tick of wandering. A creature that hunts or flees does not; once it gives
+/// One tick of wandering. A creature that hunts, flees or fights does not; once it gives
 /// up or calms down, it stands for a while and wanders again.
 pub(super) fn wander<W: CreatureWorld>(
     mut commands: Commands,
@@ -104,14 +105,14 @@ pub(super) fn wander<W: CreatureWorld>(
     let Some(mut draws) = draws else { return };
     let draws = &mut draws.wandering;
     let squares = Squares::of(&*world);
-    for (entity, creature, body, &home, wandering, way, (hunts, flees)) in &mut creatures {
+    for (entity, creature, body, &home, wandering, way, (hunts, flees, fights)) in &mut creatures {
         let Some(kind) = kind(creature.kind) else {
             continue;
         };
         let Some(speed) = kind.wanders else {
             continue;
         };
-        if hunts || flees {
+        if hunts || flees || fights {
             if wandering.is_some() {
                 commands.entity(entity).remove::<Wandering>();
             }

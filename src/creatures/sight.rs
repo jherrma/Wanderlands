@@ -61,7 +61,28 @@ pub fn is_behind_a_block(
     player: &Body,
     collision: impl Fn(IVec3) -> Collision,
 ) -> bool {
-    !parts_of(player).any(|place| is_clear(eyes_of(body), place, &collision))
+    are_hidden(body, parts_of(player), collision)
+}
+
+/// Whether blocks stand between the creature of `body` and the top, the middle
+/// and the feet of the creature of `other`, whichever way it faces.
+pub fn is_creature_behind_a_block(
+    body: &CreatureBody,
+    other: &CreatureBody,
+    collision: impl Fn(IVec3) -> Collision,
+) -> bool {
+    let height = other.form.height;
+    let parts = [height, height / 2.0, 0.0].map(|height| other.feet + Vec3::Y * height);
+    are_hidden(body, parts.into_iter(), collision)
+}
+
+/// Whether blocks stand between the creature of `body` and each of `places`.
+fn are_hidden(
+    body: &CreatureBody,
+    mut places: impl Iterator<Item = Vec3>,
+    collision: impl Fn(IVec3) -> Collision,
+) -> bool {
+    !places.any(|place| is_clear(eyes_of(body), place, &collision))
 }
 
 /// Whether nothing that stops a body stands between `from` and `to`: glass and

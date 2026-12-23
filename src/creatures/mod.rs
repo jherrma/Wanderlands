@@ -14,11 +14,13 @@
 //!
 //! Creatures and the player push each other aside where they meet ([`apart`]).
 //! Hostile ones strike the player up close ([`strikes`]), and the cackler laughs
-//! and blows itself up ([`cackling`]).
+//! and blows itself up ([`cackling`]). Wolves strike the player who hurt them or,
+//! once tamed, what their player fights ([`wolves`]).
 //!
-//! Not here yet: wolves and horses do not wander, no creature breeds, and none
-//! is tamed. A creature of the land in water sinks instead of swimming (issue
-//! #239), so one in deep water drowns. Fire hurts none yet (issue #1113).
+//! Not here yet: wolves and horses do not wander, no creature breeds, and
+//! nothing tames a wolf. A creature of the land in water sinks instead of
+//! swimming (issue #239), so one in deep water drowns. Fire hurts none yet
+//! (issue #1113).
 
 mod apart;
 pub mod appearing;
@@ -45,6 +47,7 @@ pub mod summon;
 pub mod vanishing;
 pub mod wandering;
 pub mod ways;
+pub mod wolves;
 
 use std::marker::PhantomData;
 
@@ -149,6 +152,8 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
         app.add_message::<summon::SummonCreature>()
             .add_message::<hunting::HurtByPlayer>()
             .add_message::<fleeing::HurtBy>()
+            .add_message::<wolves::AttacksPlayer>()
+            .add_message::<strikes::Bite>()
             .add_message::<blast::Blast>()
             .add_systems(
                 FixedUpdate,
@@ -157,6 +162,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     vanishing::vanish::<W>,
                     hunting::hunt::<W>,
                     cackling::cackle,
+                    wolves::fight::<W>,
                     fleeing::flee::<W>,
                     wandering::wander::<W>,
                     idle::hold_heads,
@@ -165,6 +171,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     move_bodies::<W>,
                     burn::<W>,
                     hunting::turn,
+                    wolves::turn,
                     appearing::groups_appear::<W>,
                     appearing::hostile_appear::<W>,
                     summon::summon::<W>,
@@ -185,7 +192,8 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
             // creatures killed in it die.
             .add_systems(
                 FixedUpdate,
-                strikes::strike::<W>
+                (strikes::strike::<W>, strikes::bite_creatures::<W>)
+                    .chain()
                     .after(apart::keep_apart::<W>)
                     .before(live)
                     .run_if(playing)

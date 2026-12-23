@@ -52,23 +52,22 @@ const fn hunter(speed: f32) -> Option<Hunter> {
     Some(Hunter { speed, sees: 16.0 })
 }
 
-/// How a kind strikes the player up close (`game-mechanics/CREATURES.md`,
-/// Hostile creatures: damage).
+/// How a kind strikes up close (`game-mechanics/CREATURES.md`, Hostile
+/// creatures: damage, Friendly creatures and wolves, Wolves).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Strike {
-    /// The health points it takes on easy, medium and hard.
-    damages: [f32; 3],
+    /// The health points it takes on peaceful, easy, medium and hard.
+    damages: [f32; 4],
     /// The ticks from the start of one strike to the start of the next.
     pub every: u32,
 }
 
 impl Strike {
-    /// The health points it takes on `difficulty`. On peaceful nothing hostile
-    /// hurts the player.
+    /// The health points it takes on `difficulty`.
     pub fn damage(&self, difficulty: Difficulty) -> f32 {
-        let [easy, medium, hard] = self.damages;
+        let [peaceful, easy, medium, hard] = self.damages;
         match difficulty {
-            Difficulty::Peaceful => 0.0,
+            Difficulty::Peaceful => peaceful,
             Difficulty::Easy => easy,
             Difficulty::Medium => medium,
             Difficulty::Hard => hard,
@@ -300,22 +299,31 @@ pub const FISH: CreatureKind = CreatureKind {
     )
 };
 
-pub const WOLF: CreatureKind = without_young(
-    "wanderlands:creature:wolf",
-    Nature::Neutral,
-    &[Biome::Forest, Biome::Mountains],
-    8.0,
-    form(
-        "wanderlands:model/creature/wolf",
-        (0.6, 0.85),
-        [0.55, 1.79, 0.85],
-    ),
-);
+/// Whom it fights is in [`super::wolves`]. Not here yet: it does not wander
+/// (issue #250).
+pub const WOLF: CreatureKind = CreatureKind {
+    // The same on every difficulty.
+    strikes: Some(Strike {
+        damages: [4.0; 4],
+        every: 20,
+    }),
+    ..without_young(
+        "wanderlands:creature:wolf",
+        Nature::Neutral,
+        &[Biome::Forest, Biome::Mountains],
+        8.0,
+        form(
+            "wanderlands:model/creature/wolf",
+            (0.6, 0.85),
+            [0.55, 1.79, 0.85],
+        ),
+    )
+};
 
 pub const GLOOMER: CreatureKind = CreatureKind {
     hunts: hunter(5.5),
     strikes: Some(Strike {
-        damages: [3.0, 4.0, 6.0],
+        damages: [0.0, 3.0, 4.0, 6.0],
         every: 30,
     }),
     wanders: Some(1.5),
@@ -338,7 +346,7 @@ pub const GLOOMER: CreatureKind = CreatureKind {
 pub const MURKLING: CreatureKind = CreatureKind {
     hunts: hunter(6.0),
     strikes: Some(Strike {
-        damages: [2.0, 3.0, 4.0],
+        damages: [0.0, 2.0, 3.0, 4.0],
         every: 20,
     }),
     wanders: Some(1.5),
