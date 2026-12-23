@@ -33,10 +33,10 @@ use super::loose_light::LooseBlock;
 /// usable model.
 const BOX_TEXTURE: &str = "wanderlands:creature/placeholder_cube";
 
-/// Marks a creature that has its look: the model's parts are its children,
+/// Marks a creature that has its look, that of the model with this name: the model's parts are its children,
 /// each with the part's name.
 #[derive(Component)]
-pub(super) struct Dressed;
+pub(super) struct Dressed(&'static str);
 
 /// A part of a creature's model that moves as the creature walks, stands or
 /// strikes.
@@ -219,7 +219,7 @@ pub(super) fn dress_creatures(
             })
             .clone();
         commands.entity(creature).insert((
-            Dressed,
+            Dressed(form.model),
             LooseBlock::with_middle(Vec3::Y * form.height / 2.0),
             drawn_place(body, time.overstep_fraction()),
             Visibility::default(),
@@ -361,12 +361,16 @@ pub(super) fn show_states(
 }
 
 /// Takes the look from every creature that fell asleep, as nothing of the
-/// part of the world it is in is drawn.
+/// part of the world it is in is drawn, and from every one that changed its form,
+/// as a bird that takes off, which then gets that of its new one.
 pub(super) fn undress(
     mut commands: Commands,
-    creatures: Query<Entity, (With<Dressed>, With<Asleep>)>,
+    creatures: Query<(Entity, &CreatureBody, &Dressed, Has<Asleep>)>,
 ) {
-    for creature in &creatures {
+    for (creature, body, dressed, asleep) in &creatures {
+        if !asleep && dressed.0 == body.form.model {
+            continue;
+        }
         commands
             .entity(creature)
             .despawn_related::<Children>()
@@ -746,7 +750,8 @@ mod tests {
         // the body as it is seen. The sizes are given to a hundredth.
         let lookup = AssetLookup::default();
         for kind in crate::creatures::kinds::KINDS {
-            for form in [Some(kind.grown), kind.young].into_iter().flatten() {
+            let flying = kind.flies.map(|flier| flier.flying);
+            for form in [Some(kind.grown), kind.young, flying].into_iter().flatten() {
                 let model = lookup.model(form.model);
                 assert!(model.is_some(), "{} has a model", form.model);
                 let Some(model) = model else { continue };
@@ -830,5 +835,32 @@ mod tests {
         let (arm, string) = at(20);
         assert!(arm > 0.5 && string > 0.3, "drawn: {arm} {string}");
         assert_eq!(at(35), (0.0, 0.0), "and lowered");
+    }
+
+    #[test]
+    fn a_bird_that_takes_off_is_drawn_with_its_wings_spread() {
+        // specification/BIRDS.md: its look is that of a sitting or a flying one.
+        use crate::creatures::kinds::BLACKBIRD;
+        let mut app = app();
+        app.insert_resource(AssetLookup::default());
+        let bird = creature(&BLACKBIRD, false, Vec3::ZERO, 0.0);
+        let bird = app.world_mut().spawn(bird).id();
+        app.update();
+        let look = |app: &mut App| {
+            let (_, meshes) = drawn(app);
+            let dressed = app.world().get::<Dressed>(bird).map(|dressed| dressed.0);
+            (dressed, meshes)
+        };
+        let (sitting, parts) = look(&mut app);
+        assert_eq!(sitting, Some(BLACKBIRD.grown.model));
+        let flying = BLACKBIRD.flies.map(|flier| flier.flying);
+        if let (Some(flying), Some(mut body)) =
+            (flying, app.world_mut().get_mut::<CreatureBody>(bird))
+        {
+            body.form = flying;
+        }
+        app.update();
+        let model = flying.map(|form| form.model);
+        assert_eq!(look(&mut app), (model, parts), "and nothing else is left");
     }
 }

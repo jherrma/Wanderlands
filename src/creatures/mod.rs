@@ -18,13 +18,16 @@
 //! Wolves strike the player who hurt them or, once tamed, what their player
 //! fights ([`wolves`]). What a wolf bites strikes back ([`fighting_back`]).
 //!
-//! Not here yet: no creature breeds, and nothing tames a wolf. A creature of the land in water sinks instead of
-//! swimming (issue #239), so one in deep water drowns. Fire hurts none yet
-//! (issue #1113).
+//! Birds live in the trees by rules of their own ([`birds`]).
+//!
+//! Not here yet: no creature breeds, and nothing tames a wolf. A creature of the
+//! land in water sinks instead of swimming (issue #239), so one in deep water
+//! drowns. Fire hurts none yet (issue #1113).
 
 mod apart;
 pub mod appearing;
 pub mod arrows;
+pub mod birds;
 pub mod blast;
 pub mod body;
 pub mod cackling;
@@ -169,6 +172,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     wolves::fight::<W>,
                     fleeing::flee::<W>,
                     wandering::wander::<W>,
+                    birds::live_as_birds::<W>,
                     idle::hold_heads,
                     ways::rest,
                     ways::find_ways::<W>,
@@ -176,8 +180,14 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     burn::<W>,
                     hunting::turn,
                     wolves::turn,
-                    appearing::groups_appear::<W>,
-                    appearing::hostile_appear::<W>,
+                    // Those that appear, in a group of their own: a chain has
+                    // no more than 20 parts.
+                    (
+                        appearing::groups_appear::<W>,
+                        appearing::hostile_appear::<W>,
+                        birds::birds_appear::<W>,
+                    )
+                        .chain(),
                     summon::summon::<W>,
                 )
                     .chain()
@@ -293,15 +303,20 @@ type Moving = (
 /// One tick of every creature's body: it walks where it is steered, stands on
 /// the blocks under it or falls, and a long fall hurts it by the player's rule
 /// (`game-mechanics/CREATURES.md`, Friendly creatures and wolves, Moving). A
-/// dying creature walks nowhere.
+/// dying creature walks nowhere. Birds move by rules of their own ([`birds`])
+/// until they die.
 pub(crate) fn move_bodies<W: CreatureWorld>(
     world: Res<W>,
     mut creatures: Query<Moving, Without<Asleep>>,
 ) {
     for (creature, steering, mut body, mut stride, mut fall, mut health, dying) in &mut creatures {
+        let kind = kind(creature.kind);
+        if !dying && kind.is_some_and(|kind| kind.flies.is_some()) {
+            continue;
+        }
         let still = Steering::default();
         let steering = if dying { &still } else { steering };
-        let swims = kind(creature.kind).is_some_and(|kind| kind.swims);
+        let swims = kind.is_some_and(|kind| kind.swims);
         let wet = squares_in(body.creature_box()).any(|pos| world.is_water(pos));
         let landed = body.tick(*steering, swims, wet, |pos| world.collision(pos));
         let walked = (body.feet - body.before).with_y(0.0).length();

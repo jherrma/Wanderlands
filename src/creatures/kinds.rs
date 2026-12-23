@@ -12,6 +12,9 @@ pub enum Nature {
     Friendly,
     Neutral,
     Hostile,
+    /// A bird of the trees (`specification/BIRDS.md`), which no limit of the
+    /// others counts.
+    Bird,
 }
 
 /// The box in which the crosshair points at a creature and a blow hits it
@@ -75,6 +78,16 @@ impl Strike {
     }
 }
 
+/// How a kind of bird flies (`specification/BIRDS.md`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Flier {
+    /// Its sizes and its look as it flies; those of a sitting one are its grown
+    /// form.
+    pub flying: Form,
+    /// Whether it is about by night and not by day.
+    pub by_night: bool,
+}
+
 /// One creature kind and its properties.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CreatureKind {
@@ -95,6 +108,8 @@ pub struct CreatureKind {
     pub young: Option<Form>,
     /// How it hunts the player; `None` for a kind that is not hostile.
     pub hunts: Option<Hunter>,
+    /// How it flies; `None` for a kind that does not.
+    pub flies: Option<Flier>,
     /// How it strikes up close; `None` for a kind that does not.
     pub strikes: Option<Strike>,
     /// How fast it wanders, in blocks per second; `None` for a kind that does
@@ -150,6 +165,7 @@ const fn without_young(
         grown,
         young: None,
         hunts: None,
+        flies: None,
         strikes: None,
         wanders: None,
         area: None,
@@ -174,6 +190,7 @@ const fn animal(
         grown,
         young: Some(young),
         hunts: None,
+        flies: None,
         strikes: None,
         wanders: None,
         area: Some(16.0),
@@ -399,9 +416,83 @@ pub const CACKLER: CreatureKind = CreatureKind {
     )
 };
 
+/// A bird of the day. The game spec gives the health and the size of each; the
+/// rest of its sizes are those of its model, and a flying one takes no more
+/// room than a sitting one, as its wings give way.
+const fn day_bird(id: &'static str, health: f32, sitting: Form, flying: Form) -> CreatureKind {
+    CreatureKind {
+        flies: Some(Flier {
+            flying,
+            by_night: false,
+        }),
+        ..without_young(id, Nature::Bird, &[], health, sitting)
+    }
+}
+
+pub const SPARROW: CreatureKind = day_bird(
+    "wanderlands:creature:sparrow",
+    2.0,
+    form(
+        "wanderlands:model/creature/sparrow",
+        (0.19, 0.22),
+        [0.19, 0.25, 0.22],
+    ),
+    form(
+        "wanderlands:model/creature/sparrow_flying",
+        (0.19, 0.22),
+        [0.49, 0.32, 0.17],
+    ),
+);
+
+pub const ROBIN: CreatureKind = day_bird(
+    "wanderlands:creature:robin",
+    2.0,
+    form(
+        "wanderlands:model/creature/robin",
+        (0.21, 0.3),
+        [0.21, 0.28, 0.3],
+    ),
+    form(
+        "wanderlands:model/creature/robin_flying",
+        (0.21, 0.3),
+        [0.5, 0.32, 0.2],
+    ),
+);
+
+pub const BLACKBIRD: CreatureKind = day_bird(
+    "wanderlands:creature:blackbird",
+    2.0,
+    form(
+        "wanderlands:model/creature/blackbird",
+        (0.21, 0.32),
+        [0.21, 0.4, 0.32],
+    ),
+    form(
+        "wanderlands:model/creature/blackbird_flying",
+        (0.21, 0.32),
+        [0.61, 0.5, 0.19],
+    ),
+);
+
+pub const BLUE_TIT: CreatureKind = day_bird(
+    "wanderlands:creature:blue_tit",
+    2.0,
+    form(
+        "wanderlands:model/creature/blue_tit",
+        (0.19, 0.22),
+        [0.19, 0.25, 0.22],
+    ),
+    form(
+        "wanderlands:model/creature/blue_tit_flying",
+        (0.19, 0.22),
+        [0.43, 0.32, 0.16],
+    ),
+);
+
 /// Every creature kind of the base game.
 pub const KINDS: &[CreatureKind] = &[
-    COW, PIG, SHEEP, CHICKEN, HORSE, FISH, WOLF, GLOOMER, MURKLING, ARCHER, CACKLER,
+    COW, PIG, SHEEP, CHICKEN, HORSE, FISH, WOLF, GLOOMER, MURKLING, ARCHER, CACKLER, SPARROW,
+    ROBIN, BLACKBIRD, BLUE_TIT,
 ];
 
 /// A creature for the tests: a box of one block that a few hits remove.

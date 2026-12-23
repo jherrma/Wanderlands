@@ -71,6 +71,8 @@ pub struct CreatureDraws {
     pub(super) hostile: Draws,
     /// For hostile creatures that vanish and fade.
     pub(super) vanishing: Draws,
+    /// For the birds.
+    pub(super) birds: Draws,
     /// For creatures that wander.
     pub(super) wandering: Draws,
     /// For what creatures leave when they die.
@@ -86,6 +88,7 @@ impl CreatureDraws {
             over_time: Draws::named(seed, "creatures/over_time"),
             hostile: Draws::named(seed, "creatures/hostile"),
             vanishing: Draws::named(seed, "creatures/vanishing"),
+            birds: Draws::named(seed, "creatures/birds"),
             wandering: Draws::named(seed, "creatures/wandering"),
             drops: Draws::named(seed, "creatures/drops"),
             calls: Draws::named(seed, "creatures/calls"),

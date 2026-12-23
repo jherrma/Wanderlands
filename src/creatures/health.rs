@@ -293,6 +293,11 @@ mod tests {
             ("archer", 16.0),
             ("fish", 4.0),
             ("horse", 20.0),
+            // game-mechanics/BIRDS.md, Kinds.
+            ("sparrow", 2.0),
+            ("blue_tit", 2.0),
+            ("robin", 2.0),
+            ("blackbird", 2.0),
         ];
         assert_eq!(table.len(), KINDS.len());
         for (name, points) in table {

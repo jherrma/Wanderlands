@@ -295,7 +295,8 @@ mod tests {
         // own.
         let walkers = KINDS
             .iter()
-            .filter(|kind| !kind.swims && ![CACKLER.id, ARCHER.id].contains(&kind.id));
+            .filter(|kind| !kind.swims && kind.flies.is_none())
+            .filter(|kind| ![CACKLER.id, ARCHER.id].contains(&kind.id));
         for kind in walkers {
             let player = Vec3::new(0.0, 0.0, -10.0);
             let (mut app, creature) = app_with(kind, player);

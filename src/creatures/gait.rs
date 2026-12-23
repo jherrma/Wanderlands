@@ -262,6 +262,55 @@ const CACKLER: Gait = Gait {
     draw: &[],
 };
 
+/// A bird beats its wings as it flies, both up and both down together. The sparrow
+/// whirs.
+const SPARROW: Gait = Gait {
+    stride: 0.7,
+    motions: &[
+        motion("wing_left", Turn::Roll, 0.7, 1, 0.0),
+        motion("wing_right", Turn::Roll, 0.7, 1, 0.5),
+        motion("tail", Turn::Swing, 0.08, 1, 0.25),
+    ],
+    blow: &[],
+    draw: &[],
+};
+
+/// Quick wide beats, its tail flicking.
+const ROBIN: Gait = Gait {
+    stride: 0.8,
+    motions: &[
+        motion("wing_left", Turn::Roll, 0.85, 1, 0.0),
+        motion("wing_right", Turn::Roll, 0.85, 1, 0.5),
+        motion("tail", Turn::Swing, 0.2, 1, 0.25),
+    ],
+    blow: &[],
+    draw: &[],
+};
+
+/// Strong slow beats, the long tail riding with them.
+const BLACKBIRD: Gait = Gait {
+    stride: 1.2,
+    motions: &[
+        motion("wing_left", Turn::Roll, 0.8, 1, 0.0),
+        motion("wing_right", Turn::Roll, 0.8, 1, 0.5),
+        motion("tail", Turn::Swing, 0.15, 1, 0.25),
+    ],
+    blow: &[],
+    draw: &[],
+};
+
+/// The quickest of all, with small beats.
+const BLUE_TIT: Gait = Gait {
+    stride: 0.55,
+    motions: &[
+        motion("wing_left", Turn::Roll, 0.6, 1, 0.0),
+        motion("wing_right", Turn::Roll, 0.6, 1, 0.5),
+        motion("tail", Turn::Swing, 0.1, 2, 0.25),
+    ],
+    blow: &[],
+    draw: &[],
+};
+
 /// The way creatures of the kind with this full id move, `None` for a kind
 /// that has none, which moves all of a piece.
 fn gait(kind: &str) -> Option<&'static Gait> {
@@ -277,6 +326,10 @@ fn gait(kind: &str) -> Option<&'static Gait> {
         (kinds::MURKLING.id, &MURKLING),
         (kinds::ARCHER.id, &ARCHER),
         (kinds::CACKLER.id, &CACKLER),
+        (kinds::SPARROW.id, &SPARROW),
+        (kinds::ROBIN.id, &ROBIN),
+        (kinds::BLACKBIRD.id, &BLACKBIRD),
+        (kinds::BLUE_TIT.id, &BLUE_TIT),
     ]
     .into_iter()
     .find_map(|(id, gait)| (id == kind).then_some(gait))

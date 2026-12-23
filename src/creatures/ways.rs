@@ -609,7 +609,10 @@ mod tests {
     fn only_creatures_lower_than_a_block_take_a_gap_one_block_high() {
         // The sizes are those of game-mechanics/CREATURES.md, Creatures:
         // sizes.
-        for kind in KINDS.iter().filter(|kind| !kind.swims) {
+        for kind in KINDS
+            .iter()
+            .filter(|kind| !kind.swims && kind.flies.is_none())
+        {
             for young in [false, true] {
                 let mut app = meadow_app();
                 for at in ring(2) {
@@ -714,7 +717,10 @@ mod tests {
                     meadow(&mut app).put(IVec3::new(at.x, 65, at.y), FENCE.id);
                 }
             }
-            let walkers: Vec<&CreatureKind> = KINDS.iter().filter(|kind| !kind.swims).collect();
+            let walkers: Vec<&CreatureKind> = KINDS
+                .iter()
+                .filter(|kind| !kind.swims && kind.flies.is_none())
+                .collect();
             let kind = draws.pick(&walkers).unwrap_or(&COW);
             let goal = on_the_ground(draws.below(13) as i32 - 6, draws.below(13) as i32 - 6);
             let creature = put(&mut app, kind, on_the_ground(0, 0));

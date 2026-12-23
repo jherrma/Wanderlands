@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the 3D model of every creature from `creature_art.py`.
+"""Writes the 3D model of every creature from `creature_art.py` and `bird_art.py`.
 
 Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). Uses only the Python standard library.
 Run it from anywhere:
@@ -18,6 +18,7 @@ import struct
 import zlib
 from pathlib import Path
 
+from bird_art import BIRDS
 from creature_art import FACES, GLOWS, MODELS
 
 OUT = Path(__file__).resolve().parents[2] / "assets/models/creatures"
@@ -183,11 +184,11 @@ def build(model, middles):
 
 def main():
     middles = {}
-    for model in MODELS:
+    for model in MODELS + BIRDS:
         lo, hi = extent(model)
         middles[model.key] = (lo[1] + hi[1]) / 2
     OUT.mkdir(parents=True, exist_ok=True)
-    for model in MODELS:
+    for model in MODELS + BIRDS:
         (OUT / f"{model.key}.glb").write_bytes(build(model, middles))
 
 

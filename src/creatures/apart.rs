@@ -14,6 +14,7 @@
 use bevy::prelude::*;
 
 use super::Creature;
+use super::birds::Bird;
 use super::body::CreatureBody;
 use super::ground::CreatureWorld;
 use super::health::Living;
@@ -113,12 +114,15 @@ fn part(a: &mut Room, b: &mut Room, collision: impl Fn(IVec3) -> Collision) {
     }
 }
 
+/// The creatures that push and are pushed.
+type Pushes = (Living, With<Creature>, Without<Bird>);
+
 /// One tick of keeping the bodies of the players and of the creatures apart.
-/// The dead push nobody.
+/// The dead push nobody, and nor do birds, which are small and give way.
 pub(super) fn keep_apart<W: CreatureWorld>(
     world: Res<W>,
     mut players: Query<(Entity, &mut Body, Option<&Health>)>,
-    mut creatures: Query<(Entity, &mut CreatureBody), (Living, With<Creature>)>,
+    mut creatures: Query<(Entity, &mut CreatureBody), Pushes>,
 ) {
     let mut rooms: Vec<(Entity, Room)> = players
         .iter()
