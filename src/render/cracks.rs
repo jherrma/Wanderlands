@@ -10,7 +10,8 @@
 //! over the block's own faces with the same corners and the same texture
 //! coordinates as those faces, a hair outside them so the faces do not cover
 //! it. They are lit as those faces are, by the light level of the place they
-//! are in (`game-mechanics/LIGHT.md`, Light sources).
+//! are in (`game-mechanics/LIGHT.md`, Light sources). A door breaks as one, so
+//! both its halves show them.
 
 use std::collections::HashMap;
 use std::marker::PhantomData;
@@ -152,7 +153,7 @@ fn draw_cracks<W: DrawnWorld>(
 /// The faces of the cracks on `block`: one over each face of the block that
 /// is drawn, just outside it, with the face's own texture coordinates and
 /// lit as the face is by `light`, the light kept around the block's chunk.
-/// None when no block is there.
+/// On a door they lie on both halves. None when no block is there.
 fn crack_faces(shown: &impl DrawnWorld, block: IVec3, light: Option<&ChunkLight>) -> Faces {
     let mut faces = Faces::default();
     if !shown.is_solid(block) {
@@ -170,9 +171,15 @@ fn crack_faces(shown: &impl DrawnWorld, block: IVec3, light: Option<&ChunkLight>
         return faces;
     }
     if shown.block_id(block) == Some(door::ID) {
-        for (_, normal, corners) in door_faces(shown, block) {
-            let lit = Lit::on_face(shown, block, normal, light);
-            add_crack(&mut faces, block, normal, corners, FACE_UVS, lit);
+        let other = shown
+            .door(block)
+            .map(|door| block + door.to_other_half())
+            .filter(|other| shown.door(*other).is_some());
+        for half in std::iter::once(block).chain(other) {
+            for (_, normal, corners) in door_faces(shown, half) {
+                let lit = Lit::on_face(shown, half, normal, light);
+                add_crack(&mut faces, half, normal, corners, FACE_UVS, lit);
+            }
         }
         return faces;
     }
@@ -355,8 +362,8 @@ mod tests {
     }
 
     /// Where a face lies: its direction, its corners and its texture
-    /// coordinates, in ten-thousandths.
-    type FacePlace = ([i32; 3], Vec<[i32; 3]>, Vec<[i32; 2]>);
+    /// coordinates, in ten-thousandths, and the light on its corners.
+    type FacePlace = ([i32; 3], Vec<[i32; 3]>, Vec<[i32; 2]>, Vec<[u16; 2]>);
 
     /// Each face of `faces`, moved by `out` blocks to the side it faces.
     fn places(faces: &Faces, out: f32) -> BTreeSet<FacePlace> {
@@ -374,7 +381,11 @@ mod tests {
                 (
                     normal.to_array(),
                     faces.positions[corners.clone()].iter().map(at).collect(),
-                    faces.uvs[corners].iter().map(|uv| uv.map(count)).collect(),
+                    faces.uvs[corners.clone()]
+                        .iter()
+                        .map(|uv| uv.map(count))
+                        .collect(),
+                    corners.map(|corner| faces.light_of(corner)).collect(),
                 )
             })
             .collect()
@@ -405,13 +416,51 @@ mod tests {
                 if look.id == id {
                     // Snow of the land lies far below.
                     let mut faces = places(&faces, CRACK_GAP);
-                    faces.retain(|(_, corners, _)| corners.iter().all(|at| at[1] >= 1_990_000));
+                    faces.retain(|(_, corners, ..)| corners.iter().all(|at| at[1] >= 1_990_000));
                     block.extend(faces);
                 }
             }
             assert!(block.len() >= 4, "{id} is drawn: {states:?}");
             let cracks = places(&crack_faces(&world, at, None), 0.0);
             assert_eq!(cracks, block, "{id} {states:?}");
+        }
+    }
+
+    #[test]
+    fn the_cracks_lie_on_both_halves_of_a_door() {
+        // game-mechanics/BREAKING-TIMES.md, Break progress: whichever half the
+        // player points at, both show the cracks, each lit as its own half: the
+        // torch is beside the upper one. The door that stands on top of this
+        // one shows none.
+        let mut world = MadeWorld::new(WorldSeed::chosen(1));
+        world.make_chunk(IVec2::ZERO);
+        let at = IVec3::new(8, 200, 8);
+        assert_eq!(world.set_block(at + IVec3::new(2, 1, 0), torch::ID), Ok(()));
+        for open in [false, true] {
+            for (y, half) in (at.y..).zip([Half::Lower, Half::Upper].repeat(2)) {
+                let door = Door {
+                    facing: Facing::East,
+                    half,
+                    open,
+                    hinge: Hinge::Left,
+                };
+                let set = world.set_block_with_states(at.with_y(y), door::ID, &door.states());
+                assert_eq!(set, Ok(()));
+            }
+            let mut door = BTreeSet::new();
+            for (look, faces) in chunk_faces(&world, IVec2::ZERO) {
+                if look.id == door::ID {
+                    let mut faces = places(&faces, CRACK_GAP);
+                    faces.retain(|(_, corners, ..)| corners.iter().all(|at| at[1] <= 2_020_010));
+                    door.extend(faces);
+                }
+            }
+            assert_eq!(door.len(), 4 + 5, "the sides of both halves and the top");
+            for pointed in [at, at + IVec3::Y] {
+                let cracks = crack_faces(&world, pointed, None);
+                assert_eq!(cracks.positions.len(), door.len() * 4, "each face once");
+                assert_eq!(places(&cracks, 0.0), door, "{pointed}, open: {open}");
+            }
         }
     }
 
