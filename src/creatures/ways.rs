@@ -100,7 +100,8 @@ pub struct Way {
     sought: Option<Vec3>,
     /// The ticks since that search.
     waited: u32,
-    /// How long it waits to search again after it found no way.
+    /// How long it waits to search again after it found no way; 0 once it
+    /// got on again.
     patience: u32,
     /// The least distance to the next place so far, and the ticks since it
     /// last became less.
@@ -140,7 +141,6 @@ impl Way {
         self.progress = Progress::OnTheWay;
         self.sought = Some(goal);
         self.waited = 0;
-        self.patience = 0;
     }
 
     /// Gives up the way it is on.
@@ -171,11 +171,7 @@ impl Way {
         self.waited = 0;
         self.progress = Progress::OnTheWay;
         match found {
-            Found::Way(places) => {
-                self.places = places;
-                self.patience = 0;
-            }
-            Found::Part(places) => self.places = places,
+            Found::Way(places) | Found::Part(places) => self.places = places,
             Found::Nothing => self.no_way(),
         }
         // It need not go back to the middle of the square it is in.
@@ -221,6 +217,7 @@ impl Way {
             self.nearest = f32::INFINITY;
             self.held_up = 0;
             self.was_held_up = false;
+            self.patience = 0;
             let Some(after) = after else {
                 return Steering::default();
             };
@@ -284,6 +281,7 @@ pub(super) fn find_ways<W: CreatureWorld>(world: Res<W>, mut creatures: Query<Wa
         } else if goal.is_reached(body.feet, swims) {
             way.drop_way();
             way.progress = Progress::Arrived;
+            way.patience = 0;
             Steering::default()
         } else {
             if way.progress == Progress::Arrived {
@@ -295,8 +293,11 @@ pub(super) fn find_ways<W: CreatureWorld>(world: Res<W>, mut creatures: Query<Wa
             } else {
                 body.on_ground
             };
+            // One that was held up on its straight way waits as any other.
+            let waits = way.progress == Progress::NoWay && !way.wants_search(goal);
             if ready
                 && !swims
+                && !waits
                 && body.feet.distance_squared(goal.place) <= STRAIGHT * STRAIGHT
                 && squares.is_even(body.form, body.feet, goal.place)
             {

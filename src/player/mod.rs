@@ -130,6 +130,10 @@ impl Plugin for PlayerPlugin {
     }
 }
 
+/// The player's body moves by one tick.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PlayerMoves;
+
 /// The player in the world `G`: it starts on it, walks and falls in it,
 /// points at its blocks and its creatures, and hits the creatures. The world
 /// area adds it for the world it shows.
@@ -169,7 +173,7 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                 // starving, so that a drowning hit and a starving hit in one
                 // tick always land in the same order.
                 (
-                    move_player::<G>,
+                    move_player::<G>.in_set(PlayerMoves),
                     air::breathe::<G>.after(hunger::starve).before(hunger::heal),
                 )
                     .chain()

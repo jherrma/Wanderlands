@@ -151,7 +151,7 @@ const HALF_WIDTH: f32 = WIDTH / 2.0;
 /// Walking distance in one tick.
 const WALK_PER_TICK: f32 = WALK_SPEED / TICKS_PER_SECOND as f32;
 /// Running distance in one tick.
-const RUN_PER_TICK: f32 = RUN_SPEED / TICKS_PER_SECOND as f32;
+pub(crate) const RUN_PER_TICK: f32 = RUN_SPEED / TICKS_PER_SECOND as f32;
 /// Ducking distance in one tick.
 const DUCK_PER_TICK: f32 = DUCK_SPEED / TICKS_PER_SECOND as f32;
 /// Swimming distance in one tick with the eyes out of the water.
