@@ -303,12 +303,15 @@ mod tests {
         // way to the back of the room: its side there is brighter than the
         // place before it.
         let doorway = IVec3::new(6, 1, 6);
+        // In the roof of the room, stairs on top that close off the open sky.
+        let under_stairs = IVec3::new(6, 3, 6);
         for (id, at) in [
             (DIRT, IN_ROOM),
             (Stairs::STONE_ID, IN_ROOM),
             (CHEST_ID, IN_ROOM),
             (FENCE_ID, IN_ROOM),
             (door::ID, doorway),
+            (CHEST_ID, under_stairs),
         ] {
             for lamp in [false, true] {
                 let mut cave = Cave::default();
@@ -318,6 +321,9 @@ mod tests {
                     }
                 }
                 cave.set(at, id);
+                if at == under_stairs {
+                    cave.set(at + IVec3::Y, Stairs::STONE_ID);
+                }
                 if lamp {
                     cave.set(TORCH, torch::ID);
                 }

@@ -155,9 +155,9 @@ impl Lit {
     /// The light the face of the block at `pos` of `world` that looks towards
     /// `normal` shows, as the drawn land lights it (`super::flat_world`): that
     /// of the place in front of it; of the block's own place where a full block
-    /// stands there; and the brighter of the two on a door. From `light`, the
-    /// light kept around the block, or worked out from the blocks around where
-    /// none is kept.
+    /// stands there, or one that closes off the side towards it; and the
+    /// brighter of the two on a door. From `light`, the light kept around the
+    /// block, or worked out from the blocks around where none is kept.
     pub(super) fn on_face(
         world: &impl DrawnWorld,
         pos: IVec3,
@@ -170,7 +170,12 @@ impl Lit {
             return own();
         }
         let front = light.map_or_else(
-            || Self::in_place(world, beside),
+            || {
+                // As `ChunkLight::before`.
+                let closed = shows_light_beside(world, beside)
+                    && closes_side(&world.block_boxes(beside), -normal);
+                Self::in_place(world, if closed { pos } else { beside })
+            },
             |light| light.before(pos, normal),
         );
         if world.block_id(pos) == Some(door::ID) {
