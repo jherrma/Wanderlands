@@ -18,8 +18,7 @@
 //! Wolves strike the player who hurt them or, once tamed, what their player
 //! fights ([`wolves`]).
 //!
-//! Not here yet: wolves do not wander, no creature breeds, and nothing tames a
-//! wolf. A creature of the land in water sinks instead of
+//! Not here yet: no creature breeds, and nothing tames a wolf. A creature of the land in water sinks instead of
 //! swimming (issue #239), so one in deep water drowns. Fire hurts none yet
 //! (issue #1113).
 

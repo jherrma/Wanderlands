@@ -317,6 +317,27 @@ mod tests {
     }
 
     #[test]
+    fn a_wild_wolf_that_is_not_hurt_attacks_nobody() {
+        // specification/MOBS.md, Neutral creatures, Attacking: only a player
+        // who hurt it, and no friendly creature on its own.
+        let (mut app, wolf, player) = app_on(Difficulty::Hard, 1.2);
+        let cow = put_strong(&mut app, &COW, Vec3::X * 1.4);
+        let other = put_strong(&mut app, &WOLF, Vec3::NEG_X * 3.0);
+        for hurt in [None, Some(cow), Some(other)] {
+            if let Some(hurt) = hurt {
+                player_hits(&mut app, hurt);
+            }
+            for _ in 0..200 {
+                app.update();
+                assert!(app.world().get::<Fight>(wolf).is_none(), "{hurt:?} hurt");
+            }
+            assert_eq!(points(&app, cow), MUCH);
+            // Of the two only the one that was hurt bites.
+            assert_eq!(points(&app, player) < MUCH, hurt == Some(other));
+        }
+    }
+
+    #[test]
     fn a_wolf_goes_for_a_player_in_creative_mode_too_and_does_not_hurt_them() {
         // specification/MOBS.md, Game modes: a neutral creature behaves the
         // same; only hostile ones ignore the player.
