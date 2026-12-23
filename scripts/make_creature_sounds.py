@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Builds the sounds of each creature kind, finished with SoundCraft: the one it
-makes now and then, the one when it is hurt and the one when it dies.
+makes now and then, the one when it is hurt and the one when it dies, and for a
+kind that strikes up close the one as it strikes.
 
 Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). No recording
 and no sample from others goes into these sounds: each one is synthesised
@@ -26,8 +27,11 @@ cry that jumps up and drops, and dying a longer one that sinks and runs out of
 breath. The fish has no voice: hurt it slaps the water, and dying its bubbles
 sink and stop. The murkling hisses sharply, and dying its clicks slow down.
 
+Striking, the gloomer heaves a rough growl up while its arms swing through the
+air, and the murkling hisses once, faster and faster, into the snap of its jaws.
+
 The variants and the lengths are those of game-mechanics/SOUND.md, Loudness
-and length (Creatures: now and then, hurt and death). Each variant is drawn from a random generator seeded with the sound's
+and length (Creatures: now and then, hurt, death and strike). Each variant is drawn from a random generator seeded with the sound's
 name, so the same script always makes the same sounds. Each take is levelled
 like the block sounds; the game sets the loudness of the group.
 
@@ -53,6 +57,7 @@ OUT_DIR = Path("assets/sounds/creatures")
 
 # Variants and length in seconds (game-mechanics/SOUND.md, Loudness and length).
 EVENTS = {"call": (3, (0.3, 1.2)), "hurt": (2, (0.2, 0.5)), "death": (1, (0.4, 1.0))}
+STRIKE = (2, (0.2, 0.4))
 
 
 def curve(n, points):
@@ -314,8 +319,32 @@ def murkling_cry(rng, dying):
     return out
 
 
+def gloomer_strike(rng):
+    m = samples(rng.uniform(0.36, 0.39))
+    pitch, _, _, _, resonances, _, _ = THROATS["gloomer"]
+    pitch = pitch * rng.uniform(0.9, 1.0) * curve(m, [(0, 0.8), (0.6, 1.5), (1, 1.1)])
+    growl = b.norm(mouth(voice(rng, pitch, 0.12, 0.4, 0.6), resonances))
+    swing = b.norm(b.band(rng.standard_normal(m), 300, 1400))
+    return growl * curve(m, [(0, 0), (0.15, 0.7), (0.6, 1), (1, 0)]) + 0.6 * swing * curve(m, [(0, 0), (0.5, 0.1), (0.75, 1), (1, 0)])
+
+
+def murkling_strike(rng):
+    m = samples(rng.uniform(0.24, 0.28))
+    out = 0.8 * b.norm(b.band(rng.standard_normal(m), 2200, 7000)) * curve(m, [(0, 0), (0.6, 1), (0.75, 0.1), (1, 0)])
+    snap = samples(0.05)
+    for start in (0.0, 0.012):
+        click = b.ring(snap, rng, [rng.uniform(1100, 1500), rng.uniform(2600, 3400)], [0.008, 0.005], [1.0, 0.7])
+        put(out, 1.6 * click, 0.75 * m / b.SR + start)
+    return out
+
+
+STRIKES = {"gloomer": gloomer_strike, "murkling": murkling_strike}
+
+
 def take(kind, event, rng):
     """One take of the sound of the kind for the event."""
+    if event == "strike":
+        return STRIKES[kind](rng)
     if event == "call":
         return KINDS[kind](rng, samples(EVENTS["call"][1][1] + 0.3))
     dying = event == "death"
@@ -334,7 +363,8 @@ def main(names):
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         for kind in names or KINDS:
-            for event, (variants, length) in EVENTS.items():
+            events = EVENTS | ({"strike": STRIKE} if kind in STRIKES else {})
+            for event, (variants, length) in events.items():
                 for i in range(1, variants + 1):
                     name = f"{kind}_{event}_{i}"
                     x = b.finish(b.norm(take(kind, event, b.rng_for(name))), length)

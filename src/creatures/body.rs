@@ -79,6 +79,36 @@ impl HitBox {
         (self.seen(point - self.feet), self.seen(direction), area)
     }
 
+    /// How far it is from `area`, in blocks; 0 where they reach into each other.
+    pub fn distance_to(self, area: CreatureBox) -> f32 {
+        let across = |x: f32, z: f32, half: Vec2| {
+            Vec2::new((x.abs() - half.x).max(0.0), (z.abs() - half.y).max(0.0)).length_squared()
+        };
+        // Across the ground the nearest point of one of the two is a corner.
+        let (middle, half) = ((area.min + area.max) / 2.0, (area.max - area.min) / 2.0);
+        let corners = [(0, 0), (0, 1), (1, 0), (1, 1)];
+        let nearest = corners
+            .into_iter()
+            .flat_map(|(x, z)| {
+                let theirs = Vec3::new(
+                    middle.x + (x * 2 - 1) as f32 * half.x,
+                    self.feet.y,
+                    middle.z + (z * 2 - 1) as f32 * half.z,
+                );
+                let theirs = self.seen(theirs - self.feet);
+                let own = self.corner(IVec3::new(x, 0, z)) - middle;
+                [
+                    across(theirs.x, theirs.z, self.half),
+                    across(own.x, own.z, half.xz()),
+                ]
+            })
+            .fold(f32::INFINITY, f32::min);
+        let above = (area.min.y - self.feet.y - self.height)
+            .max(self.feet.y - area.max.y)
+            .max(0.0);
+        (nearest + above * above).sqrt()
+    }
+
     /// The smallest box square to the axes of the world that takes it in.
     pub fn around(self) -> CreatureBox {
         let (sin, cos) = (self.turn.0.abs(), self.turn.1.abs());
@@ -612,5 +642,39 @@ mod tests {
         };
         assert!(!on_it(65.0));
         assert!(on_it(65.5));
+    }
+
+    #[test]
+    fn the_distance_from_a_turned_hit_box_is_that_of_the_nearest_points() {
+        // Against a search over many points of the other box.
+        let kind = kind("wanderlands:creature:murkling").copied();
+        let Some(form) = kind.map(|kind| kind.grown) else {
+            return assert!(kind.is_some());
+        };
+        for turn in 0..12 {
+            let yaw = turn as f32 * 0.55;
+            let at = Vec3::new(yaw.sin(), 0.3 * yaw - 1.0, yaw.cos()) * (0.4 * yaw);
+            let hit = CreatureBody::at(form, Vec3::ZERO, yaw).hit_box();
+            let area = CreatureBox {
+                min: at - Vec3::new(0.3, 0.0, 0.3),
+                max: at + Vec3::new(0.3, 1.8, 0.3),
+            };
+            let steps = 30;
+            let mut nearest = f32::INFINITY;
+            for (x, y, z) in (0..=steps)
+                .flat_map(|x| (0..=steps).map(move |y| (x, y)))
+                .flat_map(|(x, y)| (0..=steps).map(move |z| (x, y, z)))
+            {
+                let share = Vec3::new(x as f32, y as f32, z as f32) / steps as f32;
+                let point = area.min + (area.max - area.min) * share;
+                let (seen, _, own) = hit.from_inside(point, Vec3::X);
+                nearest = nearest.min(seen.distance(seen.clamp(own.min, own.max)));
+            }
+            let distance = hit.distance_to(area);
+            assert!(
+                (distance - nearest).abs() < 0.05,
+                "turned by {yaw}: {distance}, not {nearest}"
+            );
+        }
     }
 }

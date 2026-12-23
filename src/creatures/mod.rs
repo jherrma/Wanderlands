@@ -12,10 +12,11 @@
 //! ([`hunting`]), and all others stand still.
 //!
 //! Creatures and the player push each other aside where they meet ([`apart`]).
+//! Hostile ones strike the player up close ([`strikes`]).
 //!
-//! Not here yet: creatures do not wander, strike, breed and are not tamed. A creature of the land in water sinks
-//! instead of swimming (issue #239), so one in deep water drowns. Fire
-//! hurts none yet (issue #1113).
+//! Not here yet: creatures do not wander or breed and are not tamed. A creature
+//! of the land in water sinks instead of swimming (issue #239), so one in deep
+//! water drowns. Fire hurts none yet (issue #1113).
 
 mod apart;
 pub mod appearing;
@@ -34,6 +35,7 @@ pub mod saved;
 mod search;
 mod sight;
 mod steps;
+pub mod strikes;
 pub mod summon;
 pub mod vanishing;
 pub mod ways;
@@ -158,6 +160,16 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                 apart::keep_apart::<W>
                     .after(move_bodies::<W>)
                     .after(crate::player::PlayerMoves)
+                    .run_if(playing)
+                    .run_if(resource_exists::<W>),
+            )
+            // Once everybody stands where the tick leaves them, and before the
+            // creatures killed in it die.
+            .add_systems(
+                FixedUpdate,
+                strikes::strike::<W>
+                    .after(apart::keep_apart::<W>)
+                    .before(live)
                     .run_if(playing)
                     .run_if(resource_exists::<W>),
             )

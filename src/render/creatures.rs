@@ -2,7 +2,7 @@
 //! young, standing where it stands and facing the way it faces, lit and shaded
 //! as the blocks around it are. The model comes from the asset lookup by its logical
 //! name; where no source has a usable one, a plain box of the creature's size
-//! is shown. The model's parts move as the creature walks
+//! is shown. The model's parts move as the creature walks and as it strikes
 //! ([`crate::creatures::gait`]). A hostile creature that fades away in daylight
 //! is seen through more and more, and so is one that has died, after it has
 //! fallen over. A hurt creature is tinted for a moment.
@@ -16,9 +16,10 @@ use bevy::prelude::*;
 use crate::assets::lookup::AssetLookup;
 use crate::assets::model::Model;
 use crate::creatures::body::CreatureBody;
-use crate::creatures::gait::{Motion, Stride};
+use crate::creatures::gait::{Motion, Stride, blow_turned};
 use crate::creatures::health::{Dying, Vitals};
 use crate::creatures::kinds::{Form, Hit};
+use crate::creatures::strikes::Striking;
 use crate::creatures::vanishing::Fading;
 use crate::creatures::{Asleep, Creature};
 
@@ -34,13 +35,15 @@ const BOX_TEXTURE: &str = "wanderlands:creature/placeholder_cube";
 #[derive(Component)]
 pub(super) struct Dressed;
 
-/// A part of a creature's model that moves as the creature walks.
+/// A part of a creature's model that moves as the creature walks or strikes.
 #[derive(Component)]
 pub(super) struct MovingPart {
     creature: Entity,
     /// How it turns when the creature stands still.
     rest: Quat,
     motions: Vec<&'static Motion>,
+    /// How far it is drawn back for a strike, in radians.
+    blow: f32,
 }
 
 /// A model ready to be drawn, whose meshes and materials every creature with
@@ -217,11 +220,15 @@ pub(super) fn dress_creatures(
                 entity.insert(name.clone());
                 let moves = stride.motions().iter();
                 let motions: Vec<_> = moves.filter(|it| it.part == name.as_str()).collect();
-                if !motions.is_empty() {
+                let mut blows = stride.blow().iter();
+                let blow = blows.find(|(part, _)| *part == name.as_str());
+                let blow = blow.map_or(0.0, |(_, by)| *by);
+                if !motions.is_empty() || blow != 0.0 {
                     entity.insert(MovingPart {
                         creature,
                         rest: part.place.rotation,
                         motions,
+                        blow,
                     });
                 }
             }
@@ -363,19 +370,23 @@ pub(super) fn follow_bodies(
 }
 
 /// Turns the moving parts of every creature to where they are in its stride
-/// between the last two ticks.
+/// and its strike between the last two ticks. A dying one strikes no more.
 pub(super) fn move_parts(
     time: Res<Time<Fixed>>,
-    creatures: Query<&Stride>,
+    creatures: Query<(&Stride, Option<&Striking>, Has<Dying>)>,
     mut parts: Query<(&MovingPart, &mut Transform)>,
 ) {
     let fraction = time.overstep_fraction();
     for (part, mut place) in &mut parts {
-        let Ok(stride) = creatures.get(part.creature) else {
+        let Ok((stride, striking, dying)) = creatures.get(part.creature) else {
             continue;
         };
         let turned = (part.motions.iter())
             .fold(part.rest, |turned, it| turned * stride.turned(it, fraction));
+        let turned = match striking.filter(|_| part.blow != 0.0 && !dying) {
+            Some(striking) => turned * blow_turned(part.blow, striking.since(fraction)),
+            None => turned,
+        };
         let moved = place.with_rotation(turned);
         place.set_if_neq(moved);
     }
@@ -691,5 +702,37 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_striking_gloomer_is_seen_to_raise_its_arms_before_the_hit_lands() {
+        // specification/MOBS.md, Attacking: the player can see the strike.
+        use crate::creatures::kinds::GLOOMER;
+        let mut app = app();
+        app.insert_resource(AssetLookup::default());
+        let gloomer = app
+            .world_mut()
+            .spawn(creature(&GLOOMER, false, Vec3::ZERO, 0.0))
+            .id();
+        app.update();
+        let arm = |app: &mut App| {
+            let mut parts = app.world_mut().query::<(&Name, &Transform)>();
+            let mut arms = parts.iter(app.world());
+            let arm = arms.find(|(name, _)| name.as_str() == "arm_left");
+            arm.map_or(Quat::IDENTITY, |(_, place)| place.rotation)
+        };
+        let rest = arm(&mut app);
+        let mut raised: f32 = 0.0;
+        for ticks in 1..=crate::creatures::strikes::LANDS_AFTER {
+            app.world_mut()
+                .entity_mut(gloomer)
+                .insert(Striking::begun(ticks));
+            app.update();
+            raised = raised.max(arm(&mut app).angle_between(rest));
+        }
+        assert!(raised > 1.5, "it raised its arm by {raised}");
+        app.world_mut().entity_mut(gloomer).remove::<Striking>();
+        app.update();
+        assert_eq!(arm(&mut app), rest, "and lets it hang again");
     }
 }

@@ -11,6 +11,7 @@ use bevy::math::ops;
 use bevy::prelude::*;
 
 use super::kinds::{self, CreatureKind};
+use super::strikes::LANDS_AFTER;
 
 /// The axis a part turns about at its joint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +45,9 @@ pub struct Gait {
     /// forwards and once back.
     stride: f32,
     pub motions: &'static [Motion],
+    /// The parts that swing as it strikes, each with how far it is drawn back,
+    /// in radians: up where the part lies ahead or hangs down.
+    pub blow: &'static [(&'static str, f32)],
 }
 
 const fn motion(part: &'static str, turn: Turn, by: f32, times: u8, start: f32) -> Motion {
@@ -71,6 +75,7 @@ const COW: Gait = Gait {
         motion("head", Turn::Swing, 0.06, 2, 0.0),
         motion("tail", Turn::Sway, 0.35, 1, 0.0),
     ],
+    blow: &[],
 };
 
 /// Short quick steps, its whole body waddling, its snout going from side to
@@ -86,6 +91,7 @@ const PIG: Gait = Gait {
         motion("head", Turn::Sway, 0.12, 1, 0.25),
         motion("tail", Turn::Sway, 0.5, 2, 0.0),
     ],
+    blow: &[],
 };
 
 /// Stiff legs in pairs, front and back, its head bobbing at each step.
@@ -99,6 +105,7 @@ const SHEEP: Gait = Gait {
         motion("body", Turn::Swing, 0.04, 1, 0.25),
         motion("head", Turn::Swing, 0.12, 1, 0.75),
     ],
+    blow: &[],
 };
 
 /// Two quick legs, the head jerking forwards at every step.
@@ -112,6 +119,7 @@ const CHICKEN: Gait = Gait {
         motion("wing_left", Turn::Roll, 0.1, 2, 0.0),
         motion("wing_right", Turn::Roll, 0.1, 2, 0.5),
     ],
+    blow: &[],
 };
 
 /// Long strides, the neck reaching forwards with each.
@@ -125,6 +133,7 @@ const HORSE: Gait = Gait {
         motion("neck", Turn::Swing, 0.1, 2, 0.0),
         motion("tail", Turn::Swing, 0.12, 2, 0.25),
     ],
+    blow: &[],
 };
 
 /// It swims by beating its tail; its head goes the other way.
@@ -136,6 +145,7 @@ const FISH: Gait = Gait {
         motion("fin_left", Turn::Roll, 0.3, 1, 0.25),
         motion("fin_right", Turn::Roll, 0.3, 1, 0.75),
     ],
+    blow: &[],
 };
 
 /// A light trot with far-reaching legs and a swinging rump, the head held
@@ -150,6 +160,7 @@ const WOLF: Gait = Gait {
         motion("rump", Turn::Sway, 0.06, 1, 0.0),
         motion("tail", Turn::Sway, 0.25, 1, 0.5),
     ],
+    blow: &[],
 };
 
 /// It shuffles: the feet hardly leave the ground, the whole hunched body leans
@@ -164,6 +175,7 @@ const GLOOMER: Gait = Gait {
         swing("arm_right", 0.2, 0.2),
         motion("head", Turn::Roll, 0.12, 1, 0.6),
     ],
+    blow: &[("arm_left", 2.4), ("arm_right", 2.4), ("head", 0.3)],
 };
 
 /// It scurries low over the ground: its body winds from side to side and its
@@ -181,6 +193,7 @@ const MURKLING: Gait = Gait {
         motion("body_back", Turn::Sway, 0.16, 1, 0.5),
         motion("tail", Turn::Sway, 0.3, 1, 0.75),
     ],
+    blow: &[("head", 0.6), ("jaw", -0.8)],
 };
 
 /// It walks upright and evenly, the arm with the bow held quiet.
@@ -192,6 +205,7 @@ const ARCHER: Gait = Gait {
         swing("arm_right", 0.4, 0.0),
         swing("arm_left", 0.08, 0.5),
     ],
+    blow: &[],
 };
 
 /// Wild: it throws its legs and arms about, and its head lolls.
@@ -205,6 +219,7 @@ const CACKLER: Gait = Gait {
         motion("body", Turn::Roll, 0.08, 2, 0.0),
         motion("head", Turn::Roll, 0.25, 1, 0.3),
     ],
+    blow: &[],
 };
 
 /// The way creatures of the kind with this full id move, `None` for a kind
@@ -225,6 +240,24 @@ fn gait(kind: &str) -> Option<&'static Gait> {
     ]
     .into_iter()
     .find_map(|(id, gait)| (id == kind).then_some(gait))
+}
+
+/// How far a part that is drawn back by `by` radians for a strike is turned
+/// `ticks` ticks after the strike began: it is drawn back slowly, comes down
+/// just as the hit lands, a little beyond where it rests, and goes back.
+pub fn blow_turned(by: f32, ticks: f32) -> Quat {
+    const LANDS: f32 = LANDS_AFTER as f32;
+    let share = if ticks < LANDS * 0.7 {
+        ticks / (LANDS * 0.7)
+    } else if ticks < LANDS {
+        1.0 - 1.2 * (ticks - LANDS * 0.7) / (LANDS * 0.3)
+    } else {
+        -0.2 * (1.0 - (ticks - LANDS) / (LANDS * 0.7)).max(0.0)
+    };
+    if share == 0.0 {
+        return Quat::IDENTITY;
+    }
+    Quat::from_rotation_x(by * share)
 }
 
 /// How far the parts move at a walk of this many blocks in a tick, and further
@@ -268,6 +301,11 @@ impl Stride {
     /// How the parts of its model move.
     pub fn motions(&self) -> &'static [Motion] {
         self.gait.map_or(&[], |gait| gait.motions)
+    }
+
+    /// The parts of its model that swing as it strikes.
+    pub fn blow(&self) -> &'static [(&'static str, f32)] {
+        self.gait.map_or(&[], |gait| gait.blow)
     }
 
     /// One tick in which the creature walked or swam `walked` blocks.
@@ -322,12 +360,14 @@ mod tests {
                 .into_iter()
                 .flatten()
                 .collect();
-            for motion in motions {
+            let blow = Stride::of(kind, false).blow();
+            assert_eq!(blow.is_empty(), kind.strikes.is_none(), "{}", kind.id);
+            let moving = motions.iter().map(|motion| motion.part);
+            for moving in moving.chain(blow.iter().map(|(part, _)| *part)) {
                 assert!(
-                    parts.iter().any(|part| part == motion.part),
-                    "{} has no {}",
-                    kind.id,
-                    motion.part
+                    parts.iter().any(|part| part == moving),
+                    "{} has no {moving}",
+                    kind.id
                 );
             }
             for other in &KINDS[..at] {
