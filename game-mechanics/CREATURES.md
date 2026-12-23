@@ -61,6 +61,15 @@ Health points taken from the player (`specification/MOBS.md`, `specification/DIF
 | Archer arrow | 2 | 3 | 4 | 2 s |
 | Cackler blast, at its centre | 8 | 14 | 18 | once |
 
+## Creatures: strikes
+
+These hold for every hit a creature makes up close, a wolf's bite included (`specification/MOBS.md`, Attacking). Status of all values: operator.
+
+- A creature strikes when its hit box is within half a block of the player.
+- The hit lands 0.4 seconds after the strike begins. It does not land if the player is then farther than half a block away or behind a block.
+- The time between attacks counts from the start of one strike to the start of the next.
+- A creature may move while it strikes.
+
 ## Hostile creatures: speeds and sight
 
 Speeds in blocks per second; the player walks at 4.317 and runs at 7.0 ([Player: movement](PLAYER.md)). Distances in blocks. Status of all values: open, starting value.
