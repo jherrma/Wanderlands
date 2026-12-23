@@ -234,6 +234,8 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     .chain()
                     .after(move_player::<W>)
                     .after(tick_items::<W>)
+                    .after(strikes::bite_creatures::<W>)
+                    .before(live)
                     .run_if(playing)
                     .run_if(resource_exists::<W>),
             )

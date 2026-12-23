@@ -1,15 +1,15 @@
 //! A hostile creature that another creature attacks fights back
-//! (`specification/MOBS.md`, Attacking): a gloomer or a murkling that a tamed
-//! wolf bites goes for that wolf and strikes it ([`super::strikes`]). It attacks
-//! no creature that did not attack it.
+//! (`specification/MOBS.md`, Attacking, Arrows): a gloomer or a murkling that a
+//! tamed wolf bites goes for that wolf and strikes it ([`super::strikes`]), and an
+//! archer shoots at it ([`super::shooting`]). It attacks no creature that did not
+//! attack it.
 //!
 //! It fights the one that attacked it last, a player included: a hit of the
 //! player sends it after them again ([`super::hunting`]). It gives up on a
 //! creature that is dead or farther away than it can see. The specs name no
 //! other end.
 //!
-//! The cackler never fights a creature: its blast is its only attack. Not here
-//! yet: the archer, as no spec says what an arrow does to a creature.
+//! The cackler never fights a creature: its blast is its only attack.
 
 use bevy::prelude::*;
 
@@ -20,7 +20,8 @@ use super::fleeing::HurtBy;
 use super::ground::CreatureWorld;
 use super::health::Living;
 use super::hunting::{Hunt, HurtByPlayer, near_enough, towards};
-use super::kinds::kind;
+use super::kinds::{ARCHER, kind};
+use super::shooting::{Mark, aim};
 use super::steps::Squares;
 use super::ways::Goal;
 use super::wolves::{Fight, Foe};
@@ -50,7 +51,8 @@ pub(super) fn fight_back<W: CreatureWorld>(
         let Some(kind) = kind(creature.kind) else {
             continue;
         };
-        let (Some(hunter), Some(_)) = (kind.hunts, kind.strikes) else {
+        let shoots = kind.id == ARCHER.id;
+        let Some(hunter) = kind.hunts.filter(|_| shoots || kind.strikes.is_some()) else {
             continue;
         };
         let attacked = attacks.iter().rev().find(|it| it.creature == entity);
@@ -64,22 +66,31 @@ pub(super) fn fight_back<W: CreatureWorld>(
         let foe = foe.filter(|_| !hits.contains(&entity)).and_then(|foe| {
             let other = others.get(foe).ok()?;
             let near = other.feet.distance(body.feet) <= hunter.sees;
-            near.then(|| (foe, Room::of_creature(other)))
+            near.then_some((foe, other))
         });
-        let Some((foe, room)) = foe else {
+        let Some((foe, other)) = foe else {
             if fight.is_some() {
                 commands.entity(entity).remove::<(Fight, Goal)>();
             }
             continue;
         };
+        let room = Room::of_creature(other);
+        let aim = shoots
+            .then(|| aim(body, Mark::Creature(other), |pos| world.collision(pos)))
+            .flatten();
         // One in the air is followed on the ground below.
         let place = squares.ground_under(room.feet, room.width);
         let goal = Goal {
             place: place.unwrap_or(room.feet),
             speed: hunter.speed,
-            within: near_enough(body, &room),
+            // An archer comes no nearer than it needs to shoot.
+            within: if aim.is_some() {
+                f32::INFINITY
+            } else {
+                near_enough(body, &room)
+            },
         };
-        let fight = Fight::against(foe, towards(body.feet, room.feet));
+        let fight = Fight::against(foe, towards(body.feet, room.feet)).aiming(aim);
         commands
             .entity(entity)
             .insert((fight, goal))
@@ -90,11 +101,14 @@ pub(super) fn fight_back<W: CreatureWorld>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocks::kinds::stone::STONE_ID;
     use crate::combat::damage::Health;
+    use crate::creatures::arrows::Arrow;
     use crate::creatures::health::Vitals;
     use crate::creatures::kinds::{CACKLER, COW, CreatureKind, GLOOMER, MURKLING, WOLF};
-    use crate::creatures::tests::{app_in_the_meadow, put};
-    use crate::creatures::wolves::{AttacksPlayer, tame};
+    use crate::creatures::shooting::Shooting;
+    use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
+    use crate::creatures::wolves::{AttacksPlayer, Tamed, tame};
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
     use crate::player::movement::Body;
@@ -172,7 +186,7 @@ mod tests {
     #[test]
     fn a_creature_attacks_no_creature_that_did_not_attack_it() {
         // specification/MOBS.md, Attacking.
-        for kind in [&GLOOMER, &MURKLING] {
+        for kind in [&GLOOMER, &MURKLING, &ARCHER] {
             let (mut app, creature, biter, _) = app_with(kind);
             let near = [
                 put_strong(&mut app, &COW, Vec3::new(1.2, 0.0, 0.0)),
@@ -220,6 +234,96 @@ mod tests {
             let fights = app.world().get::<Fight>(gloomer).is_some();
             assert!(!fights, "the wolf dies: {dies}");
         }
+    }
+
+    #[test]
+    fn an_archer_shoots_the_wolf_that_bites_it_by_the_difficulty() {
+        // specification/MOBS.md, Arrows; game-mechanics/CREATURES.md, Hostile
+        // creatures: damage: 2, 3 and 4 points, every 2 seconds.
+        for (difficulty, points) in [
+            (Difficulty::Easy, 2.0),
+            (Difficulty::Medium, 3.0),
+            (Difficulty::Hard, 4.0),
+        ] {
+            for mode in [GameMode::Survival, GameMode::Creative] {
+                let (mut app, archer, wolf, player) = app_with(&ARCHER);
+                app.world_mut().resource_mut::<OpenWorld>().difficulty = difficulty;
+                app.insert_resource(mode);
+                set_wolves_on(&mut app, archer);
+                let mut hits = Vec::new();
+                for tick in 0..200 {
+                    let [_, wolf, player] = lost(&mut app, [archer, wolf, player], 1);
+                    assert_eq!(player, 0.0);
+                    if wolf > 0.0 {
+                        hits.push((tick, wolf));
+                    }
+                }
+                let case = format!("{difficulty:?} {mode:?}: {hits:?}");
+                assert!(hits.len() >= 3, "{case}");
+                assert!(hits.iter().all(|(_, lost)| *lost == points), "{case}");
+                let apart = |two: &[(u32, f32)]| two[1].0 - two[0].0;
+                assert!(hits.windows(2).all(|two| apart(two) >= 38), "{case}");
+            }
+        }
+    }
+
+    /// An archer on medium that fights a tamed wolf which sits 10 blocks in
+    /// front of it.
+    fn archer_and_far_wolf() -> (App, Entity, Entity) {
+        let (mut app, archer, wolf, _) = app_with(&ARCHER);
+        app.insert_resource(GameMode::Creative);
+        app.world_mut()
+            .entity_mut(wolf)
+            .insert(Tamed { sits: true });
+        if let Some(mut body) = app.world_mut().get_mut::<CreatureBody>(wolf) {
+            body.feet = START - Vec3::Z * 10.0;
+        }
+        app.update();
+        app.world_mut().write_message(HurtBy {
+            creature: archer,
+            by: Some(wolf),
+            from: START,
+        });
+        (app, archer, wolf)
+    }
+
+    #[test]
+    fn an_arrow_at_a_wolf_flies_past_other_creatures_and_comes_to_rest() {
+        // specification/MOBS.md, Arrows.
+        let (mut app, archer, wolf) = archer_and_far_wolf();
+        let between = [
+            put_strong(&mut app, &COW, Vec3::new(0.0, 0.0, -4.0)),
+            put_strong(&mut app, &WOLF, Vec3::new(0.0, 0.0, -6.0)),
+        ];
+        let [cow, wild, hurt] = lost(&mut app, [between[0], between[1], wolf], 36);
+        assert_eq!([cow, wild, hurt], [0.0, 0.0, 3.0]);
+        let mut arrows = app.world_mut().query::<&Arrow>();
+        let landed: Vec<bool> = arrows.iter(app.world()).map(Arrow::has_landed).collect();
+        assert_eq!(landed, [true], "it stays in the world");
+        let feet = app.world().get::<CreatureBody>(archer).map(|it| it.feet);
+        assert_eq!(feet, Some(START), "it shoots from where it stands");
+    }
+
+    #[test]
+    fn an_archer_does_not_shoot_at_a_wolf_behind_a_wall() {
+        // specification/MOBS.md, Attacking: it needs a clear line of flight.
+        let (mut app, archer, wolf) = archer_and_far_wolf();
+        let [_] = lost(&mut app, [wolf], 5);
+        assert!(app.world().get::<Shooting>(archer).is_some(), "it draws");
+        let mut meadow = app.world_mut().resource_mut::<Meadow>();
+        for (x, y) in (-12..=12).flat_map(|x| (65..70).map(move |y| (x, y))) {
+            meadow.put(IVec3::new(x, y, -5), STONE_ID);
+        }
+        let [hurt] = lost(&mut app, [wolf], 30);
+        assert_eq!(hurt, 0.0);
+        assert!(app.world().get::<Shooting>(archer).is_none(), "bow down");
+        let mut arrows = app.world_mut().query::<&Arrow>();
+        assert_eq!(arrows.iter(app.world()).count(), 0);
+        let feet = app.world().get::<CreatureBody>(archer).map(|it| it.feet);
+        assert!(
+            feet.is_some_and(|at| at.distance(START) > 1.0),
+            "it goes round"
+        );
     }
 
     #[test]
