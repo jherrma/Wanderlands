@@ -22,6 +22,8 @@ pub mod sky;
 pub mod sky_bodies;
 pub mod steady_shadows;
 pub mod sun;
+#[cfg(test)]
+mod test_cave;
 pub mod underwater;
 pub mod view_fog;
 

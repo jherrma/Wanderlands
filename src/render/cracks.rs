@@ -9,15 +9,21 @@
 //! texture, asked for by its logical name through the asset lookup, laid
 //! over the block's own faces with the same corners and the same texture
 //! coordinates as those faces, a hair outside them so the faces do not cover
-//! it.
+//! it. They are lit as those faces are, by the light level of the place they
+//! are in (`game-mechanics/LIGHT.md`, Light sources).
 
 use std::collections::HashMap;
 use std::marker::PhantomData;
 
 use bevy::prelude::*;
 
+use super::block_light::{BlockLight, BlockMaterial};
 use super::box_faces::box_faces;
-use super::flat_world::{CUBE_FACES, DrawStores, DrawnWorld, FACE_UVS, Faces, hidden, pack_normal};
+use super::chunk_light::{ChunkLight, Lit};
+use super::flat_world::{
+    CUBE_FACES, DrawStores, DrawnChunks, DrawnWorld, FACE_UVS, Faces, hidden, pack_light,
+    pack_normal,
+};
 use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
 use crate::blocks::shape::is_built_of_boxes;
@@ -57,14 +63,18 @@ impl<W: DrawnWorld> Plugin for CracksPlugin<W> {
 #[derive(Component)]
 struct Cracks<W: Resource>(PhantomData<fn() -> W>);
 
-/// The look of a crack: its texture, blended over the face below it.
-fn crack_material(texture: Handle<Image>) -> StandardMaterial {
-    StandardMaterial {
-        base_color_texture: Some(texture),
-        alpha_mode: AlphaMode::Blend,
-        perceptual_roughness: 1.0,
-        reflectance: 0.0,
-        ..default()
+/// The look of a crack: its texture, blended over the face below it and lit
+/// as that face is.
+fn crack_material(texture: Handle<Image>) -> BlockMaterial {
+    BlockMaterial {
+        base: StandardMaterial {
+            base_color_texture: Some(texture),
+            alpha_mode: AlphaMode::Blend,
+            perceptual_roughness: 1.0,
+            reflectance: 0.0,
+            ..default()
+        },
+        extension: BlockLight {},
     }
 }
 
@@ -73,32 +83,47 @@ fn crack_material(texture: Handle<Image>) -> StandardMaterial {
 #[derive(Default)]
 struct Drawn {
     stage: Option<(IVec3, u32)>,
-    looks: HashMap<u32, Handle<StandardMaterial>>,
+    /// The number for the light around the block
+    /// ([`DrawnChunks::light_around`]).
+    light: Option<u64>,
+    looks: HashMap<u32, Handle<BlockMaterial>>,
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system: each argument is one thing it reads or draws with"
+)]
 fn draw_cracks<W: DrawnWorld>(
     mut commands: Commands,
     progress: Option<Res<BreakProgress>>,
     shown: Res<W>,
+    land: Res<DrawnChunks<W>>,
     lookup: Res<AssetLookup>,
     mut stores: DrawStores,
     cracks: Query<Entity, With<Cracks<W>>>,
     mut drawn: Local<Drawn>,
 ) {
     let stage = progress.and_then(|progress| progress.stage());
-    // Drawn again when the stage or the world changes, or when the cracks
-    // went with the state they were drawn in.
-    if stage == drawn.stage && !shown.is_changed() && stage.is_some() != cracks.is_empty() {
+    let around = stage.and_then(|(block, _)| land.light_around(block));
+    let mark = around.map(|(mark, _)| mark);
+    // Drawn again when the stage, the world or the light around the block
+    // changes, or when the cracks went with the state they were drawn in.
+    if stage == drawn.stage
+        && mark == drawn.light
+        && !shown.is_changed()
+        && stage.is_some() != cracks.is_empty()
+    {
         return;
     }
     for old in &cracks {
         commands.entity(old).despawn();
     }
     drawn.stage = stage;
+    drawn.light = mark;
     let Some((block, stage)) = stage else {
         return;
     };
-    let faces = crack_faces(&*shown, block);
+    let faces = crack_faces(&*shown, block, around.and_then(|(_, light)| light));
     if faces.positions.is_empty() {
         return;
     }
@@ -107,7 +132,7 @@ fn draw_cracks<W: DrawnWorld>(
         .entry(stage)
         .or_insert_with(|| {
             let texture = stores.images.add(lookup.texture(&crack_texture(stage)));
-            stores.materials.add(crack_material(texture))
+            stores.blocks.add(crack_material(texture))
         })
         .clone();
     match faces.mesh() {
@@ -124,9 +149,10 @@ fn draw_cracks<W: DrawnWorld>(
 }
 
 /// The faces of the cracks on `block`: one over each face of the block that
-/// is drawn, just outside it, with the face's own texture coordinates. None
-/// when no block is there.
-fn crack_faces(shown: &impl DrawnWorld, block: IVec3) -> Faces {
+/// is drawn, just outside it, with the face's own texture coordinates and
+/// lit as the face is by `light`, the light kept around the block's chunk.
+/// None when no block is there.
+fn crack_faces(shown: &impl DrawnWorld, block: IVec3, light: Option<&ChunkLight>) -> Faces {
     let mut faces = Faces::default();
     if !shown.is_solid(block) {
         return faces;
@@ -136,7 +162,8 @@ fn crack_faces(shown: &impl DrawnWorld, block: IVec3) -> Faces {
             let beside = block.saturating_add(part.normal);
             let covered = shown.is_solid(beside) && !shown.see_through(beside);
             if !(part.on_edge && covered) {
-                add_crack(&mut faces, block, part.normal, part.corners, part.uvs);
+                let lit = Lit::on_face(shown, block, part.normal, light);
+                add_crack(&mut faces, block, part.normal, part.corners, part.uvs, lit);
             }
         }
         return faces;
@@ -146,20 +173,22 @@ fn crack_faces(shown: &impl DrawnWorld, block: IVec3) -> Faces {
             continue;
         }
         let corners = corners.map(Vec3::from_array);
-        add_crack(&mut faces, block, normal, corners, FACE_UVS);
+        let lit = Lit::on_face(shown, block, normal, light);
+        add_crack(&mut faces, block, normal, corners, FACE_UVS, lit);
     }
     faces
 }
 
 /// Adds the cracks over the face of `block` with the outward direction
 /// `normal` and the `corners`, counted from the block's lowest corner, with
-/// the face's own texture coordinates `uvs`.
+/// the face's own texture coordinates `uvs` and the light on it, `lit`.
 fn add_crack(
     faces: &mut Faces,
     block: IVec3,
     normal: IVec3,
     corners: [Vec3; 4],
     uvs: [[f32; 2]; 4],
+    lit: Lit,
 ) {
     let Ok(first) = u32::try_from(faces.positions.len()) else {
         return;
@@ -171,12 +200,26 @@ fn add_crack(
         faces.normals.push(pack_normal(normal));
     }
     faces.uvs.extend(uvs);
+    faces.push_light(pack_light(lit), 4);
     faces.indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+    use std::time::Duration;
+
+    use bevy::mesh::VertexAttributeValues;
+
+    use super::super::block_light::WaterMaterial;
+    use super::super::flat_world::{FlatWorldPlugin, OutOfDepthMaterial, chunk_faces};
+    use super::super::test_cave::{Cave, IN_ROOM, TORCH};
     use super::*;
+    use crate::blocks::kinds::chest::CHEST_ID;
+    use crate::blocks::kinds::door;
+    use crate::blocks::kinds::fence::FENCE_ID;
+    use crate::blocks::kinds::stairs::Stairs;
+    use crate::blocks::kinds::torch;
     use crate::blocks::times::BREAK_STAGES;
     use crate::faces::FACES;
 
@@ -221,7 +264,7 @@ mod tests {
     fn the_cracks_cover_every_face_of_the_block_that_shows() {
         // The stone stands on dirt: its bottom is covered, its five other
         // faces show.
-        let faces = crack_faces(&Pile, STONE);
+        let faces = crack_faces(&Pile, STONE, None);
         let mut expected: Vec<IVec3> = FACES.into_iter().filter(|f| *f != IVec3::NEG_Y).collect();
         let mut got = normals(&faces);
         expected.sort_by_key(|f| f.to_array());
@@ -233,7 +276,156 @@ mod tests {
 
     #[test]
     fn no_cracks_where_no_block_is() {
-        assert!(crack_faces(&Pile, IVec3::new(1, 0, 1)).positions.is_empty());
+        let faces = crack_faces(&Pile, IVec3::new(1, 0, 1), None);
+        assert!(faces.positions.is_empty());
+    }
+
+    const DIRT: &str = "wanderlands:block:dirt";
+
+    /// The direction and the light of each corner of `faces`, each once.
+    fn lights(faces: &Faces) -> BTreeSet<([i32; 3], [u16; 2])> {
+        (0..faces.positions.len())
+            .map(|corner| (faces.normal_at(corner).to_array(), faces.light_of(corner)))
+            .collect()
+    }
+
+    /// The directions of [`lights`].
+    fn sides(lights: &BTreeSet<([i32; 3], [u16; 2])>) -> BTreeSet<[i32; 3]> {
+        lights.iter().map(|(side, _)| *side).collect()
+    }
+
+    #[test]
+    fn the_cracks_are_lit_as_the_faces_they_lie_on() {
+        // game-mechanics/LIGHT.md, Light sources: a face shows the light that
+        // reaches it. In a closed cave none does, and the cracks are as dark
+        // as the block; beside a torch they are as bright as it. The light is
+        // the same where none is kept for the chunk. The door closes the
+        // way to the back of the room: its side there is brighter than the
+        // place before it.
+        let doorway = IVec3::new(6, 1, 6);
+        // In the roof of the room, stairs on top that close off the open sky.
+        let under_stairs = IVec3::new(6, 3, 6);
+        for (id, at) in [
+            (DIRT, IN_ROOM),
+            (Stairs::STONE_ID, IN_ROOM),
+            (CHEST_ID, IN_ROOM),
+            (FENCE_ID, IN_ROOM),
+            (door::ID, doorway),
+            (CHEST_ID, under_stairs),
+        ] {
+            for lamp in [false, true] {
+                let mut cave = Cave::default();
+                if at == doorway {
+                    for (y, z) in (1..3).flat_map(|y| (4..10).map(move |z| (y, z))) {
+                        cave.set(IVec3::new(at.x, y, z), DIRT);
+                    }
+                }
+                cave.set(at, id);
+                if at == under_stairs {
+                    cave.set(at + IVec3::Y, Stairs::STONE_ID);
+                }
+                if lamp {
+                    cave.set(TORCH, torch::ID);
+                }
+                let block: BTreeSet<_> = chunk_faces(&cave, IVec2::ZERO)
+                    .iter()
+                    .filter(|(look, _)| look.id == id)
+                    .flat_map(|(_, faces)| lights(faces))
+                    .collect();
+                assert!(!block.is_empty(), "{id} is drawn");
+                let lit = block.iter().any(|(_, [blocks, _])| *blocks > 0);
+                assert_eq!(lit, lamp, "{id} is lit by the torch alone");
+                let kept = ChunkLight::of(&cave, IVec2::ZERO);
+                assert!(kept.is_some(), "the light is known");
+                for light in [kept.as_ref(), None] {
+                    // The cracks on a door lie on the open sides of its square,
+                    // which are not all the sides its panel has faces on.
+                    let mut cracks = lights(&crack_faces(&cave, at, light));
+                    let mut block = block.clone();
+                    let shared = &sides(&cracks) & &sides(&block);
+                    cracks.retain(|(side, _)| shared.contains(side));
+                    block.retain(|(side, _)| shared.contains(side));
+                    let kept = light.is_some();
+                    assert!(shared.len() >= 2, "{id} has cracks: {shared:?}");
+                    assert_eq!(cracks, block, "{id}, torch: {lamp}, kept: {kept}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn in_the_open_no_light_is_kept_from_the_cracks() {
+        // The highest block, on the ground above the room.
+        let mut cave = Cave::default();
+        let top = IVec3::new(6, 5, 6);
+        cave.set(top, DIRT);
+        let light = ChunkLight::of(&cave, IVec2::ZERO);
+        let faces = crack_faces(&cave, top, light.as_ref());
+        assert_eq!(faces.positions.len(), 5 * 4, "all sides but the bottom");
+        assert!(lights(&faces).iter().all(|(_, light)| *light == [0, 0]));
+    }
+
+    /// The light from blocks on the brightest corner of the cracks drawn in
+    /// `app`, as the lighting step of blocks reads it; `None` where there is
+    /// not one mesh of cracks with the material of blocks.
+    fn brightest_crack(app: &mut App) -> Option<u16> {
+        let mut cracks = app
+            .world_mut()
+            .query_filtered::<(&Mesh3d, &MeshMaterial3d<BlockMaterial>), With<Cracks<Cave>>>();
+        let (mesh, _) = cracks.single(app.world()).ok()?;
+        let mesh = app.world().resource::<Assets<Mesh>>().get(&mesh.0)?;
+        match mesh.attribute(Mesh::ATTRIBUTE_UV_1) {
+            Some(VertexAttributeValues::Unorm16x2(lights)) => {
+                lights.iter().map(|[blocks, _]| *blocks).max()
+            }
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn the_cracks_follow_the_light_when_it_changes_during_the_break() {
+        // A torch set beside the block while it is being broken lights the
+        // cracks, though the stage stays as it is. The cracks are drawn before
+        // the land here, so they see the new light only once the land has it.
+        let mut cave = Cave::default();
+        cave.set(IN_ROOM, DIRT);
+        let mut progress = BreakProgress::default();
+        for _ in 0..50 {
+            progress.tick(true, Some(IN_ROOM), |_| Some(Duration::from_secs(5)));
+        }
+        assert!(progress.stage().is_some(), "a crack stage is reached");
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            bevy::state::app::StatesPlugin,
+            AssetPlugin::default(),
+        ))
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>()
+        .init_asset::<BlockMaterial>()
+        .init_asset::<WaterMaterial>()
+        .init_asset::<OutOfDepthMaterial>()
+        .init_asset::<Image>()
+        .init_resource::<AssetLookup>()
+        .init_state::<AppState>()
+        .insert_resource(cave)
+        .insert_resource(progress)
+        .add_plugins(FlatWorldPlugin::<Cave>::shown_in(AppState::MainMenu))
+        .add_systems(PreUpdate, draw_cracks::<Cave>);
+        for _ in 0..3 {
+            app.update();
+        }
+        assert_eq!(brightest_crack(&mut app), Some(0), "dark without a torch");
+        app.world_mut().resource_mut::<Cave>().set(TORCH, torch::ID);
+        for _ in 0..3 {
+            app.update();
+        }
+        // The place before the side towards the torch is three blocks from it.
+        let [lit, _] = pack_light(Lit {
+            blocks: 14 - 3,
+            lost: 0,
+        });
+        assert_eq!(brightest_crack(&mut app), Some(lit), "lit by the torch");
     }
 
     #[test]
