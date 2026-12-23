@@ -1,5 +1,5 @@
 //! The search for a creature's way: the shortest one over the places it can
-//! step to ([`Squares::step`]), nearest to the goal first (A*).
+//! get to ([`Squares::next`]), nearest to the goal first (A*).
 //!
 //! It works in whole numbers and looks at places in a fixed order, so the
 //! same blocks give the same way on every platform.
@@ -11,8 +11,7 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
 use super::ground::CreatureWorld;
-use super::kinds::Form;
-use super::steps::{Squares, column_of};
+use super::steps::{Mover, Squares, column_of, is_climb};
 
 /// The most places one search goes on from. No rule of the game: it reaches
 /// some 16 blocks around in the open, as far as any creature sees, and much
@@ -24,6 +23,14 @@ pub const MOST_PLACES: usize = 1024;
 const STRAIGHT: u32 = 10;
 const ACROSS: u32 = 14;
 const UP_OR_DOWN: u32 = 5;
+/// What climbing one block up or down a wall costs: a murkling gets 2.4 blocks
+/// along the ground in that time (`game-mechanics/CREATURES.md`, Hostile
+/// creatures: speeds and sight).
+const CLIMB: u32 = 24;
+/// The most one climb costs. No rule of the game: the search looks at every
+/// place that costs less first, so with this a wall of any height is climbed
+/// before the search ends, unless there is a way around it of some 16 blocks.
+const LONGEST_CLIMB: u32 = 160;
 
 /// The steps, first those to the sides, then those across the corners.
 const STEPS: [(IVec2, u32); 8] = [
@@ -58,16 +65,27 @@ struct Node {
     done: bool,
 }
 
-/// The least it costs from `place` to the column of `goal`.
-fn cost_left(place: Vec3, goal: IVec2) -> u32 {
+/// What it costs to climb `blocks` blocks.
+fn climb_cost(blocks: f32) -> u32 {
+    ((blocks * CLIMB as f32) as u32).min(LONGEST_CLIMB)
+}
+
+/// About what it costs from `place` to `goal`: along the ground the least there
+/// is, and for one that `climbs` the climb to a goal more than a step above.
+fn cost_left(place: Vec3, goal: Vec3, climbs: bool) -> u32 {
     let apart = column_of(place)
         .as_i64vec2()
-        .wrapping_sub(goal.as_i64vec2())
+        .wrapping_sub(column_of(goal).as_i64vec2())
         .abs();
     let most = u32::try_from(apart.max_element()).unwrap_or(u32::MAX);
     let least = u32::try_from(apart.min_element()).unwrap_or(u32::MAX);
     most.saturating_mul(STRAIGHT)
         .saturating_add(least.saturating_mul(ACROSS - STRAIGHT))
+        .saturating_add(if climbs {
+            climb_cost(goal.y - place.y - 1.0)
+        } else {
+            0
+        })
 }
 
 /// Which place this is: its column and its level, in steps far smaller than
@@ -77,22 +95,20 @@ fn key(place: Vec3) -> IVec3 {
     IVec3::new(column.x, (place.y * 16.0).round() as i32, column.y)
 }
 
-/// The way of a creature of the sizes `form`, which `swims` or walks, from
-/// the place `start` to a place that `is_goal`, towards `goal`. Adds the
-/// places it went on from to `looked_at`.
+/// The way of `mover` from the place `start` to a place that `is_goal`,
+/// towards `goal`. Adds the places it went on from to `looked_at`.
 pub fn search<W: CreatureWorld>(
     squares: &Squares<W>,
-    (form, swims): (Form, bool),
+    mover: Mover,
     start: Vec3,
     goal: Vec3,
     is_goal: impl Fn(Vec3) -> bool,
     looked_at: &mut usize,
 ) -> Found {
-    let goal = column_of(goal);
     let mut nodes = vec![Node {
         place: start,
         cost: 0,
-        left: cost_left(start, goal),
+        left: cost_left(start, goal, mover.climbs),
         from: None,
         done: false,
     }];
@@ -128,17 +144,23 @@ pub fn search<W: CreatureWorld>(
         done += 1;
         *looked_at += 1;
         for (by, price) in STEPS {
-            let Some(next) = squares.step(form, swims, place, by) else {
+            let Some(next) = squares.next(mover, place, by) else {
                 continue;
             };
-            let level = if next.y == place.y { 0 } else { UP_OR_DOWN };
+            let level = if is_climb(place, next) {
+                climb_cost((next.y - place.y).abs())
+            } else if next.y == place.y {
+                0
+            } else {
+                UP_OR_DOWN
+            };
             let cost = cost + price + level;
             let index = *known.entry(key(next)).or_insert(nodes.len());
             if index == nodes.len() {
                 nodes.push(Node {
                     place: next,
                     cost,
-                    left: cost_left(next, goal),
+                    left: cost_left(next, goal, mover.climbs),
                     from: Some(at),
                     done: false,
                 });

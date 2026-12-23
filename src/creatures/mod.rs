@@ -8,7 +8,8 @@
 //! [`arrows`], and the cackler's blast in [`blast`].
 //!
 //! A creature walks where its [`Steering`] says, which follows the way to its
-//! [`ways::Goal`]; a hostile creature gets one when it is after a player
+//! [`ways::Goal`], a murkling's up walls too; a hostile creature gets one when
+//! it is after a player
 //! ([`hunting`]) and when it wanders ([`wandering`]), and a friendly one when it
 //! wanders and when it flees ([`fleeing`]); all others stand still.
 //!
@@ -320,9 +321,16 @@ pub(crate) fn move_bodies<W: CreatureWorld>(
         let swims = kind.is_some_and(|kind| kind.swims);
         let wet = squares_in(body.creature_box()).any(|pos| world.is_water(pos));
         let landed = body.tick(*steering, swims, wet, |pos| world.collision(pos));
-        let walked = (body.feet - body.before).with_y(0.0).length();
-        stride.tick(if landed || wet { walked } else { 0.0 });
-        let fallen = fall.follow(body.feet.y, landed, wet);
+        let moved = body.feet - body.before;
+        stride.tick(if body.climbing {
+            moved.length()
+        } else if landed || wet {
+            moved.with_y(0.0).length()
+        } else {
+            0.0
+        });
+        // One that climbs is held by the wall: it does not fall.
+        let fallen = fall.follow(body.feet.y, landed, wet || body.climbing);
         let amount = fall_damage(fallen);
         if amount > 0.0 {
             health.take(
