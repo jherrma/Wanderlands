@@ -257,7 +257,7 @@ The rules of this section are for hostile creatures.
 ## Rules
 
 - Creatures are part of the world: every creature, friendly, neutral and hostile, is saved with the world (`WORLD.md`). Hostile creatures still vanish as stated in Where creatures vanish. Arrows lying in the world are not saved (see Arrows).
-- A saved creature keeps its kind, its place, the way it faces, its health and, where they apply to it: whether it is young and how far it has grown; the wait before it can breed again; whether a sheep has its wool and how long until it grows back; how long until a chicken lays its next egg; whether it is tamed, by which player, and whether it sits; whether a horse is saddled.
+- A saved creature keeps its kind, its place, the way it faces, its health and, where they apply to it: whether it is young and how far it has grown; the wait before it can breed again; whether a sheep has its wool and how long until it grows back; how long until a chicken lays its next egg; whether it is tamed, by which player, and whether it sits; whether a horse is saddled; how long it still goes on burning (`FIRE.md`, `FLUIDS.md`).
 - Not kept: what a creature has noticed, is hunting or is angry at, a push it is under, how far a hostile creature has faded in daylight, its air under water and its short protection after damage. After a load it starts these anew. A creature that is dying when the world is saved is not saved and leaves no drops.
 - In multiplayer, the server decides where creatures appear, where they go, what they attack and how much they hurt (`MULTIPLAYER.md`). Every player sees the same creatures in the same places.
 - The same creatures behave the same way on every platform (`PLATFORMS.md`).
