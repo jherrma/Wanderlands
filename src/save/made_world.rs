@@ -378,7 +378,7 @@ pub(crate) mod tests {
         };
         let mut bytes = Vec::new();
         let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();
-        assert!(write_world(&mut bytes, &settings, &saved).is_ok());
+        assert!(write_world(&mut bytes, &settings, &saved, &Default::default()).is_ok());
         let loaded = open_world(Cursor::new(&bytes[..]))
             .ok()
             .and_then(|mut opened| opened.load_chunk(chunk));
@@ -428,7 +428,7 @@ pub(crate) mod tests {
         };
         let mut bytes = Vec::new();
         let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();
-        assert!(write_world(&mut bytes, &settings, &saved).is_ok());
+        assert!(write_world(&mut bytes, &settings, &saved, &Default::default()).is_ok());
         let loaded = open_world(Cursor::new(&bytes[..]))
             .ok()
             .and_then(|mut opened| opened.load_chunk(chunk));
@@ -494,7 +494,7 @@ pub(crate) mod tests {
         };
         let mut bytes = Vec::new();
         let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();
-        assert!(write_world(&mut bytes, &settings, &saved).is_ok());
+        assert!(write_world(&mut bytes, &settings, &saved, &Default::default()).is_ok());
         let loaded = open_world(Cursor::new(&bytes[..]))
             .ok()
             .and_then(|mut opened| opened.load_chunk(chunk));
@@ -550,7 +550,7 @@ pub(crate) mod tests {
         };
         let mut bytes = Vec::new();
         let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();
-        assert!(write_world(&mut bytes, &settings, &saved).is_ok());
+        assert!(write_world(&mut bytes, &settings, &saved, &Default::default()).is_ok());
         let loaded = open_world(Cursor::new(&bytes[..]))
             .ok()
             .and_then(|mut opened| opened.load_chunk(chunk));
@@ -616,7 +616,7 @@ pub(crate) mod tests {
         };
         let mut bytes = Vec::new();
         let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();
-        assert!(write_world(&mut bytes, &settings, &saved).is_ok());
+        assert!(write_world(&mut bytes, &settings, &saved, &Default::default()).is_ok());
         let loaded = open_world(Cursor::new(&bytes[..]))
             .ok()
             .and_then(|mut opened| opened.load_chunk(chunk));

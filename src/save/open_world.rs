@@ -17,6 +17,7 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
 use crate::combat::damage::Health;
+use crate::creatures::saved::CreaturesToSave;
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
 use crate::fluids::{FluidsFlow, SpreadingFluids};
@@ -32,6 +33,7 @@ use crate::world::streaming::{MadeWorld, chunk_of_feet};
 use crate::worldgen::WorldSeed;
 
 use super::chunk::ChunkSave;
+use super::creatures::SavedCreatures;
 use super::file::{SaveError, write_world};
 use super::last_played::note_played;
 use super::load::{ChunkStore, go_on_spreading};
@@ -159,16 +161,21 @@ pub enum Saved {
     File(PathBuf),
 }
 
-/// Saves the made chunks of `world` with `settings` to `file`. The save is
-/// put together in memory first, so a world that cannot be saved never
-/// touches the file, and the file is replaced only when all of it is
-/// written.
+/// Saves the made chunks of `world`, without creatures, with `settings` to
+/// `file`. The save is put together in memory first, so a world that cannot be
+/// saved never touches the file, and the file is replaced only when all of it
+/// is written.
 pub fn save_world_to(
     file: &std::path::Path,
     settings: &WorldSettings,
     world: &MadeWorld,
 ) -> Result<(), SaveWorldError> {
-    save_chunks_to(file, settings, &made_chunks(world))
+    save_chunks_to(
+        file,
+        settings,
+        &made_chunks(world),
+        &SavedCreatures::default(),
+    )
 }
 
 /// Every made chunk of `world`, copied for a save.
@@ -181,15 +188,16 @@ fn made_chunks(world: &MadeWorld) -> Vec<ChunkSave> {
         .collect()
 }
 
-/// Saves `chunks` with `settings` to `file`, replacing the file only when
-/// all of the save is put together and written.
+/// Saves `chunks` and `creatures` with `settings` to `file`, replacing the file
+/// only when all of the save is put together and written.
 pub fn save_chunks_to(
     file: &std::path::Path,
     settings: &WorldSettings,
     chunks: &[ChunkSave],
+    creatures: &SavedCreatures,
 ) -> Result<(), SaveWorldError> {
     let mut bytes = Vec::new();
-    write_world(&mut bytes, settings, chunks).map_err(SaveWorldError::Format)?;
+    write_world(&mut bytes, settings, chunks, creatures).map_err(SaveWorldError::Format)?;
     write_replacing(file, |out| out.write_all(&bytes)).map_err(SaveWorldError::Write)
 }
 
@@ -205,6 +213,7 @@ pub struct WorldSaver<'w, 's> {
     mode: Option<Res<'w, GameMode>>,
     inventory: Option<Res<'w, Inventory>>,
     players: Query<'w, 's, SavedPlayer>,
+    creatures: CreaturesToSave<'w, 's>,
 }
 
 /// What a save reads of the player: the body, and the health, hunger, air and
@@ -224,15 +233,15 @@ type SavedPlayer = (
 #[derive(Debug)]
 pub struct SaveJob {
     /// Where the save goes and what it holds.
-    target: (PathBuf, WorldSettings, Vec<ChunkSave>),
+    target: (PathBuf, WorldSettings, Vec<ChunkSave>, SavedCreatures),
 }
 
 impl SaveJob {
     /// Packs the save and writes it to the world's file, replacing the file
     /// only when all of it is written.
     pub fn write(self) -> Result<Saved, SaveWorldError> {
-        let (file, settings, chunks) = self.target;
-        save_chunks_to(&file, &settings, &chunks)?;
+        let (file, settings, chunks, creatures) = self.target;
+        save_chunks_to(&file, &settings, &chunks, &creatures)?;
         Ok(Saved::File(file))
     }
 }
@@ -299,7 +308,7 @@ impl WorldSaver<'_, '_> {
             None => made_chunks(world),
         };
         Ok(SaveJob {
-            target: (file, settings, chunks),
+            target: (file, settings, chunks, self.creatures.snapshot()),
         })
     }
 }
@@ -381,6 +390,7 @@ fn forget_open_world(mut commands: Commands) {
     commands.remove_resource::<OpenWorld>();
     commands.remove_resource::<UnsavedWorld>();
     commands.remove_resource::<ChunkStore>();
+    commands.remove_resource::<SavedCreatures>();
 }
 
 #[cfg(test)]

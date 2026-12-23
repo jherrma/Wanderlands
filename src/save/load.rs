@@ -37,6 +37,7 @@ use crate::world::streaming::MadeWorld;
 use crate::worldgen::WorldSeed;
 
 use super::chunk::{ChunkSave, LocalPlace, PlacedChest, PlacedFurnace, SpreadingFluid};
+use super::creatures::SavedCreatures;
 use super::file::{Damage, LoadedChunk, OpenError, OpenedWorld, open_world};
 use super::made_world::{capture_chunk, restore_chunk};
 use super::metadata::Metadata;
@@ -477,6 +478,7 @@ pub struct OpeningWorld {
     open: OpenWorld,
     world: MadeWorld,
     store: ChunkStore,
+    creatures: SavedCreatures,
 }
 
 impl OpeningWorld {
@@ -495,6 +497,7 @@ impl OpeningWorld {
             difficulty: settings.difficulty,
             time_of_day: settings.time_of_day,
         };
+        let creatures = opened.creatures().clone();
         let store = ChunkStore {
             seed: Some(settings.seed),
             pending: opened.chunks().into_iter().collect(),
@@ -507,6 +510,7 @@ impl OpeningWorld {
             open,
             world: MadeWorld::new(settings.seed),
             store,
+            creatures,
             metadata,
         })
     }
@@ -532,8 +536,9 @@ impl OpeningWorld {
 
     /// Puts the world into the game and starts play in it: its name, seed,
     /// time of day, difficulty and game mode, the player where the save
-    /// says, and its chunks. The chunk the player was in is loaded first,
-    /// before play starts; every other chunk is read as it is made.
+    /// says, its creatures and its chunks. The chunk the player was in is
+    /// loaded first, before play starts; every other chunk is read as it is
+    /// made.
     pub fn enter(mut self, world: &mut World) {
         let settings = &self.metadata.settings;
         let player_chunk = settings.player_chunk;
@@ -560,6 +565,7 @@ impl OpeningWorld {
         world.insert_resource(self.metadata.settings.game_mode);
         world.insert_resource(self.world);
         world.insert_resource(self.store);
+        world.insert_resource(self.creatures);
         if let Some(mut next) = world.get_resource_mut::<NextState<AppState>>() {
             next.set(AppState::InGame);
         }
@@ -577,12 +583,14 @@ pub fn open_saved_world(folder: &DataFolder, id: WorldId) -> Result<OpeningWorld
 mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
 
     use bevy::ecs::system::RunSystemOnce;
     use bevy::state::app::StatesPlugin;
 
     use super::*;
     use crate::combat::damage::Health;
+    use crate::creatures::saved::CreaturesToSave;
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
     use crate::player::hunger::PlayerHunger;
@@ -590,6 +598,7 @@ mod tests {
     use crate::player::poisoning::Poisoning;
     use crate::save::chunk::tests::sample_chunk;
     use crate::save::compress::compress;
+    use crate::save::creatures::tests::some_creatures;
     use crate::save::file::{INDEX_ENTRY, METADATA_ENTRY, chunk_entry, write_world};
     use crate::save::metadata::WorldSettings;
     use crate::save::open_world::{SavePlugin, Saved, WorldSaver};
@@ -777,6 +786,78 @@ mod tests {
             app.world().get_resource::<GameMode>(),
             Some(&GameMode::Creative)
         );
+    }
+
+    /// Every creature that a save made now holds, each with its numbers to the
+    /// bit, in a fixed order.
+    fn creatures_to_save(app: &mut App) -> Vec<(String, bool, [u32; 5])> {
+        let saved = app
+            .world_mut()
+            .run_system_once(|creatures: CreaturesToSave| creatures.snapshot())
+            .unwrap_or_default();
+        let mut creatures: Vec<_> = saved
+            .creatures
+            .into_iter()
+            .map(|c| {
+                let numbers = [c.feet.x, c.feet.y, c.feet.z, c.yaw, c.health];
+                (c.kind, c.young, numbers.map(f32::to_bits))
+            })
+            .collect();
+        creatures.sort();
+        creatures
+    }
+
+    #[test]
+    fn a_world_with_creatures_of_each_kind_brings_each_back_unchanged() {
+        // specification/MOBS.md, Rules: the kind, the place, the way it faces,
+        // the health and whether it is young; a dying creature is not saved.
+        use crate::creatures::kinds::{COW, KINDS};
+        use crate::creatures::{Creature, CreatureLifePlugin, CreaturesPlugin, creature};
+        use bevy::time::TimeUpdateStrategy;
+
+        let (folder, _scratch) = scratch();
+        let mut app = app(&folder);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO))
+            .add_plugins((CreaturesPlugin, CreatureLifePlugin::<MadeWorld>::default()));
+        enter_new_world(&mut app, IVec2::ZERO);
+        let mut put = 0;
+        for (i, kind) in KINDS.iter().enumerate() {
+            for young in [false, true] {
+                if young && kind.young.is_none() {
+                    continue;
+                }
+                // The odd ones stand far away, in land that is not loaded.
+                let far = if i % 2 == 0 { 0.1 } else { 5000.3 };
+                let feet = Vec3::new(far - i as f32, 90.0 + i as f32 / 3.0, -far);
+                app.world_mut()
+                    .spawn(creature(kind, young, feet, i as f32 - 2.7))
+                    .insert(Health::of(kind.health - 1.3));
+                put += 1;
+            }
+        }
+        let unknown = some_creatures().creatures.split_off(1);
+        app.insert_resource(SavedCreatures {
+            creatures: unknown.clone(),
+            settled: Vec::new(),
+        });
+        let before = creatures_to_save(&mut app);
+        assert_eq!(before.len(), put + unknown.len());
+        // No tick passes before the save, so it is still in the world.
+        app.world_mut()
+            .spawn(creature(&COW, false, Vec3::new(3.0, 99.0, 3.0), 0.0))
+            .insert(Health::of(0.0));
+        assert_eq!(creatures_to_save(&mut app), before, "the dying one is not");
+        save(&mut app);
+
+        leave_and_reopen(&mut app, &folder);
+        assert_eq!(creatures_to_save(&mut app), before);
+        let mut living = app.world_mut().query::<&Creature>();
+        assert_eq!(
+            living.iter(app.world()).count(),
+            put,
+            "all but the unknown one are in the world"
+        );
+        assert!(app.world().resource::<ChunkStore>().damage().is_empty());
     }
 
     /// The items lying in the made world: kind, count and place to the bit,
@@ -996,7 +1077,7 @@ mod tests {
             vitals: None,
         };
         let mut bytes = Vec::new();
-        assert!(write_world(&mut bytes, &settings, chunks).is_ok());
+        assert!(write_world(&mut bytes, &settings, chunks, &Default::default()).is_ok());
         let file = folder.world_file(&id).unwrap_or_default();
         assert!(std::fs::write(file, bytes).is_ok());
     }

@@ -158,7 +158,7 @@ pub(crate) mod scratch {
                 vitals: None,
             };
             let mut bytes = Vec::new();
-            write_world(&mut bytes, &settings, &[]).ok()?;
+            write_world(&mut bytes, &settings, &[], &Default::default()).ok()?;
             let file = self.0.world_file(&id)?;
             std::fs::write(&file, bytes).ok()?;
             let file = std::fs::File::options().write(true).open(file).ok()?;

@@ -6,10 +6,9 @@
 //! first time and near a player as time passes. Hostile creatures come one at
 //! a time, in the dark around a player, up to the limit of the difficulty.
 //!
-//! Creatures are not saved yet (issue #76), so the land counts as made for
-//! the first time again whenever the player enters the world: it has its
-//! creatures afresh. Within one stay each chunk gets its creatures once,
-//! however often it is unloaded and loaded again.
+//! Each chunk gets its creatures once, however often it is unloaded and
+//! loaded again: which ones had theirs is saved with the world. A world saved
+//! before creatures were gets them when it is next entered.
 
 use std::cell::Cell;
 use std::collections::HashSet;
@@ -88,6 +87,20 @@ pub struct Appearing {
     waited: u32,
     /// How many chunks may still be tried for the new group now due.
     tries: u32,
+}
+
+impl Appearing {
+    /// The chunks that had their chance of a group, row by row.
+    pub(super) fn settled(&self) -> Vec<IVec2> {
+        let mut settled: Vec<IVec2> = self.settled.iter().copied().collect();
+        settled.sort_by_key(|chunk| (chunk.y, chunk.x));
+        settled
+    }
+
+    /// `chunks` had their chance of a group before the world was saved.
+    pub(super) fn settle(&mut self, chunks: impl IntoIterator<Item = IVec2>) {
+        self.settled.extend(chunks);
+    }
 }
 
 thread_local! {
