@@ -20,6 +20,18 @@ pub const PUSH_BACK: f32 = 1.0;
 /// it. Straight above or below what hit it, it is pushed the way that looks.
 pub fn pushed_back(
     feet: Vec3,
+    size: (f32, f32),
+    from: Vec3,
+    yaw: f32,
+    collision: impl Fn(IVec3) -> Collision,
+) -> Vec3 {
+    pushed_by(PUSH_BACK, feet, size, from, yaw, collision)
+}
+
+/// [`pushed_back`] by `distance` blocks.
+pub fn pushed_by(
+    distance: f32,
+    feet: Vec3,
     (width, height): (f32, f32),
     from: Vec3,
     yaw: f32,
@@ -30,7 +42,7 @@ pub fn pushed_back(
         let (sin, cos) = ops::sin_cos(yaw);
         Vec2::new(-sin, -cos)
     });
-    move_across(feet, width, height, away * PUSH_BACK, collision)
+    move_across(feet, width, height, away * distance, collision)
 }
 
 #[cfg(test)]

@@ -120,6 +120,12 @@ pub fn arrow(
 }
 
 impl Arrow {
+    /// Whether it no longer flies: it sticks in a block or lies as an item
+    /// does.
+    pub(super) fn has_landed(&self) -> bool {
+        !matches!(self.state, State::Flying { .. })
+    }
+
     /// Lets it fall to the ground from where it is.
     fn let_fall(&mut self) {
         self.direction = self
@@ -226,7 +232,7 @@ fn first_block(
 }
 
 /// The player's body as a box.
-fn body_box(body: &Body) -> CreatureBox {
+pub(super) fn body_box(body: &Body) -> CreatureBox {
     let half = Vec3::new(WIDTH / 2.0, 0.0, WIDTH / 2.0);
     CreatureBox {
         min: body.feet - half,

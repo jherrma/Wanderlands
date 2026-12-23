@@ -5,7 +5,7 @@
 //! [`appearing`], and hostile ones vanish by those of [`vanishing`]. How they
 //! are hurt, heal and die is in [`health`], and what they leave in [`drops`].
 //! All of them are saved with the world ([`saved`]). The arrows they shoot are in
-//! [`arrows`].
+//! [`arrows`], and the cackler's blast in [`blast`].
 //!
 //! A creature walks where its [`Steering`] says, which follows the way to its
 //! [`ways::Goal`]; a hostile creature that is after a player gets one
@@ -20,6 +20,7 @@
 mod apart;
 pub mod appearing;
 pub mod arrows;
+pub mod blast;
 pub mod body;
 pub mod draws;
 pub mod drops;

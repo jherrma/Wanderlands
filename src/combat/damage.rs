@@ -11,7 +11,8 @@
 //!
 //! Not here yet: how the player shows a hurt.
 //! Difficulty changes only hostile and starving damage: how an arrow follows
-//! it is in [`crate::creatures::arrows`], and how starving does in
+//! it is in [`crate::creatures::arrows`], how the cackler's blast does in
+//! [`crate::creatures::blast`], and how starving does in
 //! [`crate::player::hunger`].
 
 use bevy::prelude::*;
@@ -38,7 +39,8 @@ pub struct Health {
 /// of damage). Only the sources the game has so far.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
-    /// A hit: the player hitting a creature, or an arrow hitting the player.
+    /// A hit: the player hitting a creature, an arrow hitting the player, or
+    /// the cackler's blast hurting either.
     Hit,
     /// A falling block that landed on the player, and staying inside it
     /// (`specification/FALLING-BLOCKS.md`, The player and falling blocks).

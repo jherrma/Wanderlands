@@ -19,6 +19,7 @@ use crate::blocks::crop_growth::CropGrowthPlugin;
 use crate::blocks::furnace_work::FurnaceWorkPlugin;
 use crate::blocks::leaf_decay::LeafDecayPlugin;
 use crate::creatures::CreatureLifePlugin;
+use crate::creatures::blast::BlastPlugin;
 use crate::falling::FallingPlugin;
 use crate::fluids::FluidsPlugin;
 use crate::hud::block_highlight::BlockHighlightPlugin;
@@ -60,6 +61,7 @@ impl Plugin for WorldPlugin {
         ))
         .add_plugins(FurnaceWorkPlugin::<MadeWorld>::default())
         .add_plugins(CreatureLifePlugin::<MadeWorld>::default())
+        .add_plugins(BlastPlugin::<MadeWorld>::default())
         .add_plugins(CreatureSoundsPlugin::<MadeWorld>::default())
         .add_plugins(CropGrowthPlugin::<MadeWorld>::default())
         .add_plugins(DebugOverlayPlugin::<MadeWorld>::default());
