@@ -173,14 +173,14 @@ mod tests {
     use crate::modes::GameMode;
     use crate::save::OpenWorld;
 
-    /// The friendly kinds whose speeds the game spec gives, with how fast they
-    /// wander and flee (`game-mechanics/CREATURES.md`, Friendly creatures and
-    /// wolves, Moving).
+    /// The friendly kinds with how fast they wander and flee
+    /// (`game-mechanics/CREATURES.md`, Friendly creatures and wolves, Moving).
     fn friendly() -> impl Iterator<Item = (&'static CreatureKind, f32, f32)> {
         KINDS.iter().filter_map(|kind| {
             let (wanders, flees) = match kind.id.rsplit(':').next()? {
                 "cow" | "sheep" | "chicken" => (1.0, 3.0),
                 "pig" => (1.0, 3.5),
+                "horse" => (1.2, 8.0),
                 "fish" => (2.0, 4.0),
                 _ => return None,
             };
