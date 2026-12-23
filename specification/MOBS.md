@@ -146,7 +146,7 @@ origin: original.
 
 ## Pointing at a creature
 
-- The creature that the crosshair points at, within the reach for hitting (`PLAYER.md`), is highlighted in the same way as a block (`CONTROLS.md`), so the player can see which creature an action will reach.
+- The creature that the crosshair points at, within the reach for hitting (`PLAYER.md`), is highlighted in the same way as a block (`CONTROLS.md`), so the player can see which creature an action will reach. The crosshair can point at any part of a creature's body that is seen, its head and tail included (`game-mechanics/CREATURES.md`, Creatures: hit boxes).
 - The player uses an item on a creature with the right mouse button while pointing at it (`CONTROLS.md`): feeding wheat or wheat seeds, giving bones to a wolf, making a tamed wolf sit or stand up again, and taking wool with scissors.
 
 ## Following wheat
