@@ -1473,6 +1473,8 @@ pub(super) const BUILT_IN_SOUNDS: &[(&str, &[u8])] = sounds!(
     "cackler_death_1",
     "cackler_hurt_1",
     "cackler_hurt_2",
+    "cackler_laugh_1",
+    "cackler_laugh_2",
     "chicken_call_1",
     "chicken_call_2",
     "chicken_call_3",

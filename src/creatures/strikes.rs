@@ -5,7 +5,7 @@
 //! unless the player got out of reach or behind a block.
 //!
 //! The gloomer and the murkling strike. The archer shoots (issue #256) and the
-//! cackler blows itself up (issue #891). Not here yet: the wolf's bite and
+//! cackler blows itself up ([`super::cackling`]). Not here yet: the wolf's bite and
 //! fighting a tamed wolf (issue #60), and the murkling's leap (issue #254).
 
 use bevy::prelude::*;

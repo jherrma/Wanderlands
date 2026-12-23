@@ -3,7 +3,8 @@
 //! and then, and the steps and landings of creatures on the blocks they walk
 //! on. The sounds of being hurt and of dying are written by
 //! [`crate::creatures::health`], those of striking by
-//! [`crate::creatures::strikes`].
+//! [`crate::creatures::strikes`], and the cackler's laugh by
+//! [`crate::creatures::cackling`].
 
 use std::marker::PhantomData;
 
@@ -16,7 +17,7 @@ use crate::creatures::body::CreatureBody;
 use crate::creatures::draws::CreatureDraws;
 use crate::creatures::ground::CreatureWorld;
 use crate::creatures::health::Living;
-use crate::creatures::kinds::{KINDS, kind};
+use crate::creatures::kinds::{CACKLER, KINDS, kind};
 use crate::creatures::{Asleep, Creature, move_bodies};
 use crate::tick::TICKS_PER_SECOND;
 
@@ -35,15 +36,18 @@ pub enum CreatureEvent {
     Death,
     /// It strikes up close; only of the kinds that do.
     Strike,
+    /// The cackler laughs before its blast.
+    Laugh,
 }
 
 impl CreatureEvent {
     /// Every event that makes a creature sound.
-    pub const ALL: [CreatureEvent; 4] = [
+    pub const ALL: [CreatureEvent; 5] = [
         CreatureEvent::Call,
         CreatureEvent::Hurt,
         CreatureEvent::Death,
         CreatureEvent::Strike,
+        CreatureEvent::Laugh,
     ];
 
     /// How many variants each kind has of it (`game-mechanics/SOUND.md`,
@@ -51,7 +55,7 @@ impl CreatureEvent {
     pub fn variants(self) -> u32 {
         match self {
             CreatureEvent::Call => 3,
-            CreatureEvent::Hurt | CreatureEvent::Strike => 2,
+            CreatureEvent::Hurt | CreatureEvent::Strike | CreatureEvent::Laugh => 2,
             CreatureEvent::Death => 1,
         }
     }
@@ -62,7 +66,7 @@ impl CreatureEvent {
         match self {
             CreatureEvent::Call => -8.0,
             CreatureEvent::Strike => -6.0,
-            CreatureEvent::Hurt | CreatureEvent::Death => -4.0,
+            CreatureEvent::Hurt | CreatureEvent::Death | CreatureEvent::Laugh => -4.0,
         }
     }
 
@@ -74,6 +78,7 @@ impl CreatureEvent {
             CreatureEvent::Hurt => "hurt",
             CreatureEvent::Death => "death",
             CreatureEvent::Strike => "strike",
+            CreatureEvent::Laugh => "laugh",
         };
         let kind = kind.rsplit(':').next().unwrap_or(kind);
         format!("wanderlands:sound/creature/{kind}_{event}_{variant}")
@@ -94,8 +99,11 @@ impl CreatureSound {
     /// Every sound of every kind.
     pub fn all() -> impl Iterator<Item = (&'static str, CreatureEvent)> {
         KINDS.iter().flat_map(|kind| {
-            let makes =
-                |event: &CreatureEvent| *event != CreatureEvent::Strike || kind.strikes.is_some();
+            let makes = |event: &CreatureEvent| match event {
+                CreatureEvent::Strike => kind.strikes.is_some(),
+                CreatureEvent::Laugh => kind.id == CACKLER.id,
+                _ => true,
+            };
             let events = CreatureEvent::ALL.into_iter().filter(makes);
             events.map(|event| (kind.id, event)).collect::<Vec<_>>()
         })
@@ -195,7 +203,8 @@ mod tests {
     fn every_kind_has_its_own_sound_as_long_as_the_spec_says() {
         // specification/SOUND.md, Creatures; game-mechanics/SOUND.md, Loudness
         // and length: now and then 0.3 to 1.2 s, hurt 0.2 to 0.5 s, death
-        // 0.4 to 1 s, strike 0.2 to 0.4 s.
+        // 0.4 to 1 s, strike 0.2 to 0.4 s, and the laugh as long as the 1.5 s
+        // of game-mechanics/CREATURES.md, The cackler's blast.
         let mut sources = Assets::default();
         let bank = SoundBank::load(&AssetLookup::default(), &mut sources);
         let mut heard = std::collections::HashSet::new();
@@ -205,6 +214,7 @@ mod tests {
                 CreatureEvent::Hurt => (0.2, 0.5),
                 CreatureEvent::Death => (0.4, 1.0),
                 CreatureEvent::Strike => (0.2, 0.4),
+                CreatureEvent::Laugh => (1.4, 1.5),
             };
             for variant in 1..=event.variants() {
                 let name = event.name(kind, variant);
