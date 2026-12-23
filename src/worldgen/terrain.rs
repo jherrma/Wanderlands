@@ -28,7 +28,7 @@ use super::tuning::Tuning;
 /// The dirt id (`game-mechanics/BLOCKS.md`, Ids).
 const DIRT_ID: &str = "wanderlands:block:dirt";
 /// The sand id (`game-mechanics/BLOCKS.md`, Ids).
-const SAND_ID: &str = "wanderlands:block:sand";
+pub const SAND_ID: &str = "wanderlands:block:sand";
 /// The gravel id (`game-mechanics/BLOCKS.md`, Ids).
 const GRAVEL_ID: &str = "wanderlands:block:gravel";
 

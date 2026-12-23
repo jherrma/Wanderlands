@@ -1,6 +1,8 @@
 //! The creature kinds the game knows (`specification/MOBS.md`, The MVP
 //! creatures), with their health, sizes and hit boxes
-//! (`game-mechanics/CREATURES.md`).
+//! (`game-mechanics/CREATURES.md`) and the biomes they live in.
+
+use crate::worldgen::Biome;
 
 /// How a creature kind stands to the player (`specification/MOBS.md`, Kinds
 /// of creature).
@@ -43,6 +45,9 @@ pub struct CreatureKind {
     /// Whether it is a creature of the water, which swims, and not of the
     /// land.
     pub swims: bool,
+    /// The biomes it appears in, by daylight in a group (`specification/MOBS.md`,
+    /// The MVP creatures); none for a hostile kind, which is tied to no place.
+    pub home: &'static [Biome],
     /// Its health when it appears, its maximum, in points. The game spec
     /// gives one number for each kind, so a young one has it too.
     pub health: f32,
@@ -75,11 +80,18 @@ const fn form(model: &'static str, (width, height): (f32, f32), hit: [f32; 3]) -
 }
 
 /// A kind of the land that has no young.
-const fn without_young(id: &'static str, nature: Nature, health: f32, grown: Form) -> CreatureKind {
+const fn without_young(
+    id: &'static str,
+    nature: Nature,
+    home: &'static [Biome],
+    health: f32,
+    grown: Form,
+) -> CreatureKind {
     CreatureKind {
         id,
         nature,
         swims: false,
+        home,
         health,
         grown,
         young: None,
@@ -87,11 +99,18 @@ const fn without_young(id: &'static str, nature: Nature, health: f32, grown: For
 }
 
 /// A friendly kind of the land.
-const fn animal(id: &'static str, health: f32, grown: Form, young: Form) -> CreatureKind {
+const fn animal(
+    id: &'static str,
+    home: &'static [Biome],
+    health: f32,
+    grown: Form,
+    young: Form,
+) -> CreatureKind {
     CreatureKind {
         id,
         nature: Nature::Friendly,
         swims: false,
+        home,
         health,
         grown,
         young: Some(young),
@@ -100,6 +119,7 @@ const fn animal(id: &'static str, health: f32, grown: Form, young: Form) -> Crea
 
 pub const COW: CreatureKind = animal(
     "wanderlands:creature:cow",
+    &[Biome::Plains, Biome::Forest],
     10.0,
     form(
         "wanderlands:model/creature/cow",
@@ -115,6 +135,7 @@ pub const COW: CreatureKind = animal(
 
 pub const PIG: CreatureKind = animal(
     "wanderlands:creature:pig",
+    &[Biome::Plains, Biome::Forest],
     10.0,
     form(
         "wanderlands:model/creature/pig",
@@ -130,6 +151,7 @@ pub const PIG: CreatureKind = animal(
 
 pub const SHEEP: CreatureKind = animal(
     "wanderlands:creature:sheep",
+    &[Biome::Plains, Biome::Mountains],
     8.0,
     form(
         "wanderlands:model/creature/sheep",
@@ -145,6 +167,7 @@ pub const SHEEP: CreatureKind = animal(
 
 pub const CHICKEN: CreatureKind = animal(
     "wanderlands:creature:chicken",
+    &[Biome::Plains, Biome::Forest],
     4.0,
     form(
         "wanderlands:model/creature/chicken",
@@ -160,6 +183,7 @@ pub const CHICKEN: CreatureKind = animal(
 
 pub const HORSE: CreatureKind = animal(
     "wanderlands:creature:horse",
+    &[Biome::Plains],
     20.0,
     form(
         "wanderlands:model/creature/horse",
@@ -177,6 +201,7 @@ pub const FISH: CreatureKind = CreatureKind {
     swims: true,
     ..animal(
         "wanderlands:creature:fish",
+        &[Biome::Ocean],
         4.0,
         form(
             "wanderlands:model/creature/fish",
@@ -194,6 +219,7 @@ pub const FISH: CreatureKind = CreatureKind {
 pub const WOLF: CreatureKind = without_young(
     "wanderlands:creature:wolf",
     Nature::Neutral,
+    &[Biome::Forest, Biome::Mountains],
     8.0,
     form(
         "wanderlands:model/creature/wolf",
@@ -205,6 +231,7 @@ pub const WOLF: CreatureKind = without_young(
 pub const GLOOMER: CreatureKind = without_young(
     "wanderlands:creature:gloomer",
     Nature::Hostile,
+    &[],
     20.0,
     form(
         "wanderlands:model/creature/gloomer",
@@ -219,6 +246,7 @@ pub const GLOOMER: CreatureKind = without_young(
 pub const MURKLING: CreatureKind = without_young(
     "wanderlands:creature:murkling",
     Nature::Hostile,
+    &[],
     12.0,
     form(
         "wanderlands:model/creature/murkling",
@@ -230,6 +258,7 @@ pub const MURKLING: CreatureKind = without_young(
 pub const ARCHER: CreatureKind = without_young(
     "wanderlands:creature:archer",
     Nature::Hostile,
+    &[],
     16.0,
     form(
         "wanderlands:model/creature/archer",
@@ -241,6 +270,7 @@ pub const ARCHER: CreatureKind = without_young(
 pub const CACKLER: CreatureKind = without_young(
     "wanderlands:creature:cackler",
     Nature::Hostile,
+    &[],
     16.0,
     form(
         "wanderlands:model/creature/cackler",
@@ -259,6 +289,7 @@ pub const KINDS: &[CreatureKind] = &[
 pub const TEST_CUBE: CreatureKind = without_young(
     "test:creature:cube",
     Nature::Friendly,
+    &[],
     3.0,
     form("test:model/creature/cube", (1.0, 1.0), [1.0, 1.0, 1.0]),
 );

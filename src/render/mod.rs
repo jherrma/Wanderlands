@@ -52,9 +52,10 @@ impl Plugin for RenderPlugin {
             .add_systems(
                 Update,
                 (
-                    creatures::undress_sleepers,
+                    creatures::undress,
                     creatures::follow_bodies,
                     creatures::dress_creatures,
+                    creatures::fade,
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame)),

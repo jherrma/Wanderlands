@@ -9,10 +9,13 @@ use std::fmt;
 
 use bevy::prelude::*;
 
+use super::appearing::difficulty_of;
 use super::body::has_room;
 use super::ground::CreatureWorld;
-use super::kinds::kind;
+use super::kinds::{Nature, kind};
 use super::{CreatureBundle, creature};
+use crate::difficulty::Difficulty;
+use crate::save::OpenWorld;
 
 /// The command: puts a creature into the world.
 #[derive(Message, Debug, Clone, PartialEq)]
@@ -35,6 +38,8 @@ pub enum SummonError {
     NoYoung,
     /// The place or the direction is no number, or the place is not loaded.
     NoPlace,
+    /// A hostile creature on peaceful, where there is none.
+    Peaceful,
     /// Blocks take up the room it needs.
     NoRoom,
 }
@@ -45,19 +50,24 @@ impl fmt::Display for SummonError {
             SummonError::UnknownKind => "no such creature kind",
             SummonError::NoYoung => "this kind has no young",
             SummonError::NoPlace => "the place is not in the loaded world",
+            SummonError::Peaceful => "there are no hostile creatures on peaceful",
             SummonError::NoRoom => "there is no room for it",
         })
     }
 }
 
-/// The creature the command `wanted` puts into `world`.
+/// The creature the command `wanted` puts into `world` on `difficulty`.
 pub fn summoned(
     wanted: &SummonCreature,
     world: &impl CreatureWorld,
+    difficulty: Difficulty,
 ) -> Result<CreatureBundle, SummonError> {
     let kind = kind(&wanted.kind).ok_or(SummonError::UnknownKind)?;
     if wanted.young && kind.young.is_none() {
         return Err(SummonError::NoYoung);
+    }
+    if kind.nature == Nature::Hostile && difficulty == Difficulty::Peaceful {
+        return Err(SummonError::Peaceful);
     }
     let there = wanted.feet.is_finite() && wanted.yaw.is_finite();
     if !there || !world.is_loaded(wanted.feet.floor().as_ivec3()) {
@@ -75,9 +85,11 @@ pub(super) fn summon<W: CreatureWorld>(
     mut commands: Commands,
     mut wanted: MessageReader<SummonCreature>,
     world: Res<W>,
+    open: Option<Res<OpenWorld>>,
 ) {
+    let difficulty = difficulty_of(open.as_deref());
     for wanted in wanted.read() {
-        match summoned(wanted, &*world) {
+        match summoned(wanted, &*world, difficulty) {
             Ok(creature) => {
                 commands.spawn(creature);
             }
@@ -104,13 +116,19 @@ mod tests {
     fn a_command_no_creature_can_come_of_is_refused_with_its_reason() {
         let world = Meadow::default();
         let good = cow_at(Vec3::new(0.5, 65.0, 0.5));
-        let refused = |wanted: SummonCreature| summoned(&wanted, &world).err();
+        let refused =
+            |wanted: SummonCreature| summoned(&wanted, &world, Difficulty::Peaceful).err();
         assert_eq!(refused(good.clone()), None);
         let unknown = SummonCreature {
             kind: "wanderlands:creature:dragon".to_owned(),
             ..good.clone()
         };
         assert_eq!(refused(unknown), Some(SummonError::UnknownKind));
+        let gloomer = SummonCreature {
+            kind: "wanderlands:creature:gloomer".to_owned(),
+            ..good.clone()
+        };
+        assert_eq!(refused(gloomer), Some(SummonError::Peaceful));
         let young_wolf = SummonCreature {
             kind: "wanderlands:creature:wolf".to_owned(),
             young: true,
