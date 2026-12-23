@@ -290,6 +290,10 @@ impl Ground for ShownWorld {
             .then(|| self.fluid_level(pos).unwrap_or(STILL))
     }
 
+    fn is_lava(&self, pos: IVec3) -> bool {
+        ShownWorld::block_id(self, pos) == Some(LAVA_ID)
+    }
+
     fn is_still_fluid(&self, pos: IVec3) -> bool {
         ShownWorld::block_id(self, pos).is_some_and(is_fluid)
             && ShownWorld::fluid_level(self, pos).is_none_or(|level| level == STILL)

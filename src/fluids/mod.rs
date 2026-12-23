@@ -1,8 +1,8 @@
 //! Fluids: still and flowing water and lava, how they spread and dry up,
 //! what water sweeps away, where lava meets water, and the fires lava
 //! starts (`specification/FLUIDS.md`; `game-mechanics/FLUIDS.md`, Water,
-//! Lava). Lava hurting the player (#228) and moving in water or lava (#214)
-//! are not here.
+//! Lava). Lava hurting who touches it is in [`crate::combat::burning`];
+//! moving in lava (#214) is not here yet.
 //!
 //! The fluids area does not know which world it works in: the world area
 //! implements [`FluidWorld`] for the world it shows and adds

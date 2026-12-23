@@ -1,8 +1,9 @@
 //! Creatures are saved with the world and come back with it
 //! (`specification/MOBS.md`, Rules): each with its kind, its place, the way it
 //! faces, its health and whether it is young. Everything else about it starts
-//! anew: a fall, its air, its short protection after damage, how long it was left alone
-//! and how far it has faded.
+//! anew: a fall, its air, its short protection after damage, how long it was
+//! left alone and how far it has faded. It no longer burns either; the
+//! specification does not name burning among what is kept.
 //!
 //! Not here yet, because creatures do not have it yet: how far a young one has
 //! grown, the wait before it breeds again, a sheep's wool, a chicken's next

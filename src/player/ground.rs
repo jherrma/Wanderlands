@@ -99,6 +99,12 @@ pub trait Ground: Resource {
     fn water_level(&self, pos: IVec3) -> Option<u8> {
         self.is_water(pos).then_some(crate::fluids::water::STILL)
     }
+    /// Whether the block at `pos` holds lava, which hurts whoever touches it
+    /// (`specification/FLUIDS.md`, Lava). A world that knows no lava has
+    /// none, which is the default.
+    fn is_lava(&self, _pos: IVec3) -> bool {
+        false
+    }
     /// Whether the block at `pos` is still water or still lava, which an empty
     /// bucket points at and is filled from (`specification/FLUIDS.md`,
     /// Buckets). A world that knows no lava has still water only.

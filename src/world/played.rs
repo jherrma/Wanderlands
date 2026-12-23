@@ -116,6 +116,10 @@ impl Ground for MadeWorld {
             .then(|| MadeWorld::fluid_level(self, pos).unwrap_or(STILL))
     }
 
+    fn is_lava(&self, pos: IVec3) -> bool {
+        self.block_id(pos) == Some(LAVA_ID)
+    }
+
     fn is_still_fluid(&self, pos: IVec3) -> bool {
         self.block_id(pos).is_some_and(is_fluid)
             && MadeWorld::fluid_level(self, pos).is_none_or(|level| level == STILL)
@@ -692,6 +696,23 @@ mod tests {
         }
         assert!(world.replace(pos, Some(STONE_ID), None));
         assert!(!world.is_still_fluid(pos), "stone is no fluid");
+    }
+
+    // specification/FLUIDS.md, Lava: still and flowing lava alike are lava
+    // to whoever touches them; water and empty places are not.
+    #[test]
+    fn still_and_flowing_lava_are_lava_to_the_player() {
+        let mut world = world();
+        let pos = world.start_feet().floor().as_ivec3() + IVec3::Y * 20;
+        assert!(!world.is_lava(pos), "an empty place");
+        for (id, level, lava) in [
+            (LAVA_ID, None, true),
+            (LAVA_ID, Some(4), true),
+            (WATER_ID, None, false),
+        ] {
+            assert!(world.replace(pos, Some(id), level));
+            assert_eq!(world.is_lava(pos), lava, "{id} {level:?}");
+        }
     }
 
     // specification/ITEMS.md, What an item is: the item a broken log drops

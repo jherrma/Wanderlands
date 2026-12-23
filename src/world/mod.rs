@@ -78,7 +78,7 @@ mod tests {
     use super::*;
     use crate::app_state::AppState;
     use crate::blocks::access::BlockAccess;
-    use crate::blocks::breaking::WATER_ID;
+    use crate::blocks::breaking::{LAVA_ID, WATER_ID};
     use crate::blocks::kinds::leaves;
     use crate::blocks::kinds::wood::WoodKind;
     use crate::falling::{FallingBlocks, FallingWorld};
@@ -86,6 +86,7 @@ mod tests {
     use crate::modes::GameMode;
     use crate::player::PlayerPlugin;
     use crate::player::breaking::{BlockBroken, BreakProgress};
+    use crate::player::ground::Ground;
     use crate::player::movement::Body;
     use crate::player::pointing::{Pointed, PointedAt};
     use crate::tick::{TICK, TICKS_PER_SECOND};
@@ -136,6 +137,23 @@ mod tests {
             ShownWorld::default(),
             "the player's world is unchanged"
         );
+    }
+
+    // specification/FLUIDS.md, Lava: still and flowing lava alike are lava
+    // to whoever touches them; water and empty places are not.
+    #[test]
+    fn still_and_flowing_lava_are_lava_in_the_shown_world() {
+        let mut world = ShownWorld::default();
+        let pos = world.start_feet().floor().as_ivec3() + IVec3::Y * 4;
+        assert!(!world.is_lava(pos), "an empty place");
+        for (id, level, lava) in [
+            (LAVA_ID, None, true),
+            (LAVA_ID, Some(4), true),
+            (WATER_ID, None, false),
+        ] {
+            assert!(world.replace(pos, Some(id), level));
+            assert_eq!(world.is_lava(pos), lava, "{id} {level:?}");
+        }
     }
 
     #[test]

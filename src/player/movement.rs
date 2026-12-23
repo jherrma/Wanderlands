@@ -509,6 +509,12 @@ pub fn in_water(body: &Body, water: impl Fn(IVec3) -> Option<u8>) -> bool {
     water_surface(body.feet, body.height(), |pos| water(pos).is_some()).is_some()
 }
 
+/// Whether any part of `body` is in lava, where `lava` says which blocks
+/// hold it (`specification/FLUIDS.md`, Lava).
+pub fn in_lava(body: &Body, lava: impl Fn(IVec3) -> bool) -> bool {
+    covered(body.feet, body.height()).any(lava)
+}
+
 /// The level of the surface of the water that a body `height` blocks high,
 /// with its feet at `feet`, is in: the top of the highest water block its box
 /// covers. `None` if no part of the body is in water.
