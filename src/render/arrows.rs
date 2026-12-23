@@ -105,6 +105,27 @@ mod tests {
     }
 
     #[test]
+    fn a_flying_arrow_is_drawn_on_its_way_between_two_ticks() {
+        let before = Vec3::new(3.0, 70.0, -2.0);
+        let flight = Flight {
+            speed: 1.0,
+            drop: 0.0,
+        };
+        let flying = arrow(before, Vec3::X, flight).map(|(mut arrow, _)| {
+            arrow.place += Vec3::X;
+            arrow
+        });
+        for (fraction, x) in [(0.0, 3.0), (0.25, 3.25), (0.5, 3.5)] {
+            let drawn = flying.as_ref().map(|arrow| drawn_place(arrow, fraction));
+            let drawn = drawn.map(|drawn| drawn.translation);
+            assert!(
+                drawn.is_some_and(|drawn| drawn.distance(Vec3::new(x, 70.0, -2.0)) < 1.0e-4),
+                "{fraction} of a tick on: {drawn:?}"
+            );
+        }
+    }
+
+    #[test]
     fn an_arrow_is_drawn_pointing_the_way_it_flies() {
         // specification/MOBS.md, Archer: the player can see the arrow fly.
         let mut app = App::new();
