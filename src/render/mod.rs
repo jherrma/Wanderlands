@@ -14,6 +14,7 @@ pub mod flat_world;
 pub mod graphics;
 mod loose_light;
 mod merge;
+pub mod resolution;
 pub mod shading;
 pub mod shadow_reach;
 pub mod sky;
@@ -54,7 +55,11 @@ impl Plugin for RenderPlugin {
             )
             .add_systems(
                 Update,
-                (graphics::apply_shadows, graphics::apply_anti_aliasing),
+                (
+                    graphics::apply_shadows,
+                    graphics::apply_anti_aliasing,
+                    resolution::draw_at_resolution,
+                ),
             )
             .add_systems(
                 Update,

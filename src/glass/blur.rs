@@ -28,9 +28,11 @@ use bevy::{
             binding_types::{sampler, texture_2d, uniform_buffer},
         },
         renderer::{RenderContext, RenderDevice, ViewQuery},
+        sync_world::MainEntity,
         texture::GpuImage,
         view::ViewTarget,
     },
+    ui::DefaultUiCamera,
     ui_render::{UiCameraView, ui_pass},
     window::PrimaryWindow,
 };
@@ -48,6 +50,10 @@ const KINDS: usize = GlassKind::ALL.len();
 #[derive(Resource, Clone, Default, ExtractResource)]
 #[extract_app(RenderApp)]
 pub struct Blurs {
+    /// The camera the interface is drawn with. What it shows is the world
+    /// behind the glass; what another one draws, such as the world at a render
+    /// resolution of its own, is not blurred.
+    camera: Option<Entity>,
     /// The size of the window the pictures are for, in physical pixels.
     window: UVec2,
     pictures: [Handle<Image>; KINDS],
@@ -114,6 +120,7 @@ fn spread(radius: f32, scale: f32) -> f32 {
 /// glass are on screen.
 pub(super) fn update_blurs(
     windows: Query<&Window, With<PrimaryWindow>>,
+    camera: DefaultUiCamera,
     ui_scale: Res<UiScale>,
     glasses: Query<(&Glass, &InheritedVisibility)>,
     mut images: ResMut<Assets<Image>>,
@@ -128,9 +135,16 @@ pub(super) fn update_blurs(
     }
     let spreads = GlassKind::ALL.map(|kind| spread(kind.blur_radius(), scale * ui_scale.0));
     let replaced = blurs.window != size;
-    if !replaced && !blurs.replaced && blurs.wanted == wanted && blurs.spread == spreads {
+    let camera = camera.get();
+    if !replaced
+        && !blurs.replaced
+        && blurs.camera == camera
+        && blurs.wanted == wanted
+        && blurs.spread == spreads
+    {
         return;
     }
+    blurs.camera = camera;
     if replaced {
         // New pictures instead of resized ones: a glass that still holds an
         // old one is drawn with it until it gets the new one.
@@ -282,7 +296,7 @@ fn write_directions(mut commands: Commands, device: Res<RenderDevice>, blurs: Op
 /// Makes the blurred pictures from the finished picture of the world that the
 /// interface is about to be drawn on.
 fn blur_world(
-    view: ViewQuery<&ViewTarget, With<UiCameraView>>,
+    view: ViewQuery<(&ViewTarget, &MainEntity), With<UiCameraView>>,
     blurs: Option<Res<Blurs>>,
     directions: Option<Res<Directions>>,
     pipelines: Option<Res<BlurPipelines>>,
@@ -303,7 +317,8 @@ fn blur_world(
     ) else {
         return;
     };
-    if !blurs.wanted.contains(&true) {
+    let (world, camera) = view.into_inner();
+    if !blurs.wanted.contains(&true) || blurs.camera != Some(camera.id()) {
         return;
     }
     let layout = cache.get_bind_group_layout(&pipelines.layout);
@@ -336,7 +351,7 @@ fn blur_world(
         pass.set_bind_group(0, &group, &[]);
         pass.draw(0..3, 0..1);
     };
-    let world = view.into_inner().main_texture_view();
+    let world = world.main_texture_view();
     draw(shrink, world, small, &directions.0[0][0]);
     for (kind, [across, down]) in directions.0.iter().enumerate() {
         if let Some(picture) = ready(&blurs.pictures[kind]).filter(|_| blurs.wanted[kind]) {
