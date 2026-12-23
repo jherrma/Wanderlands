@@ -20,6 +20,7 @@ use bevy::prelude::*;
 
 use crate::app_state::AppState;
 use crate::creatures::body::{CreatureBody, CreatureBox, HitBox};
+use crate::creatures::health::Dying;
 use crate::inventory::Inventory;
 use crate::modes::GameMode;
 use crate::player::buckets::holds_empty_bucket;
@@ -261,7 +262,7 @@ impl Plugin for PointingPlugin {
 }
 
 /// Points from the player's eyes along their view, at the blocks of the
-/// world and at every creature, with the reaches of the world's game mode
+/// world and at every creature that is not dying, with the reaches of the world's game mode
 /// (survival where no mode is set). The line passes through water, but for
 /// still water while an empty bucket is in hand.
 pub(super) fn update_pointed<G: Ground>(
@@ -269,7 +270,7 @@ pub(super) fn update_pointed<G: Ground>(
     mode: Option<Res<GameMode>>,
     inventory: Option<Res<Inventory>>,
     players: Query<&Body>,
-    creatures: Query<(Entity, &CreatureBody)>,
+    creatures: Query<(Entity, &CreatureBody), Without<Dying>>,
     mut pointed: ResMut<PointedAt>,
 ) {
     let Some(body) = players.iter().next() else {

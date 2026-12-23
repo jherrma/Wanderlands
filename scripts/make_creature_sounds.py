@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Builds the sound each creature kind makes now and then, finished with SoundCraft.
+"""Builds the sounds of each creature kind, finished with SoundCraft: the one it
+makes now and then, the one when it is hurt and the one when it dies.
 
 Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). No recording
 and no sample from others goes into these sounds: each one is synthesised
@@ -20,15 +21,19 @@ rough it is and how the sound is broken up:
 - archer: two quiet hummed notes behind the wrap over its mouth
 - cackler: a hurried, high mutter of broken syllables, not its laugh
 
+Hurt and dying, a kind keeps its voice and its mouth: hurt it gives one short
+cry that jumps up and drops, and dying a longer one that sinks and runs out of
+breath. The fish has no voice: hurt it slaps the water, and dying its bubbles
+sink and stop. The murkling hisses sharply, and dying its clicks slow down.
+
 The variants and the lengths are those of game-mechanics/SOUND.md, Loudness
-and length (Creatures, sound now and then: 3 variants per kind, 0.3 to
-1.2 s). Each variant is drawn from a random generator seeded with the sound's
+and length (Creatures: now and then, hurt and death). Each variant is drawn from a random generator seeded with the sound's
 name, so the same script always makes the same sounds. Each take is levelled
 like the block sounds; the game sets the loudness of the group.
 
 The helpers are those of make_block_sounds.py. SoundCraft
 (`soundcraft-cli convert`, TOOLS.md) turns each take into the finished 16 bit
-WAV `assets/sounds/creatures/<kind>_call_<n>.wav`, dithered. Needs numpy,
+WAV `assets/sounds/creatures/<kind>_<event>_<n>.wav`, dithered. Needs numpy,
 scipy and `soundcraft-cli` (path in $SOUNDCRAFT_CLI, else on PATH). Run it
 from the repository root, for all kinds or for those named:
 
@@ -47,8 +52,7 @@ from scipy import signal
 OUT_DIR = Path("assets/sounds/creatures")
 
 # Variants and length in seconds (game-mechanics/SOUND.md, Loudness and length).
-VARIANTS = 3
-LENGTH = (0.3, 1.2)
+EVENTS = {"call": (3, (0.3, 1.2)), "hurt": (2, (0.2, 0.5)), "death": (1, (0.4, 1.0))}
 
 
 def curve(n, points):
@@ -240,6 +244,87 @@ def cackler(rng, n):
 
 KINDS = {f.__name__: f for f in (cow, pig, sheep, chicken, horse, fish, wolf, gloomer, murkling, archer, cackler)}
 
+# The throat of each kind with a voice: its pitch in a cry (Hz), how rough and
+# how breathy it is, how soft, its mouth, and how long a cry and its last one
+# are (s).
+THROATS = {
+    "cow": (165, 0.02, 0.12, 1.0, [(480, 130, 1.0), (900, 170, 0.7), (2300, 300, 0.2)], 0.40, 0.92),
+    "pig": (420, 0.05, 0.25, 0.6, [(900, 220, 1.0), (1700, 300, 0.8), (3000, 500, 0.4)], 0.30, 0.70),
+    "sheep": (380, 0.03, 0.18, 0.7, [(820, 160, 1.0), (1700, 230, 0.8), (2800, 350, 0.4)], 0.32, 0.75),
+    "chicken": (820, 0.04, 0.2, 0.9, [(1250, 300, 1.0), (2500, 420, 0.7), (3800, 600, 0.3)], 0.22, 0.52),
+    "horse": (620, 0.05, 0.35, 0.9, [(850, 330, 1.0), (1900, 450, 0.7), (3000, 700, 0.35)], 0.36, 0.92),
+    "wolf": (640, 0.015, 0.08, 1.3, [(700, 260, 1.0), (1400, 300, 0.5)], 0.24, 0.80),
+    "gloomer": (92, 0.07, 0.5, 0.7, [(340, 120, 1.0), (700, 170, 0.6), (1600, 400, 0.15)], 0.42, 0.95),
+    "archer": (205, 0.025, 0.2, 1.3, [(300, 110, 1.0), (1050, 220, 0.25)], 0.28, 0.75),
+    "cackler": (470, 0.05, 0.25, 0.8, [(650, 140, 1.0), (1500, 250, 0.7), (3000, 500, 0.3)], 0.30, 0.85),
+}
+# How many times in a second a kind's voice shakes, and by how much.
+SHAKES = {"sheep": (10, 0.05), "horse": (12, 0.07), "chicken": (22, 0.05), "cackler": (17, 0.12)}
+
+
+def cry(kind, rng, dying):
+    """A cry of a kind with a voice: short, or its last."""
+    pitch, rough, breath, soft, resonances, short, last = THROATS[kind]
+    m = samples((last if dying else short) * rng.uniform(0.94, 1.06))
+    if dying:
+        bend = [(0, 0.95), (0.12, 1.1), (0.5, 0.8), (1, 0.45)]
+        loud = [(0, 0), (0.05, 1), (0.4, 0.75), (0.8, 0.25), (1, 0)]
+    else:
+        bend = [(0, 0.8), (0.2, rng.uniform(1.15, 1.3)), (1, 0.75)]
+        loud = [(0, 0), (0.08, 1), (0.5, 0.7), (1, 0)]
+    pitch = pitch * rng.uniform(0.94, 1.06) * curve(m, bend)
+    if kind in SHAKES:
+        rate, by = SHAKES[kind]
+        pitch = pitch * (1 + by * np.sin(2 * np.pi * rate * b.seconds(m)))
+    x = b.norm(mouth(voice(rng, pitch, rough, breath, soft), resonances))
+    if dying:
+        # The voice gives way to breath.
+        sigh = b.norm(mouth(rng.standard_normal(m), [(f, 3 * w, a) for f, w, a in resonances]))
+        x = x + 0.35 * sigh * curve(m, [(0, 0), (0.4, 0.3), (0.7, 1), (1, 0.8)])
+    return x * curve(m, loud)
+
+
+def fish_cry(rng, dying):
+    m = samples(rng.uniform(0.75, 0.85) if dying else rng.uniform(0.24, 0.3))
+    out = np.zeros(m)
+    slap = samples(0.12)
+    put(out, b.norm(b.band(rng.standard_normal(slap), 500, 3200)) * np.exp(-b.seconds(slap) / 0.022) * b.attack(slap, 2), 0)
+    at, step, base = 0.05, 0.05, rng.uniform(480, 560)
+    while at < m / b.SR - 0.07:
+        k = samples(0.07)
+        sweep = base * np.linspace(1.0, 1.5, k)
+        bubble = np.sin(2 * np.pi * np.cumsum(sweep) / b.SR) * np.exp(-b.seconds(k) / 0.022) * b.attack(k, 3) * np.linspace(1, 0, k)
+        put(out, 0.7 * bubble * (1 - 0.6 * at / (m / b.SR)), at)
+        at += step
+        step *= 1.45 if dying else 1.1
+        base *= 0.86 if dying else 1.08
+    return out
+
+
+def murkling_cry(rng, dying):
+    m = samples(rng.uniform(0.8, 0.9) if dying else rng.uniform(0.26, 0.34))
+    loud = [(0, 0), (0.06, 1), (0.4, 0.45), (1, 0)]
+    out = b.norm(b.band(rng.standard_normal(m), 2600, 7500)) * curve(m, loud) * 0.7
+    out += 0.5 * b.norm(voice(rng, 1500 * curve(m, [(0, 1.0), (0.15, 1.25), (1, 0.6)]), 0.05, 0.2, 1.4)) * curve(m, loud)
+    at, step = 0.02, 0.03
+    while at < m / b.SR - 0.04:
+        put(out, 0.8 * b.ring(samples(0.03), rng, [rng.uniform(1900, 2600), rng.uniform(3600, 4800)], [0.004, 0.003], [1.0, 0.6]), at)
+        at += step
+        step *= 1.4 if dying else 1.05
+    return out
+
+
+def take(kind, event, rng):
+    """One take of the sound of the kind for the event."""
+    if event == "call":
+        return KINDS[kind](rng, samples(EVENTS["call"][1][1] + 0.3))
+    dying = event == "death"
+    if kind == "fish":
+        return fish_cry(rng, dying)
+    if kind == "murkling":
+        return murkling_cry(rng, dying)
+    return cry(kind, rng, dying)
+
 
 def main(names):
     unknown = [k for k in names if k not in KINDS]
@@ -249,15 +334,15 @@ def main(names):
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         for kind in names or KINDS:
-            for i in range(1, VARIANTS + 1):
-                name = f"{kind}_call_{i}"
-                take = KINDS[kind](b.rng_for(name), samples(LENGTH[1] + 0.3))
-                x = b.finish(b.norm(take), LENGTH)
-                raw = Path(tmp) / f"{name}.wav"
-                b.write_wav24(raw, x)
-                out = OUT_DIR / f"{name}.wav"
-                subprocess.run([cli, "convert", str(raw), str(out), "--bit-depth", "16", "--dither"], check=True, stdout=subprocess.DEVNULL)
-                print(f"{out}  {len(x) / b.SR:.3f} s")
+            for event, (variants, length) in EVENTS.items():
+                for i in range(1, variants + 1):
+                    name = f"{kind}_{event}_{i}"
+                    x = b.finish(b.norm(take(kind, event, b.rng_for(name))), length)
+                    raw = Path(tmp) / f"{name}.wav"
+                    b.write_wav24(raw, x)
+                    out = OUT_DIR / f"{name}.wav"
+                    subprocess.run([cli, "convert", str(raw), str(out), "--bit-depth", "16", "--dither"], check=True, stdout=subprocess.DEVNULL)
+                    print(f"{out}  {len(x) / b.SR:.3f} s")
 
 
 if __name__ == "__main__":

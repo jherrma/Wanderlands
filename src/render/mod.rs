@@ -57,7 +57,7 @@ impl Plugin for RenderPlugin {
                     creatures::follow_bodies,
                     creatures::dress_creatures,
                     creatures::move_parts,
-                    creatures::fade,
+                    creatures::show_states,
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame)),

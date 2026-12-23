@@ -3,10 +3,11 @@
 //! as the blocks around it are. The model comes from the asset lookup by its logical
 //! name; where no source has a usable one, a plain box of the creature's size
 //! is shown. The model's parts move as the creature walks
-//! ([`crate::creatures::gait`]). A hostile creature that fades away in daylight is seen through
-//! more and more.
+//! ([`crate::creatures::gait`]). A hostile creature that fades away in daylight
+//! is seen through more and more, and so is one that has died, after it has
+//! fallen over. A hurt creature is tinted for a moment.
 
-use std::f32::consts::TAU;
+use std::f32::consts::{FRAC_PI_2, TAU};
 use std::sync::Arc;
 
 use bevy::platform::collections::HashMap;
@@ -16,6 +17,7 @@ use crate::assets::lookup::AssetLookup;
 use crate::assets::model::Model;
 use crate::creatures::body::CreatureBody;
 use crate::creatures::gait::{Motion, Stride};
+use crate::creatures::health::{Dying, Vitals};
 use crate::creatures::kinds::{Form, Hit};
 use crate::creatures::vanishing::Fading;
 use crate::creatures::{Asleep, Creature};
@@ -155,6 +157,16 @@ fn drawn_place(body: &CreatureBody, fraction: f32) -> Transform {
     Transform::from_translation(feet).with_rotation(Quat::from_rotation_y(yaw))
 }
 
+/// Where a creature whose body is drawn at `place` is drawn as it dies,
+/// `fraction` of the way from the last tick to this one: it tips over the lower
+/// edge of its side, faster and faster, until it lies on that side.
+fn tipped(place: Transform, form: Form, dying: &Dying, fraction: f32) -> Transform {
+    let fallen = dying.fallen(fraction);
+    let over = Quat::from_rotation_z(-FRAC_PI_2 * fallen * fallen);
+    let edge = Vec3::X * form.hit.width / 2.0;
+    place * Transform::from_translation(edge - over * edge).with_rotation(over)
+}
+
 type Undressed = (Without<Dressed>, Without<Asleep>);
 
 /// Gives every creature that has none its look.
@@ -222,69 +234,131 @@ pub(super) fn dress_creatures(
     }
 }
 
-/// Marks a creature drawn partly gone, and each of its parts that has a
-/// material of its own for it.
-#[derive(Component)]
-pub(super) struct Faded;
+/// How a creature looks other than usual: marks one that is drawn so.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub(super) struct State {
+    /// How much of it still shows, from 1 to 0.
+    shows: f32,
+    /// Whether it shows that it was hurt.
+    hurt: bool,
+}
 
-/// Draws each fading creature as far gone as it is.
-pub(super) fn fade(
+/// The usual look of a creature.
+const USUAL: State = State {
+    shows: 1.0,
+    hurt: false,
+};
+
+/// What the colours of a hurt creature are multiplied by, and the light it
+/// gives off besides, so that a hurt shows on every kind and in the dark: it
+/// turns orange. No spec names the look.
+const HURT_TINT: Vec3 = Vec3::new(1.0, 0.5, 0.12);
+const HURT_GLOW: LinearRgba = LinearRgba::rgb(0.5, 0.2, 0.02);
+
+impl State {
+    /// `material` as it looks on a creature in this state.
+    fn on(self, mut material: CreatureMaterial) -> CreatureMaterial {
+        let base = &mut material.base;
+        if self.hurt {
+            let colour = base.base_color.to_linear();
+            let tinted = colour.to_vec3() * HURT_TINT;
+            base.base_color = LinearRgba::from_vec3(tinted)
+                .with_alpha(colour.alpha)
+                .into();
+            base.emissive = HURT_GLOW;
+            base.emissive_texture = None;
+        }
+        if self.shows < 1.0 {
+            base.alpha_mode = AlphaMode::Blend;
+            base.base_color.set_alpha(self.shows);
+        }
+        material
+    }
+}
+
+/// The usual material of a part that has one of its own now, as its creature
+/// is hurt or fades.
+#[derive(Component)]
+pub(super) struct UsualMaterial(Handle<CreatureMaterial>);
+
+type Shown = (
+    Entity,
+    &'static Vitals,
+    Option<&'static Fading>,
+    Option<&'static Dying>,
+    Option<&'static State>,
+);
+
+/// Draws each creature that is hurt tinted, and each that fades away, in
+/// daylight or after its death, as far gone as it is.
+pub(super) fn show_states(
     mut commands: Commands,
     mut materials: ResMut<Assets<CreatureMaterial>>,
-    creatures: Query<(Entity, &Fading), With<Dressed>>,
+    creatures: Query<Shown, With<Dressed>>,
     children: Query<&Children>,
-    mut parts: Query<(&mut MeshMaterial3d<CreatureMaterial>, Has<Faded>)>,
+    mut parts: Query<(
+        &mut MeshMaterial3d<CreatureMaterial>,
+        Option<&UsualMaterial>,
+    )>,
 ) {
-    for (creature, fading) in &creatures {
-        let shows = fading.shows();
-        if shows >= 1.0 {
+    for (creature, vitals, fading, dying, drawn) in &creatures {
+        let state = State {
+            shows: fading
+                .map_or(1.0, Fading::shows)
+                .min(dying.map_or(1.0, Dying::shows)),
+            hurt: vitals.is_hurt(),
+        };
+        if state == *drawn.unwrap_or(&USUAL) {
             continue;
         }
-        commands.entity(creature).insert(Faded);
+        if state == USUAL {
+            commands.entity(creature).remove::<State>();
+        } else {
+            commands.entity(creature).insert(state);
+        }
         for part in children.iter_descendants(creature) {
-            let Ok((mut look, own)) = parts.get_mut(part) else {
+            let Ok((mut look, usual)) = parts.get_mut(part) else {
                 continue;
             };
-            if !own {
-                let Some(mut shared) = materials.get(&look.0).cloned() else {
-                    continue;
-                };
-                shared.base.alpha_mode = AlphaMode::Blend;
-                look.0 = materials.add(shared);
-                commands.entity(part).insert(Faded);
-            }
-            if let Some(mut material) = materials.get_mut(&look.0) {
-                material.base.base_color.set_alpha(shows);
+            let shared = usual.map_or_else(|| look.0.clone(), |usual| usual.0.clone());
+            if state == USUAL {
+                look.0 = shared;
+                commands.entity(part).remove::<UsualMaterial>();
+            } else if let Some(material) = materials.get(&shared).cloned() {
+                look.0 = materials.add(state.on(material));
+                commands.entity(part).insert(UsualMaterial(shared));
             }
         }
     }
 }
 
-type Outdated = (
-    With<Dressed>,
-    Or<(With<Asleep>, (With<Faded>, Without<Fading>))>,
-);
-
 /// Takes the look from every creature that fell asleep, as nothing of the
-/// part of the world it is in is drawn, and from every one that stopped
-/// fading, which then gets its whole look again.
-pub(super) fn undress(mut commands: Commands, creatures: Query<Entity, Outdated>) {
+/// part of the world it is in is drawn.
+pub(super) fn undress(
+    mut commands: Commands,
+    creatures: Query<Entity, (With<Dressed>, With<Asleep>)>,
+) {
     for creature in &creatures {
         commands
             .entity(creature)
             .despawn_related::<Children>()
-            .remove::<(Dressed, Faded, LooseBlock)>();
+            .remove::<(Dressed, State, LooseBlock)>();
     }
 }
 
 /// Moves the look of every creature to where its body is between the last two
-/// ticks, turned the way it faces.
+/// ticks, turned the way it faces, and tips over one that dies.
 pub(super) fn follow_bodies(
     time: Res<Time<Fixed>>,
-    mut creatures: Query<(&CreatureBody, &mut Transform), With<Dressed>>,
+    mut creatures: Query<(&CreatureBody, Option<&Dying>, &mut Transform), With<Dressed>>,
 ) {
-    for (body, mut look) in &mut creatures {
-        look.set_if_neq(drawn_place(body, time.overstep_fraction()));
+    let fraction = time.overstep_fraction();
+    for (body, dying, mut look) in &mut creatures {
+        let place = drawn_place(body, fraction);
+        look.set_if_neq(match dying {
+            Some(dying) => tipped(place, body.form, dying, fraction),
+            None => place,
+        });
     }
 }
 
@@ -346,7 +420,14 @@ mod tests {
             .insert_resource(AssetLookup::new(vec![Box::new(Pack(body_and_head()))]))
             .add_systems(
                 Update,
-                (undress, follow_bodies, dress_creatures, move_parts, fade).chain(),
+                (
+                    undress,
+                    follow_bodies,
+                    dress_creatures,
+                    move_parts,
+                    show_states,
+                )
+                    .chain(),
             );
         app
     }
@@ -458,6 +539,68 @@ mod tests {
         app.update();
         app.update();
         assert_eq!(shown(&mut app), [1.0; 4], "it has its whole look again");
+    }
+
+    #[test]
+    fn a_hurt_creature_of_every_kind_looks_other_than_usual_until_it_is_over() {
+        // specification/MOBS.md, Health and death: it shows it at once, by
+        // sight. Young ones too.
+        let mut app = app();
+        for kind in crate::creatures::kinds::KINDS {
+            for young in [false, true] {
+                let cow = creature(kind, young, Vec3::ZERO, 0.0);
+                let cow = app.world_mut().spawn(cow).id();
+                app.update();
+                let look = |app: &mut App| {
+                    let mut looks = app.world_mut().query::<&MeshMaterial3d<CreatureMaterial>>();
+                    let materials = app.world().resource::<Assets<CreatureMaterial>>();
+                    looks
+                        .iter(app.world())
+                        .filter_map(|look| materials.get(&look.0))
+                        .map(|look| look.base.base_color.to_linear())
+                        .collect::<Vec<_>>()
+                };
+                let usual = look(&mut app);
+                app.world_mut()
+                    .entity_mut(cow)
+                    .insert(Vitals::just_hurt(kind));
+                app.update();
+                let hurt = look(&mut app);
+                assert!(!hurt.is_empty(), "{} is drawn", kind.id);
+                assert!(
+                    usual.iter().zip(&hurt).all(|(usual, hurt)| usual != hurt),
+                    "{}: every face of it",
+                    kind.id
+                );
+                app.world_mut().entity_mut(cow).insert(Vitals::of(kind));
+                app.update();
+                assert_eq!(look(&mut app), usual, "{}", kind.id);
+                app.world_mut().entity_mut(cow).despawn();
+            }
+        }
+    }
+
+    #[test]
+    fn a_dead_creature_lies_on_the_ground_and_is_seen_through() {
+        // specification/MOBS.md, Health and death: it falls and fades away.
+        let mut app = app();
+        let feet = Vec3::new(4.5, 65.0, 0.5);
+        let cow = app.world_mut().spawn(creature(&COW, false, feet, 0.7)).id();
+        app.update();
+        app.world_mut().entity_mut(cow).insert(Dying::half_gone());
+        app.update();
+        assert_eq!(shown(&mut app), [0.5, 0.5]);
+        let place = app.world().get::<Transform>(cow).copied();
+        let corner = |x: f32, y: f32| {
+            let corner = Vec3::new(x * COW.grown.hit.width / 2.0, y * COW.grown.hit.height, 0.0);
+            place
+                .map_or(Vec3::NAN, |place| place.transform_point(corner))
+                .y
+                - feet.y
+        };
+        assert!(corner(1.0, 0.0).abs() < 1.0e-4, "its side is on the ground");
+        assert!(corner(1.0, 1.0).abs() < 1.0e-4, "from its feet to its back");
+        assert!(corner(-1.0, 1.0) > 0.5, "the other side is up");
     }
 
     #[test]
