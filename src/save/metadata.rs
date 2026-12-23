@@ -250,13 +250,12 @@ impl VitalsJson {
     }
 
     /// The vitals. Numbers out of range never stop the world from opening
-    /// (a count that is negative or not whole is an error already when the
-    /// file is read): health
-    /// that is not a number is full, health is kept between 0 and the
-    /// maximum, and the hunger's, the air's, the poisoning's and the burning's
-    /// numbers within what play can reach ([`PlayerHunger::within_limits`],
-    /// [`PlayerAir::within_limits`], [`Poisoning::within_limits`],
-    /// [`Burning::within_limits`]).
+    /// (a count that is negative, not whole or too large for a `u32` is an
+    /// error already when the file is read): health that is not a number is
+    /// full, health is kept between 0 and the maximum, and the hunger's, the
+    /// air's, the poisoning's and the burning's numbers within what play can
+    /// reach ([`PlayerHunger::within_limits`], [`PlayerAir::within_limits`],
+    /// [`Poisoning::within_limits`], [`Burning::within_limits`]).
     fn vitals(&self) -> Vitals {
         // `as` turns a value beyond the range of f32 into infinity.
         let health = self.health as f32;
