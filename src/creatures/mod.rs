@@ -7,13 +7,13 @@
 //! All of them are saved with the world ([`saved`]).
 //!
 //! A creature walks where its [`Steering`] says, which follows the way to its
-//! [`ways::Goal`]; so far nothing gives it a goal in play, so creatures stand
-//! still.
+//! [`ways::Goal`]; a hostile creature that is after a player gets one
+//! ([`hunting`]), and all others stand still.
 //!
-//! Not here yet: creatures do not decide where they want to go, push each
-//! other or the player aside, look about, attack, breed and are not tamed. A
-//! creature of the land in water sinks instead of swimming (issue #239), so
-//! one in deep water drowns. Fire and lava hurt none yet (issue #1113).
+//! Not here yet: creatures do not wander, push each other or the player aside,
+//! strike, breed and are not tamed. A creature of the land in water sinks
+//! instead of swimming (issue #239), so one in deep water drowns. Fire and
+//! lava hurt none yet (issue #1113).
 
 pub mod appearing;
 pub mod body;
@@ -22,10 +22,12 @@ pub mod drops;
 pub mod gait;
 pub mod ground;
 pub mod health;
+pub mod hunting;
 pub mod kinds;
 pub mod places;
 pub mod saved;
 mod search;
+mod sight;
 mod steps;
 pub mod summon;
 pub mod vanishing;
@@ -121,14 +123,17 @@ impl<W> Default for CreatureLifePlugin<W> {
 impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
     fn build(&self, app: &mut App) {
         app.add_message::<summon::SummonCreature>()
+            .add_message::<hunting::HurtByPlayer>()
             .add_systems(
                 FixedUpdate,
                 (
                     wake_and_sleep::<W>,
                     vanishing::vanish::<W>,
+                    hunting::hunt::<W>,
                     ways::rest,
                     ways::find_ways::<W>,
                     move_bodies::<W>,
+                    hunting::turn,
                     appearing::groups_appear::<W>,
                     appearing::hostile_appear::<W>,
                     summon::summon::<W>,

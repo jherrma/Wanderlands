@@ -38,6 +38,10 @@ const LONGEST_NO_WAY_TICKS: u32 = 16 * TICKS_PER_SECOND as u32;
 /// A creature that gets no nearer to the next place of its way for this many
 /// ticks is held up.
 const HELD_UP_TICKS: u32 = 10;
+/// A goal this near, in blocks, is walked to in a straight line where the
+/// ground between is even, without a search. No rule of the game: it lets a
+/// creature close in on a player who moves.
+const STRAIGHT: f32 = 4.0;
 /// How far from the middle of a column its feet may be to be there.
 const AT: f32 = 0.01;
 /// How far above or below its goal a creature may be to have reached it.
@@ -89,6 +93,9 @@ pub struct Way {
     /// The places on the way, and which of them it makes for now.
     places: Vec<Vec3>,
     next: usize,
+    /// Whether it goes straight to the goal, which holds only while the ground
+    /// is even.
+    straight: bool,
     /// The goal the way was last searched for.
     sought: Option<Vec3>,
     /// The ticks since that search.
@@ -116,15 +123,30 @@ impl Way {
         let moved = goal.place.floor() != sought.floor();
         match self.progress {
             Progress::Arrived => false,
+            Progress::OnTheWay if self.next >= self.places.len() => true,
             _ if moved => self.waited >= GOAL_MOVED_TICKS,
+            Progress::OnTheWay => false,
             Progress::NoWay => self.waited >= self.patience,
-            Progress::OnTheWay => self.next >= self.places.len(),
         }
+    }
+
+    /// Makes straight for `goal`, over even ground with nothing in the way.
+    fn go_straight(&mut self, goal: Vec3) {
+        if self.places[..] != [goal] {
+            self.drop_way();
+            self.places = vec![goal];
+            self.straight = true;
+        }
+        self.progress = Progress::OnTheWay;
+        self.sought = Some(goal);
+        self.waited = 0;
+        self.patience = 0;
     }
 
     /// Gives up the way it is on.
     fn drop_way(&mut self) {
         self.places.clear();
+        self.straight = false;
         self.next = 0;
         self.held_up = 0;
         self.nearest = f32::INFINITY;
@@ -273,8 +295,19 @@ pub(super) fn find_ways<W: CreatureWorld>(world: Res<W>, mut creatures: Query<Wa
             } else {
                 body.on_ground
             };
-            if ready && way.wants_search(goal) {
-                searching.push((way.waited, entity));
+            if ready
+                && !swims
+                && body.feet.distance_squared(goal.place) <= STRAIGHT * STRAIGHT
+                && squares.is_even(body.form, body.feet, goal.place)
+            {
+                way.go_straight(goal.place);
+            } else if ready {
+                if way.straight {
+                    way.drop_way();
+                }
+                if way.wants_search(goal) {
+                    searching.push((way.waited, entity));
+                }
             }
             way.follow(goal.speed, body, swims, &squares)
         };
@@ -553,6 +586,22 @@ mod tests {
             assert_eq!(end, Some(Progress::NoWay), "{change:?}");
             assert!(feet(&app, gloomer).x < 3.0, "{change:?}");
         }
+    }
+
+    #[test]
+    fn a_ditch_that_opens_on_the_straight_way_to_a_goal_stops_a_creature() {
+        let mut app = meadow_app();
+        let cow = put(&mut app, &COW, on_the_ground(0, 0));
+        give_goal(&mut app, cow, on_the_ground(0, 3), 1.0);
+        for _ in 0..10 {
+            app.update();
+        }
+        assert!(feet(&app, cow).z > 0.6, "it is on its way");
+        for (x, y) in (-20..=20).flat_map(|x| (60..=64).map(move |y| (x, y))) {
+            meadow(&mut app).take(IVec3::new(x, y, 2));
+        }
+        let (_, places) = walk(&mut app, cow, 80);
+        assert!(places.iter().all(|feet| feet.y == 65.0), "{places:?}");
     }
 
     #[test]

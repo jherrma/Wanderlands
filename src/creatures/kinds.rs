@@ -36,6 +36,21 @@ pub struct Form {
     pub model: &'static str,
 }
 
+/// How a hostile kind hunts the player (`game-mechanics/CREATURES.md`, Hostile
+/// creatures: speeds and sight).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Hunter {
+    /// How fast it hunts, in blocks per second.
+    pub speed: f32,
+    /// Its greatest view distance, in blocks.
+    pub sees: f32,
+}
+
+/// One that hunts at `speed`. Every hostile kind sees equally far.
+const fn hunter(speed: f32) -> Option<Hunter> {
+    Some(Hunter { speed, sees: 16.0 })
+}
+
 /// One creature kind and its properties.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CreatureKind {
@@ -54,6 +69,8 @@ pub struct CreatureKind {
     pub grown: Form,
     /// Its young form; `None` for a kind with no young.
     pub young: Option<Form>,
+    /// How it hunts the player; `None` for a kind that is not hostile.
+    pub hunts: Option<Hunter>,
 }
 
 impl CreatureKind {
@@ -95,6 +112,7 @@ const fn without_young(
         health,
         grown,
         young: None,
+        hunts: None,
     }
 }
 
@@ -114,6 +132,7 @@ const fn animal(
         health,
         grown,
         young: Some(young),
+        hunts: None,
     }
 }
 
@@ -228,56 +247,68 @@ pub const WOLF: CreatureKind = without_young(
     ),
 );
 
-pub const GLOOMER: CreatureKind = without_young(
-    "wanderlands:creature:gloomer",
-    Nature::Hostile,
-    &[],
-    20.0,
-    form(
-        "wanderlands:model/creature/gloomer",
-        (0.6, 1.8),
-        [0.93, 1.21, 1.8],
-    ),
-);
+pub const GLOOMER: CreatureKind = CreatureKind {
+    hunts: hunter(5.5),
+    ..without_young(
+        "wanderlands:creature:gloomer",
+        Nature::Hostile,
+        &[],
+        20.0,
+        form(
+            "wanderlands:model/creature/gloomer",
+            (0.6, 1.8),
+            [0.93, 1.21, 1.8],
+        ),
+    )
+};
 
 /// Its body is longer than the room it takes: it bends around corners
 /// (`specification/MOBS.md`, Hostile creatures), so only its width stands in
 /// the way of blocks.
-pub const MURKLING: CreatureKind = without_young(
-    "wanderlands:creature:murkling",
-    Nature::Hostile,
-    &[],
-    12.0,
-    form(
-        "wanderlands:model/creature/murkling",
-        (0.8, 0.8),
-        [0.8, 1.8, 0.8],
-    ),
-);
+pub const MURKLING: CreatureKind = CreatureKind {
+    hunts: hunter(6.0),
+    ..without_young(
+        "wanderlands:creature:murkling",
+        Nature::Hostile,
+        &[],
+        12.0,
+        form(
+            "wanderlands:model/creature/murkling",
+            (0.8, 0.8),
+            [0.8, 1.8, 0.8],
+        ),
+    )
+};
 
-pub const ARCHER: CreatureKind = without_young(
-    "wanderlands:creature:archer",
-    Nature::Hostile,
-    &[],
-    16.0,
-    form(
-        "wanderlands:model/creature/archer",
-        (0.6, 1.8),
-        [0.81, 0.93, 1.8],
-    ),
-);
+pub const ARCHER: CreatureKind = CreatureKind {
+    hunts: hunter(5.0),
+    ..without_young(
+        "wanderlands:creature:archer",
+        Nature::Hostile,
+        &[],
+        16.0,
+        form(
+            "wanderlands:model/creature/archer",
+            (0.6, 1.8),
+            [0.81, 0.93, 1.8],
+        ),
+    )
+};
 
-pub const CACKLER: CreatureKind = without_young(
-    "wanderlands:creature:cackler",
-    Nature::Hostile,
-    &[],
-    16.0,
-    form(
-        "wanderlands:model/creature/cackler",
-        (0.6, 1.8),
-        [0.78, 0.72, 1.8],
-    ),
-);
+pub const CACKLER: CreatureKind = CreatureKind {
+    hunts: hunter(5.5),
+    ..without_young(
+        "wanderlands:creature:cackler",
+        Nature::Hostile,
+        &[],
+        16.0,
+        form(
+            "wanderlands:model/creature/cackler",
+            (0.6, 1.8),
+            [0.78, 0.72, 1.8],
+        ),
+    )
+};
 
 /// Every creature kind of the base game.
 pub const KINDS: &[CreatureKind] = &[
