@@ -185,7 +185,8 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     (
                         appearing::groups_appear::<W>,
                         appearing::hostile_appear::<W>,
-                        birds::birds_appear::<W>,
+                        birds::day_birds_appear::<W>,
+                        birds::owls_appear::<W>,
                     )
                         .chain(),
                     summon::summon::<W>,

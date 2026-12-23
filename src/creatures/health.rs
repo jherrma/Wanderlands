@@ -298,6 +298,7 @@ mod tests {
             ("blue_tit", 2.0),
             ("robin", 2.0),
             ("blackbird", 2.0),
+            ("owl", 4.0),
         ];
         assert_eq!(table.len(), KINDS.len());
         for (name, points) in table {

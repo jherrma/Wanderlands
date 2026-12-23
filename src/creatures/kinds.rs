@@ -416,9 +416,9 @@ pub const CACKLER: CreatureKind = CreatureKind {
     )
 };
 
-/// A bird of the day. The game spec gives the health and the size of each; the
-/// rest of its sizes are those of its model, and a flying one takes no more
-/// room than a sitting one, as its wings give way.
+/// A bird, which is about by day. The game spec gives the health and the size of
+/// each; the rest of its sizes are those of its model, and a flying one takes no
+/// more room than a sitting one, as its wings give way.
 const fn day_bird(id: &'static str, health: f32, sitting: Form, flying: Form) -> CreatureKind {
     CreatureKind {
         flies: Some(Flier {
@@ -489,10 +489,34 @@ pub const BLUE_TIT: CreatureKind = day_bird(
     ),
 );
 
+const OWL_FLYING: Form = form(
+    "wanderlands:model/creature/owl_flying",
+    (0.29, 0.5),
+    [0.93, 0.62, 0.31],
+);
+
+/// The bird of the night.
+pub const OWL: CreatureKind = CreatureKind {
+    flies: Some(Flier {
+        flying: OWL_FLYING,
+        by_night: true,
+    }),
+    ..day_bird(
+        "wanderlands:creature:owl",
+        4.0,
+        form(
+            "wanderlands:model/creature/owl",
+            (0.29, 0.5),
+            [0.29, 0.32, 0.5],
+        ),
+        OWL_FLYING,
+    )
+};
+
 /// Every creature kind of the base game.
 pub const KINDS: &[CreatureKind] = &[
     COW, PIG, SHEEP, CHICKEN, HORSE, FISH, WOLF, GLOOMER, MURKLING, ARCHER, CACKLER, SPARROW,
-    ROBIN, BLACKBIRD, BLUE_TIT,
+    ROBIN, BLACKBIRD, BLUE_TIT, OWL,
 ];
 
 /// A creature for the tests: a box of one block that a few hits remove.

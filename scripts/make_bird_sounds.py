@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the sounds of the day birds: three calls for each kind
+"""Builds the sounds of the birds: three calls for each kind
 (game-mechanics/BIRDS.md, Calls), and the sounds it makes when it is hurt and
 when it dies (game-mechanics/SOUND.md, Loudness and length).
 
@@ -7,7 +7,7 @@ Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). No recording and no
 sample from others goes into these sounds, and none was imitated: every note is
 written below.
 
-A bird's note is a whistle whose pitch follows a drawn curve, with weak
+A day bird's note is a whistle whose pitch follows a drawn curve, with weak
 overtones, a second, slightly different voice (a bird has two), breath that
 follows the pitch, and small random wander in pitch and strength. The kinds
 differ in register, rhythm and tone:
@@ -16,10 +16,14 @@ differ in register, rhythm and tone:
 - blue tit: one to three thin high notes, then a quick low trill
 - robin: a hurried, rippling phrase of many different notes that falls away
 - blackbird: a few slow, round, low whistles, then a faint twitter
+- owl: low, breathy hoots, the last one long and sinking
 
 The variants of a kind are different phrases, not one phrase at other pitches.
 Hurt, a bird gives one or two harsh cries in its own register; dying, a shaking
 one that sinks and runs out of breath.
+
+The owl's tone is SoundCraft's subtractive synth, played from notes with glide;
+its sinking end is SoundCraft's pitch shifter, automated. Python adds the breath.
 
 Every take goes through SoundCraft for a softer top and a little of the space of
 a tree's crown. Loudness is levelled as the ear hears it, the same for every
@@ -51,6 +55,7 @@ OUT_DIR = Path("assets/sounds/creatures")
 # Variants and length in seconds (game-mechanics/BIRDS.md, Calls;
 # game-mechanics/SOUND.md, Loudness and length).
 CALL = (3, (0.3, 1.2))
+OWL_CALL = (3, (0.8, 2.0))
 HURT = (2, (0.2, 0.5))
 DEATH = (1, (0.4, 1.0))
 
@@ -200,10 +205,60 @@ def blackbird(rng, variant):
                    (0.05, 1.0, flute(0.33, 2350, 2200, 1700, 1500, 1520, flutter=(9, 0.012)))] + twitter(0.04, 3200, 2800, 3000))
 
 
+# -------------------------------------------------------------------- the owl
+
+# (start, length in seconds, MIDI note, velocity). The first note of each list is
+# only there for the next one to glide away from; it is cut off.
+LEAD = 0.4
+OWL = {
+    # a call, a rest, two quick hoots that lead into the long one
+    1: [(0.00, 0.38, 65, 88), (0.62, 0.11, 63, 62), (0.80, 0.74, 65, 100)],
+    # two long, low hoots, the second one lower
+    2: [(0.00, 0.50, 63, 95), (0.80, 0.78, 61, 90)],
+    # three soft, even hoots, then a longer, higher one
+    3: [(0.00, 0.15, 62, 66), (0.30, 0.15, 62, 76), (0.60, 0.17, 63, 86), (0.94, 0.66, 66, 98)],
+}
+
+
+def owl(rng, variant, tmp):
+    hoots = OWL[variant]
+    ticks = lambda s: round(s * 1920)  # 960 ticks a beat at 120 beats a minute
+    lines = [
+        ("track.new", {"kind": "instrument", "format": "mono", "name": "owl", "instrument": "subtractive_synth"}),
+        ("mix.instrument", {"track": "owl", "plugin": "subtractive_synth", "params": {
+            "osc1_wave": 2, "osc2_wave": 3, "osc2_semitones": 12, "osc2_detune": 4, "osc_mix": 16,
+            "cutoff": 900, "resonance": 0, "filter_env_amount": 12, "filter_attack": 90, "filter_decay": 400,
+            "amp_attack": 45, "amp_decay": 500, "amp_sustain": 75, "amp_release": 90, "glide": 90, "velocity": 70}}),
+        ("midi.new_clip", {"track": "owl", "start": 0, "end": {"seconds": 3}}),
+        ("event.midi_note", {"clip": 2, "pitch": hoots[0][2] - 3, "start_ticks": 0, "length_ticks": 60, "velocity": 1}),
+    ]
+    for start, length, pitch, velocity in hoots:
+        lines.append(("event.midi_note", {"clip": 2, "pitch": pitch, "start_ticks": ticks(LEAD + start),
+                                          "length_ticks": ticks(length), "velocity": velocity}))
+    # The long hoots swell and sink: the pitch shifter follows a drawn line.
+    lines.append(("mix.insert", {"track": "owl", "slot": 0, "plugin": "pitch_shifter", "params": {"semitones": 0}}))
+    bend = [(0, 0.0)]
+    for start, length, _, _ in hoots:
+        if length > 0.3:
+            s = LEAD + start
+            bend += [(s, 0.0), (s + 0.45 * length, 0.5), (s + 0.65 * length, 0.2), (s + length, -1.4), (s + length + 0.12, -2.0), (s + length + 0.16, 0.0)]
+    for at, semitones in bend:
+        lines.append(("automation.set_point", {"track": "owl", "param": "plugin:a:semitones", "at": {"seconds": at}, "value": semitones}))
+    x = soundcraft(lines, tmp / "owl_tone.wav")[int(LEAD * SR) :]
+    x = b.norm(x)
+    # Breath: air rushing through the same throat, as strong as the tone is, a little ahead of it.
+    env = b.lowpass(np.abs(x), 14)
+    air = b.norm(b.band(rng.standard_normal(len(x)), 260, 620)) * 0.38 + b.norm(b.band(rng.standard_normal(len(x)), 700, 1700)) * 0.05
+    t = np.arange(len(x)) / SR
+    tremor = 1 + 0.10 * np.sin(2 * np.pi * rng.uniform(5.0, 6.5) * t + rng.uniform(0, 6)) + 0.05 * drift(rng, len(x), 9)
+    end = int((hoots[-1][0] + hoots[-1][1] + 0.16) * SR)
+    return (x * tremor + air * env / np.max(env))[:end]
+
+
 # ------------------------------------------------------------- hurt and dying
 
 # The pitch around which each kind cries, in Hz, and how rough its voice is.
-CRIES = {"sparrow": (3000, 0.5), "blue_tit": (4200, 0.35), "robin": (3400, 0.4), "blackbird": (2500, 0.55)}
+CRIES = {"sparrow": (3000, 0.5), "blue_tit": (4200, 0.35), "robin": (3400, 0.4), "blackbird": (2500, 0.55), "owl": (1150, 0.6)}
 
 
 def cry(kind, rng, event, variant):
@@ -247,13 +302,14 @@ def read(path):
     return x.mean(axis=1) if x.ndim > 1 else x
 
 
-def in_the_tree(x, limits, tmp):
+def in_the_tree(x, limits, hoot, tmp):
     """Softens the top and adds the close, leafy space of a crown."""
     dry = tmp / "dry.wav"
     b.write_wav24(dry, b.norm(np.concatenate([x, np.zeros(int(0.6 * SR))])) * 0.5)
-    eq = {"hpf_on": 1, "hpf_freq": 900, "lpf_on": 1, "lpf_freq": 8000, "high_mid_freq": 4500, "high_mid_gain": -2.5,
-          "high_mid_q": 0.8}
-    room = {"mix": 14, "pre_delay": 9, "decay": 0.35, "size": 25, "damping": 4500, "width": 0, "low_cut": 150}
+    eq = {"hpf_on": 1, "hpf_freq": 150 if hoot else 900, "lpf_on": 1, "lpf_freq": 2500 if hoot else 8000,
+          "high_mid_freq": 4500, "high_mid_gain": 0 if hoot else -2.5, "high_mid_q": 0.8}
+    room = {"mix": 18 if hoot else 14, "pre_delay": 14 if hoot else 9, "decay": 0.7 if hoot else 0.35,
+            "size": 45 if hoot else 25, "damping": 2500 if hoot else 4500, "width": 0, "low_cut": 150}
     wet = soundcraft([
         ("track.new", {"kind": "audio", "format": "mono", "name": "call"}),
         ("file.import_audio", {"path": str(dry), "track": "call", "at": 0, "new_tracks": False}),
@@ -266,7 +322,7 @@ def in_the_tree(x, limits, tmp):
     return b.levelled(wet, b.ear_weighted(wet), -20)
 
 
-CALLS = {"sparrow": sparrow, "blue_tit": blue_tit, "robin": robin, "blackbird": blackbird}
+CALLS = {"sparrow": sparrow, "blue_tit": blue_tit, "robin": robin, "blackbird": blackbird, "owl": owl}
 
 
 def main(names):
@@ -277,12 +333,19 @@ def main(names):
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
         for kind in names or CALLS:
-            for event, (variants, length) in {"call": CALL, "hurt": HURT, "death": DEATH}.items():
+            calls = OWL_CALL if kind == "owl" else CALL
+            for event, (variants, length) in {"call": calls, "hurt": HURT, "death": DEATH}.items():
                 for variant in range(1, variants + 1):
                     name = f"{kind}_{event}_{variant}"
                     rng = b.rng_for(name)
-                    x = CALLS[kind](rng, variant) if event == "call" else cry(kind, rng, event, variant)
-                    x = in_the_tree(x, length, tmp)
+                    hoot = kind == "owl" and event == "call"
+                    if hoot:
+                        x = owl(rng, variant, tmp)
+                    elif event == "call":
+                        x = CALLS[kind](rng, variant)
+                    else:
+                        x = cry(kind, rng, event, variant)
+                    x = in_the_tree(x, length, hoot, tmp)
                     b.write_wav24(tmp / "out.wav", x)
                     out = OUT_DIR / f"{name}.wav"
                     subprocess.run([b.soundcraft(), "convert", str(tmp / "out.wav"), str(out), "--bit-depth", "16", "--dither"],

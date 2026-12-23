@@ -56,7 +56,7 @@ const fn habit(
     }
 }
 
-const HABITS: [Habit; 10] = [
+const HABITS: [Habit; 11] = [
     habit(kinds::COW.id, "head", (0.9, 0.12, 24), 0.6),
     habit(kinds::PIG.id, "head", (0.4, 0.5, 12), 0.5),
     habit(kinds::SHEEP.id, "head", (1.0, 0.15, 16), 0.6),
@@ -69,6 +69,8 @@ const HABITS: [Habit; 10] = [
     habit(kinds::ROBIN.id, "head", (0.0, 0.0, 1), 0.8),
     habit(kinds::BLACKBIRD.id, "head", (0.0, 0.0, 1), 0.7),
     habit(kinds::BLUE_TIT.id, "head", (0.0, 0.0, 1), 1.1),
+    // It turns its head almost to its back.
+    habit(kinds::OWL.id, "head", (0.0, 0.0, 1), 2.6),
 ];
 
 /// For how many ticks a creature that stands feeds, and then looks about: every
