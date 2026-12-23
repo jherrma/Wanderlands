@@ -283,6 +283,7 @@ mod tests {
 
     use bevy::ecs::system::RunSystemOnce;
     use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
 
     use super::*;
     use crate::app_state::{AppState, PauseState};
@@ -593,6 +594,9 @@ mod tests {
             .add_sub_state::<InGameOverlay>()
             .add_sub_state::<PauseState>()
             .add_plugins(BlockSoundsPlugin::<Patch>::default())
+            // No time passes, so no game tick runs, however slow the computer
+            // is: the ticks need more of the game than this app has.
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO))
             .init_resource::<Patch>()
             .insert_resource(UsedChest(places));
         app.world_mut()
