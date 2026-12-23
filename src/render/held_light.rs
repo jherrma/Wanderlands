@@ -12,8 +12,9 @@
 //! they look up as they light a face. The land itself stays as it is drawn.
 //! What belongs to no chunk gets it with its own light (`super::loose_light`).
 //!
-//! It is only how the blocks around the player look: the light levels of the
-//! world, which crops and creatures follow, stay as they are.
+//! This is only how the blocks around the player look. What follows the light
+//! level of a place asks for the torch in hand itself
+//! ([`crate::light::in_hand`]).
 
 use bevy::asset::{RenderAssetUsages, uuid_handle};
 use bevy::prelude::*;
@@ -21,13 +22,12 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat, T
 
 use crate::blocks::kinds::plants::Plant;
 use crate::blocks::kinds::torch;
-use crate::inventory::Inventory;
 use crate::light::TORCH_LIGHT;
-use crate::light::place::{REACH, standing_place};
-use crate::player::movement::Body;
+use crate::light::in_hand::TorchInHand;
+use crate::light::place::REACH;
 
 use super::chunk_light::{ChunkLight, Lit};
-use super::flat_world::{CHUNK_SIDE, DrawnWorld, eye_in_water};
+use super::flat_world::{CHUNK_SIDE, DrawnWorld};
 
 /// How many blocks from the player the light is kept, along each axis: a face
 /// one block beyond the reach of light may still show it.
@@ -83,22 +83,13 @@ impl HeldLight {
 /// gone as soon as no torch is in hand or the eyes are under water.
 pub(super) fn carry_light<W: DrawnWorld>(
     world: Res<W>,
-    players: Query<&Body>,
-    inventory: Option<Res<Inventory>>,
+    torch: TorchInHand,
     mut held: ResMut<HeldLight>,
     images: Option<ResMut<Assets<Image>>>,
 ) {
-    let in_hand = inventory
-        .as_ref()
-        .and_then(|inventory| inventory.item_in_hand())
-        .is_some_and(|item| item.id == torch::ITEM_ID);
-    let place = players
-        .iter()
-        .next()
-        .filter(|_| in_hand)
-        .filter(|body| !eye_in_water(&*world, body.feet + Vec3::Y * body.eye_height()))
-        .map(|body| standing_place(&*world, body.feet));
-    let from = place.map(|place| (place, stamps_around(&*world, place)));
+    let from = torch
+        .place(&*world)
+        .map(|place| (place, stamps_around(&*world, place)));
     if held.carried.as_ref().map(|carried| &carried.from) == from.as_ref() {
         return;
     }
@@ -281,8 +272,10 @@ mod tests {
     use crate::blocks::kinds::fence::FENCE_ID;
     use crate::blocks::kinds::snow::SNOW_ID;
     use crate::blocks::kinds::stairs::Stairs;
+    use crate::inventory::Inventory;
     use crate::items::stack::ItemStack;
     use crate::light::BRIGHTEST;
+    use crate::player::movement::Body;
 
     const DIRT: &str = "wanderlands:block:dirt";
 
