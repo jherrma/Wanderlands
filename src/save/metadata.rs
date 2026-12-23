@@ -10,6 +10,7 @@ use std::f32::consts::FRAC_PI_2;
 use bevy::math::{IVec2, Vec3};
 use serde::{Deserialize, Serialize};
 
+use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::day_night::DAY_LENGTH_TICKS;
 use crate::difficulty::Difficulty;
@@ -184,9 +185,9 @@ impl InventoryJson {
 }
 
 /// The JSON form of [`Vitals`]: the health, written as `f64`, which holds
-/// every `f32` exactly, and the hunger's, the air's and the poisoning's
-/// numbers as the game counts them ([`PlayerHunger`], [`PlayerAir`],
-/// [`Poisoning`]).
+/// every `f32` exactly, and the hunger's, the air's, the poisoning's
+/// and the burning's numbers as the game counts them ([`PlayerHunger`],
+/// [`PlayerAir`], [`Poisoning`], [`Burning`]).
 #[derive(Serialize, Deserialize)]
 struct VitalsJson {
     health: f64,
@@ -215,6 +216,10 @@ struct VitalsJson {
     /// Meals eaten that can poison; missing as `poisoned` is.
     #[serde(default)]
     risky_meals: u32,
+    /// Ticks until burning ends. Missing in a save made before lava set
+    /// alight, which opens with none.
+    #[serde(default)]
+    burning: u32,
 }
 
 fn full_air() -> u32 {
@@ -240,14 +245,16 @@ impl VitalsJson {
             since_drowning_hit: vitals.air.since_hit,
             poisoned: vitals.poisoning.left,
             risky_meals: vitals.poisoning.meals,
+            burning: vitals.burning.left,
         }
     }
 
     /// The vitals. Damaged numbers never stop the world from opening: health
     /// that is not a number is full, health is kept between 0 and the
-    /// maximum, and the hunger's, the air's and the poisoning's numbers within
-    /// what play can reach ([`PlayerHunger::within_limits`],
-    /// [`PlayerAir::within_limits`], [`Poisoning::within_limits`]).
+    /// maximum, and the hunger's, the air's, the poisoning's and the burning's
+    /// numbers within what play can reach ([`PlayerHunger::within_limits`],
+    /// [`PlayerAir::within_limits`], [`Poisoning::within_limits`],
+    /// [`Burning::within_limits`]).
     fn vitals(&self) -> Vitals {
         // `as` turns a value beyond the range of f32 into infinity.
         let health = self.health as f32;
@@ -277,6 +284,7 @@ impl VitalsJson {
                 meals: self.risky_meals,
             }
             .within_limits(),
+            burning: Burning { left: self.burning }.within_limits(),
         }
     }
 }
@@ -429,6 +437,7 @@ mod tests {
                 since_hit: 7,
             },
             poisoning: Poisoning { left: 60, meals: 3 },
+            burning: Burning { left: 140 },
         }
     }
 
@@ -645,6 +654,27 @@ mod tests {
         if let Some(vitals) = json["vitals"].as_object_mut() {
             vitals.remove("poisoned");
             vitals.remove("risky_meals");
+        }
+        assert_eq!(read(&json), Ok(Some(0)), "missing");
+    }
+
+    // A save made before lava set alight opens with a player who does not
+    // burn, and one whose burning is damaged opens with no more of it than
+    // lava gives (game-mechanics/FLUIDS.md, Lava: 300 ticks).
+    #[test]
+    fn a_save_with_missing_or_damaged_burning_opens() {
+        let mut metadata = metadata();
+        metadata.settings.vitals = Some(some_vitals());
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
+        let read = |json: &serde_json::Value| {
+            Metadata::from_json(json.to_string().as_bytes())
+                .map(|m| m.settings.vitals.map(|vitals| vitals.burning.left))
+        };
+        json["vitals"]["burning"] = serde_json::json!(u32::MAX);
+        assert_eq!(read(&json), Ok(Some(300)), "damaged");
+        if let Some(vitals) = json["vitals"].as_object_mut() {
+            vitals.remove("burning");
         }
         assert_eq!(read(&json), Ok(Some(0)), "missing");
     }

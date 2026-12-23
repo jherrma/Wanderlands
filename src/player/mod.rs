@@ -5,6 +5,7 @@ pub mod air;
 pub mod bonemeal;
 pub mod breaking;
 pub mod buckets;
+pub mod burning;
 pub mod cursor;
 pub mod death;
 pub mod eating;
@@ -36,6 +37,7 @@ use bevy::prelude::*;
 use crate::app_state::{
     AppState, InGameOverlay, OpensOverlay, PauseState, overlay_open, player_controls, playing,
 };
+use crate::combat::burning::Burning;
 use crate::controls::{Action, Controls};
 use crate::modes::GameMode;
 use crate::tick::TICKS_PER_SECOND;
@@ -171,9 +173,13 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                 // the tick, and healing comes after breathing, so that it
                 // stops in the tick the air runs out. Breathing comes after
                 // starving, so that a drowning hit and a starving hit in one
-                // tick always land in the same order.
+                // tick always land in the same order. Lava and burning read
+                // where the body ended the tick too, and hurt before
+                // starving, so that the lesser hit does not hold off the
+                // lava's.
                 (
                     move_player::<G>.in_set(PlayerMoves),
+                    burning::burn::<G>.before(hunger::starve),
                     air::breathe::<G>.after(hunger::starve).before(hunger::heal),
                 )
                     .chain()
@@ -272,8 +278,8 @@ fn forget_progress(mut progress: ResMut<BreakProgress>) {
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct EnterAt(pub Body);
 
-/// The player's health, hunger, air and poisoning: what a saved world keeps of the
-/// player besides the body (`specification/WORLD.md`, Saves;
+/// The player's health, hunger, air, poisoning and burning: what a saved world
+/// keeps of the player besides the body (`specification/WORLD.md`, Saves;
 /// `specification/FOOD-AND-HUNGER.md`, Hunger and Saturation;
 /// `specification/FLUIDS.md`, Air under water).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -282,11 +288,12 @@ pub struct Vitals {
     pub hunger: hunger::PlayerHunger,
     pub air: air::PlayerAir,
     pub poisoning: poisoning::Poisoning,
+    pub burning: Burning,
 }
 
-/// The health, hunger, air and poisoning a saved world puts the player back in; without it
-/// the player enters as a new player. It is used once, when the player
-/// enters.
+/// The health, hunger, air, poisoning and burning a saved world puts the
+/// player back in; without it the player enters as a new player. It is used
+/// once, when the player enters.
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct EnterWith(pub Vitals);
 
@@ -308,7 +315,8 @@ fn spawn_player<G: Ground>(
         None => Body::at(shown.start_feet(), 0.0),
     };
     // A new player has full health, a full hunger bar, no saturation
-    // (`specification/FOOD-AND-HUNGER.md`) and full air, and is not poisoned.
+    // (`specification/FOOD-AND-HUNGER.md`) and full air, and is neither
+    // poisoned nor burning.
     let vitals = match enter_with {
         Some(with) => {
             commands.remove_resource::<EnterWith>();
@@ -319,6 +327,7 @@ fn spawn_player<G: Ground>(
             hunger: hunger::PlayerHunger::default(),
             air: air::PlayerAir::default(),
             poisoning: poisoning::Poisoning::default(),
+            burning: Burning::default(),
         },
     };
     commands.spawn((
@@ -337,6 +346,7 @@ fn spawn_player<G: Ground>(
         vitals.hunger,
         vitals.air,
         vitals.poisoning,
+        vitals.burning,
         KeyPresses::default(),
         PreviousFeet(body.feet),
         camera_transform(&body, body.feet, 0.0),

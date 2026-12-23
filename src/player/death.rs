@@ -2,12 +2,13 @@
 //! return). When the player's health runs out, the death screen opens
 //! (`crate::menu::death_screen`) and the player's items are dropped where
 //! they died (`crate::inventory::drops`). Returning puts the player at the
-//! spawn point with full health, a full hunger bar and full air, and no
-//! longer poisoned.
+//! spawn point with full health, a full hunger bar and full air, neither
+//! poisoned nor burning.
 
 use bevy::prelude::*;
 
 use crate::app_state::InGameOverlay;
+use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::sound::blocks::Footing;
 
@@ -46,8 +47,8 @@ pub(super) fn die(
 }
 
 /// Puts the dead player who asked to return at the spawn point of the world
-/// `G`, with full health, a full hunger bar and full air, no longer
-/// poisoned, and closes the death screen.
+/// `G`, with full health, a full hunger bar and full air, neither
+/// poisoned nor burning, and closes the death screen.
 pub(super) fn return_to_world<G: Ground>(
     mut asked: MessageReader<ReturnToWorld>,
     shown: Res<G>,
@@ -65,6 +66,7 @@ pub(super) fn return_to_world<G: Ground>(
         hunger,
         air,
         poisoning,
+        burning,
         mut previous,
         mut presses,
         footing,
@@ -81,6 +83,9 @@ pub(super) fn return_to_world<G: Ground>(
         }
         if let Some(mut poisoning) = poisoning {
             *poisoning = poisoning.cured();
+        }
+        if let Some(mut burning) = burning {
+            *burning = Burning::default();
         }
         previous.0 = body.feet;
         *presses = KeyPresses::default();
@@ -102,6 +107,7 @@ type ReturningPlayer = (
     Option<&'static mut PlayerHunger>,
     Option<&'static mut PlayerAir>,
     Option<&'static mut Poisoning>,
+    Option<&'static mut Burning>,
     &'static mut PreviousFeet,
     &'static mut KeyPresses,
     Option<&'static mut Footing>,
@@ -324,6 +330,21 @@ mod tests {
         return_to_the_world(&mut app);
         let mut players = app.world_mut().query::<&Poisoning>();
         let left: Vec<_> = players.iter(app.world()).map(|p| p.left).collect();
+        assert_eq!(left, [0]);
+    }
+
+    #[test]
+    fn a_player_who_returns_no_longer_burns() {
+        // No source of truth: the spec does not say what death does to
+        // burning. The choice made here: it ends, as poisoning does.
+        let mut app = app_with_a_dead_player();
+        let mut players = app.world_mut().query::<&mut Burning>();
+        for mut burning in players.iter_mut(app.world_mut()) {
+            burning.left = 200;
+        }
+        return_to_the_world(&mut app);
+        let mut players = app.world_mut().query::<&Burning>();
+        let left: Vec<_> = players.iter(app.world()).map(|b| b.left).collect();
         assert_eq!(left, [0]);
     }
 

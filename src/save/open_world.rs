@@ -16,6 +16,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
+use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::creatures::saved::CreaturesToSave;
 use crate::day_night::PlayTime;
@@ -216,14 +217,15 @@ pub struct WorldSaver<'w, 's> {
     creatures: CreaturesToSave<'w, 's>,
 }
 
-/// What a save reads of the player: the body, and the health, hunger, air and
-/// poisoning that a player in play always has.
+/// What a save reads of the player: the body, and the health, hunger, air,
+/// poisoning and burning that a player in play always has.
 type SavedPlayer = (
     &'static Body,
     Option<&'static Health>,
     Option<&'static PlayerHunger>,
     Option<&'static PlayerAir>,
     Option<&'static Poisoning>,
+    Option<&'static Burning>,
 );
 
 /// A save of the open world, copied out of the world and ready to be packed
@@ -273,12 +275,13 @@ impl WorldSaver<'_, '_> {
             yaw: body.yaw,
             pitch: body.pitch,
         });
-        let vitals = saved.and_then(|(_, health, hunger, air, poisoning)| {
+        let vitals = saved.and_then(|(_, health, hunger, air, poisoning, burning)| {
             Some(Vitals {
                 health: *health?,
                 hunger: *hunger?,
                 air: *air?,
                 poisoning: *poisoning?,
+                burning: *burning?,
             })
         });
         let settings = WorldSettings {

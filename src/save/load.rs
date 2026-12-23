@@ -589,6 +589,7 @@ mod tests {
     use bevy::state::app::StatesPlugin;
 
     use super::*;
+    use crate::combat::burning::Burning;
     use crate::combat::damage::Health;
     use crate::creatures::saved::CreaturesToSave;
     use crate::difficulty::Difficulty;
@@ -1741,6 +1742,28 @@ mod tests {
 
         leave_and_reopen(&mut app, &folder);
         let mut players = app.world_mut().query::<&Poisoning>();
+        let found: Vec<_> = players.iter(app.world()).copied().collect();
+        assert_eq!(found, [saved]);
+    }
+
+    // specification/WORLD.md, Saves (saved worlds load back exactly as they
+    // were saved, the player included): leaving and coming back does not put
+    // the player out.
+    #[test]
+    fn a_saved_world_reopens_with_the_player_still_burning() {
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player(&folder);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let saved = Burning { left: 140 };
+        let mut players = app.world_mut().query::<&mut Burning>();
+        for mut burning in players.iter_mut(app.world_mut()) {
+            *burning = saved;
+        }
+        save(&mut app);
+
+        leave_and_reopen(&mut app, &folder);
+        let mut players = app.world_mut().query::<&Burning>();
         let found: Vec<_> = players.iter(app.world()).copied().collect();
         assert_eq!(found, [saved]);
     }

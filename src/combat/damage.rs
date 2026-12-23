@@ -58,6 +58,14 @@ pub enum Source {
     /// (`specification/TOOLS-AND-WEAPONS.md`, Sources of damage;
     /// `specification/FOOD-AND-HUNGER.md`, Food).
     Poisoning,
+    /// Touching lava, for the player and creatures
+    /// (`specification/TOOLS-AND-WEAPONS.md`, Sources of damage;
+    /// `specification/FLUIDS.md`, Lava).
+    Lava,
+    /// Burning, for the player and creatures
+    /// (`specification/TOOLS-AND-WEAPONS.md`, Sources of damage;
+    /// `specification/FLUIDS.md`, Lava).
+    Burning,
 }
 
 /// One damage: where it comes from and how many points it takes.
@@ -138,13 +146,15 @@ mod tests {
 
     use super::*;
 
-    const SOURCES: [Source; 6] = [
+    const SOURCES: [Source; 8] = [
         Source::Hit,
         Source::LandedBlock,
         Source::Fall,
         Source::Starving,
         Source::Drowning,
         Source::Poisoning,
+        Source::Lava,
+        Source::Burning,
     ];
 
     fn damage(amount: f32) -> Damage {

@@ -1,6 +1,7 @@
 //! Combat: how much a hit hurts, by the item in hand
 //! (`game-mechanics/TOOLS-AND-WEAPONS.md`, Hitting creatures).
 
+pub mod burning;
 pub mod damage;
 pub mod push_back;
 
