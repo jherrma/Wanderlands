@@ -8,7 +8,8 @@
 //!
 //! The player's tick is in [`crate::player::burning`], the creatures' in
 //! [`crate::creatures`]. The player's burning is saved with the player
-//! ([`crate::save::metadata`]).
+//! ([`crate::save::metadata`]), a creature's with the creature
+//! ([`crate::save::creatures`]).
 //!
 //! Not here yet: fire hurting and setting alight (issue #227).
 
