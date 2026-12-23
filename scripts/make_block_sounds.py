@@ -10,7 +10,7 @@ its sound:
 - an impact is a short, low thump (the weight landing) and a click (the
   first touch), and, for hard materials, the ringing of the struck body
   (a few decaying sine waves at the material's resonant frequencies:
-  stone rings high and briefly, wood low and hollow, glass high and long);
+  stone rings low and very briefly, wood low and hollow, glass high and long);
 - a loose material (earth, sand, gravel, snow, grass, leaves, cloth) is a
   swarm of tiny grains, each a short burst of noise or a tiny ringing
   pebble, scattered in time and filtered to the material's band;
@@ -260,31 +260,41 @@ def stone_ring(n, rng, amp, low=700, high=3600, count=6, decay=(0.006, 0.02), st
     return ring(n, rng, freqs, decays, amps, start)
 
 
+def later(x, start):
+    """The same sound, starting start seconds later."""
+    s = int(start * SR)
+    return np.concatenate([np.zeros(s), x[: len(x) - s]])
+
+
 def stone(event, rng, n):
+    # Stone is heard for hours, so it is dull: a heavy, muffled knock with
+    # some grit. Its rings are low and die at once, its noise stays low, the
+    # onset is a little soft, and a low-pass takes off what is left on top.
     if event == "break":
-        # A crack, then rubble tumbling and settling.
-        x = burst(n, rng, 600, 9000, 0.012, 0.9)
-        x += stone_ring(n, rng, 0.8, 500, 3000, 8, (0.01, 0.03))
-        x += thump(n, rng, 80, 0.06, 0.7)
-        x += ringing_grains(n, rng, 70, 0.02, 0.5, 900, 4500, (3, 12), amp=0.6)
+        # A muffled crack, then rubble tumbling and settling.
+        x = burst(n, rng, 250, 1900, 0.035, 1.0, rise_ms=3)
+        x += stone_ring(n, rng, 0.3, 320, 1300, 7, (0.008, 0.02))
+        x += thump(n, rng, 85, 0.05, 0.45)
+        x += noise_grains(n, rng, 110, 0.02, 0.45, 400, 2200, (1.5, 5), amp=0.5)
+        x += ringing_grains(n, rng, 45, 0.03, 0.45, 350, 1300, (3, 8), amp=0.4)
         for _ in range(rng.integers(3, 6)):
-            t0 = rng.uniform(0.05, 0.35)
-            x += thump(n, rng, rng.uniform(140, 260), 0.02, 0.25) * (seconds(n) >= t0)
-            x += stone_ring(n, rng, 0.2, 400, 1800, 3, (0.008, 0.02), start=t0)
-        return x
+            t0 = rng.uniform(0.07, 0.35)
+            x += later(thump(n, rng, rng.uniform(120, 200), 0.02, 0.3), t0)
+            x += stone_ring(n, rng, 0.08, 260, 850, 3, (0.006, 0.014), start=t0)
+        return lowpass(x, 2200)
     if event == "dig":
-        # Metal on rock: a hard strike with chips flying.
-        x = burst(n, rng, 2000, 12000, 0.003, 0.9)
-        x += stone_ring(n, rng, 0.9, 1200, 5000, 6, (0.008, 0.025))
-        x += ringing_grains(n, rng, 8, 0.004, 0.06, 2500, 7000, (2, 5), amp=0.25)
-        x += thump(n, rng, 120, 0.012, 0.35)
-        return x
+        # A blunt knock on rock, with a little grit.
+        x = burst(n, rng, 300, 2000, 0.012, 0.9, rise_ms=2.5)
+        x += stone_ring(n, rng, 0.3, 380, 1400, 6, (0.006, 0.014))
+        x += noise_grains(n, rng, 10, 0.006, 0.06, 500, 2200, (1, 3), amp=0.2)
+        x += thump(n, rng, 125, 0.018, 0.4)
+        return lowpass(x, 2200)
     heavy = event in ("land", "place")
-    x = burst(n, rng, 1800, 9000, 0.003, 0.7)  # the click of the sole or the edge
-    x += stone_ring(n, rng, 0.5 if not heavy else 0.7, 600, 3200, 6, (0.005, 0.016))
-    x += thump(n, rng, 105 if not heavy else 85, 0.018 if not heavy else 0.03, 0.6 if not heavy else 0.9)
-    x += burst(n, rng, 1200, 4500, 0.03, 0.12, start=0.005, rise_ms=6)  # a short scuff
-    return x
+    x = burst(n, rng, 300, 1900, 0.01, 0.75 if not heavy else 0.95, rise_ms=2.5)  # the sole or the edge touching
+    x += stone_ring(n, rng, 0.22 if not heavy else 0.32, 340, 1250, 6, (0.006, 0.014))
+    x += thump(n, rng, 110 if not heavy else 88, 0.018 if not heavy else 0.03, 0.4 if not heavy else 0.55)
+    x += burst(n, rng, 400, 1900, 0.03, 0.12, start=0.005, rise_ms=6)  # a short scuff
+    return lowpass(x, 2200)
 
 
 def wood_ring(n, rng, amp, f0, start=0.0, decay=0.04):
@@ -297,21 +307,23 @@ def wood_ring(n, rng, amp, f0, start=0.0, decay=0.04):
 
 
 def wood(event, rng, n):
+    # Wood is dull too, but its low, hollow ring lasts longer than that of
+    # stone: that ring is the touch of wood.
     if event == "break":
-        # Wood splitting: crackles, a deep knock, pieces knocking down.
-        x = noise_grains(n, rng, 50, 0.0, 0.18, 1200, 7000, (0.3, 1.2), amp=0.7)
+        # Wood splitting: muffled crackles, a deep knock, pieces knocking down.
+        x = noise_grains(n, rng, 50, 0.0, 0.18, 350, 1700, (1.0, 3.0), amp=0.4)
         x += wood_ring(n, rng, 0.9, 170, decay=0.06)
         x += thump(n, rng, 90, 0.05, 0.6)
         for _ in range(rng.integers(3, 6)):
             t0 = rng.uniform(0.08, 0.4)
-            x += wood_ring(n, rng, 0.35, rng.uniform(250, 500), start=t0, decay=0.025)
-        return x
+            x += wood_ring(n, rng, 0.3, rng.uniform(210, 380), start=t0, decay=0.025)
+        return lowpass(x, 1700)
     if event == "dig":
-        # An axe chop: a sharp bite into the grain and a short hollow knock.
-        x = burst(n, rng, 900, 5000, 0.008, 0.8)
-        x += wood_ring(n, rng, 0.8, 320, decay=0.03)
-        x += thump(n, rng, 110, 0.012, 0.3)
-        return x
+        # A blunt chop: a soft bite into the grain and a short hollow knock.
+        x = burst(n, rng, 300, 1600, 0.01, 0.45, rise_ms=2.5)
+        x += wood_ring(n, rng, 0.8, 240, decay=0.03)
+        x += thump(n, rng, 110, 0.015, 0.4)
+        return lowpass(x, 1700)
     heavy = event in ("land", "place")
     # Stepping on boards: a hollow knock with a soft click on top.
     x = burst(n, rng, 1000, 5000, 0.002, 0.45)
