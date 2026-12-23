@@ -6,7 +6,7 @@
 //! ([`super::kinds::CreatureKind::wanders`]). Friendly creatures keep to the
 //! area around their [`Home`], measured across the ground; one outside it, as
 //! after it fled, walks only where it gets nearer to its home. Not here yet:
-//! wolves (issue #250), and horses, whose speeds no spec gives (issue #1150).
+//! wolves (issue #250).
 
 use bevy::math::ops;
 use bevy::prelude::*;
@@ -160,6 +160,7 @@ pub(super) mod tests {
     use super::*;
     use crate::blocks::breaking::WATER_ID;
     use crate::blocks::kinds::stone::STONE_ID;
+    use crate::creatures::appearing::Appearing;
     use crate::creatures::body::Steering;
     use crate::creatures::kinds::{COW, CreatureKind, FISH, GLOOMER, KINDS, Nature};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
@@ -180,10 +181,11 @@ pub(super) mod tests {
         app.world_mut()
             .resource_mut::<crate::day_night::PlayTime>()
             .start = 18_000;
-        // Nothing else appears: the meadow is too small for a group of friendly
-        // creatures, and in the faint light no hostile one does.
+        // Nothing else appears: the land had its groups of friendly creatures,
+        // and in the faint light no hostile one does.
+        let land = app.world().resource::<Meadow>().settled_chunks();
+        app.world_mut().resource_mut::<Appearing>().settle(land);
         let mut meadow = app.world_mut().resource_mut::<Meadow>();
-        meadow.loaded = 31;
         meadow.light = PlaceLight {
             sky_by_day: 0,
             blocks: 1,

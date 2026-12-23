@@ -225,7 +225,8 @@ pub(super) fn turn(mut wolves: Query<(&Fight, &Steering, &mut CreatureBody), Liv
 mod tests {
     use super::*;
     use crate::blocks::kinds::fence::FENCE;
-    use crate::creatures::kinds::{CACKLER, COW, CreatureKind, GLOOMER};
+    use crate::creatures::fleeing::Flight;
+    use crate::creatures::kinds::{CACKLER, COW, CreatureKind, GLOOMER, HORSE};
     use crate::creatures::strikes::Striking;
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
@@ -426,6 +427,28 @@ mod tests {
         player_hits(&mut app, cow);
         assert_eq!(losses(&mut app, player, 60), [], "beside its prey");
         assert_eq!(points(&app, cow), 0.0, "it killed that");
+    }
+
+    #[test]
+    fn a_horse_bitten_by_a_tamed_wolf_runs_away_from_it() {
+        // specification/MOBS.md, Wandering and fleeing: from whatever hurt it.
+        let (mut app, _, _) = app_tamed(8.0);
+        let horse = put_strong(&mut app, &HORSE, Vec3::X * 2.0);
+        player_hits(&mut app, horse);
+        // The player's hit makes it flee too, so that flight is taken away.
+        let mut bitten = false;
+        for _ in 0..200 {
+            app.world_mut().entity_mut(horse).remove::<(Flight, Goal)>();
+            bitten = !losses(&mut app, horse, 1).is_empty();
+            if bitten {
+                break;
+            }
+        }
+        assert!(bitten, "the wolf bites it");
+        wait(&mut app, 60);
+        let place = app.world().get::<CreatureBody>(horse);
+        let apart = place.map(|body| body.feet.distance(START));
+        assert!(apart.is_some_and(|apart| apart > 15.0), "{apart:?}");
     }
 
     #[test]
