@@ -4,7 +4,7 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119
 
 This guide says which tool makes which kind of asset, how an agent drives it, and where the
 result goes. The approved tools are TextureCraft, VectorCraft, MaterialCraft, SoundCraft and PhotoCraft
-(the ArtCraft apps by storytold) and Blender. The rules in `AGENTS.md` still apply, above all rules 19
+(the ArtCraft apps by storytold) and Blender, with FFmpeg to encode OGG. The rules in `AGENTS.md` still apply, above all rules 19
 to 22.
 
 - Every asset MUST have its provenance recorded in the same change, as rule 21 and
@@ -23,7 +23,7 @@ to 22.
 | Logos, menu art and other vector art | VectorCraft | `.vectorcraft` (JSON) or SVG | SVG master, PNG at fixed sizes | `vectorcraft-cli run --in … --export …`, or `mcp` with automation roots |
 | Materials (PBR sets for blocks or entities) | MaterialCraft | `.sbs` or `.mcraft` | PNG base colour, normal, roughness, metallic, height, AO | `materialcraft-cli export <file> <dir> --format png` |
 | Textures for mobs (UV painting) | TextureCraft | GLB from Blender, `.mcmat` from MaterialCraft | PNG texture set, optional textured GLB | `texturecraft-cli` CLI or MCP |
-| Sound effects | SoundCraft | WAV/FLAC/MP3/OGG recordings we made, built-in synths | WAV (OGG encoding is not covered yet, see the OGG row below) | `soundcraft-cli run … --bounce out.wav`, or `soundcraft-cli mcp` |
+| Sound effects | SoundCraft | WAV/FLAC/MP3/OGG recordings we made, built-in synths | WAV, then OGG through FFmpeg (see the OGG row below) | `soundcraft-cli run … --bounce out.wav`, or `soundcraft-cli mcp` |
 | Music | SoundCraft | MIDI we wrote, built-in instruments | WAV | `soundcraft-cli` as above |
 | 3D models for mobs and items | Blender | `.blend` | GLB (glTF 2.0 binary) | `blender -b file.blend --python export.py` (see Blender) |
 | Fonts | Inter (OFL-1.1) for the interface, Liberation Mono (OFL-1.1) for the debug overlay; Ark Pixel Font kept in the repository for now; English only for now, Noto Sans fallbacks only for later languages | TTF/OTF from the font's release | TTF/OTF in `assets/fonts/<name>/` with `OFL.txt` | Not a tool job: see `## Fonts` |
@@ -47,7 +47,7 @@ to 22.
   yet, and the rebuild was not run in this repository.
 
 ## Pixel-art editor` |
-| OGG encoding of finished sounds | Not covered | WAV | OGG Vorbis | No approved tool writes OGG today. Settled only by a change to this file, approved by the operator (`AGENTS.md` rule 24). |
+| OGG encoding of finished sounds | FFmpeg | WAV | OGG Vorbis | `ffmpeg -i in.wav -c:a libvorbis -q:a 5 out.ogg`; see `## FFmpeg` |
 
 ## Block textures
 
@@ -144,7 +144,8 @@ to 22.
   `soundcraft-cli commands --json` lists every command.
 - **Formats:** session file `.scraft`; reads WAV, AIFF, FLAC, MP3, AAC, Ogg Vorbis, Opus and
   MIDI; writes WAV (PCM or float) and FLAC, and Standard MIDI Files. It does **not** write OGG.
-- **Our layout:** `assets/sounds/<group>/<name>.wav` until OGG is settled (then `.ogg`);
+- **Our layout:** `assets/sounds/<group>/<name>.wav` for the sounds the game loads today, `.ogg` once it loads OGG
+  (see `## FFmpeg`);
   `assets/music/<track>.wav`; sessions in `assets-src/sounds/<name>.scraft`. The block sounds
   (`assets/sounds/blocks/<material>_<event>_<n>.wav`) have no session: our script
   `scripts/make_block_sounds.py` synthesises them with numpy and scipy, and `soundcraft-cli convert`
@@ -157,6 +158,28 @@ to 22.
   (`assets/sounds/blocks/chest_<open|close>_<n>.wav`) from
   `python3 scripts/make_chest_sounds.py`.
 - **Limits:** pre-alpha. Recordings we import MUST be made by us (or allowed licence, recorded).
+
+## FFmpeg
+
+- **For:** encoding finished sounds and music as OGG Vorbis, which is far smaller than WAV. The
+  compression is lossy, so WAV or the sound's script stays the source.
+- **Website:** https://ffmpeg.org.
+- **Licence:** LGPL-2.1-or-later, or GPL, depending on the build. FFmpeg is a tool we run, not a
+  dependency, so `AGENTS.md` rule 22 does not apply to it, and the files it writes carry none of
+  its licence.
+- **Command:** `ffmpeg -i in.wav -c:a libvorbis -q:a 5 out.ogg`.
+- **Not yet done:** the game loads WAV only. Sounds move to OGG in the change that teaches it to.
+
+## Python packages for the sound scripts
+
+The sound scripts need NumPy and SciPy. Install them into a `.venv` at the repository root, which
+git ignores, and run the scripts with its Python:
+
+```
+python3 -m venv .venv
+.venv/bin/pip install numpy scipy
+.venv/bin/python3 scripts/make_block_sounds.py
+```
 
 ## Blender
 
