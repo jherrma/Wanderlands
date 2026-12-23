@@ -14,7 +14,7 @@
 //! So a damaged line costs only what it holds. State that creatures get later
 //! joins [`CreatureJson`] as a field that older saves do not have.
 
-use bevy::math::{IVec2, Vec3};
+use bevy::math::{IVec2, Vec2, Vec3, Vec3Swizzles};
 use bevy::prelude::Resource;
 use serde::{Deserialize, Serialize};
 
@@ -41,6 +41,8 @@ pub struct SavedCreature {
     pub yaw: f32,
     /// Its health, in points; always above zero.
     pub health: f32,
+    /// Where it appeared or was born (x and z).
+    pub home: Vec2,
     /// How long it still burns.
     pub burning: Burning,
 }
@@ -78,6 +80,9 @@ struct CreatureJson {
     feet: [f64; 3],
     yaw: f64,
     health: f64,
+    /// A save made before creatures wandered has none.
+    #[serde(default)]
+    home: Option<[f64; 2]>,
     /// Ticks until its burning ends. Missing in a save made before creatures
     /// kept it, whose creatures do not burn.
     #[serde(default)]
@@ -92,6 +97,7 @@ impl CreatureJson {
             feet: creature.feet.to_array().map(f64::from),
             yaw: f64::from(creature.yaw),
             health: f64::from(creature.health),
+            home: Some(creature.home.to_array().map(f64::from)),
             burning: creature.burning.left,
         }
     }
@@ -100,7 +106,8 @@ impl CreatureJson {
     /// faces somewhere and is alive. It burns no longer than play can make it
     /// ([`Burning::within_limits`]); a burning that is negative, not whole or
     /// too large for a `u32` is an error already when the line is read, and
-    /// the creature is left out.
+    /// the creature is left out. One with no usable home has it where it
+    /// stands.
     fn creature(self) -> Option<SavedCreature> {
         // `as` turns a value beyond the range of f32 into infinity, which is
         // refused below.
@@ -112,12 +119,17 @@ impl CreatureJson {
             && yaw.is_finite()
             && health.is_finite()
             && health > 0.0;
+        let home = (self.home)
+            .map(|home| Vec2::from_array(home.map(|part| part as f32)))
+            .filter(|home| home.is_finite() && home.abs().max_element() < TOO_FAR)
+            .unwrap_or(feet.xz());
         valid.then_some(SavedCreature {
             kind: self.kind,
             young: self.young,
             feet,
             yaw,
             health,
+            home,
             burning: Burning { left: self.burning }.within_limits(),
         })
     }
@@ -185,6 +197,7 @@ pub(crate) mod tests {
             feet: Vec3::new(-41.1, 65.0, 200.3),
             yaw: 1.3,
             health: 7.1,
+            home: Vec2::new(-30.7, 190.1),
             burning: Burning { left: 140 },
         };
         let unknown = SavedCreature {
@@ -218,6 +231,22 @@ pub(crate) mod tests {
                 assert!(!whole || at == 0, "the cut at byte {at} is noticed");
                 assert!(cut.creatures.iter().all(known));
             }
+        }
+    }
+
+    #[test]
+    fn a_creature_with_no_usable_home_has_it_where_it_stands() {
+        // Saves made before creatures had one: specification/WORLD.md, Saves.
+        for home in ["", r#","home":null"#, r#","home":[1e300,0]"#] {
+            let json = format!(
+                r#"{{"creature":{{"kind":"wanderlands:creature:cow","young":false,"feet":[1,65,2],"yaw":0,"health":3{home}}}}}"#
+            );
+            let mut bytes = Vec::new();
+            push_line(&mut bytes, json.as_bytes());
+            let homes: Vec<Vec2> = (decode(&bytes).0.creatures.iter())
+                .map(|creature| creature.home)
+                .collect();
+            assert_eq!(homes, [Vec2::new(1.0, 2.0)], "{home}");
         }
     }
 

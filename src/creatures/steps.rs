@@ -205,10 +205,16 @@ impl<'w, W: CreatureWorld> Squares<'w, W> {
     }
 
     /// Where a creature of the sizes `form` can stand in the column of `place`,
-    /// at most some 8 blocks above or below it, the nearest levels first.
-    pub fn standing_near(&self, form: Form, place: Vec3) -> Option<Vec3> {
+    /// at most some 8 blocks above or below it, the nearest levels first. One
+    /// that `swims` can be in the water at that very level only.
+    pub fn standing_near(&self, form: Form, swims: bool, place: Vec3) -> Option<Vec3> {
         let column = column_of(place);
         let middle = Vec3::new(column.x as f32 + 0.5, place.y, column.y as f32 + 0.5);
+        if swims {
+            let mut room = squares_in(body_box(form, middle));
+            let water = room.all(|pos| self.at(pos).1 == Within::Water);
+            return water.then_some(place);
+        }
         // Each look at the ground reaches from a step up to the deepest drop.
         [0.0, 4.0, -4.0, 8.0].into_iter().find_map(|up| {
             let floor = self.floor(column, form.width, place.y + up)?;

@@ -255,12 +255,19 @@ mod tests {
         app.insert_resource(CreatureDraws::of(WorldSeed::chosen(7)));
         // A place that is not settled, so that no other creature appears.
         app.world_mut().resource_mut::<Meadow>().loaded = 16;
-        put(&mut app, &COW, Vec3::new(0.5, 65.0, 0.5));
-        let calls = heard::<CreatureSound>(&mut app, 3_200);
+        let cow = put(&mut app, &COW, Vec3::new(0.5, 65.0, 0.5));
+        let mut calls = Vec::new();
+        for _ in 0..3_200 {
+            // It wanders meanwhile.
+            for call in heard::<CreatureSound>(&mut app, 1) {
+                let cow = app.world().get::<CreatureBody>(cow);
+                let apart = cow.map(|cow| call.at.distance(cow.feet));
+                assert!(apart.is_some_and(|apart| apart < 2.0), "{apart:?}");
+                calls.push(call);
+            }
+        }
         assert!((8..=36).contains(&calls.len()), "{} calls", calls.len());
         assert!(calls.iter().all(|call| call.kind == COW.id));
-        let near = |call: &CreatureSound| call.at.distance(Vec3::new(0.5, 65.0, 0.5)) < 2.0;
-        assert!(calls.iter().all(near));
     }
 
     #[test]

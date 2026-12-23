@@ -1533,6 +1533,8 @@ pub(super) const BUILT_IN_SOUNDS: &[(&str, &[u8])] = sounds!(
     "wolf_death_1",
     "wolf_hurt_1",
     "wolf_hurt_2",
+    "wolf_strike_1",
+    "wolf_strike_2",
 );
 
 /// The base game's content scripts (`data/scripts/core/`): the items, the block table, the

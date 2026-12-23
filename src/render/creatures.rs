@@ -3,7 +3,8 @@
 //! as the blocks around it are. The model comes from the asset lookup by its logical
 //! name; where no source has a usable one, a plain box of the creature's size
 //! is shown. The model's parts move as the creature walks and as it strikes
-//! ([`crate::creatures::gait`]). A hostile creature that fades away in daylight
+//! ([`crate::creatures::gait`]), and its head as it stands and grazes or looks
+//! about ([`crate::creatures::idle`]). A hostile creature that fades away in daylight
 //! is seen through more and more, and so is one that has died, after it has
 //! fallen over. A hurt creature is tinted for a moment.
 
@@ -18,6 +19,7 @@ use crate::assets::model::Model;
 use crate::creatures::body::CreatureBody;
 use crate::creatures::gait::{Motion, Stride, blow_turned};
 use crate::creatures::health::{Dying, Vitals};
+use crate::creatures::idle::Poise;
 use crate::creatures::kinds::{Form, Hit};
 use crate::creatures::strikes::Striking;
 use crate::creatures::vanishing::Fading;
@@ -35,13 +37,16 @@ const BOX_TEXTURE: &str = "wanderlands:creature/placeholder_cube";
 #[derive(Component)]
 pub(super) struct Dressed;
 
-/// A part of a creature's model that moves as the creature walks or strikes.
+/// A part of a creature's model that moves as the creature walks, stands or
+/// strikes.
 #[derive(Component)]
 pub(super) struct MovingPart {
     creature: Entity,
     /// How it turns when the creature stands still.
     rest: Quat,
     motions: Vec<&'static Motion>,
+    /// Whether the creature turns it as it stands.
+    poised: bool,
     /// How far it is drawn back for a strike, in radians.
     blow: f32,
 }
@@ -172,6 +177,14 @@ fn tipped(place: Transform, form: Form, dying: &Dying, fraction: f32) -> Transfo
 
 type Undressed = (Without<Dressed>, Without<Asleep>);
 
+/// What a creature's look is made from.
+type Bare = (
+    Entity,
+    &'static CreatureBody,
+    &'static Stride,
+    &'static Poise,
+);
+
 /// Gives every creature that has none its look.
 #[allow(
     clippy::too_many_arguments,
@@ -185,9 +198,9 @@ pub(super) fn dress_creatures(
     mut models: ResMut<CreatureModels>,
     lookup: Res<AssetLookup>,
     time: Res<Time<Fixed>>,
-    creatures: Query<(Entity, &CreatureBody, &Stride), (With<Creature>, Undressed)>,
+    creatures: Query<Bare, (With<Creature>, Undressed)>,
 ) {
-    for (creature, body, stride) in &creatures {
+    for (creature, body, stride, poise) in &creatures {
         let form = body.form;
         let model = models
             .0
@@ -220,14 +233,16 @@ pub(super) fn dress_creatures(
                 entity.insert(name.clone());
                 let moves = stride.motions().iter();
                 let motions: Vec<_> = moves.filter(|it| it.part == name.as_str()).collect();
+                let poised = poise.part() == Some(name.as_str());
                 let mut blows = stride.blow().iter();
                 let blow = blows.find(|(part, _)| *part == name.as_str());
                 let blow = blow.map_or(0.0, |(_, by)| *by);
-                if !motions.is_empty() || blow != 0.0 {
+                if poised || !motions.is_empty() || blow != 0.0 {
                     entity.insert(MovingPart {
                         creature,
                         rest: part.place.rotation,
                         motions,
+                        poised,
                         blow,
                     });
                 }
@@ -370,19 +385,25 @@ pub(super) fn follow_bodies(
 }
 
 /// Turns the moving parts of every creature to where they are in its stride
-/// and its strike between the last two ticks. A dying one strikes no more.
+/// and its strike, or as it stands, between the last two ticks. A dying one
+/// strikes no more.
 pub(super) fn move_parts(
     time: Res<Time<Fixed>>,
-    creatures: Query<(&Stride, Option<&Striking>, Has<Dying>)>,
+    creatures: Query<(&Stride, &Poise, Option<&Striking>, Has<Dying>)>,
     mut parts: Query<(&MovingPart, &mut Transform)>,
 ) {
     let fraction = time.overstep_fraction();
     for (part, mut place) in &mut parts {
-        let Ok((stride, striking, dying)) = creatures.get(part.creature) else {
+        let Ok((stride, poise, striking, dying)) = creatures.get(part.creature) else {
             continue;
         };
-        let turned = (part.motions.iter())
-            .fold(part.rest, |turned, it| turned * stride.turned(it, fraction));
+        let rest = if part.poised {
+            part.rest * poise.turned(fraction)
+        } else {
+            part.rest
+        };
+        let turned =
+            (part.motions.iter()).fold(rest, |turned, it| turned * stride.turned(it, fraction));
         let turned = match striking.filter(|_| part.blow != 0.0 && !dying) {
             Some(striking) => turned * blow_turned(part.blow, striking.since(fraction)),
             None => turned,
@@ -657,6 +678,24 @@ mod tests {
         }
         app.update();
         assert_eq!(head(&mut app), Some(Quat::IDENTITY), "it stands");
+    }
+
+    #[test]
+    fn a_cow_that_grazes_lowers_its_head() {
+        // specification/MOBS.md, Wandering and fleeing.
+        let mut app = app();
+        let mut cow = creature(&COW, false, Vec3::ZERO, 0.0);
+        for tick in 0..10 {
+            cow.9.tick(crate::creatures::idle::Doing::Grazing(tick));
+        }
+        app.world_mut().spawn(cow);
+        app.update();
+        app.update();
+        let mut parts = app.world_mut().query::<(&Name, &Transform)>();
+        let face = (parts.iter(app.world()))
+            .find(|(name, _)| name.as_str() == "head")
+            .map(|(_, place)| place.rotation * Vec3::NEG_Z);
+        assert!(face.is_some_and(|face| face.y < -0.5), "{face:?}");
     }
 
     /// The lowest and the highest corner of the faces of `model`.

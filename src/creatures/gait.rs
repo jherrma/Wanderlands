@@ -160,7 +160,7 @@ const WOLF: Gait = Gait {
         motion("rump", Turn::Sway, 0.06, 1, 0.0),
         motion("tail", Turn::Sway, 0.25, 1, 0.5),
     ],
-    blow: &[],
+    blow: &[("head", 0.5), ("jaw", -0.7)],
 };
 
 /// It shuffles: the feet hardly leave the ground, the whole hunched body leans

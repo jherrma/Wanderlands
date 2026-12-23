@@ -68,6 +68,13 @@ impl Vitals {
         }
     }
 
+    /// Raises the maximum health to `most` and `health` by as much.
+    pub(super) fn raise_most(&mut self, most: f32, health: &mut Health) {
+        health.points += (most - self.most).max(0.0);
+        self.most = self.most.max(most);
+        self.before = health.points;
+    }
+
     /// Whether it shows now that it was hurt.
     pub fn is_hurt(&self) -> bool {
         self.hurt > 0
