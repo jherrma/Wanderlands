@@ -19,6 +19,7 @@ use std::sync::Arc;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
+use crate::blocks::kinds::door;
 use crate::faces::FACES;
 use crate::light::place::{PlaceLight, REACH, block_at, read_places};
 use crate::light::{BRIGHTEST, BlockLight, PlaceLevel};
@@ -149,6 +150,34 @@ impl Lit {
                 .fold(lit, brighter);
         }
         lit.unwrap_or_default()
+    }
+
+    /// The light the face of the block at `pos` of `world` that looks towards
+    /// `normal` shows, as the drawn land lights it (`super::flat_world`): that
+    /// of the place in front of it; of the block's own place where a full block
+    /// stands there; and the brighter of the two on a door. From `light`, the
+    /// light kept around the block, or worked out from the blocks around where
+    /// none is kept.
+    pub(super) fn on_face(
+        world: &impl DrawnWorld,
+        pos: IVec3,
+        normal: IVec3,
+        light: Option<&ChunkLight>,
+    ) -> Self {
+        let beside = pos.saturating_add(normal);
+        let own = || light.map_or_else(|| Self::in_place(world, pos), |light| light.at(pos));
+        if world.is_solid(beside) && !world.see_through(beside) {
+            return own();
+        }
+        let front = light.map_or_else(
+            || Self::in_place(world, beside),
+            |light| light.before(pos, normal),
+        );
+        if world.block_id(pos) == Some(door::ID) {
+            front.or(own())
+        } else {
+            front
+        }
     }
 }
 

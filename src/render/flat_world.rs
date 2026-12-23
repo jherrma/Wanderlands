@@ -484,11 +484,19 @@ impl<W: Resource> DrawnChunks<W> {
     /// `pos` ([`ChunkLight::mark_of`]), and the light the place shows where it
     /// is kept for that chunk. `None` where no chunk is drawn.
     pub(super) fn light_in(&self, pos: IVec3) -> Option<(u64, Option<Lit>)> {
+        let (mark, light) = self.light_around(pos)?;
+        Some((mark, light.map(|light| light.at(pos))))
+    }
+
+    /// The number for the light around the drawn chunk that holds the place
+    /// `pos`, as [`DrawnChunks::light_in`] gives it, and that light, where it
+    /// is kept.
+    pub(super) fn light_around(&self, pos: IVec3) -> Option<(u64, Option<&ChunkLight>)> {
         let chunk = pos.xz().div_euclid(IVec2::splat(CHUNK_SIDE));
         let drawn = self.chunks.get(&chunk)?;
         let kept = drawn.surroundings.as_ref();
-        let light = kept.and_then(|around| around.light.as_ref());
-        Some((drawn.light, light.map(|light| light.at(pos))))
+        let light = kept.and_then(|around| around.light.as_deref());
+        Some((drawn.light, light))
     }
 }
 
