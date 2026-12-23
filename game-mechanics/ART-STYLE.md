@@ -11,6 +11,7 @@ The look of blocks, items and creatures (`specification/ORIGINALITY.md`). Status
 - Every item, status and equipment icon is 64 by 64 pixels.
 - Models of blocks, creatures and the player are built from boxes (cubes and other right-angled boxes): the look is blocky.
 - The width and height of every creature texture are multiples of 16 pixels.
+- Birds (`BIRDS.md`) are drawn with pixels half the size of a block's: a texture pixel on a bird is 1/32 of a block. Status: original.
 
 ## Block textures: look
 
