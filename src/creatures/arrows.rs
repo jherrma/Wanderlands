@@ -3,18 +3,16 @@
 //! misses, and stays in the world for the player to pick up until its time is
 //! over.
 //!
-//! Whatever shoots spawns an [`arrow`] and says how it flies ([`Flight`]): no
-//! spec gives the speed of an arrow or how it drops in flight yet, so no
-//! number for either stands here.
+//! Whatever shoots spawns an [`arrow`] and says how it flies ([`Flight`]), as
+//! the archer does ([`super::shooting`]).
 //!
 //! An arrow is an entity of its own and no lying item of the world, so it is
 //! never saved, and it is gone at once when its chunk is unloaded. One that
 //! hit the player, or whose block is taken away, falls to the ground and lies
 //! there as a dropped item does ([`crate::inventory::drops`]).
 //!
-//! Not here yet: the archer, which shoots them (issue #256), their sounds, and
-//! what an arrow does to a creature in its way, which no spec says: it flies
-//! past.
+//! Not here yet: the sound of an arrow that hits, and what an arrow does to a
+//! creature in its way, which no spec says: it flies past.
 
 use bevy::prelude::*;
 
@@ -198,7 +196,7 @@ fn is_filled(point: Vec3, collision: impl Fn(IVec3) -> Collision) -> bool {
 
 /// Where the way from `from` by `way` first meets a block, as the share of
 /// the way before it, and the direction out of the face it meets.
-fn first_block(
+pub(super) fn first_block(
     from: Vec3,
     way: Vec3,
     collision: impl Fn(IVec3) -> Collision,

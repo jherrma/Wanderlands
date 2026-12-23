@@ -1,0 +1,389 @@
+//! The archer shoots at the player from a distance (`specification/MOBS.md`,
+//! Attacking; `game-mechanics/CREATURES.md`, The archer's shot, Arrows). One
+//! that has a clear line of flight to the player it hunts stands, draws its bow
+//! and lets the arrow go. It aims at where the player is as the arrow leaves,
+//! high enough to make up for the fall. If it loses its line while it draws, it
+//! lowers the bow and starts over once it has one again.
+//!
+//! What an arrow does after it left the bow is in [`super::arrows`]. Not here
+//! yet: the sound of an arrow that hits.
+
+use bevy::prelude::*;
+
+use super::Creature;
+use super::arrows::{Flight, arrow, body_box, first_block};
+use super::body::CreatureBody;
+use super::health::Living;
+use super::hunting::Hunt;
+use super::kinds::ARCHER;
+use super::wolves::AttacksPlayer;
+use crate::combat::damage::Health;
+use crate::player::ground::Collision;
+use crate::player::movement::Body;
+use crate::player::pointing::entry_distance;
+use crate::sound::creatures::{CreatureEvent, CreatureSound};
+use crate::tick::TICKS_PER_SECOND;
+
+/// How long it draws before the arrow leaves: 1 second.
+pub const DRAW_TICKS: u32 = TICKS_PER_SECOND as u32;
+/// From the start of one draw to the start of the next: 2 seconds
+/// (`game-mechanics/CREATURES.md`, Hostile creatures: damage).
+const EVERY: u32 = 2 * TICKS_PER_SECOND as u32;
+/// How its arrows fly: at 32 blocks per second, falling at 10 blocks per second
+/// per second.
+const FLIGHT: Flight = Flight {
+    speed: 32.0 / TICKS_PER_SECOND as f32,
+    drop: 10.0 / (TICKS_PER_SECOND * TICKS_PER_SECOND) as f32,
+};
+/// How high above its feet the arrow leaves, in blocks: at the shoulders of its
+/// model. No rule of the game.
+const BOW_HEIGHT: f32 = 1.27;
+/// No arrow is aimed at anything that it takes longer to reach than this, in
+/// ticks. No rule of the game: it ends the look along a way.
+const LONGEST_FLIGHT: u32 = 2 * TICKS_PER_SECOND as u32;
+
+/// An archer that draws its bow or has just shot, until it may draw again.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Shooting {
+    /// The ticks since it began to draw.
+    ticks: u32,
+}
+
+impl Shooting {
+    /// The ticks since it began to draw, `fraction` of the way from the last
+    /// tick to this one.
+    pub fn since(&self, fraction: f32) -> f32 {
+        (self.ticks as f32 - 1.0 + fraction).max(0.0)
+    }
+
+    /// One that began to draw `ticks` ticks ago.
+    #[cfg(test)]
+    pub(crate) fn begun(ticks: u32) -> Self {
+        Self { ticks }
+    }
+}
+
+/// The direction in which an arrow leaves `from` to come to `target`.
+fn towards(from: Vec3, target: Vec3) -> Option<Vec3> {
+    let mut direction = None;
+    // How far it falls depends on how long it flies, and that on how high it is
+    // aimed; a few rounds settle it.
+    let mut fall = 0.0;
+    for _ in 0..6 {
+        let way = target + Vec3::Y * fall - from;
+        direction = way.try_normalize();
+        let ticks = way.length() / FLIGHT.speed;
+        fall = FLIGHT.drop * ticks * (ticks - 1.0).max(0.0) / 2.0;
+    }
+    direction
+}
+
+/// Where the arrow of the creature of `body` leaves.
+fn bow_of(body: &CreatureBody) -> Vec3 {
+    body.feet + Vec3::Y * BOW_HEIGHT
+}
+
+/// The direction in which the creature of `body` has to shoot to hit `player`:
+/// in the middle or, where a block is in the way of that, in the head. `None`
+/// where it has no clear line of flight.
+pub(super) fn aim(
+    body: &CreatureBody,
+    player: &Body,
+    collision: impl Fn(IVec3) -> Collision,
+) -> Option<Vec3> {
+    let from = bow_of(body);
+    [player.height() / 2.0, player.eye_height()]
+        .into_iter()
+        .filter_map(|height| towards(from, player.feet + Vec3::Y * height))
+        .find(|&direction| arrives(from, direction, player, &collision))
+}
+
+/// Whether an arrow that leaves `from` along `direction` comes to `player`
+/// before it comes to a block.
+fn arrives(
+    from: Vec3,
+    direction: Vec3,
+    player: &Body,
+    collision: impl Fn(IVec3) -> Collision,
+) -> bool {
+    let target = body_box(player);
+    let (mut place, mut velocity) = (from, direction * FLIGHT.speed);
+    for _ in 0..LONGEST_FLIGHT {
+        let block = first_block(place, velocity, &collision).map_or(1.0, |(share, _)| share);
+        if entry_distance(place, velocity, target).is_some_and(|share| share <= block) {
+            return true;
+        }
+        if block < 1.0 {
+            return false;
+        }
+        place += velocity;
+        velocity.y -= FLIGHT.drop;
+    }
+    false
+}
+
+/// What shooting reads and changes of a creature.
+type Archer = (
+    Entity,
+    &'static Creature,
+    &'static CreatureBody,
+    &'static Health,
+    Option<&'static Hunt>,
+    Option<&'static mut Shooting>,
+);
+
+/// One tick of every archer that draws or may draw its bow.
+pub(super) fn shoot(
+    mut commands: Commands,
+    mut creatures: Query<Archer, Living>,
+    mut attacks: MessageWriter<AttacksPlayer>,
+    mut sounds: MessageWriter<CreatureSound>,
+) {
+    for (entity, creature, body, health, hunt, shooting) in &mut creatures {
+        if creature.kind != ARCHER.id || health.is_gone() {
+            continue;
+        }
+        let aim = hunt.and_then(Hunt::aim);
+        let ticks = shooting.map(|mut shooting| {
+            shooting.ticks += 1;
+            shooting.ticks
+        });
+        match (ticks, aim) {
+            // It rests between two shots.
+            (Some(ticks), _) if (DRAW_TICKS + 1..EVERY).contains(&ticks) => {}
+            (Some(1..DRAW_TICKS), Some(_)) => {}
+            (Some(DRAW_TICKS), Some(direction)) => {
+                commands.spawn_batch(arrow(bow_of(body), direction, FLIGHT));
+                sounds.write(CreatureSound {
+                    kind: creature.kind,
+                    event: CreatureEvent::Shoot,
+                    at: bow_of(body),
+                });
+            }
+            (_, Some(_)) => {
+                commands.entity(entity).insert(Shooting::default());
+                attacks.write(AttacksPlayer { creature: entity });
+            }
+            (Some(_), None) => {
+                commands.entity(entity).remove::<Shooting>();
+            }
+            (None, None) => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::blocks::kinds::stone::STONE_ID;
+    use crate::creatures::arrows::Arrow;
+    use crate::creatures::kinds::{CreatureKind, GLOOMER};
+    use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
+    use crate::difficulty::Difficulty;
+    use crate::modes::GameMode;
+    use crate::save::OpenWorld;
+
+    const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
+
+    /// A test app in a meadow with a `kind` at [`START`], which faces -Z, and a
+    /// player with much health at `player` from there.
+    fn app_with(kind: &CreatureKind, player: Vec3) -> (App, Entity) {
+        let mut app = app_in_the_meadow();
+        app.world_mut().resource_mut::<OpenWorld>().difficulty = Difficulty::Hard;
+        app.world_mut()
+            .spawn((Body::at(START + player, 0.0), Health::of(1000.0)));
+        let creature = put(&mut app, kind, START);
+        (app, creature)
+    }
+
+    fn with_player<T>(app: &mut App, act: impl FnOnce(&mut Body, &Health) -> T) -> Option<T> {
+        let mut players = app.world_mut().query::<(&mut Body, &Health)>();
+        let (mut body, health) = players.iter_mut(app.world_mut()).next()?;
+        Some(act(&mut body, health))
+    }
+
+    fn put_wall(app: &mut App, z: i32, id: Option<&'static str>) {
+        let mut meadow = app.world_mut().resource_mut::<Meadow>();
+        for (x, y) in (-12..=12).flat_map(|x| (65..70).map(move |y| (x, y))) {
+            match id {
+                Some(id) => meadow.put(IVec3::new(x, y, z), id),
+                None => meadow.take(IVec3::new(x, y, z)),
+            }
+        }
+    }
+
+    /// The ticks of `ticks` in which `archer` began to draw, those in which an
+    /// arrow was heard to leave, and how many times the player was hit.
+    fn watch(app: &mut App, archer: Entity, ticks: u32) -> (Vec<u32>, Vec<u32>, u32) {
+        let (mut drawn, mut shot, mut hits) = (Vec::new(), Vec::new(), 0);
+        let points = |app: &mut App| with_player(app, |_, health| health.points).unwrap_or(0.0);
+        let mut before = points(app);
+        for tick in 0..ticks {
+            app.world_mut()
+                .resource_mut::<Messages<CreatureSound>>()
+                .clear();
+            app.update();
+            if app.world().get::<Shooting>(archer) == Some(&Shooting::default()) {
+                drawn.push(tick);
+            }
+            let mut sounds = app.world_mut().resource_mut::<Messages<CreatureSound>>();
+            let shots = sounds.drain().filter(|it| it.event == CreatureEvent::Shoot);
+            shot.extend(shots.map(|_| tick));
+            let now = points(app);
+            hits += u32::from(now < before);
+            before = now;
+        }
+        (drawn, shot, hits)
+    }
+
+    fn feet(app: &App, creature: Entity) -> Vec3 {
+        let body = app.world().get::<CreatureBody>(creature);
+        body.map_or(Vec3::NAN, |body| body.feet)
+    }
+
+    fn arrows(app: &mut App) -> usize {
+        let mut arrows = app.world_mut().query::<&Arrow>();
+        arrows.iter(app.world()).count()
+    }
+
+    #[test]
+    fn an_archer_draws_for_a_second_and_shoots_every_two_from_where_it_stands() {
+        // game-mechanics/CREATURES.md, The archer's shot; Hostile creatures:
+        // damage.
+        let (mut app, archer) = app_with(&ARCHER, Vec3::NEG_Z * 10.0);
+        let (drawn, shot, hits) = watch(&mut app, archer, 120);
+        assert!(drawn.len() >= 3, "{drawn:?}");
+        for two in drawn.windows(2) {
+            assert_eq!(two[1] - two[0], 40, "{drawn:?}");
+        }
+        for (draw, shot) in drawn.iter().zip(&shot) {
+            assert_eq!(shot - draw, 20, "{drawn:?} {shot}");
+        }
+        assert!(hits >= 2, "a player who stands is hit: {hits}");
+        assert_eq!(feet(&app, archer), START, "it comes no nearer");
+    }
+
+    #[test]
+    fn an_arrow_flies_to_where_it_is_aimed_at_despite_its_fall() {
+        // game-mechanics/CREATURES.md, Arrows. Against the flight tick by tick.
+        for target in [
+            Vec3::new(3.0, 0.0, 1.0),
+            Vec3::new(-9.0, 4.0, 2.0),
+            Vec3::new(2.0, -6.0, 13.0),
+            Vec3::new(0.0, 1.0, -16.0),
+        ] {
+            let direction = towards(Vec3::ZERO, target).unwrap_or(Vec3::NAN);
+            let (mut place, mut velocity) = (Vec3::ZERO, direction * FLIGHT.speed);
+            let mut nearest = f32::INFINITY;
+            for _ in 0..30 {
+                for part in 0..=100 {
+                    let there = place + velocity * part as f32 / 100.0;
+                    nearest = nearest.min(there.distance(target));
+                }
+                place += velocity;
+                velocity.y -= FLIGHT.drop;
+            }
+            assert!(nearest < 0.05, "{nearest} blocks past {target}");
+        }
+    }
+
+    #[test]
+    fn a_player_who_stands_is_hit_near_and_far_above_and_below() {
+        for (away, up) in [
+            (2.0, 0.0),
+            (8.0, 4.0),
+            (15.0, 0.0),
+            (14.0, 5.0),
+            (9.0, -4.0),
+        ] {
+            let (mut app, archer) = app_with(&ARCHER, Vec3::ZERO);
+            let height = 65.0 + up;
+            let place = Vec3::new(0.5, height, 0.5 - away);
+            with_player(&mut app, |body, _| body.feet = place);
+            // Below: the archer stands on the edge of a pit.
+            let mut meadow = app.world_mut().resource_mut::<Meadow>();
+            if up < 0.0 {
+                for (x, z) in (-6..=6).flat_map(|x| (-14..=-1).map(move |z| (x, z))) {
+                    for y in 61..=64 {
+                        meadow.take(IVec3::new(x, y, z));
+                    }
+                }
+            }
+            let (_, shot, hits) = watch(&mut app, archer, 38);
+            assert_eq!((shot.len(), hits), (1, 1), "{away} away and {up} up");
+        }
+    }
+
+    #[test]
+    fn a_player_who_keeps_moving_aside_is_missed() {
+        // The same section: it does not aim ahead.
+        let (mut app, archer) = app_with(&ARCHER, Vec3::new(-6.0, 0.0, -14.0));
+        let mut hits = 0;
+        let mut shots = 0;
+        for _ in 0..50 {
+            // At a walk.
+            with_player(&mut app, |body, _| body.feet.x += 4.317 / 20.0);
+            let (_, shot, hit) = watch(&mut app, archer, 1);
+            hits += hit;
+            shots += shot.len();
+        }
+        assert!(shots > 0, "it shoots");
+        assert_eq!(hits, 0);
+    }
+
+    #[test]
+    fn a_player_who_takes_cover_while_it_draws_is_not_shot_at() {
+        // The same section: it lowers the bow, and starts over.
+        let (mut app, archer) = app_with(&ARCHER, Vec3::NEG_Z * 10.0);
+        let (drawn, shot, _) = watch(&mut app, archer, 15);
+        assert_eq!((drawn.len(), shot.len()), (1, 0));
+        put_wall(&mut app, -6, Some(STONE_ID));
+        watch(&mut app, archer, 1);
+        assert!(app.world().get::<Shooting>(archer).is_none(), "bow down");
+        let (drawn, shot, _) = watch(&mut app, archer, 15);
+        assert!(drawn.is_empty() && shot.is_empty(), "behind a wall");
+        put_wall(&mut app, -6, None);
+        // It was on its way around the wall and has to turn to the player first.
+        let (drawn, shot, _) = watch(&mut app, archer, 100);
+        assert!(!drawn.is_empty() && !shot.is_empty(), "it draws anew");
+        assert_eq!(shot[0], drawn[0] + 20);
+
+        // Out of range.
+        let (mut app, archer) = app_with(&ARCHER, Vec3::NEG_Z * 15.0);
+        assert_eq!(watch(&mut app, archer, 15).0.len(), 1);
+        with_player(&mut app, |body, _| body.feet.z -= 4.0);
+        let (_, shot, _) = watch(&mut app, archer, 6);
+        assert!(shot.is_empty() && arrows(&mut app) == 0);
+    }
+
+    #[test]
+    fn an_archer_without_a_clear_line_comes_nearer_until_it_has_one() {
+        // The same section. The player lies in wait behind a wall it knows of.
+        let (mut app, archer) = app_with(&ARCHER, Vec3::NEG_Z * 12.0);
+        watch(&mut app, archer, 5);
+        assert_eq!(feet(&app, archer), START, "it stands while it has one");
+        let mut meadow = app.world_mut().resource_mut::<Meadow>();
+        for (x, y) in (-3..=3).flat_map(|x| (65..70).map(move |y| (x, y))) {
+            meadow.put(IVec3::new(x, y, -6), STONE_ID);
+        }
+        let (_, shot, _) = watch(&mut app, archer, 120);
+        let there = feet(&app, archer);
+        assert!(!shot.is_empty(), "it shoots again, from {there}");
+        assert!(there.distance(START) > 3.0, "from another place: {there}");
+        let player = START + Vec3::NEG_Z * 12.0;
+        assert!(there.distance(player) > 2.0, "no nearer than it needs");
+    }
+
+    #[test]
+    fn nothing_but_an_archer_shoots_and_not_at_a_player_in_creative_mode() {
+        for (kind, mode) in [
+            (&GLOOMER, GameMode::Survival),
+            (&ARCHER, GameMode::Creative),
+        ] {
+            let (mut app, creature) = app_with(kind, Vec3::NEG_Z * 10.0);
+            app.insert_resource(mode);
+            let (drawn, shot, _) = watch(&mut app, creature, 60);
+            assert!(drawn.is_empty() && shot.is_empty(), "{} {mode:?}", kind.id);
+        }
+    }
+}
