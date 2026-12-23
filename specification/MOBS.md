@@ -98,6 +98,7 @@ Three rules make hostile creatures vanish. Each one applies on its own, in the c
 
 ## Arrows
 
+- An arrow flies in an arc: it falls a little as it flies, and the archer aims higher to make up for it.
 - An arrow that the archer shot stays in the world where it comes to rest, whether it missed or not, and the player can pick it up like any item (`ITEMS.md`).
 - An arrow that misses sticks in the block it hit, and stays there until the player picks it up or it disappears.
 - A landed arrow is not a lasting part of the world. An arrow that is not picked up disappears some time after it comes to rest, while its chunk is loaded. How long is data in `game-mechanics/MISC.md` (Items on the ground).
@@ -198,6 +199,7 @@ origin: reference (a tamed animal that is saddled and ridden); taming it with wh
 - A hostile creature fights back when it is attacked: it attacks whatever attacked it, a tamed wolf included (for the cackler, see The cackler's blast). A friendly creature that is attacked tries to run away instead (see Wandering and fleeing).
 - An attack is a hit as stated in the damage rule (`TOOLS-AND-WEAPONS.md`). How much each kind of creature hurts is data in `game-mechanics/CREATURES.md`; for hostile creatures it depends on the difficulty (`DIFFICULTY.md`).
 - Before each hit the player can see the creature strike, and can hear it.
+- A player who gets out of reach, or behind a block, before the hit lands is not hit. A creature may keep moving while it strikes.
 - Hostile creatures seek out only the player. They never attack friendly creatures or each other; the one exception is fighting back against what attacked them, such as a tamed wolf. Wolves do not hunt friendly creatures on their own; a tamed wolf attacks one only when its player attacks it.
 
 ## Sight

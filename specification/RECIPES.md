@@ -37,7 +37,7 @@ These are goals; the exact recipes, their arrangements and amounts are data in `
 
 ### Made in the inventory grid
 
-- Planks from a log, for each tree type: oak wood gives oak planks, birch wood birch planks, beech wood beech planks and pine wood pine planks. A log always gives planks of its own tree type.
+- Planks from a log, for each tree type: oak log gives oak planks, birch log birch planks, beech log beech planks and pine log pine planks. A log always gives planks of its own tree type.
 - Sticks from planks (see Tree types in recipes).
 - The workbench from planks (see Tree types in recipes).
 - Scissors from iron ingots (see Scissors below).

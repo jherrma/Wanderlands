@@ -61,6 +61,15 @@ Health points taken from the player (`specification/MOBS.md`, `specification/DIF
 | Archer arrow | 2 | 3 | 4 | 2 s |
 | Cackler blast, at its centre | 8 | 14 | 18 | once |
 
+## Creatures: strikes
+
+These hold for every hit a creature makes up close, a wolf's bite included (`specification/MOBS.md`, Attacking). Status of all values: operator.
+
+- A creature strikes when its hit box is within half a block of the player.
+- The hit lands 0.4 seconds after the strike begins. It does not land if the player is then farther than half a block away or behind a block.
+- The time between attacks counts from the start of one strike to the start of the next.
+- A creature may move while it strikes.
+
 ## Hostile creatures: speeds and sight
 
 Speeds in blocks per second; the player walks at 4.317 and runs at 7.0 ([Player: movement](PLAYER.md)). Distances in blocks. Status of all values: open, starting value.
@@ -88,6 +97,11 @@ These hold for every creature that wanders. Each value chosen at random has each
 - A hostile creature has no area of its own.
 - Creatures wander wherever the world around them is loaded, whether or not a player is near.
 
+## Arrows
+
+- An arrow leaves the bow at 32 blocks per second. Status: operator.
+- It falls as it flies, at 10 blocks per second per second. The archer aims high enough to make up for the fall. Status: operator.
+
 ## The cackler's blast
 
 - It starts to laugh when it sees the player within 3 blocks. Status: open, starting value.
@@ -97,6 +111,7 @@ These hold for every creature that wanders. Each value chosen at random has each
 - The blocks within 1 block of the centre, corners included, leave no items; the others it destroys do. Status: operator.
 - It hurts and pushes within 6 blocks. The damage falls evenly with distance, from the full value at the centre to none at 6 blocks. Status: operator for the 6 blocks.
 - It pushes up to 3 blocks at the centre, falling evenly with distance to none at 6 blocks. Status: operator.
+- Creatures take the same damage from it as the player does on the current difficulty. Status: operator.
 
 ## Hostile creatures: spawn limits
 

@@ -4,7 +4,7 @@ Crafting grids, recipe patterns and counts. Part of `game-mechanics/`: the index
 
 ## Recipes: planks
 
-- One log of any tree type (oak wood, birch wood, beech wood or pine wood) gives 4 planks of its own tree type (2 to the power of 2).
+- One log of any tree type (oak log, birch log, beech log or pine log) gives 4 planks of its own tree type (2 to the power of 2).
 - Every recipe that takes planks takes the fixed count given in Recipes: grids and counts below.
 
 ## Recipes: grids
