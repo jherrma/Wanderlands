@@ -2,6 +2,7 @@
 //! creatures), with their health, sizes and hit boxes
 //! (`game-mechanics/CREATURES.md`) and the biomes they live in.
 
+use crate::difficulty::Difficulty;
 use crate::worldgen::Biome;
 
 /// How a creature kind stands to the player (`specification/MOBS.md`, Kinds
@@ -51,6 +52,30 @@ const fn hunter(speed: f32) -> Option<Hunter> {
     Some(Hunter { speed, sees: 16.0 })
 }
 
+/// How a kind strikes the player up close (`game-mechanics/CREATURES.md`,
+/// Hostile creatures: damage).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Strike {
+    /// The health points it takes on easy, medium and hard.
+    damages: [f32; 3],
+    /// The ticks from the start of one strike to the start of the next.
+    pub every: u32,
+}
+
+impl Strike {
+    /// The health points it takes on `difficulty`. On peaceful nothing hostile
+    /// hurts the player.
+    pub fn damage(&self, difficulty: Difficulty) -> f32 {
+        let [easy, medium, hard] = self.damages;
+        match difficulty {
+            Difficulty::Peaceful => 0.0,
+            Difficulty::Easy => easy,
+            Difficulty::Medium => medium,
+            Difficulty::Hard => hard,
+        }
+    }
+}
+
 /// One creature kind and its properties.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CreatureKind {
@@ -71,6 +96,8 @@ pub struct CreatureKind {
     pub young: Option<Form>,
     /// How it hunts the player; `None` for a kind that is not hostile.
     pub hunts: Option<Hunter>,
+    /// How it strikes up close; `None` for a kind that does not.
+    pub strikes: Option<Strike>,
     /// How fast it wanders, in blocks per second; `None` for a kind that does
     /// not wander yet.
     pub wanders: Option<f32>,
@@ -116,6 +143,7 @@ const fn without_young(
         grown,
         young: None,
         hunts: None,
+        strikes: None,
         wanders: None,
     }
 }
@@ -137,6 +165,7 @@ const fn animal(
         grown,
         young: Some(young),
         hunts: None,
+        strikes: None,
         wanders: None,
     }
 }
@@ -254,6 +283,10 @@ pub const WOLF: CreatureKind = without_young(
 
 pub const GLOOMER: CreatureKind = CreatureKind {
     hunts: hunter(5.5),
+    strikes: Some(Strike {
+        damages: [3.0, 4.0, 6.0],
+        every: 30,
+    }),
     wanders: Some(1.5),
     ..without_young(
         "wanderlands:creature:gloomer",
@@ -273,6 +306,10 @@ pub const GLOOMER: CreatureKind = CreatureKind {
 /// the way of blocks.
 pub const MURKLING: CreatureKind = CreatureKind {
     hunts: hunter(6.0),
+    strikes: Some(Strike {
+        damages: [2.0, 3.0, 4.0],
+        every: 20,
+    }),
     wanders: Some(1.5),
     ..without_young(
         "wanderlands:creature:murkling",
