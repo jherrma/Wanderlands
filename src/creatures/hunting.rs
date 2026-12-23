@@ -9,7 +9,8 @@
 //! it a [`Goal`]. One without is free and wanders ([`super::wandering`]); a hunt
 //! that starts takes the place of its walk.
 //!
-//! How it strikes once it is near enough is in [`super::strikes`]. Not here yet:
+//! How it strikes once it is near enough is in [`super::strikes`], and how the
+//! cackler blows itself up in [`super::cackling`]. Not here yet:
 //! it does not fight a tamed wolf (issue #60). What each kind does of its own is
 //! in issues #253, #254, #256 and #891.
 
@@ -19,6 +20,7 @@ use bevy::prelude::*;
 
 use super::apart::Room;
 use super::body::{CreatureBody, Steering, yaw_along};
+use super::cackling::Laughing;
 use super::ground::CreatureWorld;
 use super::health::Living;
 use super::kinds::{Hunter, kind};
@@ -81,7 +83,7 @@ pub(super) fn hunt<W: CreatureWorld>(
     mode: Option<Res<GameMode>>,
     mut hits: MessageReader<HurtByPlayer>,
     players: Query<(&Body, Option<&Health>)>,
-    mut creatures: Query<Hunting, Living>,
+    mut creatures: Query<Hunting, (Living, Without<Laughing>)>,
 ) {
     let hits: Vec<HurtByPlayer> = hits.read().copied().collect();
     let ignored = mode.is_some_and(|mode| *mode == GameMode::Creative);
@@ -196,7 +198,7 @@ mod tests {
     use crate::blocks::kinds::fence::FENCE;
     use crate::blocks::kinds::glass;
     use crate::blocks::kinds::stone::STONE_ID;
-    use crate::creatures::kinds::{COW, CreatureKind, GLOOMER, KINDS, Nature, WOLF};
+    use crate::creatures::kinds::{CACKLER, COW, CreatureKind, GLOOMER, KINDS, Nature, WOLF};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
     use crate::save::OpenWorld;
@@ -255,7 +257,12 @@ mod tests {
 
     #[test]
     fn every_hostile_kind_follows_a_player_it_sees_and_no_other_kind_does() {
-        for kind in KINDS.iter().filter(|kind| !kind.swims) {
+        // The cackler stops farther away and blows itself up
+        // ([`crate::creatures::cackling`]).
+        let walkers = KINDS
+            .iter()
+            .filter(|kind| !kind.swims && kind.id != CACKLER.id);
+        for kind in walkers {
             let player = Vec3::new(0.0, 0.0, -10.0);
             let (mut app, creature) = app_with(kind, player);
             wait(&mut app, 60);

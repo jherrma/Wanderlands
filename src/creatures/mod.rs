@@ -12,7 +12,8 @@
 //! ([`hunting`]) and when it wanders ([`wandering`]); all others stand still.
 //!
 //! Creatures and the player push each other aside where they meet ([`apart`]).
-//! Hostile ones strike the player up close ([`strikes`]).
+//! Hostile ones strike the player up close ([`strikes`]), and the cackler laughs
+//! and blows itself up ([`cackling`]).
 //!
 //! Not here yet: friendly creatures and wolves do not wander, no creature
 //! breeds, and none is tamed. A creature of the land in water sinks instead of
@@ -24,6 +25,7 @@ pub mod appearing;
 pub mod arrows;
 pub mod blast;
 pub mod body;
+pub mod cackling;
 pub mod draws;
 pub mod drops;
 pub mod gait;
@@ -138,12 +140,14 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
     fn build(&self, app: &mut App) {
         app.add_message::<summon::SummonCreature>()
             .add_message::<hunting::HurtByPlayer>()
+            .add_message::<blast::Blast>()
             .add_systems(
                 FixedUpdate,
                 (
                     wake_and_sleep::<W>,
                     vanishing::vanish::<W>,
                     hunting::hunt::<W>,
+                    cackling::cackle,
                     wandering::wander::<W>,
                     ways::rest,
                     ways::find_ways::<W>,

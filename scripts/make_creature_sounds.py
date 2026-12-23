@@ -27,6 +27,10 @@ cry that jumps up and drops, and dying a longer one that sinks and runs out of
 breath. The fish has no voice: hurt it slaps the water, and dying its bubbles
 sink and stop. The murkling hisses sharply, and dying its clicks slow down.
 
+The cackler's laugh is a run of short barks of its high voice, each a little
+quicker and shriller than the last, that breaks into one long shaking shriek. It
+is as long as the laugh in game-mechanics/CREATURES.md, The cackler's blast.
+
 Striking, the gloomer heaves a rough growl up while its arms swing through the
 air, and the murkling hisses once, faster and faster, into the snap of its jaws.
 
@@ -58,6 +62,7 @@ OUT_DIR = Path("assets/sounds/creatures")
 # Variants and length in seconds (game-mechanics/SOUND.md, Loudness and length).
 EVENTS = {"call": (3, (0.3, 1.2)), "hurt": (2, (0.2, 0.5)), "death": (1, (0.4, 1.0))}
 STRIKE = (2, (0.2, 0.4))
+LAUGH = (2, (1.4, 1.5))
 
 
 def curve(n, points):
@@ -338,6 +343,26 @@ def murkling_strike(rng):
     return out
 
 
+def cackler_laugh(rng):
+    n = samples(1.5)
+    out = np.zeros(n)
+    _, rough, breath, soft, resonances, _, _ = THROATS["cackler"]
+    at, step, pitch = 0.0, rng.uniform(0.15, 0.17), rng.uniform(330, 380)
+    while at < 0.92:
+        m = samples(0.62 * step)
+        x = voice(rng, pitch * curve(m, [(0, 1.25), (0.3, 1.1), (1, 0.75)]), rough, 0.35, soft)
+        bark = b.norm(mouth(x, resonances)) * curve(m, [(0, 0), (0.08, 1), (0.5, 0.7), (1, 0)])
+        put(out, bark * rng.uniform(0.7, 0.9), at)
+        at += step
+        step *= 0.93
+        pitch *= rng.uniform(1.05, 1.1)
+    m = n - samples(at)
+    shake = 1 + 0.14 * np.sin(2 * np.pi * rng.uniform(13, 16) * b.seconds(m))
+    x = voice(rng, pitch * 1.15 * shake * curve(m, [(0, 0.9), (0.4, 1.25), (1, 0.8)]), rough, breath, soft)
+    put(out, b.norm(mouth(x, resonances)) * curve(m, [(0, 0), (0.08, 1), (0.75, 0.9), (1, 0)]), at)
+    return out
+
+
 STRIKES = {"gloomer": gloomer_strike, "murkling": murkling_strike}
 
 
@@ -345,6 +370,8 @@ def take(kind, event, rng):
     """One take of the sound of the kind for the event."""
     if event == "strike":
         return STRIKES[kind](rng)
+    if event == "laugh":
+        return cackler_laugh(rng)
     if event == "call":
         return KINDS[kind](rng, samples(EVENTS["call"][1][1] + 0.3))
     dying = event == "death"
@@ -363,7 +390,7 @@ def main(names):
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         for kind in names or KINDS:
-            events = EVENTS | ({"strike": STRIKE} if kind in STRIKES else {})
+            events = EVENTS | ({"strike": STRIKE} if kind in STRIKES else {}) | ({"laugh": LAUGH} if kind == "cackler" else {})
             for event, (variants, length) in events.items():
                 for i in range(1, variants + 1):
                     name = f"{kind}_{event}_{i}"
