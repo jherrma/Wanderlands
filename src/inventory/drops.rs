@@ -42,6 +42,7 @@ use crate::falling::{DRAG, GRAVITY, TERMINAL_SPEED};
 use crate::items::stack::ItemStack;
 use crate::player::ground::{Collision, Ground};
 use crate::player::movement::{Body, WIDTH};
+use crate::world::block_world::BlockWorld;
 
 use super::Inventory;
 use super::pointer::{DropHeldStack, HeldStack};
@@ -215,17 +216,17 @@ pub fn fall(
     }
     let speed = ((item.velocity.y - GRAVITY) * DRAG).max(-TERMINAL_SPEED);
     let below = y + speed;
-    let mut level = y.floor() as i32;
-    while level as f32 + 1.0 > below - RESTING && level >= below.floor() as i32 {
-        if let Some(top) = top_of(collision(IVec3::new(x, level, z)), level, item.position)
-            && top <= y + RESTING
-            && top >= below
-        {
-            item.position.y = top;
-            item.velocity.y = 0.0;
-            return;
-        }
-        level -= 1;
+    // A block may reach up into the place above its own, as a fence does, so
+    // the block below the lowest place the item reaches counts too.
+    let lowest = (below - 1.0).floor() as i32;
+    let landing = (lowest..=y.floor() as i32)
+        .filter_map(|level| top_of(collision(IVec3::new(x, level, z)), level, item.position))
+        .filter(|&top| top <= y + RESTING && top >= below)
+        .reduce(f32::max);
+    if let Some(top) = landing {
+        item.position.y = top;
+        item.velocity.y = 0.0;
+        return;
     }
     item.position.y = below;
     item.velocity.y = speed;
@@ -263,7 +264,8 @@ fn ways_out() -> [IVec3; 26] {
 /// stops nothing. With no free place around it, the item stays where it is
 /// and tries again at the next tick; it is never removed. An item that is in
 /// no block, or in a part of the world that is not loaded, is not moved.
-/// Returns whether the item moved.
+/// An item moved over the border of its chunk belongs to the chunk it then
+/// lies in. Returns whether the item moved.
 pub fn push_out(
     item: &mut LyingItem,
     collision: impl Fn(IVec3) -> Collision,
@@ -303,6 +305,7 @@ pub fn push_out(
     item.position.z += step.z as f32;
     item.position.y = below.max(free.y as f32);
     item.velocity = Vec3::ZERO;
+    item.chunk = BlockWorld::chunk_of(free);
     true
 }
 
@@ -534,6 +537,7 @@ mod tests {
     use super::*;
     use crate::inventory::{STACK_LIMIT, Slot};
     use crate::modes::GameMode;
+    use crate::world::block_world::CHUNK_WIDTH;
 
     const DIRT: &str = "wanderlands:item:dirt";
     const SAND: &str = "wanderlands:item:sand";
@@ -833,6 +837,54 @@ mod tests {
             place + IVec3::X,
             "in the one free place that shares a face"
         );
+    }
+
+    #[test]
+    fn an_item_moved_over_a_chunk_border_belongs_to_the_chunk_it_lies_in() {
+        // specification/ITEMS.md, Inventory and stacking: an item's time
+        // runs, and it waits, with the chunk it lies in.
+        let place = IVec3::new(CHUNK_WIDTH - 1, GROUND + 1, 0);
+        let mut item = lying(ItemStack::new(DIRT, 1), place.as_vec3() + Vec3::X * 0.5);
+        let beside = place + IVec3::X;
+        let only_beside_is_free = |pos: IVec3| {
+            if pos == beside {
+                Collision::Passable
+            } else {
+                Collision::FULL
+            }
+        };
+        assert!(push_out(&mut item, only_beside_is_free, |_| true));
+        assert_eq!(item.position.floor().as_ivec3(), beside);
+        assert_eq!(item.chunk, IVec2::X, "the chunk across the border");
+    }
+
+    #[test]
+    fn an_item_comes_to_rest_on_a_fence_and_stays_there() {
+        // specification/ITEMS.md: it falls to the ground below, and is never
+        // left inside a block; game-mechanics/BLOCKS.md, Blocks: shapes: a
+        // fence's collision is 1.5 blocks high.
+        let fence = IVec3::new(0, GROUND + 1, 0);
+        let blocks = |pos: IVec3| {
+            if pos == fence {
+                Collision::Box { height: 1.5 }
+            } else {
+                floor_collision(pos)
+            }
+        };
+        let start = Vec3::new(0.5, GROUND as f32 + 6.0, 0.5);
+        let mut item = lying(ItemStack::new(DIRT, 1), start);
+        let mut heights = Vec::new();
+        for _ in 0..200 {
+            push_out(&mut item, blocks, |_| true);
+            fall(&mut item, blocks, |_| true);
+            heights.push(item.position.y);
+        }
+        let top = fence.y as f32 + 1.5;
+        assert!(
+            heights.iter().all(|&y| y >= top),
+            "it never sinks into the fence"
+        );
+        assert_eq!(heights[100..], [top; 100], "it lies still on top");
     }
 
     #[test]
