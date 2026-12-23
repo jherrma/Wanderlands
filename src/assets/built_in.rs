@@ -1153,6 +1153,22 @@ pub(super) const BUILT_IN_MODELS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/models/creatures/archer.glb"),
     ),
     (
+        "wanderlands:model/creature/blackbird",
+        include_bytes!("../../assets/models/creatures/blackbird.glb"),
+    ),
+    (
+        "wanderlands:model/creature/blackbird_flying",
+        include_bytes!("../../assets/models/creatures/blackbird_flying.glb"),
+    ),
+    (
+        "wanderlands:model/creature/blue_tit",
+        include_bytes!("../../assets/models/creatures/blue_tit.glb"),
+    ),
+    (
+        "wanderlands:model/creature/blue_tit_flying",
+        include_bytes!("../../assets/models/creatures/blue_tit_flying.glb"),
+    ),
+    (
         "wanderlands:model/creature/cackler",
         include_bytes!("../../assets/models/creatures/cackler.glb"),
     ),
@@ -1213,6 +1229,14 @@ pub(super) const BUILT_IN_MODELS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/models/creatures/pig_young.glb"),
     ),
     (
+        "wanderlands:model/creature/robin",
+        include_bytes!("../../assets/models/creatures/robin.glb"),
+    ),
+    (
+        "wanderlands:model/creature/robin_flying",
+        include_bytes!("../../assets/models/creatures/robin_flying.glb"),
+    ),
+    (
         "wanderlands:model/creature/sheep",
         include_bytes!("../../assets/models/creatures/sheep.glb"),
     ),
@@ -1223,6 +1247,14 @@ pub(super) const BUILT_IN_MODELS: &[(&str, &[u8])] = &[
     (
         "wanderlands:model/creature/sheep_young",
         include_bytes!("../../assets/models/creatures/sheep_young.glb"),
+    ),
+    (
+        "wanderlands:model/creature/sparrow",
+        include_bytes!("../../assets/models/creatures/sparrow.glb"),
+    ),
+    (
+        "wanderlands:model/creature/sparrow_flying",
+        include_bytes!("../../assets/models/creatures/sparrow_flying.glb"),
     ),
     (
         "wanderlands:model/creature/wolf",

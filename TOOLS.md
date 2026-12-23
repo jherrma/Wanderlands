@@ -58,7 +58,8 @@ to 22.
 
 - **Source:** `assets-src/creatures/creature_art.py` holds every creature as a list of boxes, the
   picture on each face, and the parts that move with their joints. It takes the tones of the blocks
-  from `block_art.py`.
+  from `block_art.py`. The birds are in `bird_art.py`, by the same means but with 32 pixels to a block
+  (`game-mechanics/ART-STYLE.md`); each has a look as it sits and one as it flies.
 - **Rebuild:** `python3 assets-src/creatures/make_creature_models.py` writes
   `assets/models/creatures/<look>.glb`, one file for each look (a kind, its young form, and states
   such as `sheep_shorn`). The files are never edited by hand, and the same source gives the same files.

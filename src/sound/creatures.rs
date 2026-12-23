@@ -13,6 +13,7 @@ use bevy::prelude::*;
 use super::blocks::{Footing, material_under};
 use super::play::BlockSound;
 use crate::app_state::playing;
+use crate::creatures::birds::Bird;
 use crate::creatures::body::CreatureBody;
 use crate::creatures::draws::CreatureDraws;
 use crate::creatures::ground::CreatureWorld;
@@ -102,7 +103,9 @@ pub struct CreatureSound {
 impl CreatureSound {
     /// Every sound of every kind.
     pub fn all() -> impl Iterator<Item = (&'static str, CreatureEvent)> {
-        KINDS.iter().flat_map(|kind| {
+        // The birds have none yet (issue #1165).
+        let kinds = KINDS.iter().filter(|kind| kind.flies.is_none());
+        kinds.flat_map(|kind| {
             let makes = |event: &CreatureEvent| match event {
                 CreatureEvent::Strike => kind.strikes.is_some(),
                 CreatureEvent::Laugh => kind.id == CACKLER.id,
@@ -141,10 +144,10 @@ impl<W: CreatureWorld> Plugin for CreatureSoundsPlugin<W> {
 }
 
 /// Every creature that is awake and not dying makes its sound at random, on average once
-/// every [`CALL_EVERY`] seconds.
+/// every [`CALL_EVERY`] seconds. Birds have no sounds yet (issue #1165).
 fn calls(
     draws: Option<ResMut<CreatureDraws>>,
-    creatures: Query<(&Creature, &CreatureBody), Living>,
+    creatures: Query<(&Creature, &CreatureBody), (Living, Without<Bird>)>,
     mut sounds: MessageWriter<CreatureSound>,
 ) {
     let Some(mut draws) = draws else { return };

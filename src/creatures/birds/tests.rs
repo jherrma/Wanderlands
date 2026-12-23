@@ -1,0 +1,357 @@
+use super::*;
+use crate::blocks::kinds::stone::STONE_ID;
+use crate::creatures::hunting::HurtByPlayer;
+use crate::creatures::kinds::{BLACKBIRD, BLUE_TIT, ROBIN, SPARROW};
+use crate::creatures::tests::{Meadow, app_in_the_meadow};
+use crate::inventory::drops::ItemWorld;
+use crate::save::{SavedCreature, SavedCreatures};
+use crate::worldgen::WorldSeed;
+
+const NOON: u32 = 6_000;
+/// `game-mechanics/LIGHT.md`, Sky light and time of day.
+const DAWN: u32 = 22_000;
+const DUSK: u32 = 12_000;
+
+/// The middle of the top of the leaves at (x, z) of a tree of [`plant`].
+fn on_the_tree(x: i32, z: i32) -> Vec3 {
+    Vec3::new(x as f32 + 0.5, 71.0, z as f32 + 0.5)
+}
+
+/// Puts the crown of a tree, three by three blocks, around (x, z).
+fn plant(app: &mut App, x: i32, z: i32) {
+    let mut meadow = app.world_mut().resource_mut::<Meadow>();
+    for (dx, dz) in (-1..=1).flat_map(|dx| (-1..=1).map(move |dz| (dx, dz))) {
+        meadow.put(IVec3::new(x + dx, 70, z + dz), leaves::ID);
+    }
+}
+
+fn set_time(app: &mut App, tick: u32) {
+    app.insert_resource(PlayTime {
+        start: tick,
+        ticks: 0,
+    });
+}
+
+/// A test app in a meadow at the tick of the day `tick` with the crowns of
+/// trees around the columns `trees` and a player at `player`. The time stands
+/// still.
+fn app_at(tick: u32, trees: &[(i32, i32)], player: Vec3) -> (App, Entity) {
+    let mut app = app_in_the_meadow();
+    app.world_mut().resource_mut::<Meadow>().loaded = 90;
+    for &(x, z) in trees {
+        plant(&mut app, x, z);
+    }
+    set_time(&mut app, tick);
+    // Every chunk has had its animals.
+    let settled = app.world().resource::<Meadow>().settled_chunks();
+    app.world_mut()
+        .resource_mut::<crate::creatures::appearing::Appearing>()
+        .settle(settled);
+    app.insert_resource(CreatureDraws::of(WorldSeed::chosen(4)));
+    let player = app.world_mut().spawn(Body::at(player, 0.0)).id();
+    (app, player)
+}
+
+fn put_bird(app: &mut App, kind: &CreatureKind, feet: Vec3) -> Entity {
+    let bird = creature(kind, false, feet, 0.0);
+    let bird = app.world_mut().spawn(bird).id();
+    app.update();
+    app.update();
+    bird
+}
+
+fn feet(app: &App, bird: Entity) -> Option<Vec3> {
+    let body = app.world().get::<CreatureBody>(bird);
+    body.map(|body| body.feet)
+}
+
+fn sits(app: &App, bird: Entity) -> bool {
+    app.world().get::<Bird>(bird).is_some_and(Bird::sits)
+}
+
+/// Where `bird` is after each of `ticks` ticks, as long as it is there.
+fn watch(app: &mut App, bird: Entity, ticks: u32) -> Vec<Vec3> {
+    let mut places = Vec::new();
+    for _ in 0..ticks {
+        app.update();
+        places.extend(feet(app, bird));
+    }
+    places
+}
+
+/// The birds that are there: their kinds and places.
+fn birds(app: &mut App) -> Vec<(&'static str, Vec3)> {
+    let mut birds = app
+        .world_mut()
+        .query_filtered::<(&Creature, &CreatureBody), With<Bird>>();
+    let birds = birds.iter(app.world());
+    birds
+        .map(|(creature, body)| (creature.kind, body.feet))
+        .collect()
+}
+
+const FAR_OFF: Vec3 = Vec3::new(0.5, 65.0, 40.5);
+
+#[test]
+fn day_birds_of_all_kinds_appear_at_dawn_in_the_trees_around_a_player() {
+    // game-mechanics/BIRDS.md, Appearing and leaving.
+    let trees: Vec<(i32, i32)> = (-3..=3)
+        .flat_map(|x| (-3..=3).map(move |z| (x * 8, z * 8)))
+        .collect();
+    let player = Vec3::new(0.5, 65.0, 0.5);
+    let (mut app, _) = app_at(DAWN, &trees, player);
+    let mut kinds = std::collections::BTreeSet::new();
+    let mut before = 0;
+    for _ in 0..600 {
+        app.update();
+        let now = birds(&mut app);
+        assert!(now.len() <= before + 1, "one after another");
+        if now.len() > before {
+            let (kind, seat) = now[now.len() - 1];
+            kinds.insert(kind);
+            assert!(is_on_leaves(app.world().resource::<Meadow>(), seat));
+            let apart = seat.distance(player);
+            assert!((16.0..=64.0).contains(&apart), "{apart} blocks away");
+        }
+        before = now.len();
+    }
+    assert_eq!(before, 8, "eight are around the player");
+    // Eight more, to see every kind.
+    for _ in 0..3 {
+        let mut there = app.world_mut().query_filtered::<Entity, With<Bird>>();
+        let there: Vec<Entity> = there.iter(app.world()).collect();
+        for bird in there {
+            app.world_mut().despawn(bird);
+        }
+        watch(&mut app, Entity::PLACEHOLDER, 400);
+        kinds.extend(birds(&mut app).iter().map(|(kind, _)| *kind));
+    }
+    let all = [SPARROW, ROBIN, BLACKBIRD, BLUE_TIT].map(|kind| kind.id);
+    assert_eq!(kinds, all.into_iter().collect());
+}
+
+#[test]
+fn no_bird_appears_without_trees_or_outside_the_dawn() {
+    let trees = [(24, 0), (-24, 0), (0, 24)];
+    for (tick, trees) in [
+        (DAWN, &trees[..0]),
+        (NOON, &trees),
+        (DUSK, &trees),
+        (18_000, &trees),
+        (DAWN - 1, &trees),
+    ] {
+        let (mut app, _) = app_at(tick, trees, Vec3::new(0.5, 65.0, 0.5));
+        for _ in 0..300 {
+            app.update();
+        }
+        assert_eq!(birds(&mut app), [], "at {tick}, trees: {trees:?}");
+    }
+}
+
+#[test]
+fn a_bird_sits_flies_to_another_seat_near_by_and_sits_again() {
+    // game-mechanics/BIRDS.md, Moving: 5 to 20 seconds, 16 blocks, 6 blocks per
+    // second.
+    let (mut app, _) = app_at(NOON, &[(0, 0), (9, 4), (-6, 9)], FAR_OFF);
+    let bird = put_bird(&mut app, &SPARROW, on_the_tree(0, 0));
+    let places = watch(&mut app, bird, 3000);
+    assert_eq!(places.len(), 3000, "it stays");
+    let mut stood = 0;
+    let mut seats = vec![places[0]];
+    for two in places.windows(2) {
+        let step = two[0].distance(two[1]);
+        assert!(step < 6.0 / 20.0 + 0.001, "{step} blocks in a tick");
+        if step == 0.0 {
+            stood += 1;
+            continue;
+        }
+        if stood > 0 {
+            assert!((99..=401).contains(&stood) || seats.len() == 1, "{stood}");
+            let seat = two[0];
+            assert!(
+                is_on_leaves(app.world().resource::<Meadow>(), seat),
+                "{seat}"
+            );
+            let last = seats[seats.len() - 1];
+            assert!(last.distance(seat) <= 16.0);
+            seats.push(seat);
+        }
+        stood = 0;
+    }
+    assert!(seats.len() > 5, "{seats:?}");
+}
+
+#[test]
+fn a_bird_does_not_fly_through_blocks() {
+    // A wall between two trees, and a roof over the way over it.
+    let (mut app, _) = app_at(NOON, &[(-5, 0), (5, 0)], FAR_OFF);
+    let mut meadow = app.world_mut().resource_mut::<Meadow>();
+    for (y, z) in (65..=73).flat_map(|y| (-12..=12).map(move |z| (y, z))) {
+        meadow.put(IVec3::new(0, y, z), STONE_ID);
+    }
+    let bird = put_bird(&mut app, &BLACKBIRD, on_the_tree(-5, 0));
+    let mut sides = std::collections::BTreeSet::new();
+    for _ in 0..4000 {
+        app.update();
+        let Some(at) = feet(&app, bird) else { break };
+        let meadow = app.world().resource::<Meadow>();
+        let area = CreatureBody::at(BLACKBIRD.grown, at, 0.0).creature_box();
+        let free = has_room(area, |pos| {
+            crate::player::ground::Ground::collision(meadow, pos)
+        });
+        assert!(free, "in a block at {at}");
+        sides.insert(at.x > 0.0);
+    }
+    assert_eq!(sides.len(), 2, "it gets over the wall");
+}
+
+#[test]
+fn a_block_put_in_its_way_turns_a_flying_bird() {
+    let (mut app, _) = app_at(NOON, &[(-6, 0), (6, 0)], FAR_OFF);
+    let bird = put_bird(&mut app, &ROBIN, on_the_tree(-6, 0));
+    let mut shut = false;
+    for _ in 0..1500 {
+        app.update();
+        let Some(at) = feet(&app, bird) else { break };
+        if !shut && at.x > -3.0 && at.x < 0.0 {
+            shut = true;
+            let mut meadow = app.world_mut().resource_mut::<Meadow>();
+            for (y, z) in (65..=85).flat_map(|y| (-20..=20).map(move |z| (y, z))) {
+                meadow.put(IVec3::new(1, y, z), STONE_ID);
+            }
+        }
+        assert!(!shut || at.x < 1.0, "it flew through at {at}");
+    }
+    assert!(shut, "it was on its way");
+}
+
+#[test]
+fn a_bird_flies_off_from_a_player_who_comes_near_or_hurts_it() {
+    // game-mechanics/BIRDS.md, Moving: 4 blocks.
+    for (near, hurt, flies) in [(5.0, false, false), (3.9, false, true), (30.0, true, true)] {
+        let (mut app, player) = app_at(NOON, &[(0, 0), (10, 0)], FAR_OFF);
+        let seat = on_the_tree(0, 0);
+        let bird = put_bird(&mut app, &ROBIN, seat);
+        assert!(sits(&app, bird));
+        app.world_mut()
+            .entity_mut(player)
+            .insert(Body::at(seat - Vec3::X * near, 0.0));
+        if hurt {
+            app.world_mut().entity_mut(bird).insert(Health::of(1.0));
+            app.world_mut().write_message(HurtByPlayer {
+                creature: bird,
+                from: seat,
+            });
+        }
+        let places = watch(&mut app, bird, 10);
+        let flew = places.last() != Some(&seat);
+        assert_eq!(flew, flies, "{near} away, hurt: {hurt}");
+        if flies {
+            watch(&mut app, bird, 60);
+            let there = feet(&app, bird).unwrap_or(seat);
+            assert!(
+                sits(&app, bird) && there.x > 8.0,
+                "in the other tree: {there}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_bird_whose_seat_is_gone_flies_to_another_tree_or_away() {
+    // specification/BIRDS.md, How they behave.
+    for another in [true, false] {
+        let trees: &[(i32, i32)] = if another {
+            &[(0, 0), (10, 0)]
+        } else {
+            &[(0, 0)]
+        };
+        let (mut app, _) = app_at(NOON, trees, FAR_OFF);
+        let bird = put_bird(&mut app, &BLUE_TIT, on_the_tree(0, 0));
+        let mut meadow = app.world_mut().resource_mut::<Meadow>();
+        for (x, z) in (-1..=1).flat_map(|x| (-1..=1).map(move |z| (x, z))) {
+            meadow.take(IVec3::new(x, 70, z));
+        }
+        watch(&mut app, bird, 400);
+        let there = feet(&app, bird);
+        assert_eq!(there.is_some(), another, "{there:?}");
+        assert_eq!(sits(&app, bird), another);
+    }
+}
+
+#[test]
+fn day_birds_leave_one_by_one_at_dusk_and_are_gone_far_from_the_player() {
+    // game-mechanics/BIRDS.md, Appearing and leaving: at a random moment of the
+    // dusk; 32 blocks.
+    let player = Vec3::new(0.5, 65.0, 0.5);
+    let (mut app, _) = app_at(DUSK, &[(10, 0), (-10, 0), (0, 10), (0, -10)], player);
+    app.add_systems(FixedUpdate, |mut time: ResMut<PlayTime>| time.ticks += 1);
+    for (x, z) in [(10, 0), (-10, 0), (0, 10), (0, -10), (11, 1), (-11, -1)] {
+        put_bird(&mut app, &SPARROW, on_the_tree(x, z));
+    }
+    let mut left = Vec::new();
+    let mut last: Vec<Vec3> = Vec::new();
+    for _ in 0..2400 {
+        app.update();
+        let now: Vec<Vec3> = birds(&mut app).iter().map(|(_, at)| *at).collect();
+        if now.len() < last.len() {
+            let farthest = last
+                .iter()
+                .map(|at| at.distance(player))
+                .fold(0.0, f32::max);
+            assert!(farthest > 31.0, "gone {farthest} blocks away");
+        }
+        left.push(now.len());
+        last = now;
+    }
+    assert_eq!(left[100], 6, "not all at once");
+    assert_eq!(left.last(), Some(&0), "all are gone");
+    left.dedup();
+    assert!(left.len() > 3, "one after another: {left:?}");
+}
+
+#[test]
+fn a_killed_bird_falls_and_drops_nothing() {
+    // specification/BIRDS.md, The birds.
+    let (mut app, _) = app_at(NOON, &[(0, 0)], FAR_OFF);
+    let bird = put_bird(&mut app, &SPARROW, on_the_tree(0, 0));
+    app.world_mut().entity_mut(bird).insert(Health::of(0.0));
+    for _ in 0..60 {
+        app.update();
+    }
+    assert!(feet(&app, bird).is_none(), "it is gone");
+    assert!(app.world().resource::<Meadow>().lying_items().is_empty());
+}
+
+#[test]
+fn a_bird_of_a_save_is_back_in_its_tree_and_goes_on() {
+    // specification/BIRDS.md: birds are saved with the world.
+    let (mut app, _) = app_at(NOON, &[(0, 0), (9, 0)], FAR_OFF);
+    let seat = on_the_tree(0, 0);
+    app.insert_resource(SavedCreatures {
+        creatures: vec![SavedCreature {
+            kind: BLACKBIRD.id.to_owned(),
+            young: false,
+            feet: seat,
+            yaw: 1.0,
+            health: 1.0,
+            burning: default(),
+            home: seat.xz(),
+        }],
+        settled: Vec::new(),
+    });
+    use bevy::ecs::system::RunSystemOnce;
+    let back = app
+        .world_mut()
+        .run_system_once(crate::creatures::saved::bring_back);
+    assert!(back.is_ok());
+    for _ in 0..3 {
+        app.update();
+    }
+    assert_eq!(birds(&mut app), [(BLACKBIRD.id, seat)]);
+    for _ in 0..600 {
+        app.update();
+    }
+    assert_ne!(birds(&mut app), [(BLACKBIRD.id, seat)], "it flew on");
+    assert_eq!(birds(&mut app).len(), 1);
+}

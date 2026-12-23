@@ -9,6 +9,7 @@ use bevy::math::ops;
 use bevy::prelude::*;
 
 use super::Asleep;
+use super::birds::Bird;
 use super::health::Dying;
 use super::kinds::{self, CreatureKind};
 use super::wandering::Wandering;
@@ -55,7 +56,7 @@ const fn habit(
     }
 }
 
-const HABITS: [Habit; 6] = [
+const HABITS: [Habit; 10] = [
     habit(kinds::COW.id, "head", (0.9, 0.12, 24), 0.6),
     habit(kinds::PIG.id, "head", (0.4, 0.5, 12), 0.5),
     habit(kinds::SHEEP.id, "head", (1.0, 0.15, 16), 0.6),
@@ -63,6 +64,11 @@ const HABITS: [Habit; 6] = [
     habit(kinds::CHICKEN.id, "head", (1.3, 1.0, 14), 0.8),
     habit(kinds::HORSE.id, "neck", (1.1, 0.08, 26), 0.4),
     habit(kinds::FISH.id, "body", (0.0, 0.0, 1), 0.3),
+    // The birds look about as they sit.
+    habit(kinds::SPARROW.id, "head", (0.0, 0.0, 1), 1.0),
+    habit(kinds::ROBIN.id, "head", (0.0, 0.0, 1), 0.8),
+    habit(kinds::BLACKBIRD.id, "head", (0.0, 0.0, 1), 0.7),
+    habit(kinds::BLUE_TIT.id, "head", (0.0, 0.0, 1), 1.1),
 ];
 
 /// For how many ticks a creature that stands feeds, and then looks about: every
@@ -142,13 +148,19 @@ impl Poise {
 }
 
 /// What holding a head reads and changes of a creature.
-type Idling = (&'static mut Poise, Option<&'static Wandering>, Has<Dying>);
+type Idling = (
+    &'static mut Poise,
+    Option<&'static Wandering>,
+    Option<&'static Bird>,
+    Has<Dying>,
+);
 
 /// One tick of the heads of creatures: those that stand about feed and look
 /// around, those that walk, flee or die do not.
 pub(super) fn hold_heads(mut creatures: Query<Idling, Without<Asleep>>) {
-    for (mut poise, wandering, dying) in &mut creatures {
-        let stands = matches!(wandering, Some(Wandering::Stands(_))) && !dying;
+    for (mut poise, wandering, bird, dying) in &mut creatures {
+        let sits = bird.is_some_and(Bird::sits);
+        let stands = (matches!(wandering, Some(Wandering::Stands(_))) || sits) && !dying;
         let doing = if stands { poise.next() } else { Doing::Nothing };
         poise.tick(doing);
     }
