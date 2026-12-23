@@ -1260,19 +1260,19 @@ mod tests {
         assert!(cursor.visible, "shown");
     }
 
-    /// Spawns a placeholder creature in front of the player at the start of
+    /// Spawns a creature of one block in front of the player at the start of
     /// `Floor`, looking along -Z, its near face `distance` blocks from the
     /// eyes and its box level with them.
     fn creature_ahead(app: &mut App, distance: f32) -> Entity {
         let start = Floor.start_feet();
-        let kind = crate::creatures::kinds::PLACEHOLDER_CUBE;
+        let kind = crate::creatures::kinds::TEST_CUBE;
         let feet = Vec3::new(
             start.x,
-            start.y + movement::EYE_HEIGHT - kind.height / 2.0,
-            start.z - distance - kind.width / 2.0,
+            start.y + movement::EYE_HEIGHT - kind.grown.height / 2.0,
+            start.z - distance - kind.grown.width / 2.0,
         );
         app.world_mut()
-            .spawn(crate::creatures::creature(&kind, feet))
+            .spawn(crate::creatures::creature(&kind, false, feet, 0.0))
             .id()
     }
 
@@ -1455,7 +1455,7 @@ mod tests {
         app.update();
         // Hits by hand, 1 HP each (game-mechanics/TOOLS-AND-WEAPONS.md), each
         // after the short protection from the last one is over.
-        let hits = crate::creatures::kinds::PLACEHOLDER_CUBE.health.ceil() as usize;
+        let hits = crate::creatures::kinds::TEST_CUBE.health.ceil() as usize;
         for _ in 1..hits {
             click(&mut app);
             wait_out_the_protection(&mut app);
@@ -2992,8 +2992,10 @@ mod tests {
         // A cube that fills part of the place before the block, beside the
         // line of view so the block stays pointed at.
         app.world_mut().spawn(crate::creatures::creature(
-            &crate::creatures::kinds::PLACEHOLDER_CUBE,
+            &crate::creatures::kinds::TEST_CUBE,
+            false,
             Vec3::new(2.5, 65.7, -0.45),
+            0.0,
         ));
         look_east(&mut app);
         assert_eq!(pointed(&app), pointing::Pointed::Block(AHEAD));

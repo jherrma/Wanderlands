@@ -27,7 +27,8 @@ mod tests {
     use bevy::ecs::system::RunSystemOnce;
 
     const CUBE: Creature = Creature {
-        kind: crate::creatures::kinds::PLACEHOLDER_CUBE.id,
+        young: false,
+        kind: crate::creatures::kinds::TEST_CUBE.id,
     };
 
     #[test]

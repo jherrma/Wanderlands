@@ -1,20 +1,21 @@
 //! The asset lookup: its sources, its problem reports and the decoding of
-//! textures, fonts and sounds.
+//! fonts; `texture`, `sound` and `model` decode the others.
 
 use std::fmt;
 
 use bevy::{
-    asset::RenderAssetUsages,
     audio::AudioSource,
-    image::{CompressedImageFormats, ImageSampler, ImageType, TextureError},
+    image::ImageSampler,
     prelude::*,
     text::{FontCx, FontSmoothing, get_outlined_glyph_texture},
 };
 use swash::{FontRef, scale::ScaleContext, tag_from_bytes};
 
 use super::built_in::BuiltIn;
+use super::model::{Model, decode_model};
 use super::placeholder::placeholder_texture;
 use super::sound::decode_sound;
+use super::texture::decode_texture;
 
 /// Where the lookup finds assets: the built-in assets, or later an asset pack.
 pub trait AssetSource: Send + Sync + 'static {
@@ -47,6 +48,8 @@ pub enum AssetProblem {
     Placeholder { name: String },
     /// No source has a usable font; the engine's built-in font is kept.
     BuiltInFontKept { name: String },
+    /// No source has a usable model; a box stands in for it.
+    BoxShown { name: String },
     /// No source has a usable sound; nothing is heard where it would play.
     Silent { name: String },
 }
@@ -69,6 +72,10 @@ impl fmt::Display for AssetProblem {
             AssetProblem::BuiltInFontKept { name } => write!(
                 f,
                 "no source has a usable font {name}; keeping the engine's built-in font"
+            ),
+            AssetProblem::BoxShown { name } => write!(
+                f,
+                "no source has a usable model {name}; showing a box in its place"
             ),
             AssetProblem::Silent { name } => {
                 write!(f, "no source has a usable sound {name}; it stays silent")
@@ -179,6 +186,29 @@ impl AssetLookup {
             });
         }
         (sound, problems)
+    }
+
+    /// The model with this logical name, or `None` when no source has a
+    /// usable one, in which case a box is shown in its place. Every problem
+    /// met on the way is logged as a warning that names the asset.
+    pub fn model(&self, name: &str) -> Option<Model> {
+        let (model, problems) = self.find_model(name);
+        for problem in &problems {
+            warn!("{problem}");
+        }
+        model
+    }
+
+    /// The model with this logical name, if a source has a usable one, and
+    /// the problems met on the way.
+    fn find_model(&self, name: &str) -> (Option<Model>, Vec<AssetProblem>) {
+        let (model, mut problems) = self.find(name, decode_model);
+        if model.is_none() {
+            problems.push(AssetProblem::BoxShown {
+                name: name.to_owned(),
+            });
+        }
+        (model, problems)
     }
 
     /// The first asset with this logical name that `decode` accepts, asking
@@ -385,22 +415,10 @@ fn read_u32(bytes: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_be_bytes(field.try_into().ok()?))
 }
 
-/// A PNG texture, drawn with sharp pixels.
-pub(super) fn decode_texture(bytes: &[u8]) -> Result<Image, TextureError> {
-    Image::from_buffer(
-        bytes,
-        ImageType::Extension("png"),
-        CompressedImageFormats::NONE,
-        true,
-        ImageSampler::nearest(),
-        RenderAssetUsages::RENDER_WORLD,
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::built_in::{
-        BUILT_IN, BUILT_IN_FONTS, BUILT_IN_ICONS, BUILT_IN_SOUNDS, PIXEL_FONT,
+        BUILT_IN, BUILT_IN_FONTS, BUILT_IN_ICONS, BUILT_IN_MODELS, BUILT_IN_SOUNDS, PIXEL_FONT,
     };
     use super::*;
 
@@ -1181,6 +1199,27 @@ mod tests {
             Some(&AssetProblem::Silent {
                 name: "test:sound/x".to_owned()
             })
+        );
+    }
+
+    #[test]
+    fn every_built_in_model_is_usable() {
+        let lookup = AssetLookup::default();
+        for (name, _) in BUILT_IN_MODELS {
+            let (model, problems) = lookup.find_model(name);
+            assert!(model.is_some(), "{name}: {problems:?}");
+        }
+    }
+
+    #[test]
+    fn a_missing_model_is_reported_by_name() {
+        let (model, problems) = AssetLookup::default().find_model("test:model/creature/x");
+        assert!(model.is_none());
+        assert_eq!(
+            problems,
+            [AssetProblem::BoxShown {
+                name: "test:model/creature/x".to_owned()
+            }]
         );
     }
 }

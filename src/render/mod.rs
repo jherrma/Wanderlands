@@ -48,9 +48,16 @@ impl Plugin for RenderPlugin {
                 steady_shadows::SteadyShadowsPlugin,
             ))
             .add_systems(OnEnter(AppState::InGame), sun::spawn_world_light)
+            // Before the light is laid on them, in the same frame.
+            .init_resource::<creatures::CreatureModels>()
             .add_systems(
-                PostUpdate,
-                (creatures::dress_creatures, creatures::follow_bodies)
+                Update,
+                (
+                    creatures::undress_sleepers,
+                    creatures::follow_bodies,
+                    creatures::dress_creatures,
+                )
+                    .chain()
                     .run_if(in_state(AppState::InGame)),
             )
             .add_systems(

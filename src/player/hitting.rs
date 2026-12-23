@@ -84,7 +84,7 @@ pub(super) fn hit_pointed<G: Ground>(
         if hurt && let Some((player, _)) = players.iter().next() {
             target.feet = pushed_back(
                 target.feet,
-                (target.width, target.height),
+                (target.form.width, target.form.height),
                 player.feet,
                 player.yaw,
                 |pos| shown.collision(pos),

@@ -124,7 +124,7 @@ Block and world textures (lane TEX).
 | `assets/textures/env/crack_13.png` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-22: a 16 by 16 pixel picture of crack stage 13, written in code by our own script `assets-src/textures/make_block_textures.py` from the pixel map in `assets-src/textures/block_art.py` (Python standard library only). |
 | `assets/textures/env/crack_14.png` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-22: a 16 by 16 pixel picture of crack stage 14, written in code by our own script `assets-src/textures/make_block_textures.py` from the pixel map in `assets-src/textures/block_art.py` (Python standard library only). |
 | `assets/textures/env/crack_15.png` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-22: a 16 by 16 pixel picture of crack stage 15, written in code by our own script `assets-src/textures/make_block_textures.py` from the pixel map in `assets-src/textures/block_art.py` (Python standard library only). |
-| `assets/textures/mobs/placeholder_cube/skin.png` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-10: a 16 by 16 pixel texture for the placeholder creature (a plain box), written pixel by pixel by `scripts/make_placeholder_creature_texture.py` with the Python standard library only. |
+| `assets/textures/mobs/placeholder_cube/skin.png` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-10: a 16 by 16 pixel texture for the plain box shown for a creature whose model is missing or broken, written pixel by pixel by `scripts/make_placeholder_creature_texture.py` with the Python standard library only. |
 
 ### From others
 

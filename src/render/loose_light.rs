@@ -1,5 +1,5 @@
-//! The light on drawn blocks that belong to no chunk: falling blocks and
-//! lying items show the light of the place they are in, all over, as the
+//! The light on what is drawn and belongs to no chunk: falling blocks, lying
+//! items and creatures show the light of the place they are in, all over, as the
 //! blocks around them do (`game-mechanics/LIGHT.md`, Light sources). It is
 //! handed to the lighting step of blocks (`super::block_light`) as the tag of
 //! their meshes.
@@ -15,7 +15,8 @@ use super::flat_world::{DrawnChunks, DrawnWorld, pack_light};
 /// other blocks wait for a later frame.
 const WORKED_OUT_IN_FRAME: usize = 2;
 
-/// A drawn block that belongs to no chunk, whose children are its meshes.
+/// A drawn block or creature that belongs to no chunk; the meshes under its
+/// entity are its own.
 #[derive(Component)]
 pub(super) struct LooseBlock {
     /// Where its middle is, seen from its entity's place.
@@ -49,10 +50,11 @@ pub(super) fn light_loose_blocks<W: DrawnWorld>(
     mut commands: Commands,
     world: Res<W>,
     drawn: Res<DrawnChunks<W>>,
-    mut blocks: Query<(&Transform, &mut LooseBlock, &Children)>,
+    mut blocks: Query<(Entity, &Transform, &mut LooseBlock)>,
+    children: Query<&Children>,
 ) {
     let mut worked_out = 0;
-    for (transform, mut block, meshes) in &mut blocks {
+    for (entity, transform, mut block) in &mut blocks {
         let pos = (transform.translation + block.middle).floor().as_ivec3();
         let Some((mark, kept)) = drawn.light_in(pos) else {
             continue;
@@ -69,8 +71,8 @@ pub(super) fn light_loose_blocks<W: DrawnWorld>(
             None => continue,
         };
         block.shown = Some((pos, mark));
-        for mesh in meshes {
-            commands.entity(*mesh).insert(tag_of(lit));
+        for mesh in children.iter_descendants(entity) {
+            commands.entity(mesh).insert(tag_of(lit));
         }
     }
 }

@@ -18,6 +18,7 @@ use bevy::prelude::*;
 use crate::blocks::crop_growth::CropGrowthPlugin;
 use crate::blocks::furnace_work::FurnaceWorkPlugin;
 use crate::blocks::leaf_decay::LeafDecayPlugin;
+use crate::creatures::CreatureLifePlugin;
 use crate::falling::FallingPlugin;
 use crate::fluids::FluidsPlugin;
 use crate::hud::block_highlight::BlockHighlightPlugin;
@@ -37,7 +38,7 @@ use streaming::{ChunkStreamingPlugin, MadeWorld};
 /// places its blocks, which sound like their material, the highlight and the cracks of a break are drawn in
 /// it, its blocks are drawn, its sand falls, its water and lava flow, items
 /// lie in it, fall and are picked up, clouds drift over it, the debug
-/// overlay tells about it, and one placeholder creature stands on it.
+/// overlay tells about it, and creatures live in it.
 pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
@@ -58,6 +59,7 @@ impl Plugin for WorldPlugin {
             ChunkStreamingPlugin,
         ))
         .add_plugins(FurnaceWorkPlugin::<MadeWorld>::default())
+        .add_plugins(CreatureLifePlugin::<MadeWorld>::default())
         .add_plugins(CropGrowthPlugin::<MadeWorld>::default())
         .add_plugins(DebugOverlayPlugin::<MadeWorld>::default());
     }

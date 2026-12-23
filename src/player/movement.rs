@@ -165,7 +165,7 @@ const SWIM_UP_PER_TICK: f32 = SWIM_UP_SPEED / TICKS_PER_SECOND as f32;
 /// Descent control adds in one tick in water.
 const SINK_FASTER_PER_TICK: f32 = SINK_FASTER_SPEED / TICKS_PER_SECOND as f32;
 /// The top sinking speed in water, in blocks per tick.
-const TOP_SINK_PER_TICK: f32 = TOP_SINK_SPEED / TICKS_PER_SECOND as f32;
+pub(crate) const TOP_SINK_PER_TICK: f32 = TOP_SINK_SPEED / TICKS_PER_SECOND as f32;
 /// The push of flowing or falling water in one tick.
 const FLOW_PUSH_PER_TICK: f32 = FLOW_PUSH_SPEED / TICKS_PER_SECOND as f32;
 /// Under water in flowing water, the part of a tick's swim that follows the
@@ -882,6 +882,21 @@ pub(crate) fn move_across(
     move_box_along(&mut feet, Axis::X, by.x, size, &collision);
     move_box_along(&mut feet, Axis::Z, by.y, size, &collision);
     feet
+}
+
+/// Where a body `width` wide and `height` high, a creature's, stands after a
+/// move by `rise` straight up from `feet`, down where it is negative, and
+/// whether a block stopped it, as blocks stop the player.
+pub(crate) fn move_up(
+    mut feet: Vec3,
+    width: f32,
+    height: f32,
+    rise: f32,
+    collision: impl Fn(IVec3) -> Collision,
+) -> (Vec3, bool) {
+    let size = (width / 2.0, height);
+    let stopped = move_box_along(&mut feet, Axis::Y, rise, size, collision).is_some();
+    (feet, stopped)
 }
 
 /// [`move_along`] for a box that reaches `half_width` to each side of `feet`
