@@ -6,7 +6,8 @@
 //! 1. `metadata.json`: the metadata.
 //! 2. `chunks/<x>.<z>`: the chunk the player was in, if the save holds it.
 //! 3. `chunks/<x>.<z>`: every other chunk, row by row.
-//! 4. `index.json`: the index, listing every entry before it with its size
+//! 4. `creatures`: the creatures of the world, if it holds any.
+//! 5. `index.json`: the index, listing every entry before it with its size
 //!    and the CRC-32 of its stored bytes.
 //!
 //! The index comes last because it describes the stored bytes of the
@@ -25,12 +26,15 @@ use serde::{Deserialize, Serialize};
 
 use super::chunk::{self, ChunkSave};
 use super::compress::{checksum, compress, decompress};
+use super::creatures::{self, SavedCreatures};
 use super::metadata::{BadMetadata, Metadata, WorldSettings};
 use super::tar;
 use super::version::{FormatNotice, SAVE_FORMAT, format_notice, game_version};
 
 /// The name of the metadata entry.
 pub const METADATA_ENTRY: &str = "metadata.json";
+/// The name of the entry of the creatures.
+pub const CREATURES_ENTRY: &str = "creatures";
 /// The name of the index entry.
 pub const INDEX_ENTRY: &str = "index.json";
 const CHUNK_PREFIX: &str = "chunks/";
@@ -95,12 +99,13 @@ struct IndexEntryJson {
     crc32: u32,
 }
 
-/// Writes a world: its settings and the given chunks. The save records this
+/// Writes a world: its settings, the given chunks and its creatures. The save records this
 /// game's version as `last_saved_with` and this game's `save_format`.
 pub fn write_world(
     out: &mut impl Write,
     settings: &WorldSettings,
     chunks: &[ChunkSave],
+    creatures: &SavedCreatures,
 ) -> Result<(), SaveError> {
     let metadata = Metadata {
         settings: settings.clone(),
@@ -123,6 +128,10 @@ pub fn write_world(
         if let Some(chunk) = by_place.get(&place) {
             entries.push((chunk_entry(place), compress(&chunk::encode(chunk))?));
         }
+    }
+    if !creatures.is_empty() {
+        let creatures = compress(&creatures::encode(creatures))?;
+        entries.push((CREATURES_ENTRY.to_owned(), creatures));
     }
     let index = IndexJson {
         entries: entries
@@ -258,6 +267,9 @@ pub enum Damage {
     Band { chunk: IVec2, band: u8 },
     /// The items, furnaces, chests and spreading fluids of a chunk cannot be read.
     ChunkExtras(IVec2),
+    /// Some or all of the creatures, or of the list of the land that had its
+    /// creatures, cannot be read.
+    Creatures,
     /// A chunk is in the file twice; the first one is kept.
     DuplicateChunk(IVec2),
 }
@@ -300,6 +312,7 @@ pub struct OpenedWorld<R> {
     input: R,
     metadata: Metadata,
     chunks: HashMap<IVec2, ChunkEntry>,
+    creatures: SavedCreatures,
     damage: Vec<Damage>,
 }
 
@@ -376,10 +389,28 @@ pub fn open_world<R: Read + Seek>(mut input: R) -> Result<OpenedWorld<R>, OpenEr
         }
     }
 
+    let entry = scan.entries.iter().find(|e| e.name == CREATURES_ENTRY);
+    let (creatures, whole) = match entry.map(|entry| tar::read_data(&mut input, entry)) {
+        Some(Ok(stored)) => {
+            // Damaged bytes are still unpacked as far as they go: each line's
+            // own checksum decides what is kept.
+            let unpacked = decompress(&stored);
+            let (creatures, whole) = creatures::decode(&unpacked.bytes);
+            (creatures, whole && unpacked.whole)
+        }
+        Some(Err(_)) => (SavedCreatures::default(), false),
+        // A save made before creatures were saved lists none.
+        None => (SavedCreatures::default(), listed(CREATURES_ENTRY).is_none()),
+    };
+    if !whole {
+        damage.push(Damage::Creatures);
+    }
+
     Ok(OpenedWorld {
         input,
         metadata,
         chunks,
+        creatures,
         damage,
     })
 }
@@ -399,6 +430,11 @@ impl<R: Read + Seek> OpenedWorld<R> {
     /// The metadata: the world's settings and the two versions.
     pub fn metadata(&self) -> &Metadata {
         &self.metadata
+    }
+
+    /// The creatures of the world, those that could be read.
+    pub fn creatures(&self) -> &SavedCreatures {
+        &self.creatures
     }
 
     /// What was found damaged when the save was opened.
@@ -463,6 +499,7 @@ mod tests {
     use crate::modes::GameMode;
     use crate::save::chunk::LocalPlace;
     use crate::save::chunk::tests::sample_chunk;
+    use crate::save::creatures::tests::some_creatures;
     use crate::save::version::Version;
     use crate::worldgen::WorldSeed;
 
@@ -489,7 +526,7 @@ mod tests {
 
     fn saved() -> Vec<u8> {
         let mut out = Vec::new();
-        let written = write_world(&mut out, &settings(), &chunks());
+        let written = write_world(&mut out, &settings(), &chunks(), &some_creatures());
         assert!(written.is_ok(), "the world is saved: {written:?}");
         out
     }
@@ -615,7 +652,7 @@ mod tests {
         let old = with_versions("0.0.1", &SAVE_FORMAT.to_string());
         let settings = open(&old).metadata().settings.clone();
         let mut again = Vec::new();
-        assert!(write_world(&mut again, &settings, &[]).is_ok());
+        assert!(write_world(&mut again, &settings, &[], &Default::default()).is_ok());
         assert_eq!(open(&again).metadata().last_saved_with, game_version());
     }
 
@@ -660,6 +697,27 @@ mod tests {
         );
         let whole = world.load_chunk(IVec2::new(1, -1)).map(|l| l.damage);
         assert_eq!(whole, Some(Vec::new()), "the other chunks are whole");
+    }
+
+    #[test]
+    fn damaged_or_lost_creatures_are_reported_and_the_rest_of_the_world_opens() {
+        let whole = saved();
+        assert_eq!(open(&whole).creatures(), &some_creatures());
+        let data = data_of(&whole, CREATURES_ENTRY);
+        let header = data.start - tar::BLOCK as usize;
+        for at in data.step_by(11).chain([header]) {
+            let mut bytes = whole.clone();
+            bytes[at] ^= 0xa5;
+            let mut world = open(&bytes);
+            assert!(world.damage().contains(&Damage::Creatures), "byte {at}");
+            let known = some_creatures().creatures;
+            let read = &world.creatures().creatures;
+            assert!(read.iter().all(|creature| known.contains(creature)));
+            for chunk in chunks() {
+                let loaded = world.load_chunk(chunk.chunk());
+                assert!(loaded.is_some_and(|loaded| loaded.damage.is_empty()));
+            }
+        }
     }
 
     // A damaged index is recovered from the entries' headers.
@@ -728,13 +786,13 @@ mod tests {
         let mut out = Vec::new();
         let twice = [sample_chunk(IVec2::ZERO), sample_chunk(IVec2::ZERO)];
         assert!(matches!(
-            write_world(&mut out, &settings(), &twice),
+            write_world(&mut out, &settings(), &twice, &Default::default()),
             Err(SaveError::SameChunkTwice(_))
         ));
         let mut late = settings();
         late.time_of_day = 24_000;
         assert!(matches!(
-            write_world(&mut out, &late, &[]),
+            write_world(&mut out, &late, &[], &Default::default()),
             Err(SaveError::Settings(_))
         ));
     }

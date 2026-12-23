@@ -4,15 +4,15 @@
 //! box and drawing gives it a look. Creatures appear by the rules of
 //! [`appearing`], and hostile ones vanish by those of [`vanishing`]. How they
 //! are hurt, heal and die is in [`health`], and what they leave in [`drops`].
+//! All of them are saved with the world ([`saved`]).
 //!
 //! A creature walks where its [`Steering`] says; so far nothing sets that in
 //! play, so creatures stand still.
 //!
 //! Not here yet: creatures do not decide where to go, push each other or the
-//! player aside, look about, attack, breed, are not tamed and are not saved
-//! (issue #76): leaving a world ends them. A creature of the land in water
-//! sinks instead of swimming (issue #239), so one in deep water drowns. Fire and
-//! lava hurt none yet (issue #1113).
+//! player aside, look about, attack, breed and are not tamed. A creature of
+//! the land in water sinks instead of swimming (issue #239), so one in deep
+//! water drowns. Fire and lava hurt none yet (issue #1113).
 
 pub mod appearing;
 pub mod body;
@@ -23,6 +23,7 @@ pub mod ground;
 pub mod health;
 pub mod kinds;
 pub mod places;
+pub mod saved;
 pub mod summon;
 pub mod vanishing;
 
@@ -140,7 +141,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     .run_if(resource_exists::<W>),
             )
             .init_resource::<Appearing>()
-            .add_systems(OnEnter(AppState::InGame), start_draws)
+            .add_systems(OnEnter(AppState::InGame), (start_draws, saved::bring_back))
             .add_systems(OnExit(AppState::InGame), forget_draws)
             .add_systems(
                 Update,

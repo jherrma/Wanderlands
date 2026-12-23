@@ -52,9 +52,15 @@ pub struct Vitals {
 impl Vitals {
     /// Those of a creature of `kind` that nothing has hurt.
     pub fn of(kind: &CreatureKind) -> Self {
+        Self::hurt_before(kind, kind.health)
+    }
+
+    /// Those of a creature of `kind` that has `points` of health left from
+    /// before, as one of a save: it does not show a hurt.
+    pub fn hurt_before(kind: &CreatureKind, points: f32) -> Self {
         Self {
             most: kind.health,
-            before: kind.health,
+            before: points,
             hurt: 0,
             healing: 0,
             air: PlayerAir::default(),

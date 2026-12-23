@@ -1804,7 +1804,7 @@ mod tests {
                 let mut bytes = Vec::new();
                 assert!(settings.is_some_and(|settings| {
                     let chunks = places.map(sample_chunk);
-                    crate::save::write_world(&mut bytes, &settings, &chunks).is_ok()
+                    crate::save::write_world(&mut bytes, &settings, &chunks, &Default::default()).is_ok()
                 }));
                 assert!(std::fs::write(&file, bytes).is_ok());
 
