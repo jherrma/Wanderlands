@@ -791,7 +791,7 @@ mod tests {
 
     /// Every creature that a save made now holds, each with its numbers to the
     /// bit, in a fixed order.
-    fn creatures_to_save(app: &mut App) -> Vec<(String, bool, [u32; 5])> {
+    fn creatures_to_save(app: &mut App) -> Vec<(String, bool, [u32; 5], u32)> {
         let saved = app
             .world_mut()
             .run_system_once(|creatures: CreaturesToSave| creatures.snapshot())
@@ -801,7 +801,7 @@ mod tests {
             .into_iter()
             .map(|c| {
                 let numbers = [c.feet.x, c.feet.y, c.feet.z, c.yaw, c.health];
-                (c.kind, c.young, numbers.map(f32::to_bits))
+                (c.kind, c.young, numbers.map(f32::to_bits), c.burning.left)
             })
             .collect();
         creatures.sort();
@@ -811,7 +811,8 @@ mod tests {
     #[test]
     fn a_world_with_creatures_of_each_kind_brings_each_back_unchanged() {
         // specification/MOBS.md, Rules: the kind, the place, the way it faces,
-        // the health and whether it is young; a dying creature is not saved.
+        // the health, whether it is young and how long it still burns; a dying
+        // creature is not saved.
         use crate::creatures::kinds::{COW, KINDS};
         use crate::creatures::{Creature, CreatureLifePlugin, CreaturesPlugin, creature};
         use bevy::time::TimeUpdateStrategy;
@@ -832,7 +833,12 @@ mod tests {
                 let feet = Vec3::new(far - i as f32, 90.0 + i as f32 / 3.0, -far);
                 app.world_mut()
                     .spawn(creature(kind, young, feet, i as f32 - 2.7))
-                    .insert(Health::of(kind.health - 1.3));
+                    .insert((
+                        Health::of(kind.health - 1.3),
+                        Burning {
+                            left: 7 * put as u32,
+                        },
+                    ));
                 put += 1;
             }
         }
@@ -843,6 +849,12 @@ mod tests {
         });
         let before = creatures_to_save(&mut app);
         assert_eq!(before.len(), put + unknown.len());
+        let mut burning: Vec<u32> = before.iter().map(|creature| creature.3).collect();
+        burning.sort_unstable();
+        let mut given: Vec<u32> = (0..put as u32).map(|nth| 7 * nth).collect();
+        given.extend(unknown.iter().map(|creature| creature.burning.left));
+        given.sort_unstable();
+        assert_eq!(burning, given, "each is saved with its own burning");
         // No tick passes before the save, so it is still in the world.
         app.world_mut()
             .spawn(creature(&COW, false, Vec3::new(3.0, 99.0, 3.0), 0.0))
