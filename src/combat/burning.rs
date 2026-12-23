@@ -29,9 +29,11 @@ const HURT_TICKS: u32 = TICKS_PER_SECOND as u32;
 /// Lava).
 const BURNING_DAMAGE: f32 = 1.0;
 
-/// The tick of lava and burning for the player. What hurts the player less
-/// than lava comes after it, so that in a tick in which both are due the
-/// short protection holds off the lesser hit and not the lava's.
+/// The tick of lava and burning for the player. Starving and a landed block
+/// come after it, so that in a tick in which both are due their steady 1
+/// point does not hold off the lava's 4. The hit of a block as it lands,
+/// which can be larger, comes after it too, and the damage of a fall comes
+/// before it, with the move of the tick.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PlayerBurns;
 
