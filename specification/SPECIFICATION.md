@@ -60,6 +60,7 @@ Read the files in this order. Each file builds on the ones before it.
 14. `FALLING-BLOCKS.md`: sand and gravel that fall, land and stack.
 15. `FOOD-AND-HUNGER.md`: the hunger bar, saturation, food, eating, and how hunger and health depend on each other.
 16. `MOBS.md`: friendly, neutral and hostile creatures, where they appear, what they do and what they drop, breeding and taming.
+    - `BIRDS.md`: the birds in the trees, when they come and go, how they behave and what they sound like.
 17. `GAME-MODES.md`: survival and creative.
 18. `DIFFICULTY.md`: peaceful, easy, medium and hard.
 19. `MENUS.md`: the main menu, the submenus, the settings and the message area.
