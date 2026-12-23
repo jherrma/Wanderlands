@@ -72,6 +72,7 @@ There are four hostile creatures, and each has one thing of its own: the gloomer
 ### Hostile creatures
 
 - Hostile creatures appear only where the light is low, and only when the difficulty is easy or higher (`DIFFICULTY.md`). The archer follows the same rule.
+- Where the rules below allow, a hostile creature appears only by chance, from time to time, not all at once. The chance is data in `game-mechanics/CREATURES.md` (Creatures: appearing and vanishing).
 - **The light rule.** The light level of a place is the higher of its light from the sky and its light from blocks (`BLOCKS.md`, Light). A hostile creature appears only in a place whose light level is at or below a certain value, and only where no light from blocks reaches at all. That value is data in `game-mechanics/CREATURES.md` (Creatures: appearing and vanishing).
 - So they appear in the open at night, and in caves, ravines and other unlit places at any time of day (`WORLD.md`).
 - Light keeps them away. No hostile creature appears in a place that a torch, a burning furnace, lava, fire or powered copper wire (`BLOCKS.md`) lights at all, or that daylight lights above that value. A player who lights up an area makes it safe from new hostile creatures.
@@ -208,7 +209,7 @@ The rules of this section are for hostile creatures.
 - A hostile creature sees only what is in front of it, within a fixed angle like that of the player's view at its starting field of view, and no farther than its greatest view distance. It does not see through solid blocks, and for now not through glass blocks or glass panes either. Neither the player's field of view setting nor the size or shape of the screen changes what creatures see.
 - A player who comes into that sight is seen, and the creature follows them.
 - When it loses sight of the player, it walks to the place where it last saw them and looks around for them there.
-- If it sees the player again, it follows them again. If it does not, it gives up and wanders in the dark.
+- If it sees the player again, it follows them again. If it does not, it gives up and wanders.
 - A creature that is hurt by a player it does not see turns towards where the hit came from and looks for them there, by the same rules.
 - A player behind a creature, or beyond its view distance, is not seen.
 - Hostile creatures ignore a player in creative mode: they do not see, follow or attack them, even when that player hurts them.
