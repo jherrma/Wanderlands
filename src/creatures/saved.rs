@@ -174,11 +174,12 @@ mod tests {
                 blocks: 1,
             })
         };
-        let there = |app: &mut App, x: f32| {
-            let mut bodies = app.world_mut().query::<(&Creature, &CreatureBody)>();
-            bodies
+        // No other gloomer appears. It may wander.
+        let there = |app: &mut App| {
+            let mut creatures = app.world_mut().query::<&Creature>();
+            creatures
                 .iter(app.world())
-                .any(|(creature, body)| creature.kind == GLOOMER.id && body.feet.x == x)
+                .any(|creature| creature.kind == GLOOMER.id)
         };
         for (x, time, difficulty, stays) in [
             (10.5, 18_000, Difficulty::Easy, true),
@@ -188,7 +189,7 @@ mod tests {
         ] {
             let gloomer = a_saved(&GLOOMER, Vec3::new(x, 65.0, 0.5), 7.0);
             let mut app = opened(night(), gloomer);
-            assert!(there(&mut app, x), "it is back");
+            assert!(there(&mut app), "it is back");
             app.world_mut().resource_mut::<OpenWorld>().difficulty = difficulty;
             app.insert_resource(crate::day_night::PlayTime {
                 start: time,
@@ -200,7 +201,7 @@ mod tests {
                 app.update();
             }
             let case = format!("{x} blocks away at {time} on {difficulty:?}");
-            assert_eq!(there(&mut app, x), stays, "{case}");
+            assert_eq!(there(&mut app), stays, "{case}");
         }
     }
 

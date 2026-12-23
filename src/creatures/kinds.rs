@@ -98,6 +98,9 @@ pub struct CreatureKind {
     pub hunts: Option<Hunter>,
     /// How it strikes up close; `None` for a kind that does not.
     pub strikes: Option<Strike>,
+    /// How fast it wanders, in blocks per second; `None` for a kind that does
+    /// not wander yet.
+    pub wanders: Option<f32>,
 }
 
 impl CreatureKind {
@@ -141,6 +144,7 @@ const fn without_young(
         young: None,
         hunts: None,
         strikes: None,
+        wanders: None,
     }
 }
 
@@ -162,6 +166,7 @@ const fn animal(
         young: Some(young),
         hunts: None,
         strikes: None,
+        wanders: None,
     }
 }
 
@@ -282,6 +287,7 @@ pub const GLOOMER: CreatureKind = CreatureKind {
         damages: [3.0, 4.0, 6.0],
         every: 30,
     }),
+    wanders: Some(1.5),
     ..without_young(
         "wanderlands:creature:gloomer",
         Nature::Hostile,
@@ -304,6 +310,7 @@ pub const MURKLING: CreatureKind = CreatureKind {
         damages: [2.0, 3.0, 4.0],
         every: 20,
     }),
+    wanders: Some(1.5),
     ..without_young(
         "wanderlands:creature:murkling",
         Nature::Hostile,
@@ -319,6 +326,7 @@ pub const MURKLING: CreatureKind = CreatureKind {
 
 pub const ARCHER: CreatureKind = CreatureKind {
     hunts: hunter(5.0),
+    wanders: Some(1.0),
     ..without_young(
         "wanderlands:creature:archer",
         Nature::Hostile,
@@ -334,6 +342,7 @@ pub const ARCHER: CreatureKind = CreatureKind {
 
 pub const CACKLER: CreatureKind = CreatureKind {
     hunts: hunter(5.5),
+    wanders: Some(1.5),
     ..without_young(
         "wanderlands:creature:cackler",
         Nature::Hostile,

@@ -1,4 +1,4 @@
-//! The random draws of creatures: where they appear, when they vanish and what
+//! The random draws of creatures: where they appear and wander, when they vanish and what
 //! they drop.
 //!
 //! The same world seed need not give the same creatures
@@ -41,6 +41,12 @@ impl Draws {
         self.below(n) == 0
     }
 
+    /// A number from `least` to `most`, each equally likely.
+    pub fn within(&mut self, (least, most): (f32, f32)) -> f32 {
+        const STEPS: u32 = 1 << 16;
+        least + (most - least) * (self.below(STEPS) as f32 / STEPS as f32)
+    }
+
     /// One of `choices`, each equally likely; `None` where there is none.
     pub fn pick<T: Copy>(&mut self, choices: &[T]) -> Option<T> {
         let at = self.below(u32::try_from(choices.len()).unwrap_or(u32::MAX));
@@ -65,6 +71,8 @@ pub struct CreatureDraws {
     pub(super) hostile: Draws,
     /// For hostile creatures that vanish and fade.
     pub(super) vanishing: Draws,
+    /// For creatures that wander.
+    pub(super) wandering: Draws,
     /// For what creatures leave when they die.
     pub(super) drops: Draws,
     /// For the sounds creatures make now and then.
@@ -78,6 +86,7 @@ impl CreatureDraws {
             over_time: Draws::named(seed, "creatures/over_time"),
             hostile: Draws::named(seed, "creatures/hostile"),
             vanishing: Draws::named(seed, "creatures/vanishing"),
+            wandering: Draws::named(seed, "creatures/wandering"),
             drops: Draws::named(seed, "creatures/drops"),
             calls: Draws::named(seed, "creatures/calls"),
         }
