@@ -6,8 +6,8 @@
 //! behind a block. A foe that is a creature is struck by the rules for the
 //! player: the specs give no others.
 //!
-//! The gloomer, the murkling and the wolf strike. The archer shoots (issue #256)
-//! and the cackler blows itself up ([`super::cackling`]). Not here yet: hostile
+//! The gloomer, the murkling and the wolf strike. The archer shoots
+//! ([`super::shooting`]) and the cackler blows itself up ([`super::cackling`]). Not here yet: hostile
 //! creatures that fight back against a tamed wolf (issue #252), and the
 //! murkling's leap (issue #254).
 
@@ -340,7 +340,10 @@ mod tests {
             let mut app = app_with(kind, Difficulty::Hard);
             app.insert_resource(mode);
             let (heard, hurt) = watch(&mut app, 60);
-            assert!(heard.is_empty() && hurt.is_empty(), "{} {mode:?}", kind.id);
+            assert!(heard.is_empty(), "{} {mode:?}", kind.id);
+            // The arrows of the archer hurt.
+            let shoots = kind.id == ARCHER.id;
+            assert!(shoots || hurt.is_empty(), "{} {mode:?}", kind.id);
         }
     }
 }

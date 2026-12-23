@@ -17,10 +17,11 @@ use bevy::prelude::*;
 use crate::assets::lookup::AssetLookup;
 use crate::assets::model::Model;
 use crate::creatures::body::CreatureBody;
-use crate::creatures::gait::{Motion, Stride, blow_turned};
+use crate::creatures::gait::{Motion, Pull, Stride, blow_turned};
 use crate::creatures::health::{Dying, Vitals};
 use crate::creatures::idle::Poise;
 use crate::creatures::kinds::{Form, Hit};
+use crate::creatures::shooting::Shooting;
 use crate::creatures::strikes::Striking;
 use crate::creatures::vanishing::Fading;
 use crate::creatures::{Asleep, Creature};
@@ -49,6 +50,8 @@ pub(super) struct MovingPart {
     poised: bool,
     /// How far it is drawn back for a strike, in radians.
     blow: f32,
+    /// How it moves as the bow is drawn.
+    pull: Option<Pull>,
 }
 
 /// A model ready to be drawn, whose meshes and materials every creature with
@@ -237,13 +240,16 @@ pub(super) fn dress_creatures(
                 let mut blows = stride.blow().iter();
                 let blow = blows.find(|(part, _)| *part == name.as_str());
                 let blow = blow.map_or(0.0, |(_, by)| *by);
-                if poised || !motions.is_empty() || blow != 0.0 {
+                let mut pulls = stride.draw().iter();
+                let pull = pulls.find(|pull| pull.part == name.as_str()).copied();
+                if poised || !motions.is_empty() || blow != 0.0 || pull.is_some() {
                     entity.insert(MovingPart {
                         creature,
                         rest: part.place.rotation,
                         motions,
                         poised,
                         blow,
+                        pull,
                     });
                 }
             }
@@ -384,17 +390,26 @@ pub(super) fn follow_bodies(
     }
 }
 
+/// What moves the parts of a creature.
+type Moving = (
+    &'static Stride,
+    &'static Poise,
+    Option<&'static Striking>,
+    Option<&'static Shooting>,
+    Has<Dying>,
+);
+
 /// Turns the moving parts of every creature to where they are in its stride
-/// and its strike, or as it stands, between the last two ticks. A dying one
+/// and its strike or shot, or as it stands, between the last two ticks. A dying one
 /// strikes no more.
 pub(super) fn move_parts(
     time: Res<Time<Fixed>>,
-    creatures: Query<(&Stride, &Poise, Option<&Striking>, Has<Dying>)>,
+    creatures: Query<Moving>,
     mut parts: Query<(&MovingPart, &mut Transform)>,
 ) {
     let fraction = time.overstep_fraction();
     for (part, mut place) in &mut parts {
-        let Ok((stride, poise, striking, dying)) = creatures.get(part.creature) else {
+        let Ok((stride, poise, striking, shooting, dying)) = creatures.get(part.creature) else {
             continue;
         };
         let rest = if part.poised {
@@ -407,6 +422,10 @@ pub(super) fn move_parts(
         let turned = match striking.filter(|_| part.blow != 0.0 && !dying) {
             Some(striking) => turned * blow_turned(part.blow, striking.since(fraction)),
             None => turned,
+        };
+        let turned = match (part.pull, shooting.filter(|_| !dying)) {
+            (Some(pull), Some(shooting)) => turned * pull.turned(shooting.since(fraction)),
+            _ => turned,
         };
         let moved = place.with_rotation(turned);
         place.set_if_neq(moved);
@@ -773,5 +792,43 @@ mod tests {
         app.world_mut().entity_mut(gloomer).remove::<Striking>();
         app.update();
         assert_eq!(arm(&mut app), rest, "and lets it hang again");
+    }
+
+    #[test]
+    fn an_archer_is_seen_to_raise_its_bow_and_to_draw_the_string() {
+        // specification/MOBS.md, Hostile creatures: the player can see it draw.
+        use crate::creatures::kinds::ARCHER;
+        let mut app = app();
+        app.insert_resource(AssetLookup::default());
+        let archer = app
+            .world_mut()
+            .spawn(creature(&ARCHER, false, Vec3::ZERO, 0.0))
+            .id();
+        app.update();
+        let turned = |app: &mut App, name: &str| {
+            let mut parts = app.world_mut().query::<(&Name, &Transform)>();
+            let mut parts = parts.iter(app.world());
+            let part = parts.find(|(part, _)| part.as_str() == name);
+            part.map_or(f32::NAN, |(_, place)| {
+                place.rotation.angle_between(Quat::IDENTITY)
+            })
+        };
+        let mut at = |ticks: u32| {
+            app.world_mut()
+                .entity_mut(archer)
+                .insert(Shooting::begun(ticks));
+            app.update();
+            (
+                turned(&mut app, "arm_left"),
+                turned(&mut app, "bow_string_upper"),
+            )
+        };
+        let (arm, string) = at(1);
+        assert!(arm < 0.2 && string == 0.0, "it hangs: {arm} {string}");
+        let (arm, string) = at(8);
+        assert!(arm > 0.5 && string < 0.1, "raised: {arm} {string}");
+        let (arm, string) = at(20);
+        assert!(arm > 0.5 && string > 0.3, "drawn: {arm} {string}");
+        assert_eq!(at(35), (0.0, 0.0), "and lowered");
     }
 }

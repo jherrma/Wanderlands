@@ -13,9 +13,10 @@
 //! wanders and when it flees ([`fleeing`]); all others stand still.
 //!
 //! Creatures and the player push each other aside where they meet ([`apart`]).
-//! Hostile ones strike the player up close ([`strikes`]), and the cackler laughs
-//! and blows itself up ([`cackling`]). Wolves strike the player who hurt them or,
-//! once tamed, what their player fights ([`wolves`]).
+//! Hostile ones strike the player up close ([`strikes`]), the archer shoots
+//! ([`shooting`]), and the cackler laughs and blows itself up ([`cackling`]).
+//! Wolves strike the player who hurt them or, once tamed, what their player
+//! fights ([`wolves`]).
 //!
 //! Not here yet: wolves and horses do not wander, no creature breeds, and
 //! nothing tames a wolf. A creature of the land in water sinks instead of
@@ -40,6 +41,7 @@ pub mod kinds;
 pub mod places;
 pub mod saved;
 mod search;
+pub mod shooting;
 mod sight;
 mod steps;
 pub mod strikes;
@@ -162,6 +164,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     vanishing::vanish::<W>,
                     hunting::hunt::<W>,
                     cackling::cackle,
+                    shooting::shoot,
                     wolves::fight::<W>,
                     fleeing::flee::<W>,
                     wandering::wander::<W>,
