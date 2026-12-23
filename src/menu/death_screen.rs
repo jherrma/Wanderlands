@@ -9,12 +9,11 @@
 use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activate};
 
 use super::buttons::{ControlState, death_button};
-use super::pause_menu::SaveInProgress;
 use super::submenu::{panel_over, world_screen};
 use crate::app_state::InGameOverlay;
 use crate::controls::{Action, Controls};
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
-use crate::player::death::{ReturnToWorld, ReturnsToWorld};
+use crate::player::death::ReturnToWorld;
 use crate::text::font::interface_text;
 use crate::theme::{Paint, TextStyle};
 
@@ -52,17 +51,7 @@ impl Plugin for DeathScreenPlugin {
             .add_systems(OnExit(InGameOverlay::Death), hold_cursor_in_play)
             .add_systems(
                 Update,
-                (
-                    // While the closing game saves the world, the player
-                    // stays on the screen, which says how the save goes. The
-                    // return follows in the same frame, so that no save starts
-                    // in between.
-                    return_with_keys
-                        .before(ReturnsToWorld)
-                        .run_if(not(resource_exists::<SaveInProgress>)),
-                    show_button_state,
-                )
-                    .run_if(in_state(InGameOverlay::Death)),
+                (return_with_keys, show_button_state).run_if(in_state(InGameOverlay::Death)),
             )
             .add_observer(on_return);
     }
@@ -109,10 +98,9 @@ fn return_with_keys(controls: Controls, mut asked: MessageWriter<ReturnToWorld>)
 fn on_return(
     activate: On<Activate>,
     buttons: Query<(), With<ReturnButton>>,
-    saving: Option<Res<SaveInProgress>>,
     mut asked: MessageWriter<ReturnToWorld>,
 ) {
-    if saving.is_none() && buttons.contains(activate.entity) {
+    if buttons.contains(activate.entity) {
         asked.write(ReturnToWorld);
     }
 }
