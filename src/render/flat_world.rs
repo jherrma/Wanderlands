@@ -3682,6 +3682,7 @@ mod tests {
     use super::*;
     use crate::blocks::kinds::chest::CHEST_ID;
     use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
+    use crate::blocks::kinds::snow;
     use crate::blocks::kinds::stairs::Stairs;
     use bevy::ecs::system::RunSystemOnce;
 
@@ -4756,6 +4757,8 @@ mod tests {
         /// The blocks the tests set, by their places: in the floor in place of
         /// its stone, or above it.
         blocks: HashMap<IVec3, &'static str>,
+        /// How many layers all its snow has; 0 counts as 1.
+        snow_layers: u8,
     }
 
     impl Floor {
@@ -4832,6 +4835,14 @@ mod tests {
         fn see_through(&self, pos: IVec3) -> bool {
             let block = self.blocks.get(&pos);
             block.is_some_and(|id| crate::blocks::family::is_see_through(id))
+        }
+
+        fn top_height(&self, pos: IVec3) -> f32 {
+            if self.block_id(pos) == Some(SNOW_ID) {
+                snow::height(self.snow_layers)
+            } else {
+                1.0
+            }
         }
 
         fn chunk_stamp(&self, chunk: IVec2) -> u64 {
@@ -5553,10 +5564,34 @@ mod tests {
 
     #[test]
     fn blocks_that_fill_part_of_their_place_change_the_light_around_them_as_if_drawn_anew() {
-        // What stands in the light, or in a tunnel, shows the light beside
-        // it: that changes with blocks two places away, across the borders.
+        // Light passes some of them and not others, and those show the light
+        // beside them: that changes with blocks two places away, across the
+        // borders.
         let ids = [FENCE_ID, Stairs::STONE_ID, SNOW_ID, CHEST_ID];
         assert_changes_look_as_if_drawn_anew(1..5, ids);
+    }
+
+    #[test]
+    fn snow_that_grows_to_a_full_block_and_shrinks_again_is_lit_as_if_drawn_anew() {
+        // game-mechanics/LIGHT.md, Light sources: snow of up to 7 layers lets
+        // light pass and snow of 8 does not. The snow lies over a pit, on the
+        // border to the next chunk, and stays snow all the while.
+        let at = IVec3::new(CHUNK_SIDE - 1, 2, 8);
+        let mut floor = Floor::default();
+        floor.set(at, SNOW_ID);
+        floor.remove(at - IVec3::Y);
+        let mut app = App::new();
+        app.insert_resource(floor);
+        let plugin = FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu).shaded();
+        let mut app = floor_app_in(app, plugin);
+        settle_floor(&mut app);
+        for (step, layers) in (0..).zip([7, 8, 7]) {
+            let mut floor = app.world_mut().resource_mut::<Floor>();
+            floor.snow_layers = layers;
+            floor.changed(at);
+            settle_floor(&mut app);
+            assert_as_if_drawn_anew(&app, step);
+        }
     }
 
     #[test]
@@ -5798,8 +5833,12 @@ mod tests {
 
     #[test]
     fn blocks_that_fill_part_of_their_place_stand_in_the_light_around_them() {
-        // Light does not pass through these blocks, but the ground and the
-        // walls beside them are seen: in the open nothing there is dark.
+        // Light passes through some of these blocks and not through stairs and
+        // chests, but the ground and the walls beside them are seen: in the
+        // open nothing there is dark. Only a bed takes 1 level of the light in
+        // its own place (game-mechanics/LIGHT.md, Light sources), so the faces
+        // that look into that place, of the wall behind it and of the bed
+        // beside it, show 1 level less.
         for id in [
             FENCE_ID,
             FENCE_GATE_ID,
@@ -5833,10 +5872,18 @@ mod tests {
                 let stairs = id == Stairs::STONE_ID;
                 (stairs || id == BED.id) && hides(IVec3::Y) || stairs && hides(IVec3::NEG_Z)
             };
+            let taken = |block: &[i32; 3], normal: [i8; 4]| {
+                let front = ALL_DIRECTIONS
+                    .into_iter()
+                    .find(|side| pack_normal(*side) == normal)
+                    .map(|side| IVec3::from_array(*block) + side);
+                let in_bed = front.is_some_and(|at| floor.block_id(at) == Some(BED.id));
+                if in_bed { u16::MAX / 15 } else { 0 }
+            };
             let lights = face_lights(&faces).into_iter();
             let dark: Vec<_> = lights
                 .filter(|(block, normal, light)| {
-                    near(block) && light[1] > 0 && !covered(block, *normal)
+                    near(block) && light[1] > taken(block, *normal) && !covered(block, *normal)
                 })
                 .collect();
             assert_eq!(dark, [], "faces that lack light around {id}");

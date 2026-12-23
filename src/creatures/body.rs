@@ -231,10 +231,9 @@ impl CreatureBody {
     /// One tick: the body falls as the player does until a block of
     /// `collision` holds it, then it walks where `steering` says, facing that
     /// way (`specification/MOBS.md`, How creatures move). Blocks stop it as
-    /// they stop the player; `walls` says what a block holds for the walk
-    /// across the ground, which may be more than it holds for the fall. A
-    /// creature on the ground that meets a rise of at most [`HIGHEST_STEP`]
-    /// jumps up as the player does, if there is room for it up there.
+    /// they stop the player. A creature on the ground that meets a rise of at
+    /// most [`HIGHEST_STEP`] jumps up as the player does, if there is room for
+    /// it up there.
     ///
     /// In `water` it sinks as slowly as a player who does nothing, and a
     /// creature that `swims` stays at its level; out of the water a creature
@@ -246,7 +245,6 @@ impl CreatureBody {
         swims: bool,
         in_water: bool,
         collision: impl Fn(IVec3) -> Collision,
-        walls: impl Fn(IVec3) -> Collision,
     ) -> bool {
         self.before = self.feet;
         self.yaw_before = self.yaw;
@@ -259,7 +257,7 @@ impl CreatureBody {
         };
         let downward = self.vertical_speed < 0.0;
         let (width, height) = (self.form.width, self.form.height);
-        let (feet, stopped) = move_up(self.feet, width, height, self.vertical_speed, collision);
+        let (feet, stopped) = move_up(self.feet, width, height, self.vertical_speed, &collision);
         self.feet = feet;
         if stopped {
             self.vertical_speed = 0.0;
@@ -269,7 +267,7 @@ impl CreatureBody {
             && let Some((towards, distance)) = steering.of_one_tick()
         {
             self.yaw = yaw_along(towards);
-            let climbs = self.walk(towards * distance, walls);
+            let climbs = self.walk(towards * distance, collision);
             if climbs && self.on_ground && !in_water {
                 self.vertical_speed = JUMP_SPEED;
             }
@@ -277,16 +275,17 @@ impl CreatureBody {
         self.on_ground
     }
 
-    /// Moves the body by `by` (x and z) across the ground, as far as `walls`
-    /// lets it, along one axis after the other, so that it slides along a wall
-    /// it meets at an angle. Gives whether it met a rise it can climb.
-    fn walk(&mut self, by: Vec2, walls: impl Fn(IVec3) -> Collision) -> bool {
+    /// Moves the body by `by` (x and z) across the ground, as far as
+    /// `collision` lets it, along one axis after the other, so that it slides
+    /// along a wall it meets at an angle. Gives whether it met a rise it can
+    /// climb.
+    fn walk(&mut self, by: Vec2, collision: impl Fn(IVec3) -> Collision) -> bool {
         let size = (self.form.width / 2.0, self.form.height);
         let mut climbs = false;
         for (axis, distance) in [(Axis::X, by.x), (Axis::Z, by.y)] {
             let from = self.feet;
-            if let Some(stop) = move_box_along(&mut self.feet, axis, distance, size, &walls) {
-                climbs |= self.has_way_up(from, stop.top, axis, distance, &walls);
+            if let Some(stop) = move_box_along(&mut self.feet, axis, distance, size, &collision) {
+                climbs |= self.has_way_up(from, stop.top, axis, distance, &collision);
             }
         }
         climbs
@@ -301,16 +300,17 @@ impl CreatureBody {
         top: f32,
         axis: Axis,
         distance: f32,
-        walls: impl Fn(IVec3) -> Collision,
+        collision: impl Fn(IVec3) -> Collision,
     ) -> bool {
         let (width, height) = (self.form.width, self.form.height);
         let rise = top - from.y;
         if !(rise > 0.0 && rise <= HIGHEST_STEP + CONTACT) {
             return false;
         }
-        let (up, stopped) = move_up(from, width, height, rise, &walls);
+        let (up, stopped) = move_up(from, width, height, rise, &collision);
         let mut up = up.with_y(top);
-        !stopped && move_box_along(&mut up, axis, distance, (width / 2.0, height), &walls).is_none()
+        !stopped
+            && move_box_along(&mut up, axis, distance, (width / 2.0, height), &collision).is_none()
     }
 }
 
@@ -402,7 +402,7 @@ mod tests {
         let mut body = CreatureBody::at(FORM, Vec3::new(0.5, 70.0, 0.5), 0.0);
         let mut last = body.feet.y;
         for _ in 0..60 {
-            body.tick(Steering::default(), false, false, ground, ground);
+            body.tick(Steering::default(), false, false, ground);
             assert!(body.feet.y <= last, "it never rises");
             last = body.feet.y;
         }
@@ -411,7 +411,7 @@ mod tests {
             Vec3::new(0.5, 65.0, 0.5),
             "it lies on the ground"
         );
-        assert!(body.tick(Steering::default(), false, false, ground, ground));
+        assert!(body.tick(Steering::default(), false, false, ground));
         assert_eq!(body.before, body.feet, "it stays");
     }
 
@@ -421,8 +421,8 @@ mod tests {
         let start = Vec3::new(0.5, 70.0, 0.5);
         let mut fish = CreatureBody::at(FORM, start, 0.0);
         let mut cow = fish;
-        fish.tick(Steering::default(), true, true, ground, ground);
-        cow.tick(Steering::default(), false, true, ground, ground);
+        fish.tick(Steering::default(), true, true, ground);
+        cow.tick(Steering::default(), false, true, ground);
         assert_eq!(fish.feet, start);
         assert!(cow.feet.y < start.y, "a creature of the land sinks");
     }
@@ -465,13 +465,7 @@ mod tests {
     ) -> (Vec3, f32) {
         let mut highest = body.feet.y;
         for _ in 0..ticks {
-            body.tick(
-                Steering::walk(Vec2::X, speed),
-                false,
-                false,
-                &blocks,
-                &blocks,
-            );
+            body.tick(Steering::walk(Vec2::X, speed), false, false, &blocks);
             highest = highest.max(body.feet.y);
             // A hair less than the body, for the rounding of touching.
             let area = body.creature_box();
@@ -526,7 +520,7 @@ mod tests {
             Steering::walk(Vec2::ZERO, 1.0),
         ] {
             let mut body = grown(COW, START);
-            body.tick(steering, false, false, ground, ground);
+            body.tick(steering, false, false, ground);
             assert_eq!(body.feet, START, "{steering:?}");
         }
     }
@@ -586,7 +580,7 @@ mod tests {
         for tick in 0..400 {
             let towards = Vec2::new(1.0, (tick / 40) as f32 * 0.3 - 1.0);
             let steering = Steering::walk(towards, 2.5);
-            body.tick(steering, false, false, rise(1), rise(1));
+            body.tick(steering, false, false, rise(1));
         }
         let place = [body.feet.x, body.feet.y, body.feet.z, body.yaw].map(f32::to_bits);
         assert_eq!(

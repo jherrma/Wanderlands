@@ -11,16 +11,17 @@
 //! place and drops by 1 for each block of distance, counted along the three
 //! axes and added up; it passes only through places that let light through.
 //!
-//! The light of the sky falls straight down through air with no loss, and drops
-//! by 1 for each block it goes sideways or upwards. Light passing through a
-//! wooden door, open or closed, drops by [`DOOR_DIMMING`] more levels than
-//! through air, and through water or leaves by [`WATER_AND_LEAVES_DIMMING`].
+//! The light of the sky falls straight down from the open sky through air with
+//! no loss. Where it goes sideways or upwards it drops by 1 for each block, and
+//! from there on in every direction, straight down as well. Light passing
+//! through a wooden door, open or closed, drops by [`DOOR_DIMMING`] more levels
+//! than through air, through water or leaves by [`WATER_AND_LEAVES_DIMMING`]
+//! and through a bed by [`BED_DIMMING`].
 //!
-//! Left open by the game spec, and so not here: whether snow, lava, fire,
-//! the bed, the fence, the fence gate, stairs and tilled dirt let light pass
-//! (`game-mechanics/BLOCKS.md`, Blocks: properties, open questions; here they
-//! do not), and whether saplings and crops do (the same questions; here they
-//! do, as grass and flowers).
+//! Left open by the game spec, and so not here: whether lava, fire and tilled
+//! dirt let light pass (`game-mechanics/BLOCKS.md`, Blocks: properties; here
+//! they do not), and whether saplings and crops do (the same place, open
+//! questions; here they do, as grass and flowers).
 
 use bevy::math::IVec3;
 
@@ -52,6 +53,10 @@ pub const DOOR_DIMMING: u8 = 4;
 /// How many more levels light drops passing through a block of water or of
 /// leaves than through air (`game-mechanics/LIGHT.md`, Light sources).
 pub const WATER_AND_LEAVES_DIMMING: u8 = 1;
+
+/// How many more levels light drops passing through one of the two squares of
+/// a bed than through air (`game-mechanics/LIGHT.md`, Light sources).
+pub const BED_DIMMING: u8 = 1;
 
 /// The light level of the open sky by night (`game-mechanics/LIGHT.md`, Sky
 /// light and time of day).
@@ -129,8 +134,10 @@ pub fn given(id: &str, states: &BlockStates) -> u8 {
 /// Whether light passes through a place that holds a block of the kind
 /// `id`: through the transparent blocks (`game-mechanics/BLOCKS.md`, Blocks:
 /// properties, column "Transparent"), the glass block with no loss of light;
-/// never through an opaque block, such as obsidian. Water and leaves let it
-/// pass in part.
+/// never through an opaque block, such as obsidian, nor through stairs. Water,
+/// leaves, a door and a bed let it pass in part. Snow lets it pass while it is
+/// lower than a full block, which its kind does not tell
+/// ([`place::block_at`]).
 pub fn lets_light_through(id: &str) -> bool {
     match family(id) {
         Family::Air
@@ -139,7 +146,10 @@ pub fn lets_light_through(id: &str) -> bool {
         | Family::Torch
         | Family::Water
         | Family::Leaves
-        | Family::Door => true,
+        | Family::Door
+        | Family::Fence(_)
+        | Family::Snow
+        | Family::Bed => true,
         Family::Table(block) => !block.opaque,
         Family::Stone(block) => !block.opaque,
         _ => false,
@@ -149,12 +159,13 @@ pub fn lets_light_through(id: &str) -> bool {
 /// How many more levels light drops passing through a place that holds a
 /// block of the kind `id` than through air: [`DOOR_DIMMING`] for a wooden
 /// door, open or closed, [`WATER_AND_LEAVES_DIMMING`] for water and leaves,
-/// and none for every other block light passes. Light from blocks and light
-/// from the sky drop alike.
+/// [`BED_DIMMING`] for a bed, and none for every other block light passes.
+/// Light from blocks and light from the sky drop alike.
 pub fn dimming(id: &str) -> u8 {
     match family(id) {
         Family::Door => DOOR_DIMMING,
         Family::Water | Family::Leaves => WATER_AND_LEAVES_DIMMING,
+        Family::Bed => BED_DIMMING,
         _ => 0,
     }
 }
@@ -184,6 +195,18 @@ impl LightPlace {
     };
 }
 
+/// The light at one place of a [`BlockLight`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PlaceLevel {
+    /// The light level.
+    pub level: u8,
+    /// The part of it that came straight down from the open sky, in the same
+    /// column, and goes on down without loss; 0 for the light from blocks. It
+    /// is kept beside the level because brighter light from the side can hide
+    /// it at one place and not at the places below.
+    straight: u8,
+}
+
 /// The light at every place of a box of the world: from blocks
 /// ([`BlockLight::spread`]), or from the sky ([`BlockLight::from_sky`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -192,10 +215,9 @@ pub struct BlockLight {
     min: IVec3,
     /// The size of the box.
     size: IVec3,
-    /// The light level of each place, x fastest, then z, then y.
-    levels: Vec<u8>,
-    /// Whether it is the light of the sky, which is open above the box and
-    /// falls straight down without loss.
+    /// The light of each place, x fastest, then z, then y.
+    levels: Vec<PlaceLevel>,
+    /// Whether it is the light of the sky, which is open above the box.
     from_sky: bool,
 }
 
@@ -211,16 +233,16 @@ impl BlockLight {
     /// `None` when `places` does not fill the box.
     pub fn spread(min: IVec3, size: IVec3, places: &[LightPlace]) -> Option<Self> {
         let sides = sides_of(size, places)?;
-        let mut levels = vec![0u8; places.len()];
+        let mut levels = vec![PlaceLevel::default(); places.len()];
         let mut waiting = Waiting::default();
         for (at, place) in places.iter().enumerate() {
             let level = place.gives.min(BRIGHTEST);
             if level > 0 {
-                levels[at] = level;
+                levels[at].level = level;
                 waiting[usize::from(level)].push(at);
             }
         }
-        spread_on(sides, places, &mut levels, waiting, 1);
+        spread_on(sides, places, &mut levels, waiting);
         Some(Self {
             min,
             size,
@@ -236,14 +258,14 @@ impl BlockLight {
     /// blocks beyond the place on every other side. At another time every
     /// place has as many levels less as the open sky ([`sky_level`]).
     ///
-    /// Straight down light loses only what the blocks it passes dim it; to the
-    /// sides and upwards it goes on as the light of a block does. `None` when
-    /// `places` does not fill the box.
+    /// Straight down from the open sky light loses only what the blocks it
+    /// passes dim it; from there it goes on in every direction as the light of a
+    /// block does. `None` when `places` does not fill the box.
     pub fn from_sky(min: IVec3, size: IVec3, places: &[LightPlace]) -> Option<Self> {
         let sides = sides_of(size, places)?;
         let [sx, _, sz] = sides;
         let layer = sx * sz;
-        let mut levels = vec![0u8; places.len()];
+        let mut levels = vec![PlaceLevel::default(); places.len()];
         for column in 0..layer {
             let mut level = BRIGHTEST;
             for at in (column..places.len()).step_by(layer).rev() {
@@ -251,19 +273,22 @@ impl BlockLight {
                 if !places[at].passes || level == 0 {
                     break;
                 }
-                levels[at] = level;
+                levels[at] = PlaceLevel {
+                    level,
+                    straight: level,
+                };
             }
         }
         // Straight down is done; only the places beside a darker one have
         // light to give on, and most of the open air has not.
         let mut waiting = Waiting::default();
-        for (at, &level) in levels.iter().enumerate() {
-            let gives_on = |next: usize| levels[next] + 1 < level && places[next].passes;
+        for (at, &PlaceLevel { level, .. }) in levels.iter().enumerate() {
+            let gives_on = |next: usize| levels[next].level + 1 < level && places[next].passes;
             if level > 1 && beside(sides, at).into_iter().flatten().any(gives_on) {
                 waiting[usize::from(level)].push(at);
             }
         }
-        spread_on(sides, places, &mut levels, waiting, 0);
+        spread_on(sides, places, &mut levels, waiting);
         Some(Self {
             min,
             size,
@@ -277,7 +302,7 @@ impl BlockLight {
         let mut levels = Vec::new();
         for y in min.y..=max.y {
             for z in min.z..=max.z {
-                levels.extend((min.x..=max.x).map(|x| self.at(IVec3::new(x, y, z))));
+                levels.extend((min.x..=max.x).map(|x| self.light(IVec3::new(x, y, z))));
             }
         }
         Self {
@@ -288,25 +313,34 @@ impl BlockLight {
         }
     }
 
-    /// The light at `pos`; 0 below the box and beside it. Above the box lies
-    /// only air: the light of the sky is at its brightest there, and the light
-    /// of blocks goes on upwards from the highest places of the box, which are
-    /// to be air as well.
+    /// The light level at `pos`; 0 below the box and beside it. Above the box
+    /// lies only air: the light of the sky is at its brightest there, and the
+    /// light of blocks goes on upwards from the highest places of the box, which
+    /// are to be air as well.
     pub fn at(&self, pos: IVec3) -> u8 {
+        self.light(pos).level
+    }
+
+    /// The light at `pos`, as [`BlockLight::at`] tells its level.
+    fn light(&self, pos: IVec3) -> PlaceLevel {
         let above = pos.y.saturating_sub(self.highest());
+        let within = pos.with_y(pos.y.min(self.highest()));
+        let Some(light) = self.index(within).and_then(|index| self.levels.get(index)) else {
+            return PlaceLevel::default();
+        };
         if above <= 0 {
-            return self
-                .index(pos)
-                .and_then(|index| self.levels.get(index))
-                .copied()
-                .unwrap_or(0);
-        }
-        match self.index(pos.with_y(self.highest())) {
-            Some(_) if self.from_sky => BRIGHTEST,
-            Some(index) => self.levels.get(index).map_or(0, |level| {
-                level.saturating_sub(u8::try_from(above).unwrap_or(u8::MAX))
-            }),
-            None => 0,
+            *light
+        } else if self.from_sky {
+            PlaceLevel {
+                level: BRIGHTEST,
+                straight: BRIGHTEST,
+            }
+        } else {
+            let far = u8::try_from(above).unwrap_or(u8::MAX);
+            PlaceLevel {
+                level: light.level.saturating_sub(far),
+                straight: 0,
+            }
         }
     }
 
@@ -330,9 +364,9 @@ impl BlockLight {
         self.size.y > 0 && self.index(pos.with_y(self.min.y)).is_some()
     }
 
-    /// Keeps `level` as the light at `pos`, whose block changed. A place beside
+    /// Keeps `light` as the light at `pos`, whose block changed. A place beside
     /// or below the box is left out.
-    pub fn set(&mut self, pos: IVec3, level: u8) {
+    pub fn set(&mut self, pos: IVec3, light: PlaceLevel) {
         if !self.reaches_over(pos) {
             return;
         }
@@ -340,9 +374,9 @@ impl BlockLight {
         while pos.y >= self.highest() {
             let y = self.highest() + 1;
             let [xs, zs] = [self.size.x, self.size.z];
-            let layer: Vec<u8> = (0..zs)
+            let layer: Vec<PlaceLevel> = (0..zs)
                 .flat_map(|z| (0..xs).map(move |x| IVec3::new(x, 0, z)))
-                .map(|at| self.at((self.min + at).with_y(y)))
+                .map(|at| self.light((self.min + at).with_y(y)))
                 .collect();
             self.levels.extend(layer);
             self.size.y += 1;
@@ -350,7 +384,7 @@ impl BlockLight {
         if let Some(index) = self.index(pos)
             && let Some(kept) = self.levels.get_mut(index)
         {
-            *kept = level;
+            *kept = light;
         }
     }
 
@@ -368,26 +402,27 @@ impl BlockLight {
         &self,
         places: &[IVec3],
         place: impl Fn(IVec3) -> LightPlace,
-    ) -> Option<Vec<u8>> {
+    ) -> Option<Vec<PlaceLevel>> {
         let sides = |pos: IVec3| FACES.iter().map(move |face| pos.saturating_add(*face));
         let known = |pos: IVec3| sides(pos).all(|beside| self.reaches_over(beside));
         if places.len() > MOST_CHANGED_PLACES || !places.iter().all(|pos| known(*pos)) {
             return None;
         }
         let blocks: Vec<LightPlace> = places.iter().map(|pos| place(*pos)).collect();
-        let mut levels = vec![0; places.len()];
-        let level_now = |levels: &[u8], pos: IVec3, block: LightPlace| {
+        let mut levels = vec![PlaceLevel::default(); places.len()];
+        let level_now = |levels: &[PlaceLevel], pos: IVec3, block: LightPlace| {
             level_from(pos, block, self.from_sky, |beside| {
                 let changed = places.iter().position(|place| *place == beside);
-                changed.map_or_else(|| self.at(beside), |index| levels[index])
+                changed.map_or_else(|| self.light(beside), |index| levels[index])
             })
         };
+        // Each pass can only make them brighter.
         let mut brighter = true;
         while brighter {
             brighter = false;
             for (index, (pos, block)) in places.iter().zip(&blocks).enumerate() {
                 let level = level_now(&levels, *pos, *block);
-                if levels[index] < level {
+                if levels[index] != level {
                     levels[index] = level;
                     brighter = true;
                 }
@@ -398,7 +433,7 @@ impl BlockLight {
             // known: a place it lights counts as changed.
             beside.y < self.min.y
                 || places.contains(&beside)
-                || level_now(&levels, beside, place(beside)) == self.at(beside)
+                || level_now(&levels, beside, place(beside)) == self.light(beside)
         };
         let all_stay = places.iter().flat_map(|pos| sides(*pos)).all(stays);
         all_stay.then_some(levels)
@@ -412,26 +447,36 @@ pub fn sky_level(by_day: u8, open_sky: u8) -> u8 {
     by_day.saturating_sub(BRIGHTEST.saturating_sub(open_sky))
 }
 
-/// The light level of the place `pos` that holds `block`, from the light of the
-/// places beside it, `level`: the light its block gives, unless the light is
-/// `from_sky`, or the brightest that comes in from one of its six sides. As
-/// [`spread_on`] spreads it.
-fn level_from(pos: IVec3, block: LightPlace, from_sky: bool, level: impl Fn(IVec3) -> u8) -> u8 {
+/// The light of the place `pos` that holds `block`, from the light of the
+/// places beside it, `light`: the light its block gives, unless the light is
+/// `from_sky`, the light that comes straight down from the open sky, or the
+/// brightest that comes in from one of its six sides. As
+/// [`BlockLight::from_sky`] and [`spread_on`] spread it.
+fn level_from(
+    pos: IVec3,
+    block: LightPlace,
+    from_sky: bool,
+    light: impl Fn(IVec3) -> PlaceLevel,
+) -> PlaceLevel {
     let gives = if from_sky {
         0
     } else {
         block.gives.min(BRIGHTEST)
     };
     if !block.passes {
-        return gives;
+        return PlaceLevel {
+            level: gives,
+            straight: 0,
+        };
     }
-    FACES
+    let above = light(pos.saturating_add(IVec3::Y));
+    let straight = above.straight.saturating_sub(block.dims);
+    let level = FACES
         .iter()
-        .map(|face| {
-            let far = u8::from(!from_sky || *face != IVec3::Y);
-            level(pos.saturating_add(*face)).saturating_sub(far + block.dims)
-        })
-        .fold(gives, u8::max)
+        .map(|face| light(pos.saturating_add(*face)).level)
+        .map(|beside| beside.saturating_sub(1 + block.dims))
+        .fold(gives.max(straight), u8::max);
+    PlaceLevel { level, straight }
 }
 
 /// The places still to spread light from, by their light level.
@@ -449,11 +494,8 @@ fn sides_of(size: IVec3, places: &[LightPlace]) -> Option<[usize; 3]> {
     (places.len() == count).then_some([sx, sy, sz])
 }
 
-/// Where [`beside`] gives the place below.
-const BELOW: usize = 0;
-
-/// The six places beside the place `at` in a box with the sides `sides`, the
-/// one below first, without those outside it.
+/// The six places beside the place `at` in a box with the sides `sides`,
+/// without those outside it.
 fn beside([sx, sy, sz]: [usize; 3], at: usize) -> [Option<usize>; 6] {
     let layer = sx * sz;
     let (y, column) = (at / layer, at % layer);
@@ -469,32 +511,27 @@ fn beside([sx, sy, sz]: [usize; 3], at: usize) -> [Option<usize>; 6] {
 }
 
 /// Spreads the light of the places `waiting` in a box to the places around
-/// them, where it is brighter than what `levels` holds there. It drops by
-/// `falling` for a block straight down and by 1 for a block any other way,
-/// and by what the block there dims it. The brightest places spread first.
-/// Light that falls straight down without loss may still raise a place already
-/// reached from the side; what waits there with the lower level is then
-/// skipped.
+/// them, where it is brighter than what `levels` holds there. It drops by 1 for
+/// each block, and by what the block there dims it. The brightest places spread
+/// first; a place that waits with less than it has by then is skipped.
 fn spread_on(
     sides: [usize; 3],
     places: &[LightPlace],
-    levels: &mut [u8],
+    levels: &mut [PlaceLevel],
     mut waiting: Waiting,
-    falling: u8,
 ) {
     for level in (1..=BRIGHTEST).rev() {
         while let Some(at) = waiting[usize::from(level)].pop() {
-            if levels[at] != level {
+            if levels[at].level != level {
                 continue;
             }
-            for (side, next) in beside(sides, at).into_iter().enumerate() {
-                let Some(next) = next.filter(|next| places[*next].passes) else {
+            for next in beside(sides, at).into_iter().flatten() {
+                if !places[next].passes {
                     continue;
-                };
-                let far = if side == BELOW { falling } else { 1 };
-                let reached = level.saturating_sub(far + places[next].dims);
-                if levels[next] < reached {
-                    levels[next] = reached;
+                }
+                let reached = level.saturating_sub(1 + places[next].dims);
+                if levels[next].level < reached {
+                    levels[next].level = reached;
                     waiting[usize::from(reached)].push(next);
                 }
             }
@@ -506,7 +543,11 @@ fn spread_on(
 mod tests {
     use super::*;
     use crate::blocks::breaking::{LAVA_ID, WATER_ID};
+    use crate::blocks::kinds::bed::BED;
+    use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
     use crate::blocks::kinds::obsidian::OBSIDIAN_ID;
+    use crate::blocks::kinds::snow::SNOW_ID;
+    use crate::blocks::kinds::stairs::Stairs;
     use crate::blocks::kinds::{door, glass, leaves, torch};
     use crate::fire::FIRE_ID;
     use crate::worldgen::seed::SplitMix64;
@@ -645,6 +686,25 @@ mod tests {
         }
     }
 
+    #[test]
+    fn light_passes_fences_gates_and_snow_as_air_a_bed_with_a_loss_and_stairs_not_at_all() {
+        // game-mechanics/LIGHT.md, Light sources: no extra loss through a
+        // fence, a fence gate and thin snow, 1 level more through each of the
+        // two squares of a bed, and no light through stairs of either kind.
+        let open = tunnel(torch::ID, &BlockStates::new(), &[]);
+        for (id, more) in [(FENCE_ID, 0), (FENCE_GATE_ID, 0), (SNOW_ID, 0), (BED.id, 1)] {
+            let two = tunnel(torch::ID, &BlockStates::new(), &[(2, id), (3, id)]);
+            assert_eq!(in_tunnel(&two, 2) + more, in_tunnel(&open, 2), "in {id}");
+            let behind = in_tunnel(&two, 5) + 2 * more;
+            assert_eq!(behind, in_tunnel(&open, 5), "behind two {id}");
+        }
+        for id in [Stairs::WOODEN_ID, Stairs::STONE_ID] {
+            let stairs = tunnel(torch::ID, &BlockStates::new(), &[(2, id)]);
+            assert_eq!(in_tunnel(&stairs, 1), 13, "before {id}");
+            assert_eq!(in_tunnel(&stairs, 3), 0, "behind {id}");
+        }
+    }
+
     /// The light of the sky by day in a box of 7 by 12 by 7 places at the
     /// origin that holds the blocks `block` gives; dark everywhere where the
     /// box is not filled.
@@ -676,8 +736,9 @@ mod tests {
     fn sky_light_falls_straight_down_and_loses_only_what_it_passes() {
         // game-mechanics/LIGHT.md, Sky light and time of day: 15 in the open
         // by day, straight down with no loss. Each block of leaves or water
-        // takes 1 level, a door 4, glass none; the air below them takes no
-        // more: below 4 blocks of leaves and 5 of air the level is 11.
+        // takes 1 level, a bed too, a door 4, glass, a fence, a gate and thin
+        // snow none; the air below them takes no more: below 4 blocks of
+        // leaves and 5 of air the level is 11. Stairs let none pass.
         let below = |id: &'static str, blocks: i32| {
             let light = under_the_sky(|at| (at.y > 9 - blocks && at.y <= 9).then_some(id));
             [
@@ -690,7 +751,13 @@ mod tests {
         assert_eq!(below(WATER_ID, 6), [9, 9], "below water");
         assert_eq!(below(door::ID, 1), [11, 11], "below a door");
         assert_eq!(below(glass::ID, 3), [15, 15], "below glass");
-        assert_eq!(below(OBSIDIAN_ID, 1), [0, 0], "below obsidian");
+        assert_eq!(below(BED.id, 1), [14, 14], "below a bed");
+        for id in [FENCE_ID, FENCE_GATE_ID, SNOW_ID] {
+            assert_eq!(below(id, 1), [15, 15], "below {id}");
+        }
+        for id in [OBSIDIAN_ID, Stairs::WOODEN_ID, Stairs::STONE_ID] {
+            assert_eq!(below(id, 1), [0, 0], "below {id}");
+        }
     }
 
     #[test]
@@ -723,9 +790,10 @@ mod tests {
     }
 
     #[test]
-    fn sky_light_that_came_in_from_the_side_falls_down_a_shaft_without_loss() {
-        // game-mechanics/LIGHT.md, Sky light and time of day: 1 level less
-        // for each block sideways or upwards, none straight down through air.
+    fn sky_light_that_came_in_from_the_side_loses_a_level_for_each_block_down_a_shaft() {
+        // game-mechanics/LIGHT.md, Sky light and time of day: daylight that
+        // came in from the side loses 1 level for each block in every
+        // direction, straight down as well.
         // In stone, a way 3 blocks in at level 8, a shaft down from its end
         // to level 1, two blocks on along the floor and 2 up again.
         let light = under_the_sky(|at| {
@@ -741,13 +809,35 @@ mod tests {
         for (at, level) in [
             (IVec3::new(0, 8, 3), 15),
             (IVec3::new(3, 8, 3), 12),
-            (IVec3::new(3, 1, 3), 12),
-            (IVec3::new(4, 1, 3), 11),
-            (IVec3::new(5, 1, 3), 10),
-            (IVec3::new(5, 3, 3), 8),
+            (IVec3::new(3, 7, 3), 11),
+            (IVec3::new(3, 1, 3), 5),
+            (IVec3::new(4, 1, 3), 4),
+            (IVec3::new(5, 1, 3), 3),
+            (IVec3::new(5, 3, 3), 1),
         ] {
             assert_eq!(light.at(at), level, "at {at}");
         }
+    }
+
+    #[test]
+    fn light_straight_from_the_sky_goes_on_without_loss_past_brighter_light_from_the_side() {
+        // game-mechanics/LIGHT.md, Sky light and time of day: below a door the
+        // light straight from the open sky has 11 at every level. A way in
+        // from the side, in the open one block away, brings 14 to the shaft
+        // below the door, which loses 1 for each block down until 11 is more.
+        let light = under_the_sky(|at| {
+            let door = at == IVec3::new(3, 9, 3);
+            let shaft = at.x == 3 && at.z == 3;
+            let open = at.x == 2 && at.z == 3 && at.y >= 8;
+            let air = at.y > 9 || (shaft && !door) || open;
+            (!air).then_some(if door {
+                door::ID
+            } else {
+                "wanderlands:block:stone"
+            })
+        });
+        let levels = [9, 8, 7, 6, 5, 4, 0].map(|y| light.at(IVec3::new(3, y, 3)));
+        assert_eq!(levels, [11, 14, 13, 12, 11, 11, 11]);
     }
 
     #[test]
@@ -795,7 +885,7 @@ mod tests {
             (0..LOW + 6)
                 .flat_map(|y| (0..SIDE).flat_map(move |z| (0..SIDE).map(move |x| (x, y, z))))
                 .map(|(x, y, z)| IVec3::new(x, y, z))
-                .find(|pos| !but.contains(pos) && one.at(*pos) != other.at(*pos))
+                .find(|pos| !but.contains(pos) && one.light(*pos) != other.light(*pos))
         };
         let mut draws = SplitMix64(189);
         let mut draw = |below: usize| (draws.next_u64() % below as u64) as usize;

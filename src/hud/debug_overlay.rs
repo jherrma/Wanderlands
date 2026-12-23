@@ -30,8 +30,8 @@ use crate::app_state::{AppState, InGameOverlay, WINDOW_TITLE, playing};
 use crate::blocks::kinds::stairs::Facing;
 use crate::controls::{Action, Controls};
 use crate::day_night::PlayTime;
-use crate::light::place::PlaceLight;
-use crate::light::{lets_light_through, open_sky_level};
+use crate::light::open_sky_level;
+use crate::light::place::{PlaceLight, block_at};
 use crate::player::movement::Body;
 use crate::render::flat_world::{CHUNK_SIDE, DrawnChunks, DrawnWorld};
 use crate::scripting::ScriptMemory;
@@ -365,7 +365,8 @@ type Place = (WorldSeed, Tuning, IVec2);
 /// at `feet`.
 fn lit_place(world: &impl DrawnWorld, feet: Vec3) -> IVec3 {
     let block = block_of(feet);
-    if world.block_id(block).is_none_or(lets_light_through) || world.light_given(block) > 0 {
+    let place = block_at(world, block);
+    if place.passes || place.gives > 0 {
         block
     } else {
         block.saturating_add(IVec3::Y)
@@ -651,6 +652,7 @@ mod tests {
         // midnight (tick 18,000); a torch gives 14, one less a block away;
         // the higher of the two is shown.
         use crate::blocks::breaking::LAVA_ID;
+        use crate::blocks::kinds::snow::{SNOW_ID, layer_states};
         use crate::blocks::kinds::{chest::CHEST_ID, torch};
 
         let feet = IVec3::new(24, 100, 24);
@@ -682,6 +684,14 @@ mod tests {
         // Lava passes no light either, but has level 15 itself.
         put(&mut app, feet, LAVA_ID);
         assert_eq!(at_tick(&mut app, 18_000), "15", "in lava");
+        // Light passes snow of up to 7 layers, beside the torch, and not snow
+        // of 8: then the place above it counts, as on a chest.
+        for (layers, level) in [(7, "13"), (8, "12")] {
+            let mut world = app.world_mut().resource_mut::<MadeWorld>();
+            let states = layer_states(layers);
+            assert_eq!(world.set_block_with_states(feet, SNOW_ID, &states), Ok(()));
+            assert_eq!(at_tick(&mut app, 18_000), level, "in {layers} layers");
+        }
     }
 
     #[test]

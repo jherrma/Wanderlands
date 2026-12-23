@@ -8,6 +8,7 @@ use super::{
     BRIGHTEST, BlockLight, Gives, LightPlace, dimming, gives, lets_light_through, light_level,
     sky_level,
 };
+use crate::blocks::kinds::snow::SNOW_ID;
 use crate::render::flat_world::{CHUNK_SIDE, DrawnWorld};
 
 /// How many blocks from a place light can come from: the reach of the
@@ -92,38 +93,40 @@ pub fn read_places(world: &impl DrawnWorld, min: IVec3, max: IVec3) -> Vec<Light
     let size = max - min + IVec3::ONE;
     let (sx, sz) = (size.x as usize, size.z as usize);
     let mut places = Vec::new();
-    // The places whose light follows their block's state, asked of the
-    // world once the box is read.
+    // The places whose light follows their block's state, a furnace or snow,
+    // asked of the world once the box is read.
     let mut by_state = Vec::new();
     // Neighbouring blocks are mostly of one kind, and the same id is
     // the same text in memory: its kind is asked only where it changes.
-    let mut last: Option<(&str, Gives, bool, u8)> = None;
+    let mut last: Option<(&str, LightPlace, bool)> = None;
     world.each_cell(min, max, |cell| {
         let Some(id) = cell.id else {
             places.push(LightPlace::AIR);
             return;
         };
-        let (gives, passes, dims) = match last {
-            Some((known, gives, passes, dims)) if std::ptr::eq(known, id) => (gives, passes, dims),
+        let (place, follows_state) = match last {
+            Some((known, place, follows_state)) if std::ptr::eq(known, id) => {
+                (place, follows_state)
+            }
             _ => {
-                let found = (gives(id), lets_light_through(id), dimming(id));
-                last = Some((id, found.0, found.1, found.2));
-                found
+                let gives = gives(id);
+                let place = LightPlace {
+                    gives: match gives {
+                        Gives::Always(level) => level,
+                        Gives::Nothing | Gives::ByState => 0,
+                    },
+                    passes: lets_light_through(id),
+                    dims: dimming(id),
+                };
+                let follows_state = gives == Gives::ByState || id == SNOW_ID;
+                last = Some((id, place, follows_state));
+                (place, follows_state)
             }
         };
-        let gives = match gives {
-            Gives::Nothing => 0,
-            Gives::Always(level) => level,
-            Gives::ByState => {
-                by_state.push(places.len());
-                0
-            }
-        };
-        places.push(LightPlace {
-            gives,
-            passes,
-            dims,
-        });
+        if follows_state {
+            by_state.push(places.len());
+        }
+        places.push(place);
     });
     let layer = sx * sz;
     for at in by_state {
@@ -131,22 +134,30 @@ pub fn read_places(world: &impl DrawnWorld, min: IVec3, max: IVec3) -> Vec<Light
         let pos = min + IVec3::new((column % sx) as i32, y as i32, (column / sx) as i32);
         if let Some(place) = places.get_mut(at) {
             place.gives = world.light_given(pos);
+            // Snow as high as a full block lets no light pass
+            // (`game-mechanics/LIGHT.md`, Light sources).
+            place.passes &= world.top_height(pos) < 1.0;
         }
     }
     places
 }
 
+/// What working out light needs of the block at `pos` of `world`.
+pub fn block_at(world: &impl DrawnWorld, pos: IVec3) -> LightPlace {
+    let read = read_places(world, pos, pos);
+    read.first().copied().unwrap_or(LightPlace::AIR)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocks::kinds::snow::{MOST_LAYERS, layer_states};
     use crate::world::streaming::MadeWorld;
     use crate::worldgen::WorldSeed;
 
-    #[test]
-    fn a_roof_far_above_darkens_the_places_under_it_by_their_distance_from_the_open() {
-        // game-mechanics/LIGHT.md: sky light drops by 1 for each block it
-        // goes sideways under a roof, however high the roof is, and below the
-        // world it is dark.
+    /// A world with a roof of stone at level 150 over the columns from 8 to 40
+    /// in both directions, high above the ground.
+    fn roofed() -> MadeWorld {
         let mut world = MadeWorld::new(WorldSeed::chosen(1));
         for x in 0..3 {
             for z in 0..3 {
@@ -159,6 +170,31 @@ mod tests {
                 assert_eq!(world.set_block(roof, "wanderlands:block:stone"), Ok(()));
             }
         }
+        world
+    }
+
+    #[test]
+    fn light_passes_snow_until_it_is_as_high_as_a_full_block() {
+        // game-mechanics/LIGHT.md, Light sources: thin snow, of 1 to 7
+        // layers, lets light pass with no extra loss, snow of 8 layers none.
+        // It lies in the middle of a roof, 17 blocks from the open.
+        let mut world = roofed();
+        let hole = IVec3::new(24, 150, 24);
+        for (layers, level) in [(1, 15), (7, 15), (MOST_LAYERS, 0)] {
+            let states = layer_states(layers);
+            assert_eq!(world.set_block_with_states(hole, SNOW_ID, &states), Ok(()));
+            let below = PlaceLight::of(&world, hole - IVec3::Y);
+            let below = below.map(|light| light.sky_by_day);
+            assert_eq!(below, Some(level), "below {layers} layers");
+        }
+    }
+
+    #[test]
+    fn a_roof_far_above_darkens_the_places_under_it_by_their_distance_from_the_open() {
+        // game-mechanics/LIGHT.md: sky light drops by 1 for each block it
+        // goes sideways under a roof, however high the roof is, and below the
+        // world it is dark.
+        let world = roofed();
         let sky = |x: i32| {
             let light = PlaceLight::of(&world, IVec3::new(x, 110, 24));
             light.map(|light| light.sky_by_day)
