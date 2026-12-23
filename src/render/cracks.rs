@@ -21,11 +21,12 @@ use super::block_light::{BlockLight, BlockMaterial};
 use super::box_faces::box_faces;
 use super::chunk_light::{ChunkLight, Lit};
 use super::flat_world::{
-    CUBE_FACES, DrawStores, DrawnChunks, DrawnWorld, FACE_UVS, Faces, hidden, pack_light,
-    pack_normal,
+    CUBE_FACES, DrawStores, DrawnChunks, DrawnWorld, FACE_UVS, Faces, door_faces, hidden,
+    pack_light, pack_normal,
 };
 use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
+use crate::blocks::kinds::door;
 use crate::blocks::shape::is_built_of_boxes;
 use crate::player::breaking::BreakProgress;
 
@@ -168,11 +169,20 @@ fn crack_faces(shown: &impl DrawnWorld, block: IVec3, light: Option<&ChunkLight>
         }
         return faces;
     }
+    if shown.block_id(block) == Some(door::ID) {
+        for (_, normal, corners) in door_faces(shown, block) {
+            let lit = Lit::on_face(shown, block, normal, light);
+            add_crack(&mut faces, block, normal, corners, FACE_UVS, lit);
+        }
+        return faces;
+    }
+    // Snow is only as high as its layers.
+    let size = Vec3::new(1.0, shown.top_height(block), 1.0);
     for (normal, corners) in CUBE_FACES {
         if hidden(shown, block, block + normal) {
             continue;
         }
-        let corners = corners.map(Vec3::from_array);
+        let corners = corners.map(|corner| Vec3::from_array(corner) * size);
         let lit = Lit::on_face(shown, block, normal, light);
         add_crack(&mut faces, block, normal, corners, FACE_UVS, lit);
     }
@@ -216,12 +226,15 @@ mod tests {
     use super::super::test_cave::{Cave, IN_ROOM, TORCH};
     use super::*;
     use crate::blocks::kinds::chest::CHEST_ID;
-    use crate::blocks::kinds::door;
+    use crate::blocks::kinds::door::{Door, Half, Hinge};
     use crate::blocks::kinds::fence::FENCE_ID;
-    use crate::blocks::kinds::stairs::Stairs;
+    use crate::blocks::kinds::snow::{MOST_LAYERS, SNOW_ID, layer_states};
+    use crate::blocks::kinds::stairs::{Facing, Stairs};
     use crate::blocks::kinds::torch;
     use crate::blocks::times::BREAK_STAGES;
     use crate::faces::FACES;
+    use crate::world::streaming::MadeWorld;
+    use crate::worldgen::WorldSeed;
 
     /// A drawn world of a 2 by 2 square: one dirt block at (0, 0, 0) and,
     /// on top of it, one stone block.
@@ -289,11 +302,6 @@ mod tests {
             .collect()
     }
 
-    /// The directions of [`lights`].
-    fn sides(lights: &BTreeSet<([i32; 3], [u16; 2])>) -> BTreeSet<[i32; 3]> {
-        lights.iter().map(|(side, _)| *side).collect()
-    }
-
     #[test]
     fn the_cracks_are_lit_as_the_faces_they_lie_on() {
         // game-mechanics/LIGHT.md, Light sources: a face shows the light that
@@ -338,18 +346,72 @@ mod tests {
                 let kept = ChunkLight::of(&cave, IVec2::ZERO);
                 assert!(kept.is_some(), "the light is known");
                 for light in [kept.as_ref(), None] {
-                    // The cracks on a door lie on the open sides of its square,
-                    // which are not all the sides its panel has faces on.
-                    let mut cracks = lights(&crack_faces(&cave, at, light));
-                    let mut block = block.clone();
-                    let shared = &sides(&cracks) & &sides(&block);
-                    cracks.retain(|(side, _)| shared.contains(side));
-                    block.retain(|(side, _)| shared.contains(side));
+                    let cracks = lights(&crack_faces(&cave, at, light));
                     let kept = light.is_some();
-                    assert!(shared.len() >= 2, "{id} has cracks: {shared:?}");
                     assert_eq!(cracks, block, "{id}, torch: {lamp}, kept: {kept}");
                 }
             }
+        }
+    }
+
+    /// Where a face lies: its direction, its corners and its texture
+    /// coordinates, in ten-thousandths.
+    type FacePlace = ([i32; 3], Vec<[i32; 3]>, Vec<[i32; 2]>);
+
+    /// Each face of `faces`, moved by `out` blocks to the side it faces.
+    fn places(faces: &Faces, out: f32) -> BTreeSet<FacePlace> {
+        let count = |number: f32| (number * 10_000.0).round() as i32;
+        (0..faces.positions.len())
+            .step_by(4)
+            .map(|first| {
+                let normal = faces.normal_at(first);
+                let at = |corner: &[f32; 3]| {
+                    (Vec3::from_array(*corner) + normal.as_vec3() * out)
+                        .to_array()
+                        .map(count)
+                };
+                let corners = first..first + 4;
+                (
+                    normal.to_array(),
+                    faces.positions[corners.clone()].iter().map(at).collect(),
+                    faces.uvs[corners].iter().map(|uv| uv.map(count)).collect(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_cracks_lie_on_the_faces_of_a_door_and_of_thin_snow() {
+        // game-mechanics/BREAKING-TIMES.md, Break progress: the crack is drawn
+        // over the block. A door is a thin panel and snow as high as its
+        // layers (game-mechanics/BLOCKS.md, Blocks: shapes), so the cracks lie
+        // there, not around the whole square.
+        let mut world = MadeWorld::new(WorldSeed::chosen(1));
+        world.make_chunk(IVec2::ZERO);
+        let at = IVec3::new(8, 200, 8);
+        let doors = [Half::Lower, Half::Upper].into_iter().flat_map(|half| {
+            [false, true].map(|open| Door {
+                facing: Facing::East,
+                half,
+                open,
+                hinge: Hinge::Left,
+            })
+        });
+        let snow = [1, 4, MOST_LAYERS].map(|layers| (SNOW_ID, layer_states(layers)));
+        for (id, states) in doors.map(|door| (door::ID, door.states())).chain(snow) {
+            assert_eq!(world.set_block_with_states(at, id, &states), Ok(()));
+            let mut block = BTreeSet::new();
+            for (look, faces) in chunk_faces(&world, IVec2::ZERO) {
+                if look.id == id {
+                    // Snow of the land lies far below.
+                    let mut faces = places(&faces, CRACK_GAP);
+                    faces.retain(|(_, corners, _)| corners.iter().all(|at| at[1] >= 1_990_000));
+                    block.extend(faces);
+                }
+            }
+            assert!(block.len() >= 4, "{id} is drawn: {states:?}");
+            let cracks = places(&crack_faces(&world, at, None), 0.0);
+            assert_eq!(cracks, block, "{id} {states:?}");
         }
     }
 
