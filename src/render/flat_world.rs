@@ -3679,6 +3679,7 @@ mod tests {
     use super::*;
     use crate::blocks::kinds::chest::CHEST_ID;
     use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
+    use crate::blocks::kinds::snow;
     use crate::blocks::kinds::stairs::Stairs;
     use bevy::ecs::system::RunSystemOnce;
 
@@ -4831,6 +4832,15 @@ mod tests {
             block.is_some_and(|id| crate::blocks::family::is_see_through(id))
         }
 
+        /// Snow is one layer high.
+        fn top_height(&self, pos: IVec3) -> f32 {
+            if self.block_id(pos) == Some(SNOW_ID) {
+                snow::height(1)
+            } else {
+                1.0
+            }
+        }
+
         fn chunk_stamp(&self, chunk: IVec2) -> u64 {
             self.stamps.get(&chunk).copied().unwrap_or(0)
         }
@@ -5550,8 +5560,9 @@ mod tests {
 
     #[test]
     fn blocks_that_fill_part_of_their_place_change_the_light_around_them_as_if_drawn_anew() {
-        // What stands in the light, or in a tunnel, shows the light beside
-        // it: that changes with blocks two places away, across the borders.
+        // Light passes some of them and not others, and those show the light
+        // beside them: that changes with blocks two places away, across the
+        // borders.
         let ids = [FENCE_ID, Stairs::STONE_ID, SNOW_ID, CHEST_ID];
         assert_changes_look_as_if_drawn_anew(1..5, ids);
     }
@@ -5795,8 +5806,10 @@ mod tests {
 
     #[test]
     fn blocks_that_fill_part_of_their_place_stand_in_the_light_around_them() {
-        // Light does not pass through these blocks, but the ground and the
-        // walls beside them are seen: in the open nothing there is dark.
+        // Light passes through some of these blocks and not through stairs and
+        // chests, but the ground and the walls beside them are seen: in the
+        // open nothing there is dark. Only a bed takes 1 level of what falls on
+        // the wall behind it (game-mechanics/LIGHT.md, Light sources).
         for id in [
             FENCE_ID,
             FENCE_GATE_ID,
@@ -5830,10 +5843,11 @@ mod tests {
                 let stairs = id == Stairs::STONE_ID;
                 (stairs || id == BED.id) && hides(IVec3::Y) || stairs && hides(IVec3::NEG_Z)
             };
+            let taken = if id == BED.id { u16::MAX / 15 } else { 0 };
             let lights = face_lights(&faces).into_iter();
             let dark: Vec<_> = lights
                 .filter(|(block, normal, light)| {
-                    near(block) && light[1] > 0 && !covered(block, *normal)
+                    near(block) && light[1] > taken && !covered(block, *normal)
                 })
                 .collect();
             assert_eq!(dark, [], "faces that lack light around {id}");

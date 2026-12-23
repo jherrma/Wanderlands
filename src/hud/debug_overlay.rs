@@ -30,8 +30,8 @@ use crate::app_state::{AppState, InGameOverlay, WINDOW_TITLE, playing};
 use crate::blocks::kinds::stairs::Facing;
 use crate::controls::{Action, Controls};
 use crate::day_night::PlayTime;
-use crate::light::place::PlaceLight;
-use crate::light::{lets_light_through, open_sky_level};
+use crate::light::open_sky_level;
+use crate::light::place::{PlaceLight, block_at};
 use crate::player::movement::Body;
 use crate::render::flat_world::{CHUNK_SIDE, DrawnChunks, DrawnWorld};
 use crate::scripting::ScriptMemory;
@@ -365,7 +365,8 @@ type Place = (WorldSeed, Tuning, IVec2);
 /// at `feet`.
 fn lit_place(world: &impl DrawnWorld, feet: Vec3) -> IVec3 {
     let block = block_of(feet);
-    if world.block_id(block).is_none_or(lets_light_through) || world.light_given(block) > 0 {
+    let place = block_at(world, block);
+    if place.passes || place.gives > 0 {
         block
     } else {
         block.saturating_add(IVec3::Y)

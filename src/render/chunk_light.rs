@@ -5,15 +5,14 @@
 //! day: how it shows at another time is worked out as the faces are lit
 //! (`super::block_light`), so no chunk is drawn again as the day goes on.
 //!
-//! Some blocks let no light through and still show the faces behind them, as a
-//! fence, stairs, a bed, a chest or a layer of snow does: they fill only a part
-//! of their place, and the faces around them are lit from past them. A face
-//! that looks into such a place shows the brightest light beside the place, on
-//! the sides the block does not close off: the back of stairs keeps the light
-//! outside a wall from the room on their other side. A face that looks at a side
-//! the block closes off shows the light of its own place instead
-//! ([`ChunkLight::before`]). That is only how it is drawn; the light levels stay
-//! as they are.
+//! Some blocks let no light through and still show the faces behind them, as
+//! stairs and a chest do: they fill only a part of their place, and the faces
+//! around them are lit from past them. A face that looks into such a place
+//! shows the brightest light beside the place, on the sides the block does not
+//! close off: the back of stairs keeps the light outside a wall from the room
+//! on their other side. A face that looks at a side the block closes off shows
+//! the light of its own place instead ([`ChunkLight::before`]). That is only how
+//! it is drawn; the light levels stay as they are.
 
 use std::sync::Arc;
 
@@ -21,12 +20,12 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
 use crate::faces::FACES;
-use crate::light::place::{PlaceLight, REACH, read_places};
-use crate::light::{BRIGHTEST, BlockLight, LightPlace, lets_light_through};
+use crate::light::place::{PlaceLight, REACH, block_at, read_places};
+use crate::light::{BRIGHTEST, BlockLight, PlaceLevel};
 use crate::worldgen::seed::SplitMix64;
 
 use super::box_faces::closes_side;
-use super::flat_world::{CHUNK_SIDE, Cell, DrawnWorld};
+use super::flat_world::{CHUNK_SIDE, DrawnWorld};
 
 /// How many blocks beyond each side of a chunk its faces look: one.
 const FACES_AROUND: i32 = 1;
@@ -78,11 +77,11 @@ pub(super) fn keeps(chunk: IVec2, pos: IVec3) -> bool {
     lies_around(chunk, pos, FACES_AROUND + 1)
 }
 
-/// Whether a face that looks into the place of `cell` shows the light beside
-/// that place: the block there lets no light through, but the faces behind it
-/// stay visible.
-fn shows_light_beside(cell: &Cell) -> bool {
-    cell.see_through && cell.id.is_some_and(|id| !lets_light_through(id))
+/// Whether a face that looks into the place `pos` of `world` shows the light
+/// beside that place: the block there lets no light through, but the faces
+/// behind it stay visible.
+fn shows_light_beside(world: &impl DrawnWorld, pos: IVec3) -> bool {
+    world.cell(pos).see_through && !block_at(world, pos).passes
 }
 
 /// Which sides of the block at `pos` of `world` it leaves open, in the order of
@@ -142,7 +141,7 @@ impl Lit {
             (lit, other) => lit.or(other),
         };
         let mut lit = own(pos);
-        if shows_light_beside(&world.cell(pos)) {
+        if shows_light_beside(world, pos) {
             let open = beside(pos).zip(open_sides(world, pos));
             lit = open
                 .filter(|(_, open)| *open)
@@ -150,6 +149,23 @@ impl Lit {
                 .fold(lit, brighter);
         }
         lit.unwrap_or_default()
+    }
+}
+
+/// The light at a changed place, as [`ChunkLight::take_over`] keeps it.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct ChangedLight {
+    blocks: PlaceLevel,
+    sky: PlaceLevel,
+}
+
+impl ChangedLight {
+    /// The light as the faces show it.
+    fn lit(self) -> Lit {
+        Lit {
+            blocks: self.blocks.level,
+            lost: BRIGHTEST.saturating_sub(self.sky.level),
+        }
     }
 }
 
@@ -251,25 +267,23 @@ impl ChunkLight {
         &self,
         world: &impl DrawnWorld,
         places: &[IVec3],
-    ) -> Option<Vec<Lit>> {
-        let place = |pos: IVec3| {
-            let read = read_places(world, pos, pos);
-            read.first().copied().unwrap_or(LightPlace::AIR)
-        };
+    ) -> Option<Vec<ChangedLight>> {
+        let place = |pos: IVec3| block_at(world, pos);
         let blocks = match &self.blocks {
             Some(blocks) => blocks.levels_after(places, place)?,
-            None if places.iter().all(|pos| place(*pos).gives == 0) => vec![0; places.len()],
+            None if places.iter().all(|pos| place(*pos).gives == 0) => {
+                vec![PlaceLevel::default(); places.len()]
+            }
             None => return None,
         };
         let sky = self.sky.levels_after(places, place)?;
-        let lit = |(blocks, sky)| Lit {
-            blocks,
-            lost: BRIGHTEST.saturating_sub(sky),
-        };
-        let lights: Vec<Lit> = blocks.into_iter().zip(sky).map(lit).collect();
+        let lights = blocks.into_iter().zip(sky);
+        let lights: Vec<_> = lights
+            .map(|(blocks, sky)| ChangedLight { blocks, sky })
+            .collect();
         let now = |pos: IVec3| {
             let changed = places.iter().position(|place| *place == pos);
-            changed.map_or_else(|| self.level(pos), |index| lights[index])
+            changed.map_or_else(|| self.level(pos), |index| lights[index].lit())
         };
         // Beside the light that is kept both are worked out without it, and
         // then they differ at least where the light shown there does.
@@ -288,17 +302,17 @@ impl ChunkLight {
         world: &impl DrawnWorld,
         chunk: IVec2,
         places: &[IVec3],
-        lights: &[Lit],
+        lights: &[ChangedLight],
     ) {
         // The number without the changed places, whose light may show in one
         // another.
         self.mark = self.mark_but(chunk, places);
-        for (&pos, lit) in places.iter().zip(lights) {
+        for (&pos, light) in places.iter().zip(lights) {
             if let Some(blocks) = &mut self.blocks {
-                blocks.set(pos, lit.blocks);
+                blocks.set(pos, light.blocks);
             }
-            self.sky.set(pos, BRIGHTEST.saturating_sub(lit.lost));
-            if keeps(chunk, pos) && shows_light_beside(&world.cell(pos)) {
+            self.sky.set(pos, light.sky);
+            if keeps(chunk, pos) && shows_light_beside(world, pos) {
                 self.shows_beside.insert(pos, open_sides(world, pos));
             } else {
                 self.shows_beside.remove(&pos);
