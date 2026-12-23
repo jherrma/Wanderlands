@@ -1,4 +1,5 @@
-//! The random draws of creatures: where they appear and when they vanish.
+//! The random draws of creatures: where they appear, when they vanish and what
+//! they drop.
 //!
 //! The same world seed need not give the same creatures
 //! (`specification/MOBS.md`, Where and when creatures appear), so they have a
@@ -64,6 +65,8 @@ pub struct CreatureDraws {
     pub(super) hostile: Draws,
     /// For hostile creatures that vanish and fade.
     pub(super) vanishing: Draws,
+    /// For what creatures leave when they die.
+    pub(super) drops: Draws,
     /// For the sounds creatures make now and then.
     pub(crate) calls: Draws,
 }
@@ -75,6 +78,7 @@ impl CreatureDraws {
             over_time: Draws::named(seed, "creatures/over_time"),
             hostile: Draws::named(seed, "creatures/hostile"),
             vanishing: Draws::named(seed, "creatures/vanishing"),
+            drops: Draws::named(seed, "creatures/drops"),
             calls: Draws::named(seed, "creatures/calls"),
         }
     }

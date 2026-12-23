@@ -1,7 +1,8 @@
 //! When creatures are heard (`specification/SOUND.md`, Steps and Creatures;
 //! `game-mechanics/SOUND.md`): the sound of its own that each kind makes now
 //! and then, and the steps and landings of creatures on the blocks they walk
-//! on.
+//! on. The sounds of being hurt and of dying are written by
+//! [`crate::creatures::health`].
 
 use std::marker::PhantomData;
 
@@ -13,6 +14,7 @@ use crate::app_state::playing;
 use crate::creatures::body::CreatureBody;
 use crate::creatures::draws::CreatureDraws;
 use crate::creatures::ground::CreatureWorld;
+use crate::creatures::health::Living;
 use crate::creatures::kinds::{KINDS, kind};
 use crate::creatures::{Asleep, Creature, move_bodies};
 use crate::tick::TICKS_PER_SECOND;
@@ -26,17 +28,27 @@ const CALL_EVERY: f64 = 8.0;
 pub enum CreatureEvent {
     /// The sound it makes now and then.
     Call,
+    /// It is hurt.
+    Hurt,
+    /// It dies.
+    Death,
 }
 
 impl CreatureEvent {
     /// Every event that makes a creature sound.
-    pub const ALL: [CreatureEvent; 1] = [CreatureEvent::Call];
+    pub const ALL: [CreatureEvent; 3] = [
+        CreatureEvent::Call,
+        CreatureEvent::Hurt,
+        CreatureEvent::Death,
+    ];
 
     /// How many variants each kind has of it (`game-mechanics/SOUND.md`,
     /// Loudness and length).
     pub fn variants(self) -> u32 {
         match self {
             CreatureEvent::Call => 3,
+            CreatureEvent::Hurt => 2,
+            CreatureEvent::Death => 1,
         }
     }
 
@@ -45,6 +57,7 @@ impl CreatureEvent {
     pub fn loudness(self) -> f32 {
         match self {
             CreatureEvent::Call => -8.0,
+            CreatureEvent::Hurt | CreatureEvent::Death => -4.0,
         }
     }
 
@@ -53,6 +66,8 @@ impl CreatureEvent {
     pub fn name(self, kind: &str, variant: u32) -> String {
         let event = match self {
             CreatureEvent::Call => "call",
+            CreatureEvent::Hurt => "hurt",
+            CreatureEvent::Death => "death",
         };
         let kind = kind.rsplit(':').next().unwrap_or(kind);
         format!("wanderlands:sound/creature/{kind}_{event}_{variant}")
@@ -103,11 +118,11 @@ impl<W: CreatureWorld> Plugin for CreatureSoundsPlugin<W> {
     }
 }
 
-/// Every creature that is awake makes its sound at random, on average once
+/// Every creature that is awake and not dying makes its sound at random, on average once
 /// every [`CALL_EVERY`] seconds.
 fn calls(
     draws: Option<ResMut<CreatureDraws>>,
-    creatures: Query<(&Creature, &CreatureBody), Without<Asleep>>,
+    creatures: Query<(&Creature, &CreatureBody), Living>,
     mut sounds: MessageWriter<CreatureSound>,
 ) {
     let Some(mut draws) = draws else { return };
@@ -170,11 +185,17 @@ mod tests {
     #[test]
     fn every_kind_has_its_own_sound_as_long_as_the_spec_says() {
         // specification/SOUND.md, Creatures; game-mechanics/SOUND.md, Loudness
-        // and length: now and then, 0.3 to 1.2 s, 3 variants per kind.
+        // and length: now and then 0.3 to 1.2 s, hurt 0.2 to 0.5 s, death
+        // 0.4 to 1 s.
         let mut sources = Assets::default();
         let bank = SoundBank::load(&AssetLookup::default(), &mut sources);
         let mut heard = std::collections::HashSet::new();
         for (kind, event) in CreatureSound::all() {
+            let (shortest, longest) = match event {
+                CreatureEvent::Call => (0.3, 1.2),
+                CreatureEvent::Hurt => (0.2, 0.5),
+                CreatureEvent::Death => (0.4, 1.0),
+            };
             for variant in 1..=event.variants() {
                 let name = event.name(kind, variant);
                 let sound = (bank.get(Sound::Creature(kind, event), variant))
@@ -184,7 +205,8 @@ mod tests {
                 assert!(heard.insert(sound.bytes.clone()), "{name} is there twice");
                 // 16-bit mono at 44.1 kHz after a header of a few bytes.
                 let seconds = sound.bytes.len() as f32 / (2.0 * 44_100.0);
-                assert!((0.29..=1.21).contains(&seconds), "{name}: {seconds} s");
+                let long_enough = (shortest - 0.01..=longest + 0.01).contains(&seconds);
+                assert!(long_enough, "{name}: {seconds} s");
             }
         }
     }

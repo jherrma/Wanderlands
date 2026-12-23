@@ -6,7 +6,8 @@
 //! (`specification/GAME-MODES.md`); the difficulty changes nothing about air
 //! (`specification/DIFFICULTY.md`), so peaceful still drowns. Air is saved
 //! with the player ([`crate::save::metadata`]); the air bar on screen is
-//! [`crate::hud::air_bar`].
+//! [`crate::hud::air_bar`]. Creatures of the land have air by the same rule
+//! ([`crate::creatures::health`]).
 //!
 //! Air is kept in whole units so that a tick sums no inexact floats: a full
 //! supply is 1200 units, which both the 300 ticks it lasts and the 80 ticks
@@ -106,6 +107,20 @@ impl PlayerAir {
         self.since_hit = 0;
         true
     }
+
+    /// One tick of breathing for `target`, with its eyes under water or not:
+    /// a drowning hit takes its `health` by the damage rule.
+    pub(crate) fn drown(&mut self, under_water: bool, target: Target, health: &mut Health) {
+        if self.breathe(under_water) {
+            health.take(
+                target,
+                Damage {
+                    source: Source::Drowning,
+                    amount: DROWNING_DAMAGE,
+                },
+            );
+        }
+    }
 }
 
 /// One tick of breathing for the player: the air runs down while the eyes
@@ -126,15 +141,7 @@ pub(super) fn breathe<G: Ground>(
     for (body, mut air, mut health) in &mut players {
         let eye = body.feet + Vec3::Y * body.eye_height();
         let under_water = *mode != GameMode::Creative && shown.eye_in_water(eye);
-        if air.breathe(under_water) {
-            health.take(
-                Target::Player(*mode),
-                Damage {
-                    source: Source::Drowning,
-                    amount: DROWNING_DAMAGE,
-                },
-            );
-        }
+        air.drown(under_water, Target::Player(*mode), &mut health);
     }
 }
 

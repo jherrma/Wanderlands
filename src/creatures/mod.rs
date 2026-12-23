@@ -2,8 +2,9 @@
 //! (`specification/MOBS.md`). Other areas find a creature by its components:
 //! the player points at its hit box and hits it, the highlight outlines that
 //! box and drawing gives it a look. Creatures appear by the rules of
-//! [`appearing`], and hostile ones vanish by those of [`vanishing`]. All of
-//! them are saved with the world ([`saved`]).
+//! [`appearing`], and hostile ones vanish by those of [`vanishing`]. How they
+//! are hurt, heal and die is in [`health`], and what they leave in [`drops`].
+//! All of them are saved with the world ([`saved`]).
 //!
 //! A creature walks where its [`Steering`] says, which follows the way to its
 //! [`ways::Goal`]; so far nothing gives it a goal in play, so creatures stand
@@ -11,11 +12,13 @@
 //!
 //! Not here yet: creatures do not decide where they want to go, push each
 //! other or the player aside, look about, attack, breed and are not tamed. A
-//! creature of the land in water sinks instead of swimming.
+//! creature of the land in water sinks instead of swimming (issue #239), so
+//! one in deep water drowns. Fire and lava hurt none yet (issue #1113).
 
 pub mod appearing;
 pub mod body;
 pub mod draws;
+pub mod drops;
 pub mod gait;
 pub mod ground;
 pub mod health;
@@ -35,13 +38,15 @@ use bevy::prelude::*;
 use crate::app_state::{AppState, playing};
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::player::fall::{Fall, fall_damage};
+use crate::sound::creatures::CreatureSound;
 use crate::worldgen::WorldSeed;
 use appearing::Appearing;
 use body::{CreatureBody, Steering, squares_in};
 use draws::CreatureDraws;
+use drops::leave_drops;
 use gait::Stride;
 use ground::CreatureWorld;
-use health::remove_dead;
+use health::{Dying, Vitals, breathe, live, remove_dead};
 use kinds::{CreatureKind, Nature, kind};
 
 /// A creature, of the kind with this full id.
@@ -70,6 +75,7 @@ pub type CreatureBundle = (
     Stride,
     Health,
     Fall,
+    Vitals,
     DespawnOnExit<AppState>,
 );
 
@@ -86,17 +92,19 @@ pub fn creature(kind: &CreatureKind, young: bool, feet: Vec3, yaw: f32) -> Creat
         Stride::of(kind, young),
         Health::of(kind.health),
         Fall::at(feet.y),
+        Vitals::of(kind),
         DespawnOnExit(AppState::InGame),
     )
 }
 
-/// Removes creatures whose health is gone, during play: while the in-game
-/// menu is open the world is paused.
+/// Creatures show that they are hurt, heal, and die when their health is gone,
+/// during play: while the in-game menu is open the world is paused.
 pub struct CreaturesPlugin;
 
 impl Plugin for CreaturesPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(PostUpdate, remove_dead.run_if(playing));
+        app.add_message::<CreatureSound>()
+            .add_systems(FixedUpdate, (live, remove_dead).chain().run_if(playing));
     }
 }
 
@@ -126,6 +134,15 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     summon::summon::<W>,
                 )
                     .chain()
+                    .run_if(playing)
+                    .run_if(resource_exists::<W>),
+            )
+            .add_systems(
+                FixedUpdate,
+                (
+                    breathe::<W>.after(move_bodies::<W>).before(live),
+                    leave_drops::<W>.after(live).before(remove_dead),
+                )
                     .run_if(playing)
                     .run_if(resource_exists::<W>),
             )
@@ -191,16 +208,20 @@ type Moving = (
     &'static mut Stride,
     &'static mut Fall,
     &'static mut Health,
+    Has<Dying>,
 );
 
 /// One tick of every creature's body: it walks where it is steered, stands on
 /// the blocks under it or falls, and a long fall hurts it by the player's rule
-/// (`game-mechanics/CREATURES.md`, Friendly creatures and wolves, Moving).
+/// (`game-mechanics/CREATURES.md`, Friendly creatures and wolves, Moving). A
+/// dying creature walks nowhere.
 pub(crate) fn move_bodies<W: CreatureWorld>(
     world: Res<W>,
     mut creatures: Query<Moving, Without<Asleep>>,
 ) {
-    for (creature, steering, mut body, mut stride, mut fall, mut health) in &mut creatures {
+    for (creature, steering, mut body, mut stride, mut fall, mut health, dying) in &mut creatures {
+        let still = Steering::default();
+        let steering = if dying { &still } else { steering };
         let swims = kind(creature.kind).is_some_and(|kind| kind.swims);
         let wet = squares_in(body.creature_box()).any(|pos| world.is_water(pos));
         let landed = body.tick(*steering, swims, wet, |pos| world.collision(pos));
@@ -230,6 +251,8 @@ pub(crate) mod tests {
     use crate::blocks::state::BlockStates;
     use crate::day_night::PlayTime;
     use crate::difficulty::Difficulty;
+    use crate::inventory::drops::{ItemWorld, LyingItem};
+    use crate::items::stack::ItemStack;
     use crate::light::place::PlaceLight;
     use crate::player::ground::Collision;
     use crate::save::OpenWorld;
@@ -249,6 +272,7 @@ pub(crate) mod tests {
         pub light: PlaceLight,
         put: HashMap<IVec3, Option<&'static str>>,
         states: HashMap<IVec3, BlockStates>,
+        items: Vec<LyingItem>,
     }
 
     impl Default for Meadow {
@@ -258,6 +282,7 @@ pub(crate) mod tests {
                 light: PlaceLight::OPEN,
                 put: HashMap::new(),
                 states: HashMap::new(),
+                items: Vec::new(),
             }
         }
     }
@@ -308,7 +333,7 @@ pub(crate) mod tests {
             false
         }
 
-        fn drop_item(&mut self, _pos: IVec3, _stack: crate::items::stack::ItemStack) {}
+        fn drop_item(&mut self, _pos: IVec3, _stack: ItemStack) {}
     }
 
     impl crate::player::ground::Ground for Meadow {
@@ -326,8 +351,38 @@ pub(crate) mod tests {
             self.block_id(pos) == Some(crate::blocks::breaking::WATER_ID)
         }
 
+        fn eye_in_water(&self, eye: Vec3) -> bool {
+            self.is_water(eye.floor().as_ivec3())
+        }
+
         fn start_feet(&self) -> Vec3 {
             Vec3::new(0.5, 65.0, 0.5)
+        }
+    }
+
+    impl ItemWorld for Meadow {
+        fn lying_items(&self) -> &[LyingItem] {
+            &self.items
+        }
+
+        fn lying_items_mut(&mut self) -> &mut Vec<LyingItem> {
+            &mut self.items
+        }
+
+        fn put_item(&mut self, position: Vec3, stack: ItemStack, can_pick_up: bool) {
+            self.items.push(LyingItem {
+                key: self.items.len() as u64,
+                chunk: IVec2::ZERO,
+                stack,
+                position,
+                velocity: Vec3::ZERO,
+                ticks_lying: 0,
+                can_pick_up,
+            });
+        }
+
+        fn holds(&self, pos: IVec3) -> bool {
+            self.is_loaded(pos)
         }
     }
 
@@ -394,7 +449,11 @@ pub(crate) mod tests {
                 difficulty,
                 time_of_day: 0,
             })
-            .add_plugins((CreaturesPlugin, CreatureLifePlugin::<Meadow>::default()));
+            .add_plugins((
+                crate::combat::damage::DamagePlugin,
+                CreaturesPlugin,
+                CreatureLifePlugin::<Meadow>::default(),
+            ));
         app.update();
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
@@ -437,8 +496,9 @@ pub(crate) mod tests {
         let mut app = app_in_the_meadow();
         set_pause(&mut app, PauseState::Paused);
         put_dying(&mut app);
-        app.update();
-        app.update();
+        for _ in 0..60 {
+            app.update();
+        }
         assert_eq!(creatures(&mut app), 1, "nothing is removed behind the menu");
     }
 
@@ -449,7 +509,11 @@ pub(crate) mod tests {
         put_dying(&mut app);
         app.update();
         set_pause(&mut app, PauseState::Playing);
-        app.update();
+        // It falls over and fades away first (game-mechanics/CREATURES.md,
+        // Hurt and death: 40 ticks).
+        for _ in 0..60 {
+            app.update();
+        }
         assert_eq!(creatures(&mut app), 0);
     }
 

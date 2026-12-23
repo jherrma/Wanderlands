@@ -16,12 +16,13 @@
 
 use bevy::prelude::*;
 
+use super::Creature;
 use super::body::{CreatureBody, Steering, squares_in};
 use super::ground::CreatureWorld;
+use super::health::Living;
 use super::kinds::{Form, kind};
 use super::search::{Found, search};
 use super::steps::{Squares, column_of};
-use super::{Asleep, Creature};
 use crate::tick::TICKS_PER_SECOND;
 
 /// How many places the searches of one tick may go on from together; the last
@@ -249,10 +250,7 @@ type Walking = (
 /// One tick of every creature that has a goal: those that need a way search
 /// for one, as far as the tick's allowance goes, and all of them go on along
 /// theirs.
-pub(super) fn find_ways<W: CreatureWorld>(
-    world: Res<W>,
-    mut creatures: Query<Walking, Without<Asleep>>,
-) {
+pub(super) fn find_ways<W: CreatureWorld>(world: Res<W>, mut creatures: Query<Walking, Living>) {
     let squares = Squares::of(&*world);
     let mut searching: Vec<(u32, Entity)> = Vec::new();
     for (entity, creature, body, goal, mut way, mut steering) in &mut creatures {

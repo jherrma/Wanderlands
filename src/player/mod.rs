@@ -1465,10 +1465,33 @@ mod tests {
             "one hit short of its health, the creature is still there"
         );
         click(&mut app);
+        // It falls over and fades away first (game-mechanics/CREATURES.md,
+        // Hurt and death: 2 seconds).
+        for _ in 0..=Duration::from_millis(2100).div_duration_f32(UPDATE_STEP) as u32 {
+            app.update();
+        }
         assert!(
             app.world().get_entity(creature).is_err(),
             "the creature is removed"
         );
+    }
+
+    #[test]
+    fn a_dying_creature_is_not_pointed_at() {
+        // specification/TOOLS-AND-WEAPONS.md, Death: it is dead, so a click
+        // hits it no more.
+        let mut app = app_in_the_world();
+        let creature = creature_ahead(&mut app, 1.0);
+        let pointed_at = |app: &mut App| {
+            app.update();
+            let pointed = app.world().resource::<pointing::PointedAt>().0;
+            pointed == pointing::Pointed::Creature(creature)
+        };
+        assert!(pointed_at(&mut app), "while it lives");
+        app.world_mut()
+            .entity_mut(creature)
+            .insert(crate::creatures::health::Dying::default());
+        assert!(!pointed_at(&mut app));
     }
 
     /// A test world the player can change: dirt at level 64 and below,
