@@ -4,7 +4,7 @@
 //! inventory).
 //!
 //! Items of one kind in one state join into one stack up to the stack
-//! limit, 64. The keys
+//! limit, 64; tools, swords and full buckets never stack. The keys
 //! 1 to 9 choose the hotbar slot in hand, the mouse wheel moves it to the
 //! previous or the next slot during play, and E opens and closes the
 //! inventory screen (`specification/CONTROLS.md`, Inventory and menu). The
@@ -53,7 +53,7 @@ pub const GRID_ROWS: usize = 3;
 pub const GRID_COLUMNS: usize = 9;
 /// Slots in the grid.
 pub const GRID_SLOTS: usize = GRID_ROWS * GRID_COLUMNS;
-/// The most items one slot holds, the same for every kind
+/// The most items one slot holds, the same for every kind that stacks
 /// (`game-mechanics/MISC.md`, Stacking and inventory).
 pub const STACK_LIMIT: u32 = 64;
 /// The width and the height of the inventory's own crafting grid, in slots
@@ -91,7 +91,8 @@ pub enum Slot {
 }
 
 /// The player's inventory: what each slot holds and which hotbar slot is in
-/// hand. A slot holds no stack of 0 items and no stack above the limit.
+/// hand. A slot holds no stack of 0 items, and none above the limit except
+/// what an older save left there ([`spread`]).
 #[derive(Resource, Debug, Clone, PartialEq, Eq)]
 pub struct Inventory {
     hotbar: [Option<ItemStack>; HOTBAR_SLOTS],
@@ -121,8 +122,9 @@ impl Default for Inventory {
 
 impl Inventory {
     /// An inventory holding these slots, as a save keeps them. A stack of 0
-    /// items leaves its slot empty, a stack above the limit is cut to the
-    /// limit, and a hotbar slot beyond the last is taken as the first.
+    /// items leaves its slot empty, a stack above [`STACK_LIMIT`] is cut to
+    /// it, a stack of items that do not stack is [`spread`] over the empty
+    /// slots, and a hotbar slot beyond the last is taken as the first.
     pub fn from_slots(
         hotbar: [Option<ItemStack>; HOTBAR_SLOTS],
         grid: [Option<ItemStack>; GRID_SLOTS],
@@ -130,16 +132,18 @@ impl Inventory {
     ) -> Self {
         let fit = |slot: Option<ItemStack>| {
             slot.filter(|stack| stack.count > 0).map(|stack| ItemStack {
-                count: stack.count.min(stack.limit()),
+                count: stack.count.min(STACK_LIMIT),
                 ..stack
             })
         };
-        Self {
+        let mut inventory = Self {
             hotbar: hotbar.map(fit),
             grid: grid.map(fit),
             selected: if selected < HOTBAR_SLOTS { selected } else { 0 },
             crafting: CraftingGrid::new(CRAFTING_SIZE, CRAFTING_SIZE),
-        }
+        };
+        spread(inventory.slots_mut().collect());
+        inventory
     }
 
     /// The hotbar slots, from key 1 to key 9.
@@ -291,10 +295,10 @@ impl Inventory {
 
     /// Wears the tool or sword in hand by `uses` uses
     /// (`specification/TOOLS-AND-WEAPONS.md`, Wear). One with no use left
-    /// breaks and is gone; uses beyond its last wear nothing else. Of a stack,
-    /// only one is worn: it stays in hand and the others, which it no longer
-    /// stacks with, go to other slots. An empty hand and an item that is no
-    /// tool stay as they are.
+    /// breaks and is gone; uses beyond its last wear nothing else. Of a stack
+    /// that an older save left in the hand ([`spread`]), only one is worn: it
+    /// stays in hand and the others go to other slots. An empty hand and an
+    /// item that is no tool stay as they are.
     pub fn wear_selected(&mut self, uses: u32) -> Worn {
         let Some(tool) = self.tool_in_hand().filter(|_| uses > 0) else {
             return Worn::default();
@@ -375,6 +379,27 @@ fn fill(mut slots: Vec<&mut Option<ItemStack>>, stack: &ItemStack) -> u32 {
         }
     }
     stack.count - left
+}
+
+/// Gives the items above the limit of their slot the empty slots of `slots`, as
+/// [`fill`] does. A save made when tools and swords still stacked holds such
+/// stacks. What finds no slot stays where it is, so no item is lost.
+pub(crate) fn spread(mut slots: Vec<&mut Option<ItemStack>>) {
+    for i in 0..slots.len() {
+        let Some(stack) = slots[i].as_mut() else {
+            continue;
+        };
+        let over = stack.count.saturating_sub(stack.limit());
+        if over == 0 {
+            continue;
+        }
+        stack.count -= over;
+        let rest = stack.of_count(over);
+        let moved = fill(slots.iter_mut().map(|slot| &mut **slot).collect(), &rest);
+        if let Some(stack) = slots[i].as_mut() {
+            stack.count += over - moved;
+        }
+    }
 }
 
 /// The inventory, the hotbar keys and the key that opens the inventory
@@ -924,35 +949,64 @@ mod tests {
     }
 
     #[test]
-    fn using_one_of_a_stack_of_new_tools_wears_only_that_one() {
-        // specification/TOOLS-AND-WEAPONS.md, Wear: a worn tool stacks with
-        // no other. No spec says where the others go: they leave the hand.
+    fn tools_picked_up_together_take_a_slot_each() {
+        // specification/ITEMS.md, Inventory and stacking.
         let mut inventory = Inventory::default();
-        inventory.add(&stack(GOLD_AXE, 5));
-        assert_eq!(inventory.wear_selected(1), Worn::default());
-        let worn = stack(GOLD_AXE, 1).with_wear(1);
-        assert_eq!(inventory.item_in_hand(), Some(&worn));
-        assert_eq!(inventory.hotbar()[1], Some(stack(GOLD_AXE, 4)));
+        assert_eq!(inventory.add(&stack(GOLD_AXE, 2)), 2);
+        assert_eq!(inventory.add(&stack(GOLD_AXE, 1)), 1);
+        assert_eq!(inventory.hotbar()[..3], [1; 3].map(axes));
+    }
+
+    /// A slot with `count` new axes.
+    fn axes(count: u32) -> Option<ItemStack> {
+        Some(stack(GOLD_AXE, count))
+    }
+
+    #[test]
+    fn a_saved_stack_of_tools_takes_a_slot_for_each() {
+        // specification/ITEMS.md, Inventory and stacking.
+        let mut hotbar = [const { None }; HOTBAR_SLOTS];
+        hotbar[0] = axes(12);
+        let inventory = Inventory::from_slots(hotbar, [const { None }; GRID_SLOTS], 0);
+        assert_eq!(inventory.hotbar(), &[1; HOTBAR_SLOTS].map(axes));
+        assert_eq!(inventory.grid()[..3], [1; 3].map(axes));
+        assert_eq!(inventory.grid()[3], None);
+    }
+
+    /// An inventory opened from a save that holds 5 axes in the hand and dirt
+    /// in every other slot.
+    fn full_with_a_stack_of_axes() -> Inventory {
+        let dirt = |_| Some(stack(DIRT, STACK_LIMIT));
+        let mut hotbar = [(); HOTBAR_SLOTS].map(dirt);
+        hotbar[0] = axes(5);
+        Inventory::from_slots(hotbar, [(); GRID_SLOTS].map(dirt), 0)
+    }
+
+    #[test]
+    fn a_saved_stack_of_tools_with_no_free_slot_loses_none() {
+        // specification/ITEMS.md, Inventory and stacking. No spec says where
+        // they go: they stay in their slot.
+        assert_eq!(full_with_a_stack_of_axes().hotbar()[0], axes(5));
     }
 
     #[test]
     fn new_tools_with_no_slot_to_go_to_are_given_back() {
-        let mut inventory = Inventory::default();
-        inventory.add(&stack(GOLD_AXE, 5));
-        let slots = (HOTBAR_SLOTS + GRID_SLOTS) as u32 - 1;
-        inventory.add(&stack("wanderlands:item:dirt", slots * STACK_LIMIT));
+        let mut inventory = full_with_a_stack_of_axes();
         let left = inventory.wear_selected(1).left_over;
-        assert_eq!(left, Some(stack(GOLD_AXE, 4)));
+        assert_eq!(left, axes(4));
+        let worn = stack(GOLD_AXE, 1).with_wear(1);
+        assert_eq!(inventory.item_in_hand(), Some(&worn));
     }
 
     #[test]
-    fn many_uses_at_once_break_one_tool_and_leave_the_rest_of_its_stack() {
+    fn many_uses_at_once_break_only_the_tool_in_hand() {
         // specification/BLOCKS.md, Felling a tree: the axe wears for each log
         // and may break partway.
         let mut inventory = Inventory::default();
         inventory.add(&stack(GOLD_AXE, 2));
         assert!(inventory.wear_selected(GOLD_USES + 10).broke.is_some());
-        assert_eq!(inventory.item_in_hand(), Some(&stack(GOLD_AXE, 1)));
+        assert_eq!(inventory.item_in_hand(), None);
+        assert_eq!(inventory.hotbar()[1], axes(1), "the other one is new");
     }
 
     #[test]

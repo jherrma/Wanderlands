@@ -63,8 +63,8 @@ impl ItemStack {
     }
 
     /// The most items of this kind and state one slot holds: the stack limit, or one for a kind
-    /// that does not stack, such as a bucket of water (`game-mechanics/MISC.md`, Stacking and
-    /// inventory), and for a worn tool or sword.
+    /// that does not stack, such as a bucket of water, a tool or a sword
+    /// (`game-mechanics/MISC.md`, Stacking and inventory), and for every worn item.
     pub fn limit(&self) -> u32 {
         if self.wear > 0 {
             return 1;
@@ -74,10 +74,9 @@ impl ItemStack {
 
     /// Whether these items and `other` join into one stack: items of the
     /// same kind and the same state (`specification/ITEMS.md`, Inventory and
-    /// stacking). A worn tool or sword joins no other item
-    /// (`specification/TOOLS-AND-WEAPONS.md`, Wear).
+    /// stacking). An item that does not stack joins no other.
     pub fn stacks_with(&self, other: &ItemStack) -> bool {
-        self.id == other.id && self.states == other.states && self.wear == 0 && other.wear == 0
+        self.id == other.id && self.states == other.states && self.limit() > 1 && other.limit() > 1
     }
 }
 
@@ -119,15 +118,25 @@ mod tests {
         assert_eq!(planks("pine", 10).of_count(4), planks("pine", 4));
     }
 
-    // specification/TOOLS-AND-WEAPONS.md, Wear: a worn tool or sword never
-    // stacks with another item, neither a new one nor one worn as much.
+    // specification/ITEMS.md, Inventory and stacking: the tools and the swords
+    // never stack, neither new nor worn ones.
     #[test]
-    fn a_worn_tool_stacks_with_no_other() {
-        let new = ItemStack::new("wanderlands:item:iron_pickaxe", 1);
-        let worn = new.clone().with_wear(5);
-        assert!(new.stacks_with(&new), "new ones stack like every item");
-        assert!(!worn.stacks_with(&new));
-        assert!(!new.stacks_with(&worn));
-        assert!(!worn.stacks_with(&worn));
+    fn a_tool_or_sword_stacks_with_no_other() {
+        for kind in [
+            "wood_hoe",
+            "stone_axe",
+            "iron_pickaxe",
+            "gold_shovel",
+            "diamond_sword",
+            "scissors",
+            "fishing_rod",
+        ] {
+            let new = ItemStack::new(&format!("wanderlands:item:{kind}"), 1);
+            let worn = new.clone().with_wear(5);
+            assert_eq!(new.limit(), 1, "{kind}");
+            assert!(!new.stacks_with(&new), "{kind}, both new");
+            assert!(!new.stacks_with(&worn), "{kind}, one worn");
+            assert!(!worn.stacks_with(&worn), "{kind}, both worn");
+        }
     }
 }

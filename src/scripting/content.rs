@@ -49,7 +49,7 @@ pub struct ItemDef {
     /// Which tool the item is, if it is one.
     pub tool: Option<Tool>,
     /// Whether items of this kind join into stacks; a kind that does not stack takes a slot for
-    /// each item (`game-mechanics/MISC.md`, Stacking and inventory).
+    /// each item (`game-mechanics/MISC.md`, Stacking and inventory). No tool or sword stacks.
     pub stacks: bool,
     /// The item this one becomes when a recipe that says so uses it up, such as the empty bucket
     /// of a bucket of water (`specification/RECIPES.md`, Food).
@@ -228,7 +228,8 @@ fn parse_item(table: &Table) -> mlua::Result<ItemDef> {
     Ok(ItemDef {
         id,
         tool,
-        stacks: optional_bool(table, "stacks", true)?,
+        // A tool or sword never stacks, whatever its script says.
+        stacks: optional_bool(table, "stacks", true)? && tool.is_none(),
         emptied: optional_string(table, "emptied")?
             .map(|emptied| valid_id(&emptied, "emptied"))
             .transpose()?,
