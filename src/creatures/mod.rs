@@ -10,11 +10,13 @@
 //! [`ways::Goal`]; a hostile creature that is after a player gets one
 //! ([`hunting`]), and all others stand still.
 //!
-//! Not here yet: creatures do not wander, push each other or the player aside,
-//! strike, breed and are not tamed. A creature of the land in water sinks
+//! Creatures and the player push each other aside where they meet ([`apart`]).
+//!
+//! Not here yet: creatures do not wander, strike, breed and are not tamed. A creature of the land in water sinks
 //! instead of swimming (issue #239), so one in deep water drowns. Fire and
 //! lava hurt none yet (issue #1113).
 
+mod apart;
 pub mod appearing;
 pub mod body;
 pub mod draws;
@@ -139,6 +141,14 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     summon::summon::<W>,
                 )
                     .chain()
+                    .run_if(playing)
+                    .run_if(resource_exists::<W>),
+            )
+            .add_systems(
+                FixedUpdate,
+                apart::keep_apart::<W>
+                    .after(move_bodies::<W>)
+                    .after(crate::player::PlayerMoves)
                     .run_if(playing)
                     .run_if(resource_exists::<W>),
             )
@@ -436,6 +446,18 @@ pub(crate) mod tests {
     /// A test app in play in `meadow` on `difficulty`, at noon, one tick for
     /// each update.
     pub(super) fn app_in(meadow: Meadow, difficulty: Difficulty) -> App {
+        app_with(meadow, difficulty, |app| {
+            app.add_plugins(crate::combat::damage::DamagePlugin);
+        })
+    }
+
+    /// [`app_in`] with what `more` adds before play starts, which the short
+    /// protection after damage has to be part of.
+    pub(super) fn app_with(
+        meadow: Meadow,
+        difficulty: Difficulty,
+        more: impl FnOnce(&mut App),
+    ) -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
@@ -454,11 +476,8 @@ pub(crate) mod tests {
                 difficulty,
                 time_of_day: 0,
             })
-            .add_plugins((
-                crate::combat::damage::DamagePlugin,
-                CreaturesPlugin,
-                CreatureLifePlugin::<Meadow>::default(),
-            ));
+            .add_plugins((CreaturesPlugin, CreatureLifePlugin::<Meadow>::default()));
+        more(&mut app);
         app.update();
         app.world_mut()
             .resource_mut::<NextState<AppState>>()

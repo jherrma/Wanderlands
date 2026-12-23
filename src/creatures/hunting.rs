@@ -18,6 +18,7 @@ use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 
+use super::apart::Room;
 use super::body::{CreatureBody, Steering, yaw_along};
 use super::ground::CreatureWorld;
 use super::health::Living;
@@ -116,8 +117,13 @@ pub(super) fn hunt<W: CreatureWorld>(
                 face: towards(body.feet, player.feet),
                 at_once: false,
             };
-            // Near enough that the two touch.
-            let within = (body.form.width + WIDTH) / 2.0;
+            // Near enough that the two touch: it does not go on to push the
+            // player away.
+            let within = if Room::of_creature(body).touches(&Room::of_player(player)) {
+                f32::INFINITY
+            } else {
+                (body.form.width + WIDTH) / 2.0
+            };
             let goal = next.goal(hunter, within);
             commands.entity(entity).insert((next, goal));
         } else if let Some(hit) = hits.iter().find(|hit| hit.creature == entity) {
