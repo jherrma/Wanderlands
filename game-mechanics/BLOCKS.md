@@ -42,7 +42,7 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The descriptor of each i
 | Iron ore | `wanderlands:block:iron_ore` | none | open |
 | Gold ore | `wanderlands:block:gold_ore` | none | open |
 | Diamond ore | `wanderlands:block:diamond_ore` | none | open |
-| Log (oak wood, birch wood, beech wood, pine wood) | `wanderlands:block:log` | tree type: oak, birch, beech or pine; orientation: upright, along x or along z ([Blocks: log orientation](#blocks-log-orientation)); grown: yes or no | id open; one kind with a tree-type state: operator; orientation state: open |
+| Log (oak log, birch log, beech log, pine log) | `wanderlands:block:log` | tree type: oak, birch, beech or pine; orientation: upright, along x or along z ([Blocks: log orientation](#blocks-log-orientation)); grown: yes or no | id open; one kind with a tree-type state: operator; orientation state: open |
 | Leaves (oak leaves, birch leaves, beech leaves, pine needles) | `wanderlands:block:leaves` | tree type | id open; one kind with a tree-type state: operator |
 | Sapling | `wanderlands:block:sapling` | tree type | id open; one kind with a tree-type state: operator |
 | Planks | `wanderlands:block:planks` | tree type | id open; one kind with a tree-type state: operator |

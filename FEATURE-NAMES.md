@@ -25,8 +25,8 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - iron ore
 - gold ore
 - diamond ore
-- log (a description of the trunk block of a tree, not a name shown to the player; the player sees it as oak wood, birch wood, beech wood or pine wood)
-- oak wood, oak planks
+- log (the trunk block of a tree; the player sees it as oak log, birch log, beech log or pine log)
+- oak log, oak planks
 - leaves (a description of the leaf blocks of every tree type; the player sees them named for their tree)
 - oak leaves
 - oak sapling (saplings are named for their tree: oak sapling, birch sapling, beech sapling, pine sapling)
@@ -34,9 +34,9 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - oak (a description of the tree type, not a name shown to the player; trees have no shown names)
 - tree type (a description of the four MVP kinds of tree, not a name shown to the player)
 - birch, beech, pine (plain words for real trees, used as descriptions of the MVP tree types besides the oak, not as names shown for the trees; origin: reference for having several tree types, each with its own wood)
-- birch wood, birch planks, birch leaves, birch sapling
-- beech wood, beech planks, beech leaves, beech sapling
-- pine wood, pine planks, pine needles (the pine's leaves), pine sapling
+- birch log, birch planks, birch leaves, birch sapling
+- beech log, beech planks, beech leaves, beech sapling
+- pine log, pine planks, pine needles (the pine's leaves), pine sapling
 - plains, forest, desert, ocean, mountains, conifer forest (plain words; descriptions of the six MVP biomes; the mountains have snow on their tops, the conifer forest is a forest of pines; origin: reference)
 - oasis (plain word; a small pool of water ringed by grass in the desert; origin: original)
 - snow (plain word; a layer of snow lying on top of a block, one to eight layers thick; origin: reference)
