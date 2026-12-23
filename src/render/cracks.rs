@@ -383,9 +383,9 @@ mod tests {
     #[test]
     fn the_cracks_lie_on_the_faces_of_a_door_and_of_thin_snow() {
         // game-mechanics/BREAKING-TIMES.md, Break progress: the crack is drawn
-        // over the block. A door is a thin panel and snow as high as its
-        // layers (game-mechanics/BLOCKS.md, Blocks: shapes), so the cracks lie
-        // there, not around the whole square.
+        // over the block. A door is a thin panel (game-mechanics/BLOCKS.md,
+        // Blocks: shapes) and snow as high as its layers (Blocks: snow), so the
+        // cracks lie there, not around the whole square.
         let mut world = MadeWorld::new(WorldSeed::chosen(1));
         world.make_chunk(IVec2::ZERO);
         let at = IVec3::new(8, 200, 8);
