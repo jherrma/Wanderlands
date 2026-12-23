@@ -27,6 +27,7 @@ use super::{Creature, is_hostile};
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::push_back::pushed_back;
 use crate::modes::GameMode;
+use crate::player::ground::Collision;
 use crate::player::movement::{Body, WIDTH};
 use crate::save::OpenWorld;
 use crate::sound::creatures::{CreatureEvent, CreatureSound};
@@ -55,6 +56,17 @@ impl Striking {
     pub(crate) fn begun(ticks: u32) -> Self {
         Self { ticks }
     }
+}
+
+/// Whether the creature of `body` is near enough to strike that of `other`, with
+/// no block between them.
+pub(super) fn reaches(
+    body: &CreatureBody,
+    other: &CreatureBody,
+    collision: impl Fn(IVec3) -> Collision,
+) -> bool {
+    body.hit_box().distance_to(other.creature_box()) <= REACH
+        && !is_creature_behind_a_block(body, other, collision)
 }
 
 /// What striking reads and changes of a creature.
@@ -120,10 +132,10 @@ pub(super) fn strike<W: CreatureWorld>(
         };
         let hit_box = body.hit_box();
         let prey = match foe {
-            Some(Foe::Creature(foe)) => foes.get(foe).ok().filter(|other| {
-                hit_box.distance_to(other.creature_box()) <= REACH
-                    && !is_creature_behind_a_block(body, other, collision)
-            }),
+            Some(Foe::Creature(foe)) => foes
+                .get(foe)
+                .ok()
+                .filter(|other| reaches(body, other, collision)),
             _ => None,
         };
         // The nearest player alive in reach.
