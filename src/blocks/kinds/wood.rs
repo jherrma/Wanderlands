@@ -87,10 +87,10 @@ impl WoodBlock {
     /// The name the player sees (English).
     pub fn name(self) -> &'static str {
         match (self.kind, self.tree) {
-            (WoodKind::Log, TreeType::Oak) => "oak wood",
-            (WoodKind::Log, TreeType::Birch) => "birch wood",
-            (WoodKind::Log, TreeType::Beech) => "beech wood",
-            (WoodKind::Log, TreeType::Pine) => "pine wood",
+            (WoodKind::Log, TreeType::Oak) => "oak log",
+            (WoodKind::Log, TreeType::Birch) => "birch log",
+            (WoodKind::Log, TreeType::Beech) => "beech log",
+            (WoodKind::Log, TreeType::Pine) => "pine log",
             (WoodKind::Planks, TreeType::Oak) => "oak planks",
             (WoodKind::Planks, TreeType::Birch) => "birch planks",
             (WoodKind::Planks, TreeType::Beech) => "beech planks",
@@ -308,10 +308,10 @@ mod tests {
     fn the_player_sees_the_names_of_the_spec() {
         // specification/BLOCKS.md, Trees: Names.
         let expected = [
-            (WoodKind::Log, TreeType::Oak, "oak wood"),
-            (WoodKind::Log, TreeType::Birch, "birch wood"),
-            (WoodKind::Log, TreeType::Beech, "beech wood"),
-            (WoodKind::Log, TreeType::Pine, "pine wood"),
+            (WoodKind::Log, TreeType::Oak, "oak log"),
+            (WoodKind::Log, TreeType::Birch, "birch log"),
+            (WoodKind::Log, TreeType::Beech, "beech log"),
+            (WoodKind::Log, TreeType::Pine, "pine log"),
             (WoodKind::Planks, TreeType::Oak, "oak planks"),
             (WoodKind::Planks, TreeType::Birch, "birch planks"),
             (WoodKind::Planks, TreeType::Beech, "beech planks"),
