@@ -337,6 +337,34 @@ None yet.
 
 3D models (lane MDL).
 
+### Made by us
+
+| Asset | Author | Licence | Notes |
+|---|---|---|---|
+| `assets/models/creatures/archer.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the archer with its bow, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/cackler.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the cackler with its powder keg, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/chicken.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the chicken, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/chicken_young.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the young chicken, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/cow.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the cow, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/cow_young.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the young cow, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/fish.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the fish, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/fish_young.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the young fish, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/gloomer.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the gloomer, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/horse.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the horse, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/horse_saddled.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the tamed horse with a saddle, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/horse_tamed.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the tamed horse, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/horse_young.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the young horse, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/murkling.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the murkling, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/pig.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the pig, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/pig_young.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the young pig, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/sheep.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the sheep, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/sheep_shorn.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the sheep without its wool, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/sheep_young.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the young sheep, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/wolf.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the wolf, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+| `assets/models/creatures/wolf_tamed.glb` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: the tamed wolf, a model of boxes with its texture, written in code by our own script `assets-src/creatures/make_creature_models.py` from `assets-src/creatures/creature_art.py` (Python standard library only). |
+
+### From others
+
 None yet.
 
 ## Animations

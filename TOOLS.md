@@ -23,10 +23,11 @@ to 22.
 | The two scenes behind the main menu | Our own script (Python 3, standard library only) and FigCraft | plain rectangles in `assets-src/scenes/make_scenes.py` | PNG, 2560 by 1440, 8 bit, sRGB | `python3 assets-src/scenes/make_scenes.py`; see `## Main menu scenes` |
 | Logos, menu art and other vector art | VectorCraft | `.vectorcraft` (JSON) or SVG | SVG master, PNG at fixed sizes | `vectorcraft-cli run --in … --export …`, or `mcp` with automation roots |
 | Materials (PBR sets for blocks or entities) | MaterialCraft | `.sbs` or `.mcraft` | PNG base colour, normal, roughness, metallic, height, AO | `materialcraft-cli export <file> <dir> --format png` |
-| Textures for mobs (UV painting) | TextureCraft | GLB from Blender, `.mcmat` from MaterialCraft | PNG texture set, optional textured GLB | `texturecraft-cli` CLI or MCP |
+| Creature models with their textures | Our own script (Python 3, standard library only) | boxes and their pixel pictures in `assets-src/creatures/creature_art.py`, tones from `block_art.py` | GLB (glTF 2.0 binary) with the texture inside | `python3 assets-src/creatures/make_creature_models.py`; see `## Creature models` |
+| Textures painted on a model | TextureCraft | GLB from Blender, `.mcmat` from MaterialCraft | PNG texture set, optional textured GLB | `texturecraft-cli` CLI or MCP |
 | Sound effects | SoundCraft | WAV/FLAC/MP3/OGG recordings we made, built-in synths | WAV, then OGG through FFmpeg (see the OGG row below) | `soundcraft-cli run … --bounce out.wav`, or `soundcraft-cli mcp` |
 | Music | SoundCraft | MIDI we wrote, built-in instruments | WAV | `soundcraft-cli` as above |
-| 3D models for mobs and items | Blender | `.blend` | GLB (glTF 2.0 binary) | `blender -b file.blend --python export.py` (see Blender) |
+| Other 3D models, such as items | Blender | `.blend` | GLB (glTF 2.0 binary) | `blender -b file.blend --python export.py` (see Blender) |
 | Fonts | Inter (OFL-1.1) for the interface, Liberation Mono (OFL-1.1) for the debug overlay; Ark Pixel Font kept in the repository for now; English only for now, Noto Sans fallbacks only for later languages | TTF/OTF from the font's release | TTF/OTF in `assets/fonts/<name>/` with `OFL.txt` | Not a tool job: see `## Fonts` |
 | Mockups | FigCraft, Blender | our own scripts | pictures for the operator to approve, kept in the git-ignored `plan/`, never committed | no mockups go into the repository |
 | Pixel art (16 to 64 px textures and icons) | Pixelorama (people), PhotoCraft (agents) | `.pxo` (Pixelorama) or `.pcraft` (PhotoCraft) in `assets-src/` | PNG at real size, 8 bit, sRGB | `photocraft-cli` / `mcp --headless`; Pixelorama CLI for export only. See `## Pixel-art editor` |
@@ -52,6 +53,20 @@ to 22.
   Interface: icons). Run it again after a change to `block_art.py`. The PNG files are never edited by
   hand.
 - The plain status, equipment, button and key icons are white, for the interface to paint in its own colour.
+
+## Creature models
+
+- **Source:** `assets-src/creatures/creature_art.py` holds every creature as a list of boxes, the
+  picture on each face, and the parts that move with their joints. It takes the tones of the blocks
+  from `block_art.py`.
+- **Rebuild:** `python3 assets-src/creatures/make_creature_models.py` writes
+  `assets/models/creatures/<look>.glb`, one file for each look (a kind, its young form, and states
+  such as `sheep_shorn`). The files are never edited by hand, and the same source gives the same files.
+- **Conventions:** 1 unit is 1 block; y is up and the creature faces -z; the origin is on the ground in
+  the middle of the creature's length and width. Each part is a node at its joint, with no turn and no
+  scale at rest; `left` and `right` are the creature's own. A creature has the height of
+  `game-mechanics/CREATURES.md`, Creatures: sizes, so its pixels are up to an eighth larger or 4 %
+  smaller than those of a block. The texture is read without smoothing. The files hold no animation, light or camera.
 
 ## Main menu scenes
 
@@ -176,7 +191,8 @@ python3 -m venv .venv
 
 ## Blender
 
-- **For:** modelling, UV-unwrapping, rigging and animating mobs, items and props; exporting GLB.
+- **For:** modelling, UV-unwrapping, rigging and animating items and props; exporting GLB. The
+  creatures are made by our own script (see `## Creature models`).
 - **Website:** https://www.blender.org.
 - **Licence:** GPL-2.0-or-later. That licence governs Blender's code, not what we make with it.
   The manual says: "The GPL only applies to the Blender application and not the artwork you
@@ -199,7 +215,7 @@ python3 -m venv .venv
   https://docs.blender.org/api/current/bpy.ops.export_scene.html. No MCP server is part of
   Blender; third-party Blender MCP add-ons MUST NOT be used unless a change to this file, approved by the
   operator, allows them (`AGENTS.md` rule 24).
-- **Our layout:** `assets/models/mobs/<mob>.glb`, `assets/models/items/<item>.glb`; textures
+- **Our layout:** `assets/models/items/<item>.glb` (creatures: `## Creature models`); textures
   from TextureCraft go beside them or are embedded in the GLB, not both.
 - **Limits:** argument order matters (they run in order); with `-b` the audio device is off.
 
