@@ -47,6 +47,12 @@ An item that a block comes to fill is moved out of it (`specification/ITEMS.md`,
 
 The times are not powers of two, because the operator chose them.
 
+### Items in water
+
+- An item in water rises to the surface at 1.39 blocks per second and floats there. Status: open, starting value.
+- Flowing water carries an item along its flow at 1.39 blocks per second, whatever its level, as it pushes the player. Status: operator.
+- Water that falls straight down carries an item down at the same speed. Status: operator.
+
 ## Trees: leaves and saplings
 
 Leaves (`specification/BLOCKS.md`, Trees). Times are in ticks ([Breaking times](BREAKING-TIMES.md), Time).

@@ -50,6 +50,7 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 - The player can run in water, as on land (`CONTROLS.md`): running in water is faster than swimming. How fast is data in `game-mechanics/PLAYER.md` (Player: swimming).
 - In creative mode, a flying player who enters water keeps flying (`GAME-MODES.md`).
 - Flowing water pushes the player, and items lying in it, in the direction it flows.
+- An item in water floats: it rises to the surface and stays there. Falling water carries it down instead.
 - At the edge of water, the player can climb out onto a block one step above the water by holding space while moving against it (`CONTROLS.md`, Movement).
 - Water ends a fall: a player who is in water falls no further, so a fall that ends in water does no damage, and a player who swims up and sinks back down takes none either. The fall counts again from the moment the player leaves the water.
 - Under water the player's view is tinted and does not reach as far as in the open. What counts is the player's eyes, not their feet: the view changes when the eyes go under the surface and goes back to the open view as soon as they come out.
