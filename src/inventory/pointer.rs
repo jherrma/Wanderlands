@@ -171,12 +171,22 @@ pub fn pick_item(item: &ItemStack, held: &mut Option<ItemStack>, full: bool) {
 }
 
 /// A click of `button` on a slot that holds `slot`, with `held` on the
-/// pointer.
+/// pointer. A slot above its limit, such as a stack of tools an older save
+/// left there ([`super::spread`]), gives an empty pointer as many as one slot
+/// may hold, and does not swap.
 pub(crate) fn click_slot(
     slot: &mut Option<ItemStack>,
     held: &mut Option<ItemStack>,
     button: MouseButton,
 ) {
+    if let Some(lying) = slot.as_mut().filter(|lying| lying.count > lying.limit()) {
+        if held.is_none() && matches!(button, MouseButton::Left | MouseButton::Right) {
+            let taken = lying.of_count(lying.limit());
+            lying.count -= taken.count;
+            *held = Some(taken);
+        }
+        return;
+    }
     match button {
         MouseButton::Left => match (slot.as_mut(), held.as_mut()) {
             // Taking a whole stack, putting a whole stack into an empty
@@ -236,6 +246,7 @@ mod tests {
 
     const DIRT: &str = "wanderlands:item:dirt";
     const SAND: &str = "wanderlands:item:sand";
+    const AXE: &str = "wanderlands:item:iron_axe";
     const LEFT: MouseButton = MouseButton::Left;
     const RIGHT: MouseButton = MouseButton::Right;
 
@@ -354,6 +365,36 @@ mod tests {
     }
 
     #[test]
+    fn a_tool_placed_on_a_tool_of_its_kind_does_not_join_it() {
+        // specification/ITEMS.md, Inventory and stacking.
+        for button in [LEFT, RIGHT] {
+            assert_eq!(
+                after(stack(AXE, 1), stack(AXE, 1), button),
+                (stack(AXE, 1), stack(AXE, 1)),
+                "{button:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_stack_of_tools_of_an_older_save_comes_apart_on_the_pointer() {
+        // specification/ITEMS.md, Inventory and stacking: tools never stack,
+        // the pointer included.
+        for button in [LEFT, RIGHT] {
+            assert_eq!(
+                after(stack(AXE, 5), None, button),
+                (stack(AXE, 4), stack(AXE, 1)),
+                "{button:?}"
+            );
+            assert_eq!(
+                after(stack(AXE, 5), stack(DIRT, 3), button),
+                (stack(AXE, 5), stack(DIRT, 3)),
+                "the stack does not go onto the pointer, {button:?}"
+            );
+        }
+    }
+
+    #[test]
     fn picking_an_item_puts_it_on_the_pointer_and_replaces_another() {
         // specification/ITEMS.md, The item list; game-mechanics/MISC.md,
         // Stacking and inventory: 64 to a stack, one bucket of water to a slot.
@@ -373,6 +414,8 @@ mod tests {
                 planks("birch", 1),
             ),
             (None, stack(water, 1), true, stack(water, 1)),
+            (None, stack(AXE, 1), true, stack(AXE, 1)),
+            (stack(AXE, 1), stack(AXE, 1), false, stack(AXE, 1)),
         ] {
             let mut held = carried.clone();
             if let Some(item) = &item {
