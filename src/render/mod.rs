@@ -13,6 +13,7 @@ pub mod dropped;
 pub mod falling;
 pub mod flat_world;
 pub mod graphics;
+mod held_light;
 mod loose_light;
 mod merge;
 pub mod resolution;

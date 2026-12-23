@@ -37,6 +37,10 @@ use bevy::{
     shader::ShaderRef,
 };
 
+use super::chunk_light::Lit;
+use super::flat_world::pack_light;
+use super::held_light::{self, HELD_LIGHT};
+
 /// How much light of each kind reaches a face, for the lighting steps of
 /// blocks and of water: a part of a fragment shader of the engine's shader
 /// language, which stands between their imports and their own code.
@@ -122,6 +126,63 @@ fn lit_by(input: PbrInput, sky: vec3<f32>, light: vec2<f32>) -> vec3<f32> {
     let from_blocks = daylight_on(input, light.x) * BLOCK_LIGHT_COLOUR;
     let lit = max(sky * share_of_open_sky(light.y), from_blocks);
     return max(lit, daylight_on(input, DARKEST));
+}
+"#;
+
+/// The light of a torch in the player's hand on a face (`super::held_light`),
+/// for the lighting steps of the drawn land: those of blocks and of water. A
+/// creature gets it with the light of its place.
+const LIGHT_IN_HAND_SOURCE: &str = r#"
+// For each block around the player the light level on its faces, four bits for
+// each direction, and in the last layer the block the first texel stands for
+// and whether there is any light.
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var light_in_hand: texture_3d<u32>;
+
+// How many blocks it holds along each axis.
+const HAND_SIDE: i32 = {HAND_SIDE};
+
+// How bright one light level from a block shows, as a share of full daylight.
+const LEVEL_SHARE: f32 = {LEVEL_SHARE};
+
+// How far from a face, in blocks, its block is looked up: the face may lie
+// just outside it.
+const INTO_BLOCK: f32 = 0.03;
+
+fn head_of_light_in_hand(x: i32) -> i32 {
+    return bitcast<i32>(textureLoad(light_in_hand, vec3<i32>(x, 0, HAND_SIDE), 0).r);
+}
+
+// The light from the torch in the player's hand that reaches a face, as a
+// share of full daylight.
+fn light_from_hand(in: VertexOutput) -> f32 {
+    if (head_of_light_in_hand(3) == 0) {
+        return 0.0;
+    }
+    let first = vec3<i32>(head_of_light_in_hand(0), head_of_light_in_hand(1), head_of_light_in_hand(2));
+    let normal = in.world_normal;
+    let at = vec3<i32>(floor(in.world_position.xyz - normal * INTO_BLOCK)) - first;
+    if (any(at < vec3<i32>(0)) || any(at >= vec3<i32>(HAND_SIDE))) {
+        return 0.0;
+    }
+    let size = abs(normal);
+    var side = select(4u, 5u, normal.z < 0.0);
+    if (size.x > size.y && size.x > size.z) {
+        side = select(0u, 1u, normal.x < 0.0);
+    } else if (size.y > size.z) {
+        side = select(2u, 3u, normal.y < 0.0);
+    }
+    let levels = textureLoad(light_in_hand, at, 0).r;
+    return f32((levels >> (4u * side)) & 15u) * LEVEL_SHARE;
+}
+
+// The light that reaches a face of the land, with that of the torch in the
+// player's hand. A block that belongs to no chunk has it in its own light.
+fn light_on_land(in: VertexOutput) -> vec2<f32> {
+    let light = light_reaching(in);
+    if (get_tag(in.instance_index) != 0u) {
+        return light;
+    }
+    return vec2<f32>(max(light.x, light_from_hand(in)), light.y);
 }
 "#;
 
@@ -224,7 +285,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     );
     let sky = block_light(input);
     // The light of the sky is never brighter than full daylight.
-    let lit = lit_by(input, min(sky.rgb, daylight_on(input, 1.0)), light_reaching(in));
+    let lit = lit_by(input, min(sky.rgb, daylight_on(input, 1.0)), light_on_land(in));
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(input, vec4<f32>(lit, sky.a));
     return out;
@@ -267,6 +328,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 /// [`LIGHT_REACHING_SOURCE`].
 const WATER_LIGHT_IMPORTS: &str = r#"
 import bevy_pbr::render::pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing};
+import bevy_pbr::render::pbr_types::STANDARD_MATERIAL_FLAGS_DOUBLE_SIDED_BIT;
 "#;
 
 /// The lighting step of water, a fragment shader: the engine's own lighting,
@@ -300,7 +362,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let sheen = apply_pbr_lighting(black).rgb;
     let scattered = min(open.rgb - sheen, daylight_on(input, 1.0));
     let sky = scattered + max(sheen - sheen_beyond_noon(input), vec3<f32>(0.0));
-    let lit = lit_by(input, sky, light_reaching(in));
+    // Only the surface is drawn for one side alone (`super::flat_world`,
+    // `block_material`). From below too it shows the light above the water,
+    // so a torch in hand is looked up for it as from above.
+    var seen = in;
+    if ((input.material.flags & STANDARD_MATERIAL_FLAGS_DOUBLE_SIDED_BIT) == 0u) {
+        seen.world_normal = abs(in.world_normal);
+    }
+    let lit = lit_by(input, sky, light_on_land(seen));
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(input, vec4<f32>(lit, open.a));
     return out;
@@ -334,6 +403,32 @@ fn lighting_step(imports: &str, own: &str) -> String {
             "{RIM_TEXELS}",
             &format!("{:?}", super::steady_shadows::RIM_TEXELS as f32),
         )
+        .replace("{HAND_SIDE}", &held_light::SIDE.to_string())
+        .replace("{LEVEL_SHARE}", &format!("{:?}", level_share()))
+}
+
+/// The three lighting steps, each whole.
+struct Steps {
+    block: String,
+    creature: String,
+    water: String,
+}
+
+fn steps() -> Steps {
+    let faces = |own: &str| [BLOCK_LIGHT_SOURCE, own].concat();
+    let land = |own: &str| [LIGHT_IN_HAND_SOURCE, own].concat();
+    Steps {
+        block: lighting_step(BLOCK_LIGHT_IMPORTS, &land(&faces(BLOCK_FACE_SOURCE))),
+        creature: lighting_step(BLOCK_LIGHT_IMPORTS, &faces(CREATURE_FACE_SOURCE)),
+        water: lighting_step(WATER_LIGHT_IMPORTS, &land(WATER_LIGHT_SOURCE)),
+    }
+}
+
+/// How bright one light level from a block shows, as a share of full daylight,
+/// as [`pack_light`] gives it to the corners of a face.
+fn level_share() -> f32 {
+    let [one, _] = pack_light(Lit { blocks: 1, lost: 0 });
+    f32::from(one) / f32::from(u16::MAX)
 }
 
 /// The handle the lighting step of blocks is kept under.
@@ -363,8 +458,18 @@ pub fn block_light_shader() -> ShaderRef {
 /// The look of solid blocks near the camera of play: the block material,
 /// lit by the lighting step of blocks, and laid into the depth pass (issue
 /// #720).
-#[derive(Asset, AsBindGroup, TypePath, Debug, Clone, Default)]
-pub struct BlockLight {}
+#[derive(Asset, AsBindGroup, TypePath, Debug, Clone)]
+pub struct BlockLight {
+    /// The light of the torch in the player's hand (`super::held_light`).
+    #[texture(100, sample_type = "u_int", dimension = "3d")]
+    held: Handle<Image>,
+}
+
+impl Default for BlockLight {
+    fn default() -> Self {
+        Self { held: HELD_LIGHT }
+    }
+}
 
 impl MaterialExtension for BlockLight {
     fn fragment_shader() -> ShaderRef {
@@ -389,8 +494,18 @@ impl MaterialExtension for CreatureLight {
 pub type CreatureMaterial = ExtendedMaterial<StandardMaterial, CreatureLight>;
 
 /// The look of water: the engine's, as bright as light reaches it.
-#[derive(Asset, AsBindGroup, TypePath, Debug, Clone, Default)]
-pub struct WaterLight {}
+#[derive(Asset, AsBindGroup, TypePath, Debug, Clone)]
+pub struct WaterLight {
+    /// The light of the torch in the player's hand (`super::held_light`).
+    #[texture(100, sample_type = "u_int", dimension = "3d")]
+    held: Handle<Image>,
+}
+
+impl Default for WaterLight {
+    fn default() -> Self {
+        Self { held: HELD_LIGHT }
+    }
+}
 
 impl MaterialExtension for WaterLight {
     fn fragment_shader() -> ShaderRef {
@@ -410,10 +525,11 @@ pub struct BlockLightPlugin;
 impl Plugin for BlockLightPlugin {
     fn build(&self, app: &mut App) {
         if let Some(mut shaders) = app.world_mut().get_resource_mut::<Assets<Shader>>() {
-            let faces = |own: &str| [BLOCK_LIGHT_SOURCE, own].concat();
-            let block = lighting_step(BLOCK_LIGHT_IMPORTS, &faces(BLOCK_FACE_SOURCE));
-            let creature = lighting_step(BLOCK_LIGHT_IMPORTS, &faces(CREATURE_FACE_SOURCE));
-            let water = lighting_step(WATER_LIGHT_IMPORTS, WATER_LIGHT_SOURCE);
+            let Steps {
+                block,
+                creature,
+                water,
+            } = steps();
             for (handle, source, path) in [
                 (BLOCK_LIGHT, block, BLOCK_LIGHT_PATH),
                 (CREATURE_LIGHT, creature, CREATURE_LIGHT_PATH),
@@ -423,6 +539,12 @@ impl Plugin for BlockLightPlugin {
                     error!("the lighting step {path} could not be kept: {error}");
                 }
             }
+        }
+        // The materials wait for the picture of the light in hand.
+        if let Some(mut images) = app.world_mut().get_resource_mut::<Assets<Image>>()
+            && let Err(error) = images.insert(&HELD_LIGHT, held_light::dark_picture())
+        {
+            error!("the light of a torch in hand could not be kept: {error}");
         }
         app.add_plugins((
             MaterialPlugin::<BlockMaterial>::default(),
@@ -434,7 +556,9 @@ impl Plugin for BlockLightPlugin {
 
 #[cfg(test)]
 mod tests {
+    use super::super::flat_world::unpack_light;
     use super::*;
+    use crate::light::BRIGHTEST;
 
     /// The code of a lighting step out of `imports` and `own`, without its
     /// comments.
@@ -487,7 +611,7 @@ mod tests {
         );
         for wanted in LIGHT_REACHING
             .into_iter()
-            .chain(["lit_by(input, min(sky.rgb, daylight_on(input, 1.0)), light_reaching(in))"])
+            .chain(["lit_by(input, min(sky.rgb, daylight_on(input, 1.0)), light_on_land(in))"])
         {
             assert!(
                 code.contains(wanted),
@@ -517,6 +641,43 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_land_shows_the_light_of_a_torch_in_hand_and_a_creature_has_it_in_its_own() {
+        // specification/PLAYER.md, Light in hand. The lighting steps of blocks
+        // and of water add it to the light the land was drawn with; a creature
+        // is given it with the light of its place (`super::super::loose_light`)
+        // and so is a block that belongs to no chunk, whose tag is not 0. As
+        // above, this checks the lighting steps themselves.
+        let steps = steps();
+        assert!(steps.block.contains("light_on_land(in)"));
+        for wanted in [
+            "if ((input.material.flags & STANDARD_MATERIAL_FLAGS_DOUBLE_SIDED_BIT) == 0u) {",
+            "seen.world_normal = abs(in.world_normal);",
+            "light_on_land(seen)",
+        ] {
+            assert!(steps.water.contains(wanted), "water lacks `{wanted}`");
+        }
+        for land in [&steps.block, &steps.water] {
+            for wanted in [
+                "if (get_tag(in.instance_index) != 0u) {",
+                "max(light.x, light_from_hand(in))",
+                &format!("const HAND_SIDE: i32 = {};", held_light::SIDE),
+            ] {
+                assert!(land.contains(wanted), "a step of the land lacks `{wanted}`");
+            }
+            assert!(!land.contains("{HAND_SIDE}") && !land.contains("{LEVEL_SHARE}"));
+        }
+        assert!(!steps.creature.contains("light_in_hand"));
+        // As bright for each level as the light of a placed torch is.
+        for level in 0..=BRIGHTEST {
+            let placed = unpack_light(pack_light(Lit {
+                blocks: level,
+                lost: 0,
+            }));
+            assert!((f32::from(level) * level_share() - placed).abs() < 1e-6);
+        }
+    }
+
     /// What the lighting steps of blocks and of water do alike.
     const LIGHT_REACHING: [&str; 6] = [
         "var light = unpack2x16unorm(get_tag(in.instance_index));",
@@ -541,7 +702,7 @@ mod tests {
             "min(open.rgb - sheen, daylight_on(input, 1.0));",
             "scattered + max(sheen - sheen_beyond_noon(input), vec3<f32>(0.0));",
             "max(view_bindings::lights.ambient_color.rgb - FULL_SKY_LIGHT, vec3<f32>(0.0));",
-            "lit_by(input, sky, light_reaching(in))",
+            "lit_by(input, sky, light_on_land(seen))",
         ]) {
             assert!(
                 code.contains(wanted),

@@ -93,6 +93,30 @@ fn open_sides(world: &impl DrawnWorld, pos: IVec3) -> [bool; 6] {
     FACES.map(|side| !closes_side(&boxes, side))
 }
 
+/// The places from `low` to `high` of `world` that show the light beside
+/// them ([`shows_light_beside`]), each with the sides it shows it from.
+/// `passes` tells whether light passes through a place.
+fn showing_beside(
+    world: &impl DrawnWorld,
+    low: IVec3,
+    high: IVec3,
+    passes: impl Fn(IVec3) -> bool,
+) -> HashMap<IVec3, [bool; 6]> {
+    let mut showing = HashMap::default();
+    let mut places = (low.y..=high.y).flat_map(|y| {
+        (low.z..=high.z).flat_map(move |z| (low.x..=high.x).map(move |x| IVec3::new(x, y, z)))
+    });
+    world.each_cell(low, high, |cell| {
+        if let Some(pos) = places.next()
+            && cell.see_through
+            && !passes(pos)
+        {
+            showing.insert(pos, open_sides(world, pos));
+        }
+    });
+    showing
+}
+
 /// The six places beside `pos`.
 fn beside(pos: IVec3) -> impl Iterator<Item = IVec3> {
     FACES.iter().map(move |face| pos.saturating_add(*face))
@@ -118,6 +142,12 @@ pub(super) struct Lit {
 }
 
 impl Lit {
+    /// No light at all.
+    pub(super) const DARK: Self = Self {
+        blocks: 0,
+        lost: BRIGHTEST,
+    };
+
     /// The brighter of the two lights, each part for itself.
     pub(super) fn or(self, other: Self) -> Self {
         Self {
@@ -236,27 +266,14 @@ impl ChunkLight {
         } else {
             None
         };
-        let mut shows_beside = HashMap::default();
-        let (low, high) = (min + beyond, max - beyond);
-        let mut kept_places = (low.y..=high.y).flat_map(|y| {
-            (low.z..=high.z).flat_map(move |z| (low.x..=high.x).map(move |x| IVec3::new(x, y, z)))
-        });
-        world.each_cell(low, high, |cell| {
-            let Some(pos) = kept_places.next() else {
-                return;
-            };
-            // As `shows_light_beside`, without asking again what kind of block
-            // it is.
-            let at = pos - min;
-            let read = ((at.y * size.z + at.z) * size.x + at.x) as usize;
-            if cell.see_through && places.get(read).is_some_and(|place| !place.passes) {
-                shows_beside.insert(pos, open_sides(world, pos));
-            }
-        });
         let mut light = Self {
             blocks,
             sky: kept(BlockLight::from_sky(min, size, &places)?),
-            shows_beside,
+            shows_beside: showing_beside(world, min + beyond, max - beyond, |pos| {
+                let at = pos - min;
+                let read = ((at.y * size.z + at.z) * size.x + at.x) as usize;
+                places.get(read).is_none_or(|place| place.passes)
+            }),
             mark: 0,
         };
         // The light from blocks goes on above the box, where only air lies:
@@ -270,6 +287,36 @@ impl ChunkLight {
             }
         }
         Some(light)
+    }
+
+    /// The light that a block giving the light level `level` at `place` of
+    /// `world` would give, on its own: without the light of the blocks there
+    /// and of the sky. `None` where the box around the place would leave the
+    /// range of block coordinates, and below the world's lowest level.
+    pub(super) fn of_one(world: &impl DrawnWorld, place: IVec3, level: u8) -> Option<Self> {
+        let around = IVec3::splat(FACES_AROUND + REACH);
+        let min = place.checked_sub(around)?;
+        let min = min.with_y(min.y.max(world.lowest_level()));
+        let max = place.checked_add(around)?;
+        let size = max - min + IVec3::ONE;
+        let index = |pos: IVec3| {
+            let at = pos - min;
+            usize::try_from((at.y * size.z + at.z) * size.x + at.x).ok()
+        };
+        let mut places = read_places(world, min, max);
+        for place in &mut places {
+            place.gives = 0;
+        }
+        places.get_mut(index(place)?)?.gives = level;
+        Some(Self {
+            blocks: Some(BlockLight::spread(min, size, &places)?),
+            sky: BlockLight::spread(min, IVec3::ZERO, &[])?,
+            shows_beside: showing_beside(world, min, max, |pos| {
+                let read = index(pos).and_then(|index| places.get(index));
+                read.is_none_or(|place| place.passes)
+            }),
+            mark: 0,
+        })
     }
 
     /// The light after the blocks at `places` of `world`, in `chunk` or beside

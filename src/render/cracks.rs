@@ -74,7 +74,7 @@ fn crack_material(texture: Handle<Image>) -> BlockMaterial {
             reflectance: 0.0,
             ..default()
         },
-        extension: BlockLight {},
+        extension: BlockLight::default(),
     }
 }
 

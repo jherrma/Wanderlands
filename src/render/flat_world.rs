@@ -46,6 +46,7 @@ use super::box_faces::box_faces;
 use super::caves::{self, CaveLayer, CavesShown, SkyReach};
 use super::chunk_light::{self, ChunkLight, Lit};
 use super::crossed_faces::{crossed_faces, plant_faces};
+use super::held_light::{self, HELD_LIGHT, HeldLight};
 use super::shading::{
     OPEN_CORNER, Shading, corner_brightness, corner_level, face_brightness, grass_tint, grass_turn,
     quad_order, turned_uvs,
@@ -372,6 +373,7 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
             .init_resource::<DepthPassReach>()
             .init_resource::<LeafGapReach>()
             .init_resource::<CavesShown>()
+            .init_resource::<HeldLight>()
             .insert_resource(DrawnIn::<W> {
                 state: self.state,
                 shaded: self.shaded,
@@ -425,14 +427,20 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
                 )
                     .run_if(in_state(self.state)),
             )
-            // Falling blocks and lying items show the light of the drawn land.
+            // The torch in hand lights what is around the player, and falling
+            // blocks and lying items show the light of the drawn land.
             .add_systems(
                 PostUpdate,
-                super::loose_light::light_loose_blocks::<W>
+                (
+                    held_light::carry_light::<W>,
+                    super::loose_light::light_loose_blocks::<W>,
+                )
+                    .chain()
                     .after(draw_flat_world::<W>)
                     .run_if(resource_exists::<W>)
                     .run_if(in_state(self.state)),
             )
+            .add_systems(OnExit(self.state), held_light::put_out)
             // The fog under water clears with the game's ticks, which stop
             // while the game is paused.
             .add_systems(
@@ -747,7 +755,9 @@ pub(super) fn block_material(
         // depth of the water under it, and is hidden while the eye is under
         // water (`super::underwater`); the one seen from below has the
         // water's own tint. The opacity of the one seen from above is
-        // given by its corners (`surface_colour`), so its own is whole.
+        // given by its corners (`surface_colour`), so its own is whole. The
+        // lighting step of water tells the surface by its one side
+        // (`super::block_light`).
         let (cull_mode, double_sided) = match look.seen {
             Seen::Both => (None, true),
             Seen::Above | Seen::Below => (Some(bevy::render::render_resource::Face::Back), false),
@@ -816,8 +826,18 @@ pub(super) fn block_material(
 /// laying its depth down first would shade it twice. Far solid blocks are
 /// many small faces that cover little of the screen: laying down their
 /// depth costs about what it saves.
-#[derive(Asset, AsBindGroup, TypePath, Debug, Clone, Default)]
-pub struct OutOfDepthPass {}
+#[derive(Asset, AsBindGroup, TypePath, Debug, Clone)]
+pub struct OutOfDepthPass {
+    /// The light of the torch in the player's hand (`super::held_light`).
+    #[texture(100, sample_type = "u_int", dimension = "3d")]
+    held: Handle<Image>,
+}
+
+impl Default for OutOfDepthPass {
+    fn default() -> Self {
+        Self { held: HELD_LIGHT }
+    }
+}
 
 impl MaterialExtension for OutOfDepthPass {
     fn fragment_shader() -> ShaderRef {
@@ -1131,22 +1151,22 @@ impl BlockLooks {
             AlphaMode::Mask(_) => {
                 LookMaterial::CutOut(stores.out_of_depth.add(OutOfDepthMaterial {
                     base,
-                    extension: OutOfDepthPass {},
+                    extension: OutOfDepthPass::default(),
                 }))
             }
             AlphaMode::Opaque if base.base_color_texture.is_some() => LookMaterial::Solid {
                 far: stores.out_of_depth.add(OutOfDepthMaterial {
                     base: base.clone(),
-                    extension: OutOfDepthPass {},
+                    extension: OutOfDepthPass::default(),
                 }),
                 near: stores.blocks.add(BlockMaterial {
                     base,
-                    extension: BlockLight {},
+                    extension: BlockLight::default(),
                 }),
             },
             _ if look.id == WATER_ID => LookMaterial::Water(stores.water.add(WaterMaterial {
                 base,
-                extension: WaterLight {},
+                extension: WaterLight::default(),
             })),
             _ => LookMaterial::Whole(stores.materials.add(base)),
         };

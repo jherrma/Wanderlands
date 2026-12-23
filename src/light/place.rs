@@ -87,6 +87,19 @@ impl PlaceLight {
     }
 }
 
+/// The place whose light a player whose feet are at `feet` stands in: the
+/// block the feet are in, or the one above it where light neither passes nor
+/// comes from there, as in stairs.
+pub fn standing_place(world: &impl DrawnWorld, feet: Vec3) -> IVec3 {
+    let block = feet.floor().as_ivec3();
+    let place = block_at(world, block);
+    if place.passes || place.gives > 0 {
+        block
+    } else {
+        block.saturating_add(IVec3::Y)
+    }
+}
+
 /// What working out light needs of every block of the box of `world` from
 /// `min` to `max`, both included, x fastest, then z, then y.
 pub fn read_places(world: &impl DrawnWorld, min: IVec3, max: IVec3) -> Vec<LightPlace> {
