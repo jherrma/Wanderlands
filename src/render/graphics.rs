@@ -45,12 +45,11 @@ pub struct ShadowLook {
 }
 
 /// The shadows of the steps of the ladder. High is the shadows the game
-/// drew before the ladder. Placeholder numbers: no spec sets them (issue
-/// #647).
+/// drew before the ladder (`game-mechanics/LIGHT.md`, Shadow quality).
 const LOW_SHADOWS: ShadowLook = ShadowLook {
     map_size: 1024,
     cascades: 1,
-    filtering: ShadowFilteringMethod::Hardware2x2,
+    filtering: ShadowFilteringMethod::Gaussian,
     distance: 48.0,
     sharp_distance: 12.0,
 };
@@ -267,6 +266,21 @@ mod tests {
                     || higher.distance > lower.distance,
                 "{pair:?}"
             );
+        }
+    }
+
+    #[test]
+    fn every_shadow_step_gives_the_camera_soft_edges() {
+        // game-mechanics/LIGHT.md, Shadow quality: the edges are soft at
+        // every step. With the graphics chip's own filter alone, patches of
+        // light under leaves jump at the low step (issue #1058).
+        for quality in [Quality::Low, Quality::Medium, Quality::High] {
+            let mut app = app_with(Settings::default());
+            set(&mut app, |settings| {
+                settings.shadows = QualitySetting::at(quality, Quality::Low)
+            });
+            let edges = camera::<ShadowFilteringMethod>(&mut app);
+            assert_eq!(edges, Some(ShadowFilteringMethod::Gaussian), "{quality:?}");
         }
     }
 
