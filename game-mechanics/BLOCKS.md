@@ -117,7 +117,7 @@ How to read the table:
 | Torch | yes | yes, on the side or top of a solid block | passable | a small block | yes | no | no | no | 14 | reference |
 | Bed | yes | yes, on a solid block, where both squares are free | solid | 2 by 1 squares; see [Blocks: shapes](#blocks-shapes) | light: in part; sight: open | no | yes: sets the spawn point; sleeping at night | no | 0 | reference |
 | Fence | yes | yes, on a solid block | solid | joins to the solid blocks next to it; see [Blocks: shapes](#blocks-shapes) | light: yes; sight: open | no | no | no | 0 | reference |
-| Wooden door | yes | yes, on a solid block; two blocks high | only its thin panel is solid, open or closed (see [Blocks: shapes](#blocks-shapes)) | a thin panel on one edge of each of its two blocks | open | no | yes: opens and closes | no | 0 | reference |
+| Wooden door | yes | yes, on a solid block; two blocks high | only its thin panel is solid, open or closed (see [Blocks: shapes](#blocks-shapes)) | a thin panel on one edge of each of its two blocks | light: in part, open or closed; sight: open | no | yes: opens and closes | no | 0 | reference |
 | Fence gate | yes | yes, on a solid block | solid while closed, passable while open | as the fence while closed; see [Blocks: shapes](#blocks-shapes) | light: yes, open or closed; sight: open | no | yes: opens and closes | no | 0 | reference |
 | Wooden stairs (every tree type) | yes | yes; faces the player who placed it | solid | a step | light: no; sight: open | no | no | no | 0 | reference |
 | Stone stairs | yes | yes; faces the player who placed it | solid | a step | light: no; sight: open | no | no | no | 0 | reference |
@@ -136,7 +136,7 @@ Open questions:
 - Is lava replaceable, so that placing a block in still or flowing lava removes it?
 - Is snow solid or passable, how high is its collision at each number of layers, and is a single layer replaceable (`specification/BLOCKS.md`, Open questions)?
 - Which of these let light and sight pass: lava, saplings, crops and fire? Tilled dirt is listed above.
-- Does sight pass through snow, the bed, the fence, the fence gate and both stairs?
+- Does sight pass through snow, the bed, the fence, the wooden door, the fence gate and both stairs?
 
 ## Blocks: drops and tools
 
