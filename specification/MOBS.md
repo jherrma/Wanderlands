@@ -175,6 +175,8 @@ origin: reference (taming a wild animal).
 - A wolf that has been tamed shows it by its look. It belongs to the player who tamed it: it never attacks that player, and never vanishes.
 - A tamed wolf follows its player wherever the player goes.
 - A tamed wolf helps its player fight. When a creature attacks the player, or the player attacks a creature, the player's tamed wolf attacks that creature too. This includes a friendly creature that the player attacks.
+- A player's tamed wolves never attack each other, also when the player hits one of them.
+- A tamed wolf gives up on a creature that gets far from its player, or that it cannot reach for a long time.
 - A sitting wolf does not join in. Only a tamed wolf that is not sitting helps its player fight.
 - The player makes a tamed wolf sit by pointing at it and using the right mouse button. A sitting wolf stays where it is and does not follow. Using the right mouse button on a sitting wolf again makes it stand up, and it follows its player again.
 - A wolf that is already fighting the player cannot be tamed until it has calmed down.
