@@ -48,10 +48,6 @@ const TOO_NEAR: f32 = 24.0;
 /// Around a player means within this many blocks of them.
 pub(super) const AROUND: f32 = 128.0;
 
-/// At every tick a hostile creature falls due for each player with a chance of
-/// one in this many: 1 in 10 in each second.
-const HOSTILE_ONE_IN: u32 = 10 * TICKS_PER_SECOND as u32;
-
 /// How many newly made chunks one tick looks at, so that entering a world
 /// holds up no frame. No rule of the game: every chunk gets its turn.
 const CHUNKS_IN_A_TICK: usize = 8;
@@ -73,6 +69,19 @@ pub fn most_hostile(difficulty: Difficulty) -> usize {
         Difficulty::Medium => 16,
         Difficulty::Hard => 32,
     }
+}
+
+/// Whether a hostile creature falls due for a player in this tick on
+/// `difficulty`. The chance of a second is spread over its ticks, so that one
+/// comes at any moment.
+fn falls_due(difficulty: Difficulty, draws: &mut Draws) -> bool {
+    let one_in_each_second = match difficulty {
+        Difficulty::Peaceful => return false,
+        Difficulty::Easy => 12,
+        Difficulty::Medium => 10,
+        Difficulty::Hard => 8,
+    };
+    draws.one_in(one_in_each_second * TICKS_PER_SECOND as u32)
 }
 
 /// The difficulty of the world the player is in; that of a world made
@@ -312,7 +321,8 @@ pub(super) fn hostile_appear<W: CreatureWorld>(
     creatures: Query<(&Creature, &CreatureBody)>,
 ) {
     let Some(mut draws) = draws else { return };
-    let most = most_hostile(difficulty_of(open.as_deref()));
+    let difficulty = difficulty_of(open.as_deref());
+    let most = most_hostile(difficulty);
     if most == 0 {
         appearing.hostile_due.clear();
         return;
@@ -337,7 +347,7 @@ pub(super) fn hostile_appear<W: CreatureWorld>(
             hostile.iter().filter(|&&at| around(player, at)).count() >= most
         };
         let draws = &mut draws.hostile;
-        let falls_due = draws.one_in(HOSTILE_ONE_IN);
+        let falls_due = falls_due(difficulty, draws);
         if full(&hostile, player) {
             appearing.hostile_due.remove(&seeker);
             continue;
@@ -574,11 +584,11 @@ mod tests {
     #[test]
     fn hostile_creatures_come_in_the_dark_now_and_then_and_one_at_a_time() {
         // game-mechanics/CREATURES.md, Creatures: appearing and vanishing: 1 in
-        // 10 in each second, never within 24 blocks, only within 128.
+        // 8 in each second on hard, never within 24 blocks, only within 128.
         let (mut app, player) = app_at_night(Difficulty::Hard, PlaceLight::DARK);
         let appeared = appear(&mut app, 200 * TICKS_PER_SECOND as u32);
         let count = appeared.len();
-        assert!((10..=32).contains(&count), "about 20 come: {count}");
+        assert!((13..=40).contains(&count), "about 25 come: {count}");
         let mut waits: Vec<u32> = appeared.windows(2).map(|two| two[1].0 - two[0].0).collect();
         waits.sort_unstable();
         assert!(waits.first() > Some(&0), "never two at once");
@@ -590,6 +600,26 @@ mod tests {
         for (_, place) in appeared {
             let apart = place.distance(player);
             assert!(apart > 24.0 && apart <= 128.0, "{apart} blocks away");
+        }
+    }
+
+    #[test]
+    fn hostile_creatures_come_a_little_more_often_on_a_harder_level() {
+        // The same section: 1 in 12, 1 in 10 and 1 in 8 in each second.
+        for (difficulty, one_in) in [
+            (Difficulty::Easy, 12.0),
+            (Difficulty::Medium, 10.0),
+            (Difficulty::Hard, 8.0),
+        ] {
+            let mut draws = Draws::named(WorldSeed::chosen(5), "test/chance");
+            let seconds = 20_000;
+            let ticks = 0..seconds * TICKS_PER_SECOND as u32;
+            let due = ticks.filter(|_| falls_due(difficulty, &mut draws)).count();
+            let found = f64::from(seconds) / due as f64;
+            assert!(
+                (found - one_in).abs() < 0.6,
+                "{difficulty:?}: one in {found} seconds"
+            );
         }
     }
 
