@@ -35,6 +35,7 @@ mod tests {
     use super::*;
     use crate::app_state::{AppState, InGameOverlay, PauseState};
     use crate::difficulty::Difficulty;
+    use crate::player::hunger::PlayerHunger;
     use crate::player::{GroundPlugin, PlayerPlugin};
     use crate::save::OpenWorld;
     use crate::tick::TICK;
@@ -220,6 +221,27 @@ mod tests {
         let lost = losses(&mut app, |pos| pos.y == 66, at_the_feet, 1);
         assert_eq!(lost, [(1, 4.0)]);
         assert_eq!(losses(&mut app, nowhere, nowhere, 400), []);
+    }
+
+    #[test]
+    fn a_starving_hit_due_in_the_same_tick_does_not_hold_off_the_lava() {
+        // game-mechanics/FLUIDS.md, Lava: 4 points; game-mechanics/PLAYER.md,
+        // Starving: 1 point. No source of truth for which comes first: the
+        // choice made here is that touching lava always hurts at once.
+        for (lava, lost) in [(nowhere as fn(IVec3) -> bool, 1.0), (at_the_feet, 4.0)] {
+            let mut app = app_in_survival();
+            let mut players = app.world_mut().query::<&mut PlayerHunger>();
+            for mut hunger in players.iter_mut(app.world_mut()) {
+                // The longest wait for a starving hit is over.
+                *hunger = PlayerHunger {
+                    points: 0,
+                    starving: u32::MAX,
+                    ..default()
+                }
+                .within_limits();
+            }
+            assert_eq!(losses(&mut app, lava, nowhere, 5), [(1, lost)]);
+        }
     }
 
     #[test]

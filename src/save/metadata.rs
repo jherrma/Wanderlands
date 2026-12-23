@@ -249,7 +249,9 @@ impl VitalsJson {
         }
     }
 
-    /// The vitals. Damaged numbers never stop the world from opening: health
+    /// The vitals. Numbers out of range never stop the world from opening
+    /// (a count that is negative or not whole is an error already when the
+    /// file is read): health
     /// that is not a number is full, health is kept between 0 and the
     /// maximum, and the hunger's, the air's, the poisoning's and the burning's
     /// numbers within what play can reach ([`PlayerHunger::within_limits`],
