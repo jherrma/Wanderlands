@@ -1,7 +1,7 @@
 //! The colour of the sky in play (`specification/WORLD.md`, Sky and clouds;
 //! `game-mechanics/WORLD.md`, Sky and clouds): a clear blue by day and a
-//! dark blue by night, changing between them as the sunlight does, at
-//! sunrise and sunset. The distance fog always has the sky's colour
+//! dark blue by night, changing between them as the light in the open does, at
+//! dusk and at dawn. The distance fog always has the sky's colour
 //! (`game-mechanics/WORLD.md`, Distance fog), so it changes with it.
 
 use bevy::prelude::*;
@@ -20,10 +20,9 @@ pub const DAY_SKY: Color = Color::linear_rgb(0.2, 0.9, 3.0);
 /// Placeholder art, matched by eye on screenshots.
 pub const NIGHT_SKY: Color = Color::linear_rgb(0.004, 0.008, 0.04);
 
-/// The colour of the sky at the tick of the day `tick`: the day's blue while
-/// the sunlight is full, the night's while there is only moonlight, and
-/// between them as the sunlight fades (`game-mechanics/WORLD.md`, Sky and
-/// clouds).
+/// The colour of the sky at the tick of the day `tick`: the day's blue by day,
+/// the night's by night, and between them as the light in the open falls and
+/// rises (`game-mechanics/WORLD.md`, Sky and clouds).
 pub fn sky_colour(tick: u32) -> Color {
     let share = daylight(tick);
     let (night, day) = (NIGHT_SKY.to_linear(), DAY_SKY.to_linear());
@@ -71,13 +70,16 @@ mod tests {
     }
 
     #[test]
-    fn the_sky_darkens_as_the_sun_sets() {
-        let evening = [NOON, 11_000, SUNSET, 13_000].map(|tick| brightness(sky_colour(tick)));
-        assert!(
-            evening.windows(2).all(|pair| pair[1] <= pair[0]),
-            "{evening:?}"
-        );
-        assert!(evening[3] < evening[0], "{evening:?}");
+    fn the_sky_keeps_the_blue_of_the_day_until_sunset_and_then_darkens() {
+        // game-mechanics/LIGHT.md, Sky light and time of day: from tick
+        // 12,000 to tick 14,000.
+        for tick in [0, NOON, 11_000, SUNSET] {
+            assert_eq!(sky_colour(tick), sky_colour(NOON), "tick {tick}");
+        }
+        let dusk = [SUNSET, 12_500, 13_000, 13_500, 14_000];
+        let dusk = dusk.map(|tick| brightness(sky_colour(tick)));
+        assert!(dusk.windows(2).all(|pair| pair[1] < pair[0]), "{dusk:?}");
+        assert_eq!(sky_colour(14_000), sky_colour(MIDNIGHT));
     }
 
     /// A test app with one camera of play at the tick of the day `tick`.

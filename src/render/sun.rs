@@ -10,12 +10,13 @@
 //! moved on by the game's ticks, until the world's own day clock exists
 //! (issue #187).
 
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
 use crate::day_night::{DAY_LENGTH_TICKS, PlayTime};
+use crate::light::{BRIGHTEST, NIGHT_SKY_LEVEL, day_share};
 use crate::settings::{Quality, Settings};
 
 use super::graphics::light_shadows;
@@ -24,6 +25,8 @@ use super::graphics::light_shadows;
 /// first tick, a quarter of a day before noon (`game-mechanics/LIGHT.md`,
 /// Sky light and time of day: noon at 6,000).
 const SUNRISE_TICK: u32 = 0;
+/// Noon (`game-mechanics/LIGHT.md`, Sky light and time of day).
+const NOON_TICK: u32 = 6_000;
 
 /// How far the sun's path leans to the south (positive z), as a share of
 /// its height: the sun at noon stands a little south of straight up, so
@@ -38,9 +41,10 @@ pub(super) const NOON_SUNLIGHT: f32 = 10_000.0;
 /// The moonlight, in lux, the light by night. Placeholder art: dim, but the
 /// land can still be made out.
 const MOONLIGHT: f32 = 1_000.0;
-/// The light of the sky around, in the units of the engine's ambient
-/// light: by day it lights the faces the sun does not reach, so they are
-/// darker than the sunlit ones but never black; by night it is dim.
+/// The light of the sky around at noon and by night, in the units of the
+/// engine's ambient light: at noon it lights the faces the sun does not reach,
+/// so they are darker than the sunlit ones but never black; by night it is
+/// dim, a fifth of that (`game-mechanics/LIGHT.md`, Sunlight and shadows).
 /// Placeholder art.
 pub(super) const DAY_SKY_LIGHT: f32 = 1_000.0;
 const NIGHT_SKY_LIGHT: f32 = 200.0;
@@ -65,10 +69,18 @@ fn towards_sun_between(tick: u32, on: f32) -> Vec3 {
     Vec3::new(east, height, SOUTH_LEAN).normalize()
 }
 
-/// How much of the day's light there is at the tick of the day `tick`,
-/// from 0, by night, to 1, while the sun stands high enough.
+/// How bright the open is at the tick of the day `tick`, from 0, by night, to
+/// 1, by day (`game-mechanics/LIGHT.md`, Sky light and time of day): the
+/// colours of the sky, the fog and the clouds change with it.
 pub fn daylight(tick: u32) -> f32 {
-    (towards_sun(tick).y / FULL_SUN_FROM).clamp(0.0, 1.0)
+    day_share(tick)
+}
+
+/// The light level of the open sky at the tick of the day `tick`, before it
+/// is rounded to a whole level, as a share of the brightest level.
+fn open_share(tick: u32) -> f32 {
+    let night = f32::from(NIGHT_SKY_LEVEL) / f32::from(BRIGHTEST);
+    night + (1.0 - night) * day_share(tick)
 }
 
 /// The light of the world at the tick of the day `tick`: the direction
@@ -82,7 +94,8 @@ pub fn sky_light(tick: u32) -> (Vec3, f32) {
 /// strength is that of the tick.
 fn sky_light_between(tick: u32, on: f32) -> (Vec3, f32) {
     let sun = towards_sun_between(tick, on);
-    let strength = MOONLIGHT + (NOON_SUNLIGHT - MOONLIGHT) * daylight(tick);
+    let full = (towards_sun(tick).y / FULL_SUN_FROM).clamp(0.0, 1.0);
+    let strength = MOONLIGHT + (NOON_SUNLIGHT - MOONLIGHT) * full;
     if sun.y > 0.0 {
         (sun, strength)
     } else {
@@ -91,10 +104,42 @@ fn sky_light_between(tick: u32, on: f32) -> (Vec3, f32) {
     }
 }
 
+/// How bright level ground in the open shows by the sun alone at the tick of
+/// the day `tick`, for a white block: the lighting step of blocks
+/// (`super::block_light`) worked out for a face turned straight up, with the
+/// engine's formula for the light a matte face scatters, seen head on.
+fn sun_on_ground(tick: u32) -> f32 {
+    let sun = towards_sun(tick);
+    if sun.y <= 0.0 {
+        return 0.0;
+    }
+    let half = (sun + Vec3::Y).normalize();
+    let grazing = 0.5 + 2.0 * half.dot(sun).powi(2);
+    let scattered = (1.0 + (grazing - 1.0) * (1.0 - sun.y).powi(5)) / PI;
+    scattered * sun.y * sky_light(tick).1
+}
+
+/// How bright a white block face shows by a light of the sky around of 1: the
+/// engine's formula for it, for a matte face seen head on, as the lighting
+/// step of blocks uses it.
+const SHOWN_AROUND: f32 = 0.4524;
+
 /// The light of the sky around at the tick of the day `tick`, which lights
-/// every face alike.
+/// every face in the open alike (`game-mechanics/LIGHT.md`, Sunlight and
+/// shadows). By day it grows by what level ground loses of the sunlight since
+/// noon, or lacks of it before, so that the ground is as bright as at noon the
+/// whole day; at dusk it falls to its strength by night, and at dawn it rises
+/// again.
 pub fn light_around(tick: u32) -> f32 {
-    NIGHT_SKY_LIGHT + (DAY_SKY_LIGHT - NIGHT_SKY_LIGHT) * daylight(tick)
+    let lost = (sun_on_ground(NOON_TICK) - sun_on_ground(tick)) / SHOWN_AROUND;
+    NIGHT_SKY_LIGHT + (DAY_SKY_LIGHT + lost - NIGHT_SKY_LIGHT) * day_share(tick)
+}
+
+/// The colour of the light of the sky around at the tick of the day `tick`:
+/// white. Its alpha, which the engine hands on and does not use, tells the
+/// lighting step of blocks how bright the open sky is ([`open_share`]).
+fn colour_around(tick: u32) -> Color {
+    Color::WHITE.with_alpha(open_share(tick))
 }
 
 /// How far the light of the world is rolled about its own direction, in
@@ -129,6 +174,7 @@ pub(super) fn spawn_world_light(
     let (towards, strength) = sky_light(tick);
     if let Some(mut around) = around {
         around.brightness = light_around(tick);
+        around.color = colour_around(tick);
     }
     let shadows = settings.map_or(Quality::Off, |settings| settings.drawn_shadows());
     let (shadow_maps_enabled, cascades, applied) = light_shadows(shadows);
@@ -167,9 +213,10 @@ pub(super) fn follow_the_sun(
     };
     let (towards, strength) = sky_light_between(last, on);
     if let Some(mut around) = around {
-        let wanted = light_around(tick);
-        if around.brightness != wanted {
-            around.brightness = wanted;
+        let (brightness, color) = (light_around(tick), colour_around(tick));
+        if around.brightness != brightness || around.color != color {
+            around.brightness = brightness;
+            around.color = color;
         }
     }
     let wanted = shining_from(towards);
@@ -187,7 +234,7 @@ mod tests {
 
     /// Noon, sunset and midnight (`game-mechanics/LIGHT.md`, Sky light and
     /// time of day).
-    const NOON: u32 = 6_000;
+    const NOON: u32 = NOON_TICK;
     const SUNSET: u32 = 12_000;
     const MIDNIGHT: u32 = 18_000;
 
@@ -254,6 +301,65 @@ mod tests {
         assert!(light_around(MIDNIGHT) > 0.0, "the night is not black");
     }
 
+    /// How bright level ground in the open shows at the tick of the day `tick`,
+    /// for a white block.
+    fn ground(tick: u32) -> f32 {
+        sun_on_ground(tick) + SHOWN_AROUND * light_around(tick)
+    }
+
+    #[test]
+    fn the_light_on_level_ground_is_what_the_lighting_step_of_blocks_works_out() {
+        // The numbers the engine's formulas give for a white face turned
+        // straight up, seen head on: worked out apart from the code here, as
+        // the light of the sky around makes up for whatever this says.
+        assert!((SHOWN_AROUND - 0.45245).abs() < 1e-4, "{SHOWN_AROUND}");
+        for (tick, wanted) in [(1_000, 766.44), (2_000, 1562.15), (NOON, 3004.40)] {
+            let found = sun_on_ground(tick);
+            assert!((found - wanted).abs() < 0.1, "tick {tick}: {found}");
+        }
+    }
+
+    #[test]
+    fn level_ground_stays_as_bright_as_at_noon_from_the_first_tick_until_sunset() {
+        // game-mechanics/LIGHT.md, Sunlight and shadows.
+        let noon = ground(NOON);
+        for tick in (0..=SUNSET).step_by(250) {
+            let now = ground(tick);
+            assert!((now / noon - 1.0).abs() < 1e-3, "tick {tick}: {now}");
+        }
+    }
+
+    #[test]
+    fn the_open_gets_dark_from_sunset_to_14_000_and_bright_from_22_000_to_24_000() {
+        // game-mechanics/LIGHT.md, Sky light and time of day: evenly, and
+        // night-dark between them.
+        let night = light_around(MIDNIGHT);
+        assert!(
+            (night / DAY_SKY_LIGHT - 0.2).abs() < 1e-3,
+            "a fifth: {night}"
+        );
+        let day = light_around(SUNSET);
+        for (tick, share) in [
+            (12_000, 1.0),
+            (12_500, 0.75),
+            (13_000, 0.5),
+            (14_000, 0.0),
+            (22_000, 0.0),
+            (23_000, 0.5),
+            (23_999, 1.0),
+        ] {
+            let found = (light_around(tick) - night) / (day - night);
+            assert!((found - share).abs() < 1e-3, "tick {tick}: {found}");
+            assert!(
+                (daylight(tick) - share).abs() < 1e-3,
+                "tick {tick}: colours"
+            );
+        }
+        for tick in (14_000..=22_000).step_by(500) {
+            assert!((light_around(tick) - night).abs() < 1e-3, "tick {tick}");
+        }
+    }
+
     /// A test app in play at the tick of the day `tick`, with `settings`.
     fn lit_app(tick: u32, settings: Settings) -> App {
         use bevy::state::app::StatesPlugin;
@@ -316,10 +422,19 @@ mod tests {
     fn the_sky_around_follows_the_time_of_day() {
         let mut app = lit_app(NOON, Settings::default());
         let around = |app: &App| app.world().resource::<GlobalAmbientLight>().brightness;
-        assert_eq!(around(&app), light_around(NOON));
+        // The level of the open sky, for the lighting step of blocks: 15 by
+        // day and 4 by night (`game-mechanics/LIGHT.md`).
+        let open = |app: &App| {
+            let share = app.world().resource::<GlobalAmbientLight>().color.alpha();
+            (share * 15.0 * 100.0).round() / 100.0
+        };
+        assert_eq!((around(&app), open(&app)), (light_around(NOON), 15.0));
         app.world_mut().resource_mut::<PlayTime>().ticks = 12_000;
         app.update();
-        assert_eq!(around(&app), light_around(MIDNIGHT));
+        assert_eq!((around(&app), open(&app)), (light_around(MIDNIGHT), 4.0));
+        app.world_mut().resource_mut::<PlayTime>().ticks = 7_000;
+        app.update();
+        assert_eq!(open(&app), 9.5, "halfway through dusk");
     }
 
     #[test]

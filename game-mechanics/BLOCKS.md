@@ -20,7 +20,7 @@ Block and item ids, block states, block properties, drops and tools, block shape
 - The names that find textures and sounds are not ids: changing an id changes no texture or sound. Status: operator.
 - Tree type, facing, growth stage, wet tilled dirt and an open fence gate are states of one kind, never separate ids. Status: operator.
 - The side a torch is set on is its state `facing`, the same state name as stairs use. Its values are `up` (the torch stands on top of a block, upright) and `north`, `south`, `east` and `west`. A side value names the side of the supporting block that the torch is set on, and also the direction the torch leans: its top points away from the supporting block toward that direction. A torch with `facing` `north` is on the north side of its supporting block, sits in the space north of it, and leans north. Status: operator.
-- State names, as the save stores them (`SAVING.md`, Save file): `tree_type`, `orientation` (log), `grown` (log; a save without it reads as no), `facing` (stairs, torch, furnace, chest and wooden door), `lit` (furnace), `joined` (chest), `growth_stage` (crops), `wet` (tilled dirt), `half` and `hinge` (wooden door), `open` (fence gate and wooden door) and `layers` (snow). Status: operator; the states of the chest: as in its row below.
+- State names, as the save stores them (`SAVING.md`, Save file): `tree_type`, `orientation` (log), `grown` (log; a save without it reads as no), `facing` (stairs, torch, furnace, chest and wooden door), `lit` (furnace), `joined` (chest), `growth_stage` (crops), `wet` (tilled dirt), `half` and `hinge` (wooden door), `open` (fence gate and wooden door) and `layers` (snow). Status: operator.
 
 ## Blocks: ids and states
 
@@ -59,7 +59,7 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The descriptor of each i
 | Fire | `wanderlands:block:fire` | open: whether how long it has burned is a state | open |
 | Workbench | `wanderlands:block:workbench` | none | open |
 | Furnace | `wanderlands:block:furnace` | facing: `north`, `south`, `east`, `west`; lit: yes or no | state: operator; id open |
-| Chest | `wanderlands:block:chest` | facing: `north`, `south`, `east`, `west`; joined: `none`, `left` or `right` | state: original; id original |
+| Chest | `wanderlands:block:chest` | facing: `north`, `south`, `east`, `west`; joined: `none`, `left` or `right` | operator |
 | Torch | `wanderlands:block:torch` | facing: `up`, `north`, `south`, `east`, `west` | state: operator; id open |
 | Bed | `wanderlands:block:bed` | open: its direction and which of its two squares | open |
 | Fence | `wanderlands:block:fence` | none; it joins to the blocks next to it | open |

@@ -54,16 +54,23 @@ This file states what items are for and which items the MVP has. It is part of t
 
 ## The item list
 
-- When the player opens the inventory, a panel next to it lists every item of the game.
+- When the player opens the inventory, a panel next to it lists every item of the game, unless the player has turned the item list off in the settings (`MENUS.md`). With the list off, the inventory panel stands centred on its own.
 - In survival mode the list is read-only: the player can look through it but takes nothing from it.
 - In creative mode the player picks items from the list onto the pointer (`GAME-MODES.md`): a click puts one of the item on the pointer, and a shift click a full stack of it. A click on the item already carried adds one to it, and a shift click fills it to a full stack. A click on another item replaces the carried one with it.
 - The list shows blocks first, then the other items. It has no group headings.
 - A search field stands above the list. While text is in it, the list shows only the entries whose name contains that text, in capital or small letters. It takes typing once the player clicks into it, not from the opening of the inventory. While the player types in it, the keys type and do nothing else.
 
+## Boat
+
+- **Boat.** origin: reference. A wooden boat, crafted from planks at the workbench (`RECIPES.md`). There is one boat, whatever the tree type of its planks.
+- Using it on water places it, floating. Using a placed boat boards it. The player steers it with the movement keys and the view, and Control leaves it.
+- A boat is clearly faster on water than swimming. On land it does not get anywhere.
+- Hitting an empty boat breaks it, and it drops the boat item. A placed boat stays where it is left and is saved with the world.
+
 ## Tools
 
 - The right tool breaks a block faster than the hand or the wrong tool.
-- Some blocks give their drop only when broken with a suitable tool (`BLOCKS.md`): stone and the ores need a pickaxe, gold ore and diamond ore need a pickaxe of a better material, obsidian gives its drop only to the diamond pickaxe (see the tool tiers below), and snow and the snow block give their drop only to a shovel. By hand, stone, ores, obsidian, snow and the snow block give nothing.
+- Some blocks give their drop only when broken with a suitable tool (`BLOCKS.md`): stone, cobblestone, stone stairs and the ores need a pickaxe, gold ore and diamond ore need a pickaxe of a better material, obsidian gives its drop only to the diamond pickaxe (see the tool tiers below), and snow and the snow block give their drop only to a shovel. By hand, stone, cobblestone, stone stairs, ores, obsidian, snow and the snow block give nothing.
 - Which tool class is faster on which block kind: the pickaxe on stone, cobblestone, stone stairs, ore, obsidian and the furnace; the axe on logs, planks, wooden stairs, the fence, the fence gate, the wooden door, the workbench and the chest; the shovel on dirt, grass block, sand, gravel and the snow block. Each of these tools breaks its blocks faster than the hand. Snow breaks at once, by hand and with any tool. Every other block, such as leaves, takes the same time with every tool. The hoe makes no block break faster.
 - Tools made of better materials work faster and reach harder blocks.
 - Tool speeds are data in `game-mechanics/BREAKING-TIMES.md`.
@@ -127,7 +134,7 @@ The foods of the MVP are raw and cooked beef, pork, chicken and mutton, fish and
 
 The MVP has four kinds of tool, each in six materials: wood, stone, copper, iron, gold and diamond. That is twenty-four tools.
 
-- **Pickaxe.** Breaks stone, cobblestone, ore, obsidian and the furnace faster. Without a pickaxe, stone, cobblestone and ore give nothing. Obsidian gives its drop only to the diamond pickaxe.
+- **Pickaxe.** Breaks stone, cobblestone, stone stairs, ore, obsidian and the furnace faster. Without a pickaxe, stone, cobblestone, stone stairs and ore give nothing. Obsidian gives its drop only to the diamond pickaxe.
 - **Shovel.** Breaks dirt, grass block, sand, gravel and the snow block faster. Snow breaks at once with any tool and by hand. Only a shovel gives the drop of snow and of the snow block: without a shovel, they give nothing.
 - **Axe.** Breaks the logs and planks of every tree type, wooden stairs, the fence, the fence gate, the wooden door, the workbench and the chest faster. It also hurts creatures (`TOOLS-AND-WEAPONS.md`).
 - **Hoe.** Used with the right mouse button, it turns dirt or a grass block into tilled dirt, on which crops are planted, only when the place above is empty (`BLOCKS.md`, Tilled dirt). origin: reference (a tool that works soil). On other blocks it works like the hand. It hurts creatures like the other tools; it is not a weapon (`TOOLS-AND-WEAPONS.md`). The hoe tills alike in every material: a better material only makes it last longer (`TOOLS-AND-WEAPONS.md`, Wear).
@@ -159,8 +166,8 @@ A material sets two things: how fast its tools work, and which ores its pickaxe 
 
 - **Speed.** From slowest to fastest: wood, then stone, then copper, then iron, then diamond. Gold is the fastest of all. Copper tools are faster than stone tools on every block of their class. A material has one speed, the same for its pickaxe, axe, shovel and hoe; the speed counts only on the blocks of the tool's own class. For the pickaxe, the axe and the shovel, each material breaks its blocks faster than the material below it: stone faster than wood, copper faster than stone, iron faster than copper, diamond faster than iron (`BLOCKS.md`, Breaking rules).
 - **Reach** (which blocks give their drop to a pickaxe; the hand is listed for comparison):
-  - Hand: no stone, cobblestone, ore or obsidian drop. It breaks them very slowly and gives nothing.
-  - Wood pickaxe: stone, cobblestone, coal ore, copper ore and iron ore. Not gold ore, diamond ore or obsidian.
+  - Hand: no stone, cobblestone, stone stairs, ore or obsidian drop. It breaks them very slowly and gives nothing.
+  - Wood pickaxe: stone, cobblestone, stone stairs, coal ore, copper ore and iron ore. Not gold ore, diamond ore or obsidian.
   - Stone pickaxe: the same as the wood pickaxe.
   - Copper pickaxe: the same as the stone pickaxe. For reach, copper is at the level of stone; it is faster than stone (see Speed).
   - Iron pickaxe: every ore, gold ore and diamond ore included. Not obsidian.
@@ -169,6 +176,11 @@ A material sets two things: how fast its tools work, and which ores its pickaxe 
 - A pickaxe too weak for a block breaks it in the time that its material has in `game-mechanics/BREAKING-TIMES.md` (Breaking times), with no drop.
 - So the player progresses in order: wood, then stone or copper, then iron for gold ore and diamond ore, then diamond for obsidian.
 - Shovel, axe and hoe of every material do their work; a better material only makes the shovel and the axe faster.
+
+## Leather and saddle
+
+- **Leather.** origin: reference. Dropped by a killed cow (`MOBS.md`).
+- **Saddle.** origin: reference. Crafted from leather at the workbench (`RECIPES.md`) and put on a tamed horse (`MOBS.md`, Horses). One saddle does not stack.
 
 ## Not in the MVP
 

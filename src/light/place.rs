@@ -1,0 +1,186 @@
+//! The light level of one place of a world (`game-mechanics/LIGHT.md`),
+//! worked out from the blocks around it when it is asked for, and the reading
+//! of a box of a world for working out light in it.
+
+use bevy::prelude::*;
+
+use super::{
+    BRIGHTEST, BlockLight, Gives, LightPlace, dimming, gives, lets_light_through, light_level,
+    sky_level,
+};
+use crate::render::flat_world::{CHUNK_SIDE, DrawnWorld};
+
+/// How many blocks from a place light can come from: the reach of the
+/// brightest light.
+pub const REACH: i32 = BRIGHTEST as i32 - 1;
+
+/// The light at one place, apart from the time of day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlaceLight {
+    /// The light from the sky by day.
+    pub sky_by_day: u8,
+    /// The light from blocks.
+    pub blocks: u8,
+}
+
+impl PlaceLight {
+    /// The light of the open sky by day, and none from blocks.
+    pub const OPEN: Self = Self {
+        sky_by_day: BRIGHTEST,
+        blocks: 0,
+    };
+    /// No light at all.
+    pub const DARK: Self = Self {
+        sky_by_day: 0,
+        blocks: 0,
+    };
+
+    /// The light at `pos` of `world`. Chunks that are not made count as air,
+    /// and below the world's lowest level it is dark. `None` where the box
+    /// around the place would leave the range of block coordinates.
+    pub fn of(world: &impl DrawnWorld, pos: IVec3) -> Option<Self> {
+        Self::of_all(world, &[pos])?.first().copied()
+    }
+
+    /// The light at each of `places`, as [`PlaceLight::of`] gives it, worked
+    /// out in one box around them all: for places close together.
+    pub fn of_all(world: &impl DrawnWorld, places: &[IVec3]) -> Option<Vec<Self>> {
+        let Some(low) = places.iter().copied().reduce(IVec3::min) else {
+            return Some(Vec::new());
+        };
+        let high = places.iter().copied().fold(low, IVec3::max);
+        let min = low.checked_sub(IVec3::splat(REACH))?;
+        let max = high.checked_add(IVec3::splat(REACH))?;
+        let [first, last] = [min, max].map(|at| at.xz().div_euclid(IVec2::splat(CHUNK_SIDE)));
+        // Above the highest block around lies only air, open to the sky.
+        let top = (first.y..=last.y)
+            .flat_map(|z| (first.x..=last.x).map(move |x| IVec2::new(x, z)))
+            .map(|chunk| world.chunk_highest(chunk))
+            .max()?
+            .checked_add(1)?;
+        let min = min.with_y(min.y.max(world.lowest_level()));
+        let max = max.with_y(top.max(high.y));
+        if high.y < min.y {
+            return Some(vec![Self::DARK; places.len()]);
+        }
+        let size = max - min + IVec3::ONE;
+        let blocks = read_places(world, min, max);
+        let sky = BlockLight::from_sky(min, size, &blocks)?;
+        let blocks = BlockLight::spread(min, size, &blocks)?;
+        let light = |&pos: &IVec3| {
+            if pos.y < min.y {
+                return Self::DARK;
+            }
+            Self {
+                sky_by_day: sky.at(pos),
+                blocks: blocks.at(pos),
+            }
+        };
+        Some(places.iter().map(light).collect())
+    }
+
+    /// The light level of the place while the open sky has `open_sky`
+    /// ([`super::open_sky_level`]).
+    pub fn level(self, open_sky: u8) -> u8 {
+        light_level(sky_level(self.sky_by_day, open_sky), self.blocks)
+    }
+}
+
+/// What working out light needs of every block of the box of `world` from
+/// `min` to `max`, both included, x fastest, then z, then y.
+pub fn read_places(world: &impl DrawnWorld, min: IVec3, max: IVec3) -> Vec<LightPlace> {
+    let size = max - min + IVec3::ONE;
+    let (sx, sz) = (size.x as usize, size.z as usize);
+    let mut places = Vec::new();
+    // The places whose light follows their block's state, asked of the
+    // world once the box is read.
+    let mut by_state = Vec::new();
+    // Neighbouring blocks are mostly of one kind, and the same id is
+    // the same text in memory: its kind is asked only where it changes.
+    let mut last: Option<(&str, Gives, bool, u8)> = None;
+    world.each_cell(min, max, |cell| {
+        let Some(id) = cell.id else {
+            places.push(LightPlace::AIR);
+            return;
+        };
+        let (gives, passes, dims) = match last {
+            Some((known, gives, passes, dims)) if std::ptr::eq(known, id) => (gives, passes, dims),
+            _ => {
+                let found = (gives(id), lets_light_through(id), dimming(id));
+                last = Some((id, found.0, found.1, found.2));
+                found
+            }
+        };
+        let gives = match gives {
+            Gives::Nothing => 0,
+            Gives::Always(level) => level,
+            Gives::ByState => {
+                by_state.push(places.len());
+                0
+            }
+        };
+        places.push(LightPlace {
+            gives,
+            passes,
+            dims,
+        });
+    });
+    let layer = sx * sz;
+    for at in by_state {
+        let (y, column) = (at / layer, at % layer);
+        let pos = min + IVec3::new((column % sx) as i32, y as i32, (column / sx) as i32);
+        if let Some(place) = places.get_mut(at) {
+            place.gives = world.light_given(pos);
+        }
+    }
+    places
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::world::streaming::MadeWorld;
+    use crate::worldgen::WorldSeed;
+
+    #[test]
+    fn a_roof_far_above_darkens_the_places_under_it_by_their_distance_from_the_open() {
+        // game-mechanics/LIGHT.md: sky light drops by 1 for each block it
+        // goes sideways under a roof, however high the roof is, and below the
+        // world it is dark.
+        let mut world = MadeWorld::new(WorldSeed::chosen(1));
+        for x in 0..3 {
+            for z in 0..3 {
+                world.make_chunk(IVec2::new(x, z));
+            }
+        }
+        for x in 8..=40 {
+            for z in 8..=40 {
+                let roof = IVec3::new(x, 150, z);
+                assert_eq!(world.set_block(roof, "wanderlands:block:stone"), Ok(()));
+            }
+        }
+        let sky = |x: i32| {
+            let light = PlaceLight::of(&world, IVec3::new(x, 110, 24));
+            light.map(|light| light.sky_by_day)
+        };
+        assert_eq!(sky(7), Some(15), "in the open, beside the roof");
+        assert_eq!(sky(8), Some(14), "one block in");
+        assert_eq!(sky(21), Some(1), "14 blocks in");
+        assert_eq!(sky(22), Some(0), "15 blocks in");
+        let below = IVec3::new(7, world.lowest_level() - 1, 24);
+        let dark = PlaceLight::DARK;
+        assert_eq!(PlaceLight::of(&world, below), Some(dark), "below the world");
+        // Asked for together, each place has the light it has alone.
+        let places = [
+            IVec3::new(8, 110, 24),
+            below,
+            IVec3::new(21, 118, 20),
+            IVec3::new(7, 110, 24),
+        ];
+        let alone: Option<Vec<_>> = places
+            .map(|pos| PlaceLight::of(&world, pos))
+            .into_iter()
+            .collect();
+        assert_eq!(PlaceLight::of_all(&world, &places), alone);
+    }
+}

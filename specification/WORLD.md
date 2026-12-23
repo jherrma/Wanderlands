@@ -96,7 +96,7 @@ Day and night are part of the MVP.
 - Each world has a time of day that moves from day to night and back, in a repeating cycle.
 - The sky has a sun and a moon. The sun crosses the sky by day and the moon by night, so the player can tell the time of day by looking up.
 - The sun and the moon are drawn in the sky, each where its light comes from (see below), so they move across the sky with the time of day as the light does. Each shows only while it stands above the horizon. They are infinitely far away: they keep their place in the sky as the player walks, climbs or flies, the clouds pass in front of them, and neither the distance fog nor the view under water hides them (`FLUIDS.md`). Their shape, sizes and colours are data in `game-mechanics/LIGHT.md` (Sun and moon).
-- Light in the open world follows the time of day: bright sunlight by day, dim moonlight by night (`BLOCKS.md`).
+- Light in the open world follows the time of day: bright sunlight by day, dim moonlight by night (`BLOCKS.md`). In the open it is as bright as by day until sunset, gets dark at dusk, stays dark through the night and gets bright again at dawn. The times are data in `game-mechanics/LIGHT.md` (Sky light and time of day).
 - In play, the sunlight falls from where the sun stands: from low in the east in the morning, from high above, a little to the south, at noon, and from low in the west in the evening. It is strongest at noon and weakens towards sunrise and sunset. By night the dim light of the moon falls from the side of the sky opposite the sun. The path and the strengths are data in `game-mechanics/LIGHT.md` (Sunlight and shadows).
 - With the shadows setting above Off, blocks cast shadows from that light, and the shadows move with it (`MENUS.md`, Settings). The shadows are steady and calm to look at: as the sun or the moon moves, and as the player walks or looks around, their edges glide or stay still and never jump, flicker or crawl. This holds also for the many small patches of light and shade under leaves. The light of the moon is dim enough that hostile creatures appear in the open at night, where the light level falls low enough (`MOBS.md`).
 - Sleeping in a bed is possible only at night, and skips to the next day (`PLAYER.md`). By day, a bed gives no sleep.
@@ -106,7 +106,7 @@ Day and night are part of the MVP.
 
 Origin: reference.
 
-- In play the colour of the sky follows the time of day: a clear blue by day and a dark blue by night. It changes from one to the other as the sunlight weakens towards sunset and grows after sunrise, together with the sunlight. The distance fog always has the colour of the sky, so the land fades into the sky at every time of day (`game-mechanics/WORLD.md`, Distance fog).
+- In play the colour of the sky follows the time of day: a clear blue by day and a dark blue by night. It changes from one to the other at dusk and back at dawn, over the same times as the brightness in the open. The distance fog always has the colour of the sky, so the land fades into the sky at every time of day (`game-mechanics/WORLD.md`, Distance fog).
 - The overworld has one layer of clouds, at a fixed height above the highest land. The clouds are white formations of different shapes and sizes, with open sky between them. Each formation is made of cloud blocks (`BLOCKS.md`, Sky).
 - The shapes and places of the clouds come from the world's seed, so the same world shows the same clouds after a save and a load.
 - The clouds drift slowly westward as the game's ticks pass. While the game is paused they stand still.

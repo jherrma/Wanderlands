@@ -20,12 +20,13 @@ These are goals; the full list and every number are data in `game-mechanics/CREA
 
 origin: reference (farm animals hunted for food, sheep that give wool, chickens that lay eggs, fish in the sea).
 
-The friendly animals of the land in the MVP are the cow, the pig, the sheep and the chicken. Besides them, one kind of fish lives in the sea.
+The friendly animals of the land in the MVP are the cow, the pig, the sheep, the chicken and the horse. Besides them, one kind of fish lives in the sea.
 
-- **Cow.** A large, calm animal of the plains and the forest (`BIOMES.md`), usually seen in small herds. It wanders and grazes. Killed, it drops raw beef (`ITEMS.md`).
+- **Cow.** A large, calm animal of the plains and the forest (`BIOMES.md`), usually seen in small herds. It wanders and grazes. Killed, it drops raw beef and leather (`ITEMS.md`).
 - **Pig.** A stout, calm animal of the plains and the forest, usually seen in small groups. It wanders and roots about. Killed, it drops raw pork.
 - **Sheep.** A woolly, calm animal of the plains and the slopes of the mountains (`BIOMES.md`), usually seen in small flocks. It wanders and grazes. The player takes its wool with scissors without killing it (`ITEMS.md`), and the wool grows back over time. Wool is white: the MVP has wool of one colour only, for now. Killed, it drops wool and raw mutton (mutton is the sheep's meat; `ITEMS.md`, `FOOD-AND-HUNGER.md`).
 - **Chicken.** A small bird of the land, of the plains and the forest, usually seen in small groups. It walks about and pecks at the ground. It does not fly (see How creatures move). Now and then it lays an egg, which appears next to it as an item to pick up (`ITEMS.md`). Killed, it drops raw chicken.
+- **Horse.** A tall, swift animal of the plains, usually seen in small herds. It wanders and grazes. It can be tamed, saddled and ridden (see Horses).
 - **Fish.** One kind of fish lives in the sea (`BIOMES.md`). It is a creature of the sea: it swims about in the water and never leaves it on its own. A fish that is out of the water dies. Killed, it drops the fish item, the same food that the fishing rod catches (`ITEMS.md`).
 - **The fish creature is not the caught fish.** The fish item that the player catches with a fishing rod comes from the rod, not from this creature (`ITEMS.md`). Catching a fish with the rod does not take a fish creature out of the sea, and the fish creature is not needed nearby for a catch. The fish creature is a second source of the same item: it drops it when it dies.
 
@@ -175,7 +176,19 @@ origin: reference (taming a wild animal).
 - A sitting wolf does not join in. Only a tamed wolf that is not sitting helps its player fight.
 - The player makes a tamed wolf sit by pointing at it and using the right mouse button. A sitting wolf stays where it is and does not follow. Using the right mouse button on a sitting wolf again makes it stand up, and it follows its player again.
 - A wolf that is already fighting the player cannot be tamed until it has calmed down.
-- Only wolves can be tamed in the MVP.
+- Only wolves and horses can be tamed in the MVP.
+
+## Horses
+
+origin: reference (a tamed animal that is saddled and ridden); taming it with wheat is original.
+
+- The player tames a horse by feeding it wheat, with the right mouse button while pointing at it. Each wheat is used up. How many it takes is data in `game-mechanics/CREATURES.md`. A tamed horse shows it by its look and never vanishes.
+- Once tamed, a horse is fed wheat to breed, like the other friendly creatures.
+- The player puts a saddle (`ITEMS.md`) on a tamed, grown horse by using it on the horse. A horse that is not tamed, and a young one, takes no saddle.
+- Using a saddled horse with no saddle in hand mounts it. The player then steers it with the movement keys and the view, it jumps with space, and Control dismounts.
+- A ridden horse is clearly faster than a running player, and climbs a step of one block without jumping.
+- A saddled horse that is not ridden stays near where it was left. Ducking and using it with an empty hand takes the saddle off.
+- A killed horse drops the saddle it wears.
 
 ## Attacking
 

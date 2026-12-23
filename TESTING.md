@@ -4,7 +4,13 @@ Slow builds and slow tests have been observed on development machines with limit
 
 ## Building and testing quickly
 
-A test build links the whole engine into every test program. The dev and test profiles carry no debug information (`Cargo.toml`), which keeps one program near 0.2 GB instead of 2 GB and the build near 6 GB of memory instead of 17 GB. Instructions:
+A test build links the whole engine into every test program. The dev and test profiles carry no debug information (`Cargo.toml`), which keeps one program near 0.2 GB instead of 2 GB and the build near 6 GB of memory instead of 17 GB.
+
+The two profiles differ in how the game's own code is compiled; the dependencies are lightly optimised in both:
+- **dev** (`cargo build`, `cargo run`): lightly optimised (`opt-level = 1`), so the game ticks, opens and saves worlds fast. A rebuild after a one-line change takes about 15 seconds instead of 7.
+- **test** (`cargo test`): not optimised, because the tests are built far more often than they need to run fast. With `opt-level = 1` the full suite ran in 8 seconds instead of 24, but building it took 29 seconds instead of 13 after a one-line change, and about 2 minutes instead of 50 seconds after the whole crate changed. To run the tests on optimised code, for example for a slow test you repeat often, set `CARGO_PROFILE_TEST_OPT_LEVEL=1` for that command.
+
+Instructions:
 
 1. **One building agent or person at a time.** Two builds at once exhaust the memory, and the lock file only orders them. Others may read, write code and run `cargo check`.
 2. **One shared target folder on disk**, for example `export CARGO_TARGET_DIR=$HOME/.cache/wanderlands-target`, used by every worktree. A fresh target folder costs about 6 minutes to compile the dependencies. Do not put a target folder in `/tmp`: it is often memory-backed.

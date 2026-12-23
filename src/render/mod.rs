@@ -12,6 +12,7 @@ pub mod dropped;
 pub mod falling;
 pub mod flat_world;
 pub mod graphics;
+mod loose_light;
 mod merge;
 pub mod shading;
 pub mod shadow_reach;

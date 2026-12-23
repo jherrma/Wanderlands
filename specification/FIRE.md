@@ -59,6 +59,7 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
 ## Fire and items
 
 - Fire destroys items lying in the world: an item dropped into fire, or reached by fire, burns and is destroyed, as an item in lava is (`FLUIDS.md`, Lava and items; `ITEMS.md`).
+- When a chest burns down, the items in it fall out as when it is broken (`BLOCKS.md`, Chest), and the fire can burn them like any dropped item. In a large chest this holds for the half that burns, as when one half is broken (`BLOCKS.md`, Large chest).
 
 ## Open questions
 
@@ -66,7 +67,7 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
 - Does lightning start fires? Lightning is not in the MVP.
 - Is there a block on which fire burns for ever without going out?
 - Can the player put fire out by hitting it, or by placing a block in its place?
-- Does a block that burns down drop anything, and does it leave air or new fire behind, and what becomes of the items in a chest that burns down?
+- Does a block that burns down drop anything, and does it leave air or new fire behind?
 - Do grass, high grass, flowers and crops burn? Does the torch burn?
 - Does a player who touches fire only briefly start burning at once, or only after a moment? Does burning last longer the longer the player stays in the fire?
 - Does rain stop a player or creature from burning? (Rain is not in the MVP.)
