@@ -84,6 +84,7 @@ Speeds in blocks per second; the player walks at 4.317 and runs at 7.0 ([Player:
 - No creature's view distance is more than 16 blocks. Status: operator.
 - Every hostile creature hunts faster than the player walks and slower than the player runs, so the player gets away by running. Status: operator.
 - The murkling climbs at 2.5 blocks per second.
+- The murkling leaps from up to 3 blocks away, about 1 block high, at most once every 3 seconds. Status: operator.
 - The archer shoots when it sees the player within 16 blocks.
 - A hostile creature looks around where it last saw the player for 8 seconds before it gives up.
 
