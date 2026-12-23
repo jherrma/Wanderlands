@@ -13,7 +13,7 @@ use crate::items::stack::ItemStack;
 /// What an item with a tree type is called after its tree.
 fn tree_part(id: &str, tree: TreeType) -> Option<&'static str> {
     Some(match id {
-        "wanderlands:item:log" => "wood",
+        "wanderlands:item:log" => "log",
         "wanderlands:item:planks" => "planks",
         "wanderlands:item:leaves" if tree == TreeType::Pine => "needles",
         "wanderlands:item:leaves" => "leaves",
@@ -60,7 +60,7 @@ mod tests {
             (WOOD_WATER_BUCKET_ID, None, "Wood bucket of water"),
             (IRON_WATER_BUCKET_ID, None, "Iron bucket of water"),
             (IRON_LAVA_BUCKET_ID, None, "Iron bucket of lava"),
-            ("wanderlands:item:log", Some("birch"), "Birch wood"),
+            ("wanderlands:item:log", Some("birch"), "Birch log"),
             ("wanderlands:item:planks", Some("oak"), "Oak planks"),
             ("wanderlands:item:leaves", Some("beech"), "Beech leaves"),
             ("wanderlands:item:leaves", Some("pine"), "Pine needles"),
