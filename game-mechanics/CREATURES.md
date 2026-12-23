@@ -150,6 +150,14 @@ These hold for every creature, hostile ones included.
 - A creature of the land has air for 15 seconds under water, then drowns as the player does.
 - A fish out of the water dies after 8 seconds.
 
+### Hurt and death
+
+These hold for every creature, hostile ones included.
+
+- A hurt creature shows it for 0.5 seconds (10 ticks).
+- A dying creature falls over in 1 second (20 ticks), then fades away in 1 second (20 ticks).
+- Its drops appear when it has faded away.
+
 ### Wheat, breeding and young
 
 - A friendly creature follows a player who holds wheat within 8 blocks, and stops beyond that.
