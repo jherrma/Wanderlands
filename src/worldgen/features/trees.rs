@@ -35,7 +35,7 @@ use super::super::biome::Biome;
 use super::super::caves::Caves;
 use super::super::noise::Noise;
 use super::super::seed::{WorldSeed, mix};
-use super::super::terrain::{Column, Terrain};
+use super::super::terrain::{Column, Terrain, dry_columns, plains_columns};
 use super::super::tuning::{AS_SPEC, Tuning};
 use super::plants::write_plants;
 
@@ -807,26 +807,40 @@ pub fn write_trees(
 /// How far from the start column a column clear of trees is looked for.
 const CLEAR_START_REACH: i32 = 8;
 
-/// Where a new world's player first stands, clear of trees: the column
-/// nearest `column`, out to [`CLEAR_START_REACH`] columns, that is dry land
-/// with no log or leaves anywhere above it, so the player never starts
-/// inside a trunk or a crown, and no plant on it, so the player starts in
-/// the open air, in the world made with `tuning`; `column` itself when none
-/// is found. Default chosen: the spec does not say where a new world's
-/// player starts.
-pub fn clear_of_trees_tuned(seed: WorldSeed, tuning: Tuning, column: IVec2) -> (IVec2, Column) {
+/// Where a new world's player first stands, in the world made with
+/// `tuning` (`specification/PLAYER.md`, Spawn point): the clear column
+/// nearest the first of the [`plains_columns`] that has one near it. Should
+/// there be none, dry land of any biome is taken the same way, and the
+/// origin when the world has none either.
+pub fn start_column_tuned(seed: WorldSeed, tuning: Tuning) -> (IVec2, Column) {
     let terrain = Terrain::tuned(seed, tuning);
+    let mut caves = Caves::new(&terrain);
+    let column = plains_columns(&terrain)
+        .find_map(|column| clear_near(&terrain, &mut caves, column))
+        .or_else(|| {
+            dry_columns(&terrain).find_map(|column| clear_near(&terrain, &mut caves, column))
+        })
+        .unwrap_or_default();
+    (column, terrain.column(column))
+}
+
+/// The column nearest `column`, out to [`CLEAR_START_REACH`] columns, where
+/// a player can start: dry land that no cave opens, so the player stands on
+/// ground, with no log or leaves anywhere above it, so the player never
+/// starts inside a trunk or a crown, and no plant on it, so the player
+/// starts in the open air. `None` when there is none. Default chosen: the
+/// spec does not say how the start keeps clear of these.
+fn clear_near(terrain: &Terrain, caves: &mut Caves, column: IVec2) -> Option<IVec2> {
     let reach = CLEAR_START_REACH;
     let around: Vec<IVec2> = (-reach..=reach)
         .flat_map(|dz| (-reach..=reach).map(move |dx| column + IVec2::new(dx, dz)))
         .collect();
-    let mut wooded = HashSet::new();
-    let mut caves = Caves::new(&terrain);
-    write_trees(&terrain, &mut caves, &around, |pos, _, _| {
-        wooded.insert(IVec2::new(pos.x, pos.z));
+    let mut covered = HashSet::new();
+    write_trees(terrain, caves, &around, |pos, _, _| {
+        covered.insert(IVec2::new(pos.x, pos.z));
     });
-    write_plants(&terrain, &mut caves, &around, |pos, _| {
-        wooded.insert(IVec2::new(pos.x, pos.z));
+    write_plants(terrain, caves, &around, |pos, _| {
+        covered.insert(IVec2::new(pos.x, pos.z));
     });
     // The step aside stays on the kind of land the start was chosen for:
     // the same biome and the same top block (`specification/PLAYER.md`,
@@ -835,18 +849,18 @@ pub fn clear_of_trees_tuned(seed: WorldSeed, tuning: Tuning, column: IVec2) -> (
     let start_top = terrain.surface_blocks(column, start).0;
     around
         .into_iter()
-        .filter(|c| !wooded.contains(c))
-        .map(|c| (c, terrain.column(c)))
-        .filter(|(c, land)| {
+        .filter(|c| !covered.contains(c))
+        .filter(|&c| {
+            let land = terrain.column(c);
             land.is_dry()
                 && land.biome == start.biome
-                && terrain.surface_blocks(*c, *land).0 == start_top
+                && terrain.surface_blocks(c, land).0 == start_top
+                && !caves.opens(terrain, c)
         })
-        .min_by_key(|(c, _)| {
+        .min_by_key(|c| {
             let d = *c - column;
             (d.x * d.x + d.y * d.y, d.y, d.x)
         })
-        .unwrap_or_else(|| (column, terrain.column(column)))
 }
 
 #[cfg(test)]

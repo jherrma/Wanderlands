@@ -590,37 +590,26 @@ pub fn write_terrain(
     }
 }
 
-/// Where a new world's player first stands (`specification/PLAYER.md`, Spawn
-/// point): in the land made with `tuning`, the
-/// middle column of the chunk nearest the origin whose middle is
-/// dry grass land in the plains, searched ring by ring out to
-/// [`SPAWN_SEARCH_CHUNKS`] chunks. Only where the player starts is chosen;
-/// the biomes of the world stay as the noise values give them. Should no
-/// such chunk lie within the search, the nearest chunk whose middle is dry
-/// land of any biome is taken, and the origin when there is none either.
-pub fn spawn_column_tuned(seed: WorldSeed, tuning: Tuning) -> (IVec2, Column) {
-    let terrain = Terrain::tuned(seed, tuning);
-    let middle = |chunk: IVec2| chunk * 16 + IVec2::splat(8);
-    let mut first_dry = None;
-    for ring in 0..=SPAWN_SEARCH_CHUNKS {
-        for chunk in ring_of(ring) {
-            let column = middle(chunk);
-            let land = terrain.column(column);
-            if !land.is_dry() {
-                continue;
-            }
-            if land.biome == Biome::Plains
-                && terrain.surface_blocks(column, land).0 == GRASS_BLOCK_ID
-            {
-                return (column, land);
-            }
-            first_dry.get_or_insert((column, land));
-        }
-    }
-    first_dry.unwrap_or_else(|| {
-        let column = middle(IVec2::ZERO);
-        (column, terrain.column(column))
+/// The columns a new world's player may start near
+/// (`specification/PLAYER.md`, Spawn point), the nearest to the origin
+/// first: the middle of every chunk whose middle is dry grass land in the
+/// plains, ring by ring out to [`SPAWN_SEARCH_CHUNKS`] chunks. Only where
+/// the player starts is chosen; the biomes of the world stay as the noise
+/// values give them.
+pub fn plains_columns(terrain: &Terrain) -> impl Iterator<Item = IVec2> + '_ {
+    dry_columns(terrain).filter(|&column| {
+        let land = terrain.column(column);
+        land.biome == Biome::Plains && terrain.surface_blocks(column, land).0 == GRASS_BLOCK_ID
     })
+}
+
+/// The middle of every chunk whose middle is dry land of any biome, in the
+/// order of [`plains_columns`]: for a world with no plains in reach.
+pub fn dry_columns(terrain: &Terrain) -> impl Iterator<Item = IVec2> + '_ {
+    (0..=SPAWN_SEARCH_CHUNKS)
+        .flat_map(ring_of)
+        .map(|chunk| chunk * 16 + IVec2::splat(8))
+        .filter(|&column| terrain.column(column).is_dry())
 }
 
 /// How many chunks out from the origin the start of a new world is searched.
@@ -942,16 +931,16 @@ mod tests {
             15_801_663_922_195_724_746,
             u64::MAX,
         ] {
-            let world = WorldSeed::chosen(seed);
-            let (column, land) = spawn_column_tuned(world, Tuning::default());
-            assert_eq!(land.biome, Biome::Plains, "seed {seed}: {column} {land:?}");
-            assert!(land.is_dry(), "seed {seed}: {column} {land:?}");
-            let terrain = Terrain::new(world);
-            assert_eq!(terrain.column(column), land, "seed {seed}");
+            let terrain = Terrain::new(WorldSeed::chosen(seed));
+            let start = plains_columns(&terrain).next().map(|column| {
+                let land = terrain.column(column);
+                let top = terrain.surface_blocks(column, land).0;
+                (land.biome, land.is_dry(), top)
+            });
             assert_eq!(
-                terrain.surface_blocks(column, land).0,
-                GRASS_BLOCK_ID,
-                "seed {seed}: the start is on grass"
+                start,
+                Some((Biome::Plains, true, GRASS_BLOCK_ID)),
+                "seed {seed}"
             );
         }
     }
