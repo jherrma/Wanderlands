@@ -88,6 +88,11 @@ These hold for every creature that wanders. Each value chosen at random has each
 - A hostile creature has no area of its own.
 - Creatures wander wherever the world around them is loaded, whether or not a player is near.
 
+## Arrows
+
+- An arrow leaves the bow at 32 blocks per second. Status: operator.
+- It falls as it flies, at 10 blocks per second per second. The archer aims high enough to make up for the fall. Status: operator.
+
 ## The cackler's blast
 
 - It starts to laugh when it sees the player within 3 blocks. Status: open, starting value.
@@ -97,6 +102,7 @@ These hold for every creature that wanders. Each value chosen at random has each
 - The blocks within 1 block of the centre, corners included, leave no items; the others it destroys do. Status: operator.
 - It hurts and pushes within 6 blocks. The damage falls evenly with distance, from the full value at the centre to none at 6 blocks. Status: operator for the 6 blocks.
 - It pushes up to 3 blocks at the centre, falling evenly with distance to none at 6 blocks. Status: operator.
+- Creatures take the same damage from it as the player does on the current difficulty. Status: operator.
 
 ## Hostile creatures: spawn limits
 
