@@ -652,6 +652,7 @@ mod tests {
         // midnight (tick 18,000); a torch gives 14, one less a block away;
         // the higher of the two is shown.
         use crate::blocks::breaking::LAVA_ID;
+        use crate::blocks::kinds::snow::{SNOW_ID, layer_states};
         use crate::blocks::kinds::{chest::CHEST_ID, torch};
 
         let feet = IVec3::new(24, 100, 24);
@@ -683,6 +684,14 @@ mod tests {
         // Lava passes no light either, but has level 15 itself.
         put(&mut app, feet, LAVA_ID);
         assert_eq!(at_tick(&mut app, 18_000), "15", "in lava");
+        // Light passes snow of up to 7 layers, beside the torch, and not snow
+        // of 8: then the place above it counts, as on a chest.
+        for (layers, level) in [(7, "13"), (8, "12")] {
+            let mut world = app.world_mut().resource_mut::<MadeWorld>();
+            let states = layer_states(layers);
+            assert_eq!(world.set_block_with_states(feet, SNOW_ID, &states), Ok(()));
+            assert_eq!(at_tick(&mut app, 18_000), level, "in {layers} layers");
+        }
     }
 
     #[test]

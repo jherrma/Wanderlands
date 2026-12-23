@@ -4754,6 +4754,8 @@ mod tests {
         /// The blocks the tests set, by their places: in the floor in place of
         /// its stone, or above it.
         blocks: HashMap<IVec3, &'static str>,
+        /// How many layers all its snow has; 0 counts as 1.
+        snow_layers: u8,
     }
 
     impl Floor {
@@ -4832,10 +4834,9 @@ mod tests {
             block.is_some_and(|id| crate::blocks::family::is_see_through(id))
         }
 
-        /// Snow is one layer high.
         fn top_height(&self, pos: IVec3) -> f32 {
             if self.block_id(pos) == Some(SNOW_ID) {
-                snow::height(1)
+                snow::height(self.snow_layers)
             } else {
                 1.0
             }
@@ -5568,6 +5569,29 @@ mod tests {
     }
 
     #[test]
+    fn snow_that_grows_to_a_full_block_and_shrinks_again_is_lit_as_if_drawn_anew() {
+        // game-mechanics/LIGHT.md, Light sources: snow of up to 7 layers lets
+        // light pass and snow of 8 does not. The snow lies over a pit, on the
+        // border to the next chunk, and stays snow all the while.
+        let at = IVec3::new(CHUNK_SIDE - 1, 2, 8);
+        let mut floor = Floor::default();
+        floor.set(at, SNOW_ID);
+        floor.remove(at - IVec3::Y);
+        let mut app = App::new();
+        app.insert_resource(floor);
+        let plugin = FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu).shaded();
+        let mut app = floor_app_in(app, plugin);
+        settle_floor(&mut app);
+        for (step, layers) in (0..).zip([7, 8, 7]) {
+            let mut floor = app.world_mut().resource_mut::<Floor>();
+            floor.snow_layers = layers;
+            floor.changed(at);
+            settle_floor(&mut app);
+            assert_as_if_drawn_anew(&app, step);
+        }
+    }
+
+    #[test]
     fn blocks_that_fill_part_of_their_place_brighten_with_the_place_beside_them() {
         // Stairs in the ground are dark until the block above or beside them
         // is broken. Then the block behind them is lit too, two places from
@@ -5808,8 +5832,10 @@ mod tests {
     fn blocks_that_fill_part_of_their_place_stand_in_the_light_around_them() {
         // Light passes through some of these blocks and not through stairs and
         // chests, but the ground and the walls beside them are seen: in the
-        // open nothing there is dark. Only a bed takes 1 level of what falls on
-        // the wall behind it (game-mechanics/LIGHT.md, Light sources).
+        // open nothing there is dark. Only a bed takes 1 level of the light in
+        // its own place (game-mechanics/LIGHT.md, Light sources), so the faces
+        // that look into that place, of the wall behind it and of the bed
+        // beside it, show 1 level less.
         for id in [
             FENCE_ID,
             FENCE_GATE_ID,
@@ -5843,11 +5869,18 @@ mod tests {
                 let stairs = id == Stairs::STONE_ID;
                 (stairs || id == BED.id) && hides(IVec3::Y) || stairs && hides(IVec3::NEG_Z)
             };
-            let taken = if id == BED.id { u16::MAX / 15 } else { 0 };
+            let taken = |block: &[i32; 3], normal: [i8; 4]| {
+                let front = ALL_DIRECTIONS
+                    .into_iter()
+                    .find(|side| pack_normal(*side) == normal)
+                    .map(|side| IVec3::from_array(*block) + side);
+                let in_bed = front.is_some_and(|at| floor.block_id(at) == Some(BED.id));
+                if in_bed { u16::MAX / 15 } else { 0 }
+            };
             let lights = face_lights(&faces).into_iter();
             let dark: Vec<_> = lights
                 .filter(|(block, normal, light)| {
-                    near(block) && light[1] > taken && !covered(block, *normal)
+                    near(block) && light[1] > taken(block, *normal) && !covered(block, *normal)
                 })
                 .collect();
             assert_eq!(dark, [], "faces that lack light around {id}");
