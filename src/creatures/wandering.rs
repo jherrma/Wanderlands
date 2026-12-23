@@ -3,9 +3,10 @@
 //! while, walk a little way in some direction, and stand again.
 //!
 //! Every kind that says how fast it wanders does so
-//! ([`super::kinds::CreatureKind::wanders`]). Not here yet: friendly creatures
-//! (issue #240) and wolves (issue #250), which also keep to an area of their
-//! own.
+//! ([`super::kinds::CreatureKind::wanders`]). Friendly creatures keep to the
+//! area around their [`Home`], measured across the ground; one outside it, as
+//! after it fled, walks only where it gets nearer to its home. Not here yet:
+//! wolves (issue #250), and horses, whose speeds no spec gives (issue #1150).
 
 use bevy::math::ops;
 use bevy::prelude::*;
@@ -13,12 +14,14 @@ use bevy::prelude::*;
 use super::Creature;
 use super::body::CreatureBody;
 use super::draws::{CreatureDraws, Draws};
+use super::fleeing::Flight;
 use super::ground::CreatureWorld;
 use super::health::Living;
 use super::hunting::Hunt;
-use super::kinds::kind;
+use super::kinds::{CreatureKind, kind};
 use super::steps::Squares;
 use super::ways::{Goal, Progress, Way};
+use super::wolves::Fight;
 use crate::tick::TICKS_PER_SECOND;
 
 /// The least and the most ticks between two walks: 2 to 8 seconds.
@@ -28,6 +31,20 @@ const WALKS: (f32, f32) = (2.0, 8.0);
 /// How many directions are tried for one walk. No rule of the game: it ends the
 /// choice where there is hardly any room.
 const TRIES: u32 = 8;
+
+/// Where a creature appeared or was born (x and z): the middle of its area.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Home(pub Vec2);
+
+impl Home {
+    /// Whether a creature of `kind` that is at `from` may go to `to`: into its
+    /// area, or nearer to it.
+    fn lets(self, kind: &CreatureKind, from: Vec3, to: Vec3) -> bool {
+        let far = |place: Vec3| place.xz().distance(self.0);
+        kind.area
+            .is_none_or(|area| far(to) <= area || far(to) < far(from))
+    }
+}
 
 /// What a creature that wanders does now.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
@@ -45,19 +62,24 @@ impl Wandering {
 }
 
 /// Where a walk of `length` blocks in a random direction from `body` leads.
-/// `None` where it finds no place to stand.
+/// `None` where it finds no place to stand, or none that its `home` lets it go
+/// to.
 fn somewhere<W: CreatureWorld>(
     squares: &Squares<W>,
-    body: &CreatureBody,
+    (kind, body, home): (&CreatureKind, &CreatureBody, Home),
     length: f32,
     draws: &mut Draws,
 ) -> Option<Vec3> {
     (0..TRIES).find_map(|_| {
         let (sin, cos) = ops::sin_cos(draws.yaw());
+        let along = Vec3::new(sin, 0.0, cos);
+        if !home.lets(kind, body.feet, body.feet + along * length) {
+            return None;
+        }
         // A block farther than it walks: it stops for the length of the walk,
         // not for having come near its end.
-        let along = Vec3::new(sin, 0.0, cos) * (length + 1.0);
-        squares.standing_near(body.form, body.feet + along)
+        let place = body.feet + along * (length + 1.0);
+        squares.standing_near(body.form, kind.swims, place)
     })
 }
 
@@ -66,13 +88,14 @@ type Idle = (
     Entity,
     &'static Creature,
     &'static CreatureBody,
+    &'static Home,
     Option<&'static mut Wandering>,
     Option<&'static Way>,
-    Has<Hunt>,
+    (Has<Hunt>, Has<Flight>, Has<Fight>),
 );
 
-/// One tick of wandering. A creature that hunts does not; once it gives up, it
-/// stands for a while and wanders again.
+/// One tick of wandering. A creature that hunts, flees or fights does not; once it gives
+/// up or calms down, it stands for a while and wanders again.
 pub(super) fn wander<W: CreatureWorld>(
     mut commands: Commands,
     world: Res<W>,
@@ -82,11 +105,14 @@ pub(super) fn wander<W: CreatureWorld>(
     let Some(mut draws) = draws else { return };
     let draws = &mut draws.wandering;
     let squares = Squares::of(&*world);
-    for (entity, creature, body, wandering, way, hunts) in &mut creatures {
-        let Some(speed) = kind(creature.kind).and_then(|kind| kind.wanders) else {
+    for (entity, creature, body, &home, wandering, way, (hunts, flees, fights)) in &mut creatures {
+        let Some(kind) = kind(creature.kind) else {
             continue;
         };
-        if hunts {
+        let Some(speed) = kind.wanders else {
+            continue;
+        };
+        if hunts || flees || fights {
             if wandering.is_some() {
                 commands.entity(entity).remove::<Wandering>();
             }
@@ -100,7 +126,7 @@ pub(super) fn wander<W: CreatureWorld>(
             Wandering::Stands(ticks) if ticks > 1 => Wandering::Stands(ticks - 1),
             Wandering::Stands(_) => {
                 let length = draws.within(WALKS);
-                match somewhere(&squares, body, length, draws) {
+                match somewhere(&squares, (kind, body, home), length, draws) {
                     Some(place) => {
                         commands.entity(entity).insert(Goal {
                             place,
@@ -115,7 +141,10 @@ pub(super) fn wander<W: CreatureWorld>(
             Wandering::Walks(left) => {
                 let left = left - (body.feet - body.before).xz().length();
                 let ended = way.is_some_and(|way| way.progress() != Progress::OnTheWay);
-                if left > 0.0 && !ended {
+                // The way around a block may lead out of its area.
+                let next = body.feet + (body.feet - body.before);
+                let leaves = !home.lets(kind, body.feet, next);
+                if left > 0.0 && !ended && !leaves {
                     Wandering::Walks(left)
                 } else {
                     commands.entity(entity).remove::<Goal>();
@@ -127,11 +156,12 @@ pub(super) fn wander<W: CreatureWorld>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
+    use crate::blocks::breaking::WATER_ID;
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::creatures::body::Steering;
-    use crate::creatures::kinds::{CreatureKind, GLOOMER, KINDS, Nature};
+    use crate::creatures::kinds::{COW, CreatureKind, FISH, GLOOMER, KINDS, Nature};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
     use crate::light::place::PlaceLight;
@@ -139,11 +169,11 @@ mod tests {
     use crate::save::OpenWorld;
     use crate::worldgen::WorldSeed;
 
-    const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
+    pub(crate) const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
 
     /// A test app in a meadow with a `kind` at [`START`] and the draws of
-    /// `seed` for its wandering.
-    fn app_with(kind: &CreatureKind, seed: u64) -> (App, Entity) {
+    /// `seed` for its wandering, in water if it swims.
+    pub(crate) fn app_with(kind: &CreatureKind, seed: u64) -> (App, Entity) {
         let mut app = app_in_the_meadow();
         app.world_mut().resource_mut::<OpenWorld>().difficulty = Difficulty::Easy;
         app.insert_resource(CreatureDraws::of(WorldSeed::chosen(seed)));
@@ -158,6 +188,11 @@ mod tests {
             sky_by_day: 0,
             blocks: 1,
         };
+        for (x, z) in (-30..=30).flat_map(|x| (-30..=30).map(move |z| (x, z))) {
+            if kind.swims {
+                meadow.put(IVec3::new(x, 65, z), WATER_ID);
+            }
+        }
         let creature = put(&mut app, kind, START);
         (app, creature)
     }
@@ -167,8 +202,8 @@ mod tests {
         body.map_or(Vec3::NAN, |body| body.feet)
     }
 
-    /// Where `creature` is after each of `ticks` ticks.
-    fn watch(app: &mut App, creature: Entity, ticks: u32) -> Vec<Vec3> {
+    /// Where `creature` is before the first and after each of `ticks` ticks.
+    pub(crate) fn watch(app: &mut App, creature: Entity, ticks: u32) -> Vec<Vec3> {
         let mut places = vec![feet(app, creature)];
         for _ in 0..ticks {
             app.update();
@@ -230,6 +265,42 @@ mod tests {
                     steps.any(|step| step.dot(*side) > 0.0)
                 });
             assert!(to_every_side, "{} goes every way", kind.id);
+        }
+    }
+
+    #[test]
+    fn a_friendly_creature_wanders_slowly_within_its_area() {
+        // game-mechanics/CREATURES.md, Creatures: wandering: within 16 blocks;
+        // Friendly creatures and wolves, Moving: the speeds. A cow and a fish
+        // stand for all: one on land, one in water.
+        for (kind, speed, seed) in [(&COW, 1.0, 1), (&COW, 1.0, 2), (&FISH, 2.0, 3)] {
+            let (mut app, creature) = app_with(kind, seed);
+            let places = watch(&mut app, creature, 6000);
+            let far = |place: &Vec3| place.xz().distance(START.xz());
+            let farthest = places.iter().map(far).fold(0.0, f32::max);
+            assert!(farthest <= 16.0, "{}: {farthest} blocks away", kind.id);
+            assert!(farthest > 8.0, "{}: it goes about", kind.id);
+            let fastest = runs(&places)
+                .iter()
+                .map(|&(_, ticks, far)| far / ticks as f32 * TICKS_PER_SECOND as f32)
+                .fold(0.0, f32::max);
+            assert!((fastest - speed).abs() < 0.05, "{}: {fastest}", kind.id);
+        }
+    }
+
+    #[test]
+    fn a_creature_outside_its_area_wanders_back_into_it() {
+        // It fled out of it, for example.
+        for seed in 0..3 {
+            let (mut app, cow) = app_with(&COW, seed);
+            let home = Vec2::new(24.0, 0.0);
+            app.world_mut().entity_mut(cow).insert(Home(home));
+            let places = watch(&mut app, cow, 4000);
+            let far = |place: &Vec3| place.xz().distance(home);
+            let farthest = places.iter().map(far).fold(0.0, f32::max);
+            assert!(farthest < 24.5, "never away from it: {farthest}");
+            let back = places.iter().position(|place| far(place) <= 16.0);
+            assert!(back.is_some(), "seed {seed}: it comes back");
         }
     }
 

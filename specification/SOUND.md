@@ -33,10 +33,8 @@ These are the events of the MVP that make a sound, by group. A creature's sounds
 
 ## Sounds of nature
 
-- By day, while the player is near trees, birds chirp now and then.
-- By night, while the player is near trees, an owl calls now and then.
-- By night, while the player is near high grass, crickets chirp.
-- These sounds come from where the trees and the high grass are, are quiet, and stop when the player moves away.
+- Birds and owls are creatures, heard where they sit (`BIRDS.md`). There is no birdsong without a bird.
+- Crickets are not in the MVP.
 
 ## Open questions
 

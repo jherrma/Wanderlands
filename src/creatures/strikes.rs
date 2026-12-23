@@ -1,24 +1,29 @@
-//! Hostile creatures strike the player up close (`specification/MOBS.md`,
-//! Attacking; `game-mechanics/CREATURES.md`, Creatures: strikes, Hostile
-//! creatures: damage). One that sees the player it hunts and is near enough
-//! begins a strike, which is seen and heard; a moment later the hit lands,
-//! unless the player got out of reach or behind a block.
+//! Creatures strike up close (`specification/MOBS.md`, Attacking;
+//! `game-mechanics/CREATURES.md`, Creatures: strikes, Hostile creatures:
+//! damage). A hostile one that sees the player it hunts, or a wolf that fights
+//! ([`super::wolves`]), begins a strike when it is near enough, which is seen and
+//! heard; a moment later the hit lands, unless its foe got out of reach or
+//! behind a block. A foe that is a creature is struck by the rules for the
+//! player: the specs give no others.
 //!
-//! The gloomer and the murkling strike. The archer shoots (issue #256) and the
-//! cackler blows itself up ([`super::cackling`]). Not here yet: the wolf's bite and
-//! fighting a tamed wolf (issue #60), and the murkling's leap (issue #254).
+//! The gloomer, the murkling and the wolf strike. The archer shoots (issue #256)
+//! and the cackler blows itself up ([`super::cackling`]). Not here yet: hostile
+//! creatures that fight back against a tamed wolf (issue #252), and the
+//! murkling's leap (issue #254).
 
 use bevy::prelude::*;
 
-use super::Creature;
 use super::appearing::difficulty_of;
 use super::arrows::body_box;
 use super::body::CreatureBody;
+use super::fleeing::HurtBy;
 use super::ground::CreatureWorld;
 use super::health::Living;
 use super::hunting::Hunt;
 use super::kinds::kind;
-use super::sight::is_behind_a_block;
+use super::sight::{is_behind_a_block, is_creature_behind_a_block};
+use super::wolves::{AttacksPlayer, Fight, Foe};
+use super::{Creature, is_hostile};
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::push_back::pushed_back;
 use crate::modes::GameMode;
@@ -26,7 +31,7 @@ use crate::player::movement::{Body, WIDTH};
 use crate::save::OpenWorld;
 use crate::sound::creatures::{CreatureEvent, CreatureSound};
 
-/// How near its hit box is to the player whom a creature strikes, in blocks.
+/// How near its hit box is to the player or the creature it strikes, in blocks.
 const REACH: f32 = 0.5;
 /// The hit lands this many ticks after the strike began: 0.4 seconds.
 pub const LANDS_AFTER: u32 = 8;
@@ -58,10 +63,26 @@ type Striker = (
     &'static Creature,
     &'static CreatureBody,
     Option<&'static Hunt>,
+    Option<&'static Fight>,
     Option<&'static mut Striking>,
 );
 
+/// The hit of a creature lands on another one.
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub(super) struct Bite {
+    creature: Entity,
+    /// The health points it takes.
+    amount: f32,
+    /// Where the one that bites stands and how it is turned.
+    from: Vec3,
+    yaw: f32,
+}
+
 /// One tick of every creature that strikes.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system takes each resource it reads as its own argument"
+)]
 pub(super) fn strike<W: CreatureWorld>(
     mut commands: Commands,
     world: Res<W>,
@@ -69,12 +90,15 @@ pub(super) fn strike<W: CreatureWorld>(
     mode: Option<Res<GameMode>>,
     mut creatures: Query<Striker, Living>,
     mut players: Query<(&mut Body, &mut Health), Without<Creature>>,
+    foes: Query<&CreatureBody, (With<Creature>, Living)>,
     mut sounds: MessageWriter<CreatureSound>,
+    mut attacks: MessageWriter<AttacksPlayer>,
+    mut bites: MessageWriter<Bite>,
 ) {
     let mode = mode.as_deref().copied().unwrap_or_default();
     let difficulty = difficulty_of(open.as_deref());
     let collision = |pos: IVec3| world.collision(pos);
-    for (entity, creature, body, hunt, striking) in &mut creatures {
+    for (entity, creature, body, hunt, fight, striking) in &mut creatures {
         let Some(strike) = kind(creature.kind).and_then(|kind| kind.strikes) else {
             continue;
         };
@@ -89,18 +113,34 @@ pub(super) fn strike<W: CreatureWorld>(
         if !lands && !ready {
             continue;
         }
-        // The nearest player alive in reach.
+        // A wolf strikes nobody but the one it fights, its player least of all.
+        let foe = match fight {
+            Some(fight) => fight.foe(),
+            None => is_hostile(creature).then_some(Foe::Player),
+        };
         let hit_box = body.hit_box();
+        let prey = match foe {
+            Some(Foe::Creature(foe)) => foes.get(foe).ok().filter(|other| {
+                hit_box.distance_to(other.creature_box()) <= REACH
+                    && !is_creature_behind_a_block(body, other, collision)
+            }),
+            _ => None,
+        };
+        // The nearest player alive in reach.
         let in_reach = players
             .iter_mut()
-            .filter(|(_, health)| !health.is_gone())
+            .filter(|(_, health)| foe == Some(Foe::Player) && !health.is_gone())
             .map(|(player, health)| (hit_box.distance_to(body_box(&player)), player, health))
             .filter(|(apart, player, _)| {
                 *apart <= REACH && !is_behind_a_block(body, player, collision)
             })
             .min_by(|a, b| a.0.total_cmp(&b.0));
         if ready {
-            if in_reach.is_some() && hunt.is_some_and(Hunt::sees) {
+            let strikes = fight.is_some() || hunt.is_some_and(Hunt::sees);
+            if strikes && (in_reach.is_some() || prey.is_some()) {
+                if in_reach.is_some() {
+                    attacks.write(AttacksPlayer { creature: entity });
+                }
                 commands.entity(entity).insert(Striking::default());
                 sounds.write(CreatureSound {
                     kind: creature.kind,
@@ -110,6 +150,13 @@ pub(super) fn strike<W: CreatureWorld>(
             } else if began {
                 commands.entity(entity).remove::<Striking>();
             }
+        } else if let (Some(Foe::Creature(creature)), Some(_)) = (foe, prey) {
+            bites.write(Bite {
+                creature,
+                amount: strike.damage(difficulty),
+                from: body.feet,
+                yaw: body.yaw,
+            });
         } else if let Some((_, mut player, mut health)) = in_reach {
             let damage = Damage {
                 source: Source::Hit,
@@ -119,6 +166,36 @@ pub(super) fn strike<W: CreatureWorld>(
                 let size = (WIDTH, player.height());
                 player.feet = pushed_back(player.feet, size, body.feet, body.yaw, collision);
             }
+        }
+    }
+}
+
+/// The hits that land on creatures in this tick: each hurts by the damage rule
+/// and pushes back.
+pub(super) fn bite_creatures<W: CreatureWorld>(
+    world: Res<W>,
+    mut bites: MessageReader<Bite>,
+    mut creatures: Query<(&mut CreatureBody, &mut Health), (With<Creature>, Living)>,
+    mut hurts: MessageWriter<HurtBy>,
+) {
+    for &Bite {
+        creature,
+        amount,
+        from,
+        yaw,
+    } in bites.read()
+    {
+        let Ok((mut body, mut health)) = creatures.get_mut(creature) else {
+            continue;
+        };
+        let damage = Damage {
+            source: Source::Hit,
+            amount,
+        };
+        if health.take(Target::Creature, damage) {
+            hurts.write(HurtBy { creature, from });
+            let size = (body.form.width, body.form.height);
+            body.feet = pushed_back(body.feet, size, from, yaw, |pos| world.collision(pos));
         }
     }
 }

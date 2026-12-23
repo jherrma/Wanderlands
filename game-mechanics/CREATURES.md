@@ -171,6 +171,7 @@ Status of all values in this section: open, starting value. Distances are in blo
 | Cow | 1.0 | 3.0 | 2.5 | 2.0 |
 | Pig | 1.0 | 3.5 | 2.5 | 2.0 |
 | Sheep | 1.0 | 3.0 | 2.5 | 2.0 |
+| Horse | 1.2 | 8.0 | 2.5 | 2.0 |
 | Chicken | 1.0 | 3.0 | 2.5 | 2.0 |
 | Wolf | 1.5 | none | none | 2.0 |
 | Fish | 2.0 | 4.0 | none | as wandering and fleeing |
@@ -208,6 +209,7 @@ These hold for every creature, hostile ones included.
 - A wolf's bite takes 4 health points, at most once a second, on every difficulty; a tamed wolf's bite is the same.
 - A wolf hunts at 5.5 blocks per second, and a tamed wolf follows its player at 7.0, as fast as the player runs.
 - A wild wolf that was hurt calms down when the player is more than 16 blocks away, or 32 seconds after it was last hurt.
+- A tamed wolf gives up on a creature that is more than 16 blocks from its player, or that it has not reached for 32 seconds. Status: operator.
 
 ### Drops and produce
 

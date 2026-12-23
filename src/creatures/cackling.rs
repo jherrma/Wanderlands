@@ -16,6 +16,7 @@ use super::health::Living;
 use super::hunting::Hunt;
 use super::kinds::CACKLER;
 use super::ways::Goal;
+use super::wolves::AttacksPlayer;
 use crate::combat::damage::Health;
 use crate::modes::GameMode;
 use crate::player::movement::Body;
@@ -54,6 +55,7 @@ pub(super) fn cackle(
     mut creatures: Query<Cackler, Living>,
     mut blasts: MessageWriter<Blast>,
     mut sounds: MessageWriter<CreatureSound>,
+    mut attacks: MessageWriter<AttacksPlayer>,
 ) {
     // In creative mode hostile creatures ignore the player.
     let ignored = mode.is_some_and(|mode| *mode == GameMode::Creative);
@@ -76,6 +78,7 @@ pub(super) fn cackle(
                     .entity(entity)
                     .insert(Laughing::default())
                     .remove::<Goal>();
+                attacks.write(AttacksPlayer { creature: entity });
                 sounds.write(CreatureSound {
                     kind: creature.kind,
                     event: CreatureEvent::Laugh,

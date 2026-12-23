@@ -32,7 +32,8 @@ quicker and shriller than the last, that breaks into one long shaking shriek. It
 is as long as the laugh in game-mechanics/CREATURES.md, The cackler's blast.
 
 Striking, the gloomer heaves a rough growl up while its arms swing through the
-air, and the murkling hisses once, faster and faster, into the snap of its jaws.
+air, the murkling hisses once, faster and faster, into the snap of its jaws, and
+the wolf snarls low between its teeth and snaps them shut.
 
 The variants and the lengths are those of game-mechanics/SOUND.md, Loudness
 and length (Creatures: now and then, hurt, death and strike). Each variant is drawn from a random generator seeded with the sound's
@@ -363,7 +364,19 @@ def cackler_laugh(rng):
     return out
 
 
-STRIKES = {"gloomer": gloomer_strike, "murkling": murkling_strike}
+def wolf_strike(rng):
+    m = samples(rng.uniform(0.3, 0.36))
+    pitch = rng.uniform(105, 125) * curve(m, [(0, 0.85), (0.6, 1.35), (1, 1.1)])
+    snarl = mouth(voice(rng, pitch, 0.14, 0.5, 0.5), [(620, 200, 1.0), (1500, 320, 0.8), (2700, 500, 0.4)])
+    out = b.norm(snarl) * curve(m, [(0, 0), (0.15, 0.6), (0.6, 1), (0.75, 0.15), (1, 0)])
+    snap = samples(0.05)
+    for start in (0.0, 0.009):
+        click = b.ring(snap, rng, [rng.uniform(750, 1000), rng.uniform(1900, 2500)], [0.010, 0.006], [1.0, 0.6])
+        put(out, 1.4 * click, 0.75 * m / b.SR + start)
+    return out
+
+
+STRIKES = {"gloomer": gloomer_strike, "murkling": murkling_strike, "wolf": wolf_strike}
 
 
 def take(kind, event, rng):

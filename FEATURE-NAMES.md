@@ -262,6 +262,8 @@ Plain words for real animals, and our own invented names for creatures that do n
 - blast (plain word; the cackler's explosion)
 - archer (origin: reference; plain word; the hostile creature that shoots arrows at the player and drops string; the operator chose the name "archer")
 
+- sparrow, robin, blackbird, blue tit, owl (plain words for real birds; `specification/BIRDS.md`; origin: original)
+
 ## Weapons and damage (MVP, plain words)
 
 - weapon

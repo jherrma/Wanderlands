@@ -9,10 +9,11 @@
 //! it a [`Goal`]. One without is free and wanders ([`super::wandering`]); a hunt
 //! that starts takes the place of its walk.
 //!
-//! How it strikes once it is near enough is in [`super::strikes`], and how the
-//! cackler blows itself up in [`super::cackling`]. Not here yet:
-//! it does not fight a tamed wolf (issue #60). What each kind does of its own is
-//! in issues #253, #254, #256 and #891.
+//! How it strikes once it is near enough is in [`super::strikes`], how the
+//! cackler blows itself up in [`super::cackling`], and how a wolf fights in
+//! [`super::wolves`]. Not here yet: it does not fight back against a tamed wolf
+//! (issue #252). What each kind does of its own is in issues #253, #254, #256
+//! and #891.
 
 use std::f32::consts::TAU;
 
@@ -63,8 +64,19 @@ pub struct Hunt {
 
 /// The turn that faces from `from` towards `to`; `None` straight above or
 /// below.
-fn towards(from: Vec3, to: Vec3) -> Option<f32> {
+pub(super) fn towards(from: Vec3, to: Vec3) -> Option<f32> {
     (to - from).xz().try_normalize().map(yaw_along)
+}
+
+/// How near the middle of `other` the creature of `body` goes to get at it, in
+/// blocks. Once the two touch it goes no farther, so that it does not push the
+/// other away.
+pub(super) fn near_enough(body: &CreatureBody, other: &Room) -> f32 {
+    if Room::of_creature(body).touches(other) {
+        f32::INFINITY
+    } else {
+        (body.form.width + other.width) / 2.0
+    }
 }
 
 /// What hunting reads and changes of a creature.
@@ -121,14 +133,7 @@ pub(super) fn hunt<W: CreatureWorld>(
                 face: towards(body.feet, player.feet),
                 at_once: false,
             };
-            // Near enough that the two touch: it does not go on to push the
-            // player away.
-            let within = if Room::of_creature(body).touches(&Room::of_player(player)) {
-                f32::INFINITY
-            } else {
-                (body.form.width + WIDTH) / 2.0
-            };
-            let goal = next.goal(hunter, within);
+            let goal = next.goal(hunter, near_enough(body, &Room::of_player(player)));
             commands.entity(entity).insert((next, goal));
         } else if let Some(hit) = hits.iter().find(|hit| hit.creature == entity) {
             let place = squares.ground_under(hit.from, WIDTH);
