@@ -31,7 +31,7 @@ use crate::blocks::kinds::stairs::Facing;
 use crate::controls::{Action, Controls};
 use crate::day_night::PlayTime;
 use crate::light::open_sky_level;
-use crate::light::place::{PlaceLight, block_at};
+use crate::light::place::{PlaceLight, standing_place};
 use crate::player::movement::Body;
 use crate::render::flat_world::{CHUNK_SIDE, DrawnChunks, DrawnWorld};
 use crate::scripting::ScriptMemory;
@@ -361,18 +361,6 @@ struct Sources<'w, 's, W: SurveyedWorld> {
 /// A column of a world, and what decides its biome.
 type Place = (WorldSeed, Tuning, IVec2);
 
-/// The place whose light level the overlay shows for a player whose feet are
-/// at `feet`.
-fn lit_place(world: &impl DrawnWorld, feet: Vec3) -> IVec3 {
-    let block = block_of(feet);
-    let place = block_at(world, block);
-    if place.passes || place.gives > 0 {
-        block
-    } else {
-        block.saturating_add(IVec3::Y)
-    }
-}
-
 /// Writes the lines into the corners. The biome is worked out again only when
 /// the player comes into another column, and the light around the player only
 /// when they come to another block or the world changed.
@@ -395,7 +383,7 @@ fn update_text<W: SurveyedWorld>(
             biome
         }
     };
-    let at = lit_place(&**world, body.feet);
+    let at = standing_place(&**world, body.feet);
     let light = match *lit {
         Some((known, light)) if known == at && !world.is_changed() => light,
         _ => PlaceLight::of(&**world, at),
