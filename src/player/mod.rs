@@ -175,9 +175,10 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                 // starving, so that a drowning hit and a starving hit in one
                 // tick always land in the same order. Lava and burning read
                 // where the body ended the tick too, and hurt before
-                // poisoning, and so before starving, and before a landed block
-                // the player is inside ([`PlayerBurns`]), so that the lesser
-                // hit does not hold off the lava's.
+                // starving and before a landed block the player is inside
+                // ([`PlayerBurns`]), so that the lesser hit does not hold off
+                // the lava's. They hurt before poisoning as well, so that a
+                // tick in which both are due always ends the same way.
                 (
                     move_player::<G>.in_set(PlayerMoves),
                     burning::burn::<G>
