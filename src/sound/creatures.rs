@@ -23,7 +23,9 @@ use crate::creatures::{Asleep, Creature, move_bodies};
 use crate::tick::TICKS_PER_SECOND;
 
 /// How often a creature makes its sound now and then, on average, in seconds
-/// (`game-mechanics/SOUND.md`, Reach and timing).
+/// (`game-mechanics/SOUND.md`, Reach and timing); a sitting day bird calls as
+/// often, with a chance of 1 in 8 in each second (`game-mechanics/BIRDS.md`,
+/// Calls).
 const CALL_EVERY: f64 = 8.0;
 
 /// What a creature does that makes a sound of its kind.
@@ -64,10 +66,12 @@ impl CreatureEvent {
         }
     }
 
-    /// Its loudness in dB below the loudest sound of play
-    /// (`game-mechanics/SOUND.md`, Loudness and length).
-    pub fn loudness(self) -> f32 {
+    /// Its loudness in dB below the loudest sound of play, of the kind with the
+    /// full id `kind` (`game-mechanics/SOUND.md`, Loudness and length;
+    /// `game-mechanics/BIRDS.md`, Calls).
+    pub fn loudness(self, kind: &str) -> f32 {
         match self {
+            CreatureEvent::Call if is_bird(kind) => -12.0,
             CreatureEvent::Call => -8.0,
             CreatureEvent::Strike | CreatureEvent::Shoot => -6.0,
             CreatureEvent::Hurt | CreatureEvent::Death | CreatureEvent::Laugh => -4.0,
@@ -90,6 +94,11 @@ impl CreatureEvent {
     }
 }
 
+/// Whether the kind with the full id `id` is a bird of the trees.
+fn is_bird(id: &str) -> bool {
+    kind(id).is_some_and(|kind| kind.flies.is_some())
+}
+
 /// A creature's sound to play where the creature is.
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
 pub struct CreatureSound {
@@ -103,9 +112,7 @@ pub struct CreatureSound {
 impl CreatureSound {
     /// Every sound of every kind.
     pub fn all() -> impl Iterator<Item = (&'static str, CreatureEvent)> {
-        // The birds have none yet (issue #1165).
-        let kinds = KINDS.iter().filter(|kind| kind.flies.is_none());
-        kinds.flat_map(|kind| {
+        KINDS.iter().flat_map(|kind| {
             let makes = |event: &CreatureEvent| match event {
                 CreatureEvent::Strike => kind.strikes.is_some(),
                 CreatureEvent::Laugh => kind.id == CACKLER.id,
@@ -144,14 +151,22 @@ impl<W: CreatureWorld> Plugin for CreatureSoundsPlugin<W> {
 }
 
 /// Every creature that is awake and not dying makes its sound at random, on average once
-/// every [`CALL_EVERY`] seconds. Birds have no sounds yet (issue #1165).
+/// every [`CALL_EVERY`] seconds; a bird only as it sits.
 fn calls(
     draws: Option<ResMut<CreatureDraws>>,
-    creatures: Query<(&Creature, &CreatureBody), (Living, Without<Bird>)>,
+    creatures: Query<(&Creature, &CreatureBody, Option<&Bird>), Living>,
     mut sounds: MessageWriter<CreatureSound>,
 ) {
     let Some(mut draws) = draws else { return };
-    for (creature, body) in &creatures {
+    for (creature, body, bird) in &creatures {
+        // A bird is no bird yet in the tick in which it comes.
+        let silent = match bird {
+            Some(bird) => !bird.sits(),
+            None => is_bird(creature.kind),
+        };
+        if silent {
+            continue;
+        }
         if draws.calls.one_in((CALL_EVERY * TICKS_PER_SECOND) as u32) {
             sounds.write(CreatureSound {
                 kind: creature.kind,
@@ -239,6 +254,16 @@ mod tests {
                 assert!(long_enough, "{name}: {seconds} s");
             }
         }
+    }
+
+    #[test]
+    fn the_calls_of_the_birds_are_as_loud_as_their_spec_says() {
+        // game-mechanics/BIRDS.md, Calls.
+        let call = |kind: &str| CreatureEvent::Call.loudness(kind);
+        for kind in KINDS.iter().filter(|kind| kind.flies.is_some()) {
+            assert_eq!(call(kind.id), -12.0, "{}", kind.id);
+        }
+        assert_eq!(call(COW.id), -8.0, "game-mechanics/SOUND.md");
     }
 
     /// The sounds written during `ticks` ticks.

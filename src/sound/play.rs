@@ -238,7 +238,7 @@ impl Sound {
             Sound::Block(material, event) => event.loudness(material),
             Sound::Use(sound) => sound.loudness(),
             Sound::Player(sound) => sound.loudness(),
-            Sound::Creature(_, event) => event.loudness(),
+            Sound::Creature(kind, event) => event.loudness(kind),
         }
     }
 }

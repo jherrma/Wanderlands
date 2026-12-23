@@ -8,7 +8,8 @@
 //! until they die. They sit in the middle of the top of a block of leaves and
 //! fly in straight lines through free air.
 //!
-//! Not here yet: their calls (issue #1165) and the owl (issue #1166).
+//! When they are heard is in [`crate::sound::creatures`]. Not here yet: the owl
+//! (issue #1166).
 
 use bevy::math::ops;
 use bevy::prelude::*;
