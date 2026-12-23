@@ -433,12 +433,12 @@ mod tests {
     }
 
     #[test]
-    fn standing_on_a_fence_sounds_like_wood() {
+    fn standing_on_a_fence_sounds_like_planks() {
         // A fence reaches 1.5 blocks high (game-mechanics/BLOCKS.md).
         let world = Patch::default().with(IVec3::ZERO, "wanderlands:block:fence");
         assert_eq!(
             ground_material(&world, Vec3::new(0.5, 1.5, 0.5)),
-            Some(Material::Wood)
+            Some(Material::Planks)
         );
     }
 
@@ -466,7 +466,7 @@ mod tests {
         let taps = dig(12);
         assert_eq!(taps.len(), 3, "{taps:?}");
         assert!(taps.iter().all(|tap| tap.event == BlockEvent::Dig
-            && tap.material == Material::Wood
+            && tap.material == Material::Planks
             && tap.at == Vec3::new(2.5, 0.5, 0.5)));
     }
 

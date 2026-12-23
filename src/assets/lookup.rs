@@ -1149,7 +1149,7 @@ mod tests {
     }
 
     const STONE_STEP: &str = "wanderlands:sound/block/stone_step_1";
-    const WOOD_STEP: &str = "wanderlands:sound/block/wood_step_1";
+    const PLANKS_STEP: &str = "wanderlands:sound/block/planks_step_1";
     const NOT_A_SOUND: &[u8] = b"these bytes are not a sound";
 
     fn sound_bytes(sound: &Option<AudioSource>) -> Option<Vec<u8>> {
@@ -1167,10 +1167,13 @@ mod tests {
 
     #[test]
     fn a_pack_replaces_a_built_in_sound() {
-        let lookup = AssetLookup::new(vec![pack("pack", vec![(STONE_STEP, built_in(WOOD_STEP))])]);
+        let lookup = AssetLookup::new(vec![pack(
+            "pack",
+            vec![(STONE_STEP, built_in(PLANKS_STEP))],
+        )]);
         assert_eq!(
             sound_bytes(&lookup.sound(STONE_STEP)),
-            sound_bytes(&AssetLookup::default().sound(WOOD_STEP))
+            sound_bytes(&AssetLookup::default().sound(PLANKS_STEP))
         );
     }
 
