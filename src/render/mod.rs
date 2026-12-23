@@ -56,6 +56,7 @@ impl Plugin for RenderPlugin {
                     creatures::undress,
                     creatures::follow_bodies,
                     creatures::dress_creatures,
+                    creatures::move_parts,
                     creatures::fade,
                 )
                     .chain()

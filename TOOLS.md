@@ -162,9 +162,11 @@ to 22.
   (`assets/sounds/items/<name>_<n>.wav`, the eating bite and a tool that breaks) come the same way from
   `python3 scripts/make_item_sounds.py`, the sounds of a wooden door opening and closing
   (`assets/sounds/blocks/wooden_door_<open|close>_<n>.wav`) from
-  `python3 scripts/make_door_sounds.py`, and those of a chest
+  `python3 scripts/make_door_sounds.py`, those of a chest
   (`assets/sounds/blocks/chest_<open|close>_<n>.wav`) from
-  `python3 scripts/make_chest_sounds.py`.
+  `python3 scripts/make_chest_sounds.py`, and those
+  of creatures (`assets/sounds/creatures/<kind>_<event>_<n>.wav`) from
+  `python3 scripts/make_creature_sounds.py [kind ...]`.
 - **Limits:** pre-alpha. Recordings we import MUST be made by us (or allowed licence, recorded).
 
 ## FFmpeg

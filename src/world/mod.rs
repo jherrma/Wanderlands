@@ -29,7 +29,7 @@ use crate::render::clouds::CloudsPlugin;
 use crate::render::cracks::CracksPlugin;
 use crate::render::dropped::DroppedLooksPlugin;
 use crate::render::flat_world::FlatWorldPlugin;
-use crate::sound::BlockSoundsPlugin;
+use crate::sound::{BlockSoundsPlugin, CreatureSoundsPlugin};
 use streaming::{ChunkStreamingPlugin, MadeWorld};
 
 /// The world the player plays in, the made world, and the systems of other
@@ -38,7 +38,7 @@ use streaming::{ChunkStreamingPlugin, MadeWorld};
 /// places its blocks, which sound like their material, the highlight and the cracks of a break are drawn in
 /// it, its blocks are drawn, its sand falls, its water and lava flow, items
 /// lie in it, fall and are picked up, clouds drift over it, the debug
-/// overlay tells about it, and creatures live in it.
+/// overlay tells about it, and creatures live in it and are heard.
 pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
@@ -60,6 +60,7 @@ impl Plugin for WorldPlugin {
         ))
         .add_plugins(FurnaceWorkPlugin::<MadeWorld>::default())
         .add_plugins(CreatureLifePlugin::<MadeWorld>::default())
+        .add_plugins(CreatureSoundsPlugin::<MadeWorld>::default())
         .add_plugins(CropGrowthPlugin::<MadeWorld>::default())
         .add_plugins(DebugOverlayPlugin::<MadeWorld>::default());
     }

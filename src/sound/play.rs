@@ -10,6 +10,7 @@ use bevy::audio::{
 };
 use bevy::prelude::*;
 
+use super::creatures::{CreatureEvent, CreatureSound};
 use super::material::Material;
 use crate::assets::lookup::AssetLookup;
 use crate::player::movement::Body;
@@ -192,6 +193,8 @@ pub enum Sound {
     Use(UseSound),
     /// The player's own.
     Player(PlayerSound),
+    /// A creature of the kind with this full id does this.
+    Creature(&'static str, CreatureEvent),
 }
 
 impl Sound {
@@ -202,6 +205,7 @@ impl Sound {
             .flat_map(|material| BlockEvent::ALL.map(|event| Sound::Block(material, event)))
             .chain(UseSound::ALL.map(Sound::Use))
             .chain(PlayerSound::ALL.map(Sound::Player))
+            .chain(CreatureSound::all().map(|(kind, event)| Sound::Creature(kind, event)))
     }
 
     /// The logical name of its variant `variant`, from 1.
@@ -214,6 +218,7 @@ impl Sound {
             ),
             Sound::Use(sound) => format!("wanderlands:sound/block/{}_{variant}", sound.key()),
             Sound::Player(sound) => format!("wanderlands:sound/item/{}_{variant}", sound.key()),
+            Sound::Creature(kind, event) => event.name(kind, variant),
         }
     }
 
@@ -223,6 +228,7 @@ impl Sound {
             Sound::Block(_, event) => event.variants(),
             Sound::Use(sound) => sound.variants(),
             Sound::Player(sound) => sound.variants(),
+            Sound::Creature(_, event) => event.variants(),
         }
     }
 
@@ -232,6 +238,7 @@ impl Sound {
             Sound::Block(material, event) => event.loudness(material),
             Sound::Use(sound) => sound.loudness(),
             Sound::Player(sound) => sound.loudness(),
+            Sound::Creature(_, event) => event.loudness(),
         }
     }
 }
@@ -408,8 +415,13 @@ pub(super) fn add_ears(
 /// it happens, unless it is beyond the reach of the player's ears, and one of
 /// the player's own at the same loudness wherever the player looks. The engine
 /// multiplies its loudness by the volume setting when it starts.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system takes each resource it reads as its own argument"
+)]
 pub(super) fn play_sounds(
     mut commands: Commands,
+    mut creatures: MessageReader<CreatureSound>,
     mut blocks: MessageReader<BlockSound>,
     mut uses: MessageReader<UseSoundAt>,
     mut own: MessageReader<PlayerSound>,
@@ -420,13 +432,15 @@ pub(super) fn play_sounds(
     let Some(bank) = bank else {
         blocks.clear();
         uses.clear();
+        creatures.clear();
         own.clear();
         return;
     };
     let ears = ears.single().ok().map(GlobalTransform::translation);
     let blocks = (blocks.read()).map(|it| (Sound::Block(it.material, it.event), it.at));
     let uses = uses.read().map(|it| (Sound::Use(it.sound), it.at));
-    for (sound, at) in blocks.chain(uses) {
+    let creatures = (creatures.read()).map(|it| (Sound::Creature(it.kind, it.event), it.at));
+    for (sound, at) in blocks.chain(uses).chain(creatures) {
         let gain = ears.map_or(0.0, |ears| reach_gain(ears.distance(at)));
         if gain > 0.0 {
             start(&mut commands, &bank, &mut variety, sound, gain, Some(at));

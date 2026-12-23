@@ -1,7 +1,9 @@
-//! What the player hears (`specification/SOUND.md`): the sounds of blocks,
-//! played where they happen, the player's own sounds, and the volume setting.
+//! What the player hears (`specification/SOUND.md`): the sounds of blocks and
+//! of creatures, played where they happen, the player's own sounds, and the
+//! volume setting.
 
 pub mod blocks;
+pub mod creatures;
 pub mod material;
 pub mod play;
 
@@ -9,6 +11,7 @@ use bevy::audio::{AudioSource, GlobalVolume};
 use bevy::prelude::*;
 
 pub use blocks::BlockSoundsPlugin;
+pub use creatures::CreatureSoundsPlugin;
 
 use crate::app_state::playing;
 
@@ -27,6 +30,7 @@ impl Plugin for SoundPlugin {
             .add_message::<play::BlockSound>()
             .add_message::<play::UseSoundAt>()
             .add_message::<play::PlayerSound>()
+            .add_message::<creatures::CreatureSound>()
             .add_systems(Startup, play::load_bank)
             .add_systems(
                 Update,

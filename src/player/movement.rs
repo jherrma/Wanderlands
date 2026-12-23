@@ -182,12 +182,12 @@ const FLOW_SWIM_PER_TICK: f32 =
 pub const JUMP_HEIGHT: f32 = 1.25;
 /// The upward speed a jump starts with, in blocks per tick: the speed whose
 /// highest point is `JUMP_HEIGHT` under the gravity of the ticks.
-const JUMP_SPEED: f32 = jump_speed(JUMP_HEIGHT);
+pub(crate) const JUMP_SPEED: f32 = jump_speed(JUMP_HEIGHT);
 /// Faces closer than this count as touching. It absorbs the rounding of
 /// placing the player exactly against a block, so a player standing on the
 /// ground or pressed to a wall is not taken to be inside it. Far below
 /// anything a player sees: a ten-thousandth of a block.
-pub(super) const CONTACT: f32 = 1.0e-4;
+pub(crate) const CONTACT: f32 = 1.0e-4;
 
 /// The movement input held during one tick.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -642,8 +642,17 @@ pub(crate) fn stands_on_something(
     height: f32,
     collision: impl Fn(IVec3) -> Collision,
 ) -> bool {
-    let mut probe = feet;
-    move_along(&mut probe, Axis::Y, -CONTACT, height, collision).is_some()
+    rests_on_something(feet, WIDTH, height, collision)
+}
+
+/// [`stands_on_something`] for a body `width` wide, a creature's.
+pub(crate) fn rests_on_something(
+    feet: Vec3,
+    width: f32,
+    height: f32,
+    collision: impl Fn(IVec3) -> Collision,
+) -> bool {
+    move_up(feet, width, height, -CONTACT, collision).1
 }
 
 /// Whether a body `height` blocks high, ducking or in the swimming pose,
@@ -792,7 +801,7 @@ fn walk_step(yaw: f32, input: MoveInput, per_tick: f32) -> Vec3 {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Axis {
+pub(crate) enum Axis {
     X,
     Y,
     Z,
@@ -810,11 +819,11 @@ impl Axis {
 
 /// What stopped a move: the blocks whose collision the body met first.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Stop {
+pub(crate) struct Stop {
     /// If every one of them is a stair, the level of the highest stair's top.
     stairs_top: Option<f32>,
     /// The level of the highest top among them.
-    top: f32,
+    pub(crate) top: f32,
 }
 
 /// The highest a block's collision reaches above the bottom of its square,
@@ -901,7 +910,7 @@ pub(crate) fn move_up(
 
 /// [`move_along`] for a box that reaches `half_width` to each side of `feet`
 /// and is `height` high.
-fn move_box_along(
+pub(crate) fn move_box_along(
     feet: &mut Vec3,
     axis: Axis,
     distance: f32,

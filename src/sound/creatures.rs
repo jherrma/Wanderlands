@@ -1,0 +1,246 @@
+//! When creatures are heard (`specification/SOUND.md`, Steps and Creatures;
+//! `game-mechanics/SOUND.md`): the sound of its own that each kind makes now
+//! and then, and the steps and landings of creatures on the blocks they walk
+//! on.
+
+use std::marker::PhantomData;
+
+use bevy::prelude::*;
+
+use super::blocks::{Footing, material_under};
+use super::play::BlockSound;
+use crate::app_state::playing;
+use crate::creatures::body::CreatureBody;
+use crate::creatures::draws::CreatureDraws;
+use crate::creatures::ground::CreatureWorld;
+use crate::creatures::kinds::{KINDS, kind};
+use crate::creatures::{Asleep, Creature, move_bodies};
+use crate::tick::TICKS_PER_SECOND;
+
+/// How often a creature makes its sound now and then, on average, in seconds
+/// (`game-mechanics/SOUND.md`, Reach and timing).
+const CALL_EVERY: f64 = 8.0;
+
+/// What a creature does that makes a sound of its kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CreatureEvent {
+    /// The sound it makes now and then.
+    Call,
+}
+
+impl CreatureEvent {
+    /// Every event that makes a creature sound.
+    pub const ALL: [CreatureEvent; 1] = [CreatureEvent::Call];
+
+    /// How many variants each kind has of it (`game-mechanics/SOUND.md`,
+    /// Loudness and length).
+    pub fn variants(self) -> u32 {
+        match self {
+            CreatureEvent::Call => 3,
+        }
+    }
+
+    /// Its loudness in dB below the loudest sound of play
+    /// (`game-mechanics/SOUND.md`, Loudness and length).
+    pub fn loudness(self) -> f32 {
+        match self {
+            CreatureEvent::Call => -8.0,
+        }
+    }
+
+    /// The logical name of the variant `variant` of the kind with the full id
+    /// `kind`.
+    pub fn name(self, kind: &str, variant: u32) -> String {
+        let event = match self {
+            CreatureEvent::Call => "call",
+        };
+        let kind = kind.rsplit(':').next().unwrap_or(kind);
+        format!("wanderlands:sound/creature/{kind}_{event}_{variant}")
+    }
+}
+
+/// A creature's sound to play where the creature is.
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct CreatureSound {
+    /// The full id of its kind.
+    pub kind: &'static str,
+    pub event: CreatureEvent,
+    /// Where it is, in blocks.
+    pub at: Vec3,
+}
+
+impl CreatureSound {
+    /// Every sound of every kind.
+    pub fn all() -> impl Iterator<Item = (&'static str, CreatureEvent)> {
+        KINDS
+            .iter()
+            .flat_map(|kind| CreatureEvent::ALL.map(|event| (kind.id, event)))
+    }
+}
+
+/// The creatures of the world `W` are heard. The world area adds it for the
+/// world it shows.
+pub struct CreatureSoundsPlugin<W>(PhantomData<fn() -> W>);
+
+impl<W> Default for CreatureSoundsPlugin<W> {
+    fn default() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<W: CreatureWorld> Plugin for CreatureSoundsPlugin<W> {
+    fn build(&self, app: &mut App) {
+        app.add_message::<BlockSound>()
+            .add_message::<CreatureSound>()
+            .add_systems(
+                FixedUpdate,
+                (give_footing, steps_and_landings::<W>, calls)
+                    .chain()
+                    .after(move_bodies::<W>)
+                    .run_if(playing)
+                    .run_if(resource_exists::<W>),
+            );
+    }
+}
+
+/// Every creature that is awake makes its sound at random, on average once
+/// every [`CALL_EVERY`] seconds.
+fn calls(
+    draws: Option<ResMut<CreatureDraws>>,
+    creatures: Query<(&Creature, &CreatureBody), Without<Asleep>>,
+    mut sounds: MessageWriter<CreatureSound>,
+) {
+    let Some(mut draws) = draws else { return };
+    for (creature, body) in &creatures {
+        if draws.calls.one_in((CALL_EVERY * TICKS_PER_SECOND) as u32) {
+            sounds.write(CreatureSound {
+                kind: creature.kind,
+                event: CreatureEvent::Call,
+                at: body.feet + Vec3::Y * body.form.height,
+            });
+        }
+    }
+}
+
+/// Gives every creature a footing to count its steps with.
+fn give_footing(
+    mut commands: Commands,
+    creatures: Query<Entity, (With<Creature>, Without<Footing>)>,
+) {
+    for creature in &creatures {
+        commands.entity(creature).insert(Footing::default());
+    }
+}
+
+/// One tick of the feet of every creature of the land: a step or a landing
+/// makes the sound of the block it stands on.
+fn steps_and_landings<W: CreatureWorld>(
+    world: Res<W>,
+    mut creatures: Query<(&Creature, &CreatureBody, &mut Footing), Without<Asleep>>,
+    mut sounds: MessageWriter<BlockSound>,
+) {
+    for (creature, body, mut footing) in &mut creatures {
+        if kind(creature.kind).is_some_and(|kind| kind.swims) {
+            continue;
+        }
+        let Some(event) = footing.tick(body.feet, body.on_ground, false) else {
+            continue;
+        };
+        if let Some(material) = material_under(&*world, body.feet, body.form.width) {
+            sounds.write(BlockSound {
+                material,
+                event,
+                at: body.feet,
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::material::Material;
+    use super::super::play::{BlockEvent, Sound, SoundBank};
+    use super::*;
+    use crate::assets::lookup::AssetLookup;
+    use crate::creatures::body::Steering;
+    use crate::creatures::kinds::{COW, FISH};
+    use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
+    use crate::worldgen::WorldSeed;
+
+    #[test]
+    fn every_kind_has_its_own_sound_as_long_as_the_spec_says() {
+        // specification/SOUND.md, Creatures; game-mechanics/SOUND.md, Loudness
+        // and length: now and then, 0.3 to 1.2 s, 3 variants per kind.
+        let mut sources = Assets::default();
+        let bank = SoundBank::load(&AssetLookup::default(), &mut sources);
+        let mut heard = std::collections::HashSet::new();
+        for (kind, event) in CreatureSound::all() {
+            for variant in 1..=event.variants() {
+                let name = event.name(kind, variant);
+                let sound = (bank.get(Sound::Creature(kind, event), variant))
+                    .and_then(|handle| sources.get(handle));
+                assert!(sound.is_some(), "{name} is missing");
+                let Some(sound) = sound else { continue };
+                assert!(heard.insert(sound.bytes.clone()), "{name} is there twice");
+                // 16-bit mono at 44.1 kHz after a header of a few bytes.
+                let seconds = sound.bytes.len() as f32 / (2.0 * 44_100.0);
+                assert!((0.29..=1.21).contains(&seconds), "{name}: {seconds} s");
+            }
+        }
+    }
+
+    /// The sounds written during `ticks` ticks.
+    fn heard<S: Message + Copy>(app: &mut App, ticks: u32) -> Vec<S> {
+        let mut heard = Vec::new();
+        for _ in 0..ticks {
+            app.update();
+            heard.extend(app.world_mut().resource_mut::<Messages<S>>().drain());
+        }
+        heard
+    }
+
+    fn app() -> App {
+        let mut app = app_in_the_meadow();
+        app.add_plugins(CreatureSoundsPlugin::<Meadow>::default());
+        app
+    }
+
+    #[test]
+    fn a_creature_is_heard_now_and_then_from_where_it_is() {
+        // game-mechanics/SOUND.md, Reach and timing: on average once every 8
+        // seconds, so about 20 times in 160 seconds.
+        let mut app = app();
+        app.insert_resource(CreatureDraws::of(WorldSeed::chosen(7)));
+        // A place that is not settled, so that no other creature appears.
+        app.world_mut().resource_mut::<Meadow>().loaded = 16;
+        put(&mut app, &COW, Vec3::new(0.5, 65.0, 0.5));
+        let calls = heard::<CreatureSound>(&mut app, 3_200);
+        assert!((8..=36).contains(&calls.len()), "{} calls", calls.len());
+        assert!(calls.iter().all(|call| call.kind == COW.id));
+        let near = |call: &CreatureSound| call.at.distance(Vec3::new(0.5, 65.0, 0.5)) < 2.0;
+        assert!(calls.iter().all(near));
+    }
+
+    #[test]
+    fn a_walking_creature_makes_a_step_every_one_point_six_blocks_on_what_it_walks_on() {
+        // game-mechanics/SOUND.md, Reach and timing.
+        let mut app = app();
+        let cow = put(&mut app, &COW, Vec3::new(0.5, 65.0, 0.5));
+        app.world_mut()
+            .entity_mut(cow)
+            .insert(Steering::walk(Vec2::X, 2.0));
+        // 10 blocks: 6 steps of 1.6 blocks.
+        let steps = heard::<BlockSound>(&mut app, 100);
+        assert_eq!(steps.len(), 6, "{steps:?}");
+        let on_grass =
+            |step: &BlockSound| step.event == BlockEvent::Step && step.material == Material::Grass;
+        assert!(steps.iter().all(on_grass));
+    }
+
+    #[test]
+    fn a_fish_makes_no_steps() {
+        let mut app = app();
+        put(&mut app, &FISH, Vec3::new(0.5, 70.0, 0.5));
+        assert_eq!(heard::<BlockSound>(&mut app, 60), vec![]);
+    }
+}

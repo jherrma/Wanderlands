@@ -2,12 +2,22 @@
 //! stands, and the box in which the player points at it and hits it
 //! (`game-mechanics/CREATURES.md`, Creatures: sizes, Creatures: hit boxes).
 
+use std::f32::consts::{FRAC_PI_2, PI};
+
 use bevy::math::ops;
 use bevy::prelude::*;
 
 use super::kinds::Form;
 use crate::player::ground::Collision;
-use crate::player::movement::{FASTEST_FALL, GRAVITY, TOP_SINK_PER_TICK, WATER_GRAVITY, move_up};
+use crate::player::movement::{
+    Axis, CONTACT, FASTEST_FALL, GRAVITY, JUMP_SPEED, TOP_SINK_PER_TICK, WATER_GRAVITY,
+    move_box_along, move_up,
+};
+use crate::tick::TICKS_PER_SECOND;
+
+/// The highest rise a creature climbs, in blocks (`specification/MOBS.md`,
+/// How creatures move: a one-block step).
+pub const HIGHEST_STEP: f32 = 1.0;
 
 /// An upright box square to the axes of the world, from its lowest corner to
 /// its highest: the room something takes among the blocks.
@@ -99,6 +109,69 @@ impl From<CreatureBox> for HitBox {
     }
 }
 
+/// Where a creature wants to go: whatever decides for it sets this, and its
+/// body walks that way at every tick until it is set again. It starts at rest.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Default)]
+pub struct Steering {
+    /// The direction across the ground, x and z of the world. Only where it
+    /// points counts, not how long it is; zero is standing still.
+    pub towards: Vec2,
+    /// How fast, in blocks per second.
+    pub speed: f32,
+}
+
+impl Steering {
+    /// Walking towards `towards` at `speed` blocks per second.
+    pub fn walk(towards: Vec2, speed: f32) -> Self {
+        Self { towards, speed }
+    }
+
+    /// The direction and the distance of the walk of one tick, or `None` for a
+    /// creature that stands still. A direction or a speed that is no number is
+    /// standing still too, and so is an endless speed, whose walk would never
+    /// be done.
+    fn of_one_tick(self) -> Option<(Vec2, f32)> {
+        let towards = self.towards.try_normalize()?;
+        let distance = self.speed / TICKS_PER_SECOND as f32;
+        (distance > 0.0 && distance.is_finite()).then_some((towards, distance))
+    }
+}
+
+/// The turn about the upright axis that faces along `towards` (x and z), a
+/// direction one block long: 0 faces -Z and a positive turn is to the left.
+/// It is worked out from the basic operations alone, so that it is the same
+/// to the bit on every platform; it is off by less than a millionth.
+fn yaw_along(towards: Vec2) -> f32 {
+    let (ahead, left) = (-towards.y, -towards.x);
+    let (least, most) = (
+        ahead.abs().min(left.abs()),
+        ahead.abs().max(left.abs()).max(f32::MIN_POSITIVE),
+    );
+    // The angle from the nearer axis, at most an eighth of a turn, as the
+    // series of the arc tangent, its last terms fitted to end there.
+    let slope = least / most;
+    let square = slope * slope;
+    let series = [
+        0.002_866_226,
+        -0.016_165_737,
+        0.042_909_61,
+        -0.075_289_64,
+        0.106_562_64,
+        -0.142_089,
+        0.199_935_51,
+        -0.333_331_45,
+        1.0,
+    ];
+    let angle = slope * series.iter().fold(0.0, |sum, term| sum * square + term);
+    let angle = if left.abs() > ahead.abs() {
+        FRAC_PI_2 - angle
+    } else {
+        angle
+    };
+    let angle = if ahead < 0.0 { PI - angle } else { angle };
+    if left < 0.0 { -angle } else { angle }
+}
+
 /// A creature's body: an upright box standing on its feet, which does not
 /// turn, and the hit box, which turns with the creature.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
@@ -113,6 +186,10 @@ pub struct CreatureBody {
     /// The creature's turn about the upright axis, in radians; 0 faces -Z
     /// and a positive turn is to the left, as the player's.
     pub yaw: f32,
+    /// Its turn before the last tick, to draw the creature between ticks.
+    pub yaw_before: f32,
+    /// Whether it stood on a block at the end of the last tick's fall.
+    pub on_ground: bool,
     /// Its sizes.
     pub form: Form,
 }
@@ -125,6 +202,8 @@ impl CreatureBody {
             before: feet,
             vertical_speed: 0.0,
             yaw,
+            yaw_before: yaw,
+            on_ground: false,
             form,
         }
     }
@@ -149,18 +228,28 @@ impl CreatureBody {
         }
     }
 
-    /// One tick at rest: the body falls as the player does until a block of
-    /// `collision` holds it (`specification/MOBS.md`, How creatures move),
-    /// and in `water` it sinks as slowly as a player who does nothing. A
-    /// creature that `swims` stays where it is in the water. Gives whether it
-    /// landed on a block or stood on one.
+    /// One tick: the body falls as the player does until a block of
+    /// `collision` holds it, then it walks where `steering` says, facing that
+    /// way (`specification/MOBS.md`, How creatures move). Blocks stop it as
+    /// they stop the player; `walls` says what a block holds for the walk
+    /// across the ground, which may be more than it holds for the fall. A
+    /// creature on the ground that meets a rise of at most [`HIGHEST_STEP`]
+    /// jumps up as the player does, if there is room for it up there.
+    ///
+    /// In `water` it sinks as slowly as a player who does nothing, and a
+    /// creature that `swims` stays at its level; out of the water a creature
+    /// that swims does not walk. Gives whether it landed on a block or stood
+    /// on one.
     pub fn tick(
         &mut self,
+        steering: Steering,
         swims: bool,
         in_water: bool,
         collision: impl Fn(IVec3) -> Collision,
+        walls: impl Fn(IVec3) -> Collision,
     ) -> bool {
         self.before = self.feet;
+        self.yaw_before = self.yaw;
         self.vertical_speed = if !in_water {
             (self.vertical_speed - GRAVITY).max(-FASTEST_FALL)
         } else if swims {
@@ -168,13 +257,60 @@ impl CreatureBody {
         } else {
             (self.vertical_speed - WATER_GRAVITY).max(-TOP_SINK_PER_TICK)
         };
+        let downward = self.vertical_speed < 0.0;
         let (width, height) = (self.form.width, self.form.height);
         let (feet, stopped) = move_up(self.feet, width, height, self.vertical_speed, collision);
         self.feet = feet;
         if stopped {
             self.vertical_speed = 0.0;
         }
-        stopped
+        self.on_ground = downward && stopped;
+        if (in_water || !swims)
+            && let Some((towards, distance)) = steering.of_one_tick()
+        {
+            self.yaw = yaw_along(towards);
+            let climbs = self.walk(towards * distance, walls);
+            if climbs && self.on_ground && !in_water {
+                self.vertical_speed = JUMP_SPEED;
+            }
+        }
+        self.on_ground
+    }
+
+    /// Moves the body by `by` (x and z) across the ground, as far as `walls`
+    /// lets it, along one axis after the other, so that it slides along a wall
+    /// it meets at an angle. Gives whether it met a rise it can climb.
+    fn walk(&mut self, by: Vec2, walls: impl Fn(IVec3) -> Collision) -> bool {
+        let size = (self.form.width / 2.0, self.form.height);
+        let mut climbs = false;
+        for (axis, distance) in [(Axis::X, by.x), (Axis::Z, by.y)] {
+            let from = self.feet;
+            if let Some(stop) = move_box_along(&mut self.feet, axis, distance, size, &walls) {
+                climbs |= self.has_way_up(from, stop.top, axis, distance, &walls);
+            }
+        }
+        climbs
+    }
+
+    /// Whether the body can climb from `from` onto a rise whose top is at the
+    /// level `top`: it is no higher than a step, and nothing is in the way
+    /// above it.
+    fn has_way_up(
+        &self,
+        from: Vec3,
+        top: f32,
+        axis: Axis,
+        distance: f32,
+        walls: impl Fn(IVec3) -> Collision,
+    ) -> bool {
+        let (width, height) = (self.form.width, self.form.height);
+        let rise = top - from.y;
+        if !(rise > 0.0 && rise <= HIGHEST_STEP + CONTACT) {
+            return false;
+        }
+        let (up, stopped) = move_up(from, width, height, rise, &walls);
+        let mut up = up.with_y(top);
+        !stopped && move_box_along(&mut up, axis, distance, (width / 2.0, height), &walls).is_none()
     }
 }
 
@@ -207,7 +343,6 @@ pub fn has_room(area: CreatureBox, collision: impl Fn(IVec3) -> Collision) -> bo
 mod tests {
     use super::*;
     use crate::creatures::kinds::{Hit, kind};
-    use std::f32::consts::FRAC_PI_2;
 
     const FORM: Form = Form {
         width: 0.8,
@@ -267,7 +402,7 @@ mod tests {
         let mut body = CreatureBody::at(FORM, Vec3::new(0.5, 70.0, 0.5), 0.0);
         let mut last = body.feet.y;
         for _ in 0..60 {
-            body.tick(false, false, ground);
+            body.tick(Steering::default(), false, false, ground, ground);
             assert!(body.feet.y <= last, "it never rises");
             last = body.feet.y;
         }
@@ -276,7 +411,7 @@ mod tests {
             Vec3::new(0.5, 65.0, 0.5),
             "it lies on the ground"
         );
-        assert!(body.tick(false, false, ground));
+        assert!(body.tick(Steering::default(), false, false, ground, ground));
         assert_eq!(body.before, body.feet, "it stays");
     }
 
@@ -286,8 +421,8 @@ mod tests {
         let start = Vec3::new(0.5, 70.0, 0.5);
         let mut fish = CreatureBody::at(FORM, start, 0.0);
         let mut cow = fish;
-        fish.tick(true, true, ground);
-        cow.tick(false, true, ground);
+        fish.tick(Steering::default(), true, true, ground, ground);
+        cow.tick(Steering::default(), false, true, ground, ground);
         assert_eq!(fish.feet, start);
         assert!(cow.feet.y < start.y, "a creature of the land sinks");
     }
@@ -310,6 +445,157 @@ mod tests {
         };
         assert_eq!(fits("wanderlands:creature:cow"), Some(false));
         assert_eq!(fits("wanderlands:creature:chicken"), Some(true));
+    }
+
+    /// The grown body of the kind with the full id `id`, at `feet`.
+    fn grown(id: &str, feet: Vec3) -> CreatureBody {
+        let form = kind(id).map_or(FORM, |kind| kind.grown);
+        CreatureBody::at(form, feet, 0.0)
+    }
+
+    const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
+
+    /// Where the body is after `ticks` ticks of walking to +X at `speed`, and
+    /// the highest its feet were. At no tick is it inside a block of `blocks`.
+    fn walk_east(
+        body: &mut CreatureBody,
+        speed: f32,
+        ticks: u32,
+        blocks: impl Fn(IVec3) -> Collision,
+    ) -> (Vec3, f32) {
+        let mut highest = body.feet.y;
+        for _ in 0..ticks {
+            body.tick(
+                Steering::walk(Vec2::X, speed),
+                false,
+                false,
+                &blocks,
+                &blocks,
+            );
+            highest = highest.max(body.feet.y);
+            // A hair less than the body, for the rounding of touching.
+            let area = body.creature_box();
+            let inner = CreatureBox {
+                min: area.min + CONTACT,
+                max: area.max - CONTACT,
+            };
+            assert!(has_room(inner, &blocks), "inside a block at {}", body.feet);
+        }
+        (body.feet, highest)
+    }
+
+    /// The ground, and from x = 3 on `wall` blocks more on top of it.
+    fn rise(wall: i32) -> impl Fn(IVec3) -> Collision {
+        move |pos| {
+            if pos.x >= 3 {
+                ground(pos - IVec3::Y * wall)
+            } else {
+                ground(pos)
+            }
+        }
+    }
+
+    const COW: &str = "wanderlands:creature:cow";
+    const CHICKEN: &str = "wanderlands:creature:chicken";
+
+    #[test]
+    fn a_creature_walks_where_it_is_steered_at_its_speed_and_faces_that_way() {
+        let mut body = grown(COW, START);
+        let (feet, _) = walk_east(&mut body, 1.0, 40, ground);
+        assert!((feet - START - Vec3::X * 2.0).length() < 1.0e-4, "{feet}");
+        let faces = Quat::from_rotation_y(body.yaw) * Vec3::NEG_Z;
+        assert!((faces - Vec3::X).length() < 1.0e-5, "{faces}");
+    }
+
+    #[test]
+    fn a_creature_faces_every_way_it_is_steered() {
+        for step in 0..64 {
+            let (z, x) = ops::sin_cos(step as f32 / 64.0 * std::f32::consts::TAU);
+            let faces = Quat::from_rotation_y(yaw_along(Vec2::new(x, z))) * Vec3::NEG_Z;
+            assert!((faces - Vec3::new(x, 0.0, z)).length() < 1.0e-5, "{x} {z}");
+        }
+    }
+
+    #[test]
+    fn a_direction_or_speed_that_is_no_number_leaves_a_creature_where_it_is() {
+        for steering in [
+            Steering::walk(Vec2::NAN, 1.0),
+            Steering::walk(Vec2::INFINITY, 1.0),
+            Steering::walk(Vec2::X, f32::NAN),
+            Steering::walk(Vec2::X, f32::INFINITY),
+            Steering::walk(Vec2::ZERO, 1.0),
+        ] {
+            let mut body = grown(COW, START);
+            body.tick(steering, false, false, ground, ground);
+            assert_eq!(body.feet, START, "{steering:?}");
+        }
+    }
+
+    #[test]
+    fn a_creature_climbs_a_rise_of_one_block_and_is_stopped_by_one_of_two() {
+        // Issue #182; specification/MOBS.md, How creatures move. At the
+        // slowest and the fastest speeds of game-mechanics/CREATURES.md.
+        for id in [COW, CHICKEN] {
+            for speed in [1.0, 7.0] {
+                let ticks = (6.0 / speed * 20.0) as u32;
+                let (feet, _) = walk_east(&mut grown(id, START), speed, ticks, rise(1));
+                assert_eq!(feet.y, 66.0, "{id} at {speed} is up");
+                assert!(feet.x > 4.0, "{id} at {speed} walks on: {feet}");
+                let mut body = grown(id, START);
+                let (feet, highest) = walk_east(&mut body, speed, ticks, rise(2));
+                assert_eq!(highest, 65.0, "{id} does not even jump");
+                assert!((feet.x + body.form.width / 2.0 - 3.0).abs() < 1.0e-4);
+            }
+        }
+    }
+
+    #[test]
+    fn a_creature_does_not_jump_at_a_step_with_no_room_above_it() {
+        // A cow is 1.4 high: one block over the step is too low for it.
+        let low = |pos: IVec3| match pos.y {
+            67 if pos.x >= 3 => Collision::FULL,
+            _ => rise(1)(pos),
+        };
+        let (_, highest) = walk_east(&mut grown(COW, START), 1.0, 120, low);
+        assert_eq!(highest, 65.0);
+        let (feet, _) = walk_east(&mut grown(CHICKEN, START), 1.0, 120, low);
+        assert_eq!(feet.y, 66.0, "a chicken fits");
+    }
+
+    #[test]
+    fn a_cow_is_stopped_by_a_gap_one_block_high_and_a_chicken_walks_through() {
+        // Issue #182: a cow is 1.4 high, a chicken 0.7.
+        let gap = |pos: IVec3| match pos.y {
+            66.. if pos.x == 3 => Collision::FULL,
+            _ => ground(pos),
+        };
+        assert!(walk_east(&mut grown(COW, START), 1.0, 120, gap).0.x < 3.0);
+        assert!(walk_east(&mut grown(CHICKEN, START), 1.0, 120, gap).0.x > 4.0);
+    }
+
+    #[test]
+    fn a_creature_that_walks_off_an_edge_falls_until_it_lands() {
+        let (feet, _) = walk_east(&mut grown(COW, START), 1.0, 120, |pos| rise(-3)(pos));
+        assert_eq!(feet.y, 62.0);
+    }
+
+    #[test]
+    fn the_same_steering_gives_the_same_place_on_every_target() {
+        // specification/MOBS.md, Rules: the same on every platform.
+        let mut body = grown(COW, START);
+        for tick in 0..400 {
+            let towards = Vec2::new(1.0, (tick / 40) as f32 * 0.3 - 1.0);
+            let steering = Steering::walk(towards, 2.5);
+            body.tick(steering, false, false, rise(1), rise(1));
+        }
+        let place = [body.feet.x, body.feet.y, body.feet.z, body.yaw].map(f32::to_bits);
+        assert_eq!(
+            place,
+            [1109261487, 1115947008, 1092784832, 3223783447],
+            "feet at {}: this target moves the creature differently. No spec gives these \
+             exact bits; they are a baseline recorded on Linux and reviewed",
+            body.feet
+        );
     }
 
     #[test]
