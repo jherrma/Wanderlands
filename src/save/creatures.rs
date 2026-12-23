@@ -18,6 +18,7 @@ use bevy::math::{IVec2, Vec3};
 use bevy::prelude::Resource;
 use serde::{Deserialize, Serialize};
 
+use crate::combat::burning::Burning;
 use crate::ids::is_valid_id;
 
 use super::compress::checksum;
@@ -40,6 +41,8 @@ pub struct SavedCreature {
     pub yaw: f32,
     /// Its health, in points; always above zero.
     pub health: f32,
+    /// How long it still burns.
+    pub burning: Burning,
 }
 
 /// The creatures of a save. As a resource, those of the open world that have
@@ -75,6 +78,10 @@ struct CreatureJson {
     feet: [f64; 3],
     yaw: f64,
     health: f64,
+    /// Ticks until its burning ends. Missing in a save made before creatures
+    /// kept it, whose creatures do not burn.
+    #[serde(default)]
+    burning: u32,
 }
 
 impl CreatureJson {
@@ -85,11 +92,15 @@ impl CreatureJson {
             feet: creature.feet.to_array().map(f64::from),
             yaw: f64::from(creature.yaw),
             health: f64::from(creature.health),
+            burning: creature.burning.left,
         }
     }
 
     /// The creature, if its kind is an id, it stands somewhere in the world,
-    /// faces somewhere and is alive.
+    /// faces somewhere and is alive. It burns no longer than play can make it
+    /// ([`Burning::within_limits`]); a burning that is negative, not whole or
+    /// too large for a `u32` is an error already when the line is read, and
+    /// the creature is left out.
     fn creature(self) -> Option<SavedCreature> {
         // `as` turns a value beyond the range of f32 into infinity, which is
         // refused below.
@@ -107,6 +118,7 @@ impl CreatureJson {
             feet,
             yaw,
             health,
+            burning: Burning { left: self.burning }.within_limits(),
         })
     }
 }
@@ -173,6 +185,7 @@ pub(crate) mod tests {
             feet: Vec3::new(-41.1, 65.0, 200.3),
             yaw: 1.3,
             health: 7.1,
+            burning: Burning { left: 140 },
         };
         let unknown = SavedCreature {
             kind: "faraway:creature:moth".to_owned(),
@@ -231,6 +244,25 @@ pub(crate) mod tests {
             push_line(&mut bytes, good.as_bytes());
             let (read, whole) = decode(&bytes);
             assert_eq!((read.creatures.len(), whole), (1, false), "{to}");
+        }
+    }
+
+    #[test]
+    fn a_creature_with_missing_or_damaged_burning_is_kept() {
+        // One of a save made before creatures kept their burning does not
+        // burn, and one whose burning is damaged burns no longer than lava
+        // makes it (game-mechanics/FLUIDS.md, Lava: 300 ticks).
+        let saved = |burning: &str| {
+            format!(
+                r#"{{"creature":{{"kind":"wanderlands:creature:cow","young":false,"feet":[1,65,1],"yaw":0,"health":3{burning}}}}}"#
+            )
+        };
+        for (burning, left) in [("", 0), (r#","burning":4294967295"#, 300)] {
+            let mut bytes = Vec::new();
+            push_line(&mut bytes, saved(burning).as_bytes());
+            let (read, whole) = decode(&bytes);
+            let read: Vec<u32> = read.creatures.iter().map(|c| c.burning.left).collect();
+            assert_eq!((read, whole), (vec![left], true), "{burning:?}");
         }
     }
 }

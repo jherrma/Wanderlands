@@ -1,9 +1,8 @@
 //! Creatures are saved with the world and come back with it
 //! (`specification/MOBS.md`, Rules): each with its kind, its place, the way it
-//! faces, its health and whether it is young. Everything else about it starts
-//! anew: a fall, its air, its short protection after damage, how long it was
-//! left alone and how far it has faded. It no longer burns either; the
-//! specification does not name burning among what is kept.
+//! faces, its health, whether it is young and how long it still burns.
+//! Everything else about it starts anew: a fall, its air, its short protection
+//! after damage, how long it was left alone and how far it has faded.
 //!
 //! Not here yet, because creatures do not have it yet: how far a young one has
 //! grown, the wait before it breeds again, a sheep's wool, a chicken's next
@@ -18,13 +17,22 @@ use super::body::CreatureBody;
 use super::health::Vitals;
 use super::kinds::kind;
 use super::{Creature, creature};
+use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::save::{SavedCreature, SavedCreatures};
+
+/// What a save keeps of a creature.
+type Kept = (
+    &'static Creature,
+    &'static CreatureBody,
+    &'static Health,
+    &'static Burning,
+);
 
 /// The creatures of the open world, as a save reads them.
 #[derive(SystemParam)]
 pub struct CreaturesToSave<'w, 's> {
-    living: Query<'w, 's, (&'static Creature, &'static CreatureBody, &'static Health)>,
+    living: Query<'w, 's, Kept>,
     /// Those of the save that are not in the world.
     apart: Option<Res<'w, SavedCreatures>>,
     appearing: Option<Res<'w, Appearing>>,
@@ -38,16 +46,17 @@ impl CreaturesToSave<'_, '_> {
         let living = self
             .living
             .iter()
-            .filter(|(_, _, health)| !health.is_gone());
-        saved
-            .creatures
-            .extend(living.map(|(creature, body, health)| SavedCreature {
+            .filter(|(_, _, health, _)| !health.is_gone());
+        saved.creatures.extend(
+            living.map(|(creature, body, health, burning)| SavedCreature {
                 kind: creature.kind.to_owned(),
                 young: creature.young,
                 feet: body.feet,
                 yaw: body.yaw,
                 health: health.points,
-            }));
+                burning: *burning,
+            }),
+        );
         if let Some(appearing) = self.appearing.as_deref() {
             saved.settled.extend(appearing.settled());
         }
@@ -76,7 +85,11 @@ pub(super) fn bring_back(
         let health = saved.health.min(kind.health);
         commands
             .spawn(creature(kind, young, saved.feet, saved.yaw))
-            .insert((Health::of(health), Vitals::hurt_before(kind, health)));
+            .insert((
+                Health::of(health),
+                Vitals::hurt_before(kind, health),
+                saved.burning,
+            ));
         false
     });
 }
@@ -127,6 +140,7 @@ mod tests {
                 feet,
                 yaw: 0.0,
                 health,
+                burning: Burning::default(),
             }],
             settled: Vec::new(),
         }
