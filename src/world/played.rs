@@ -30,6 +30,7 @@ use crate::blocks::soil_water::{SoilWorld, Soils};
 use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::blocks::state::{FACING, ORIENTATION, TREE_TYPE};
 use crate::blocks::tree_type::{TreeType, tree_of};
+use crate::creatures::ground::CreatureWorld;
 use crate::falling::FallingWorld;
 use crate::fire::FIRE_ID;
 use crate::fluids::water::STILL;
@@ -130,6 +131,13 @@ impl Ground for MadeWorld {
 
     fn shape(&self, pos: IVec3) -> Shape {
         shape_at(self, pos)
+    }
+}
+
+/// Creatures live in the made world.
+impl CreatureWorld for MadeWorld {
+    fn is_loaded(&self, pos: IVec3) -> bool {
+        self.is_made(BlockWorld::chunk_of(pos))
     }
 }
 

@@ -18,6 +18,9 @@ getrandom = "0.4"
 # The engine's glyph renderer, which the asset lookup uses to check that an interface font draws
 # text (src/assets/lookup.rs). The engine already depends on it; this names it for the lookup.
 swash = "0.2.10"
+# Reads the structure of the creature models (src/assets/model.rs). The engine's own reader of such
+# files uses the same crate and version.
+gltf = { version = "1.4", default-features = false, features = ["names"] }
 # The player's time zone, for the dates and times the menus show (specification/MENUS.md). Only the
 # clock and the time zone are used.
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

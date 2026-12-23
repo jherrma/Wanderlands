@@ -11,14 +11,17 @@
 //!
 //! A texture that no source has, or that is broken in every source that has
 //! it, is shown with the placeholder texture; for such a font the engine's
-//! built-in font is kept, and such a sound stays silent. Every problem is reported by the
+//! built-in font is kept, such a sound stays silent, and a box stands in for such
+//! a model. Every problem is reported by the
 //! asset's name (`proposals/PACKS.md`, Broken asset packs), and none of them
 //! crashes the game.
 
 pub mod built_in;
 pub mod lookup;
+pub mod model;
 pub mod placeholder;
 pub mod sound;
+pub mod texture;
 
 use bevy::prelude::*;
 

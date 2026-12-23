@@ -19,7 +19,7 @@
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
-use crate::creatures::body::{CreatureBody, CreatureBox};
+use crate::creatures::body::{CreatureBody, CreatureBox, HitBox};
 use crate::inventory::Inventory;
 use crate::modes::GameMode;
 use crate::player::buckets::holds_empty_bucket;
@@ -78,13 +78,13 @@ pub enum Pointed<T> {
 
 /// What the player points at from `eye`, looking along `direction`, in
 /// `mode`. `sight` says what each block position holds; `creatures` gives
-/// each creature with the box it fills.
+/// each creature with its hit box.
 pub fn point<T>(
     eye: Vec3,
     direction: Vec3,
     mode: GameMode,
     sight: impl Fn(IVec3) -> Sight,
-    creatures: impl IntoIterator<Item = (T, CreatureBox)>,
+    creatures: impl IntoIterator<Item = (T, HitBox)>,
 ) -> Pointed<T> {
     let direction = direction.normalize_or_zero();
     if !eye.is_finite() || direction == Vec3::ZERO {
@@ -96,6 +96,7 @@ pub fn point<T>(
     let creature = creatures
         .into_iter()
         .filter_map(|(creature, area)| {
+            let (eye, direction, area) = area.from_inside(eye, direction);
             entry_distance(eye, direction, area).map(|distance| (creature, distance))
         })
         .filter(|&(_, distance)| distance <= reach && distance <= block_distance)
@@ -291,7 +292,7 @@ pub(super) fn update_pointed<G: Ground>(
         sight,
         creatures
             .iter()
-            .map(|(creature, body)| (creature, body.creature_box())),
+            .map(|(creature, body)| (creature, body.hit_box())),
     );
 }
 
@@ -329,15 +330,15 @@ mod tests {
     }
 
     /// A creature box east of the eyes, its near face `distance` blocks away.
-    fn creature_east(distance: f32) -> CreatureBox {
+    fn creature_east(distance: f32) -> HitBox {
         let near = EYE.x + distance;
-        CreatureBox {
+        HitBox::from(CreatureBox {
             min: Vec3::new(near, EYE.y - 1.0, EYE.z - 0.3),
             max: Vec3::new(near + 0.6, EYE.y + 0.5, EYE.z + 0.3),
-        }
+        })
     }
 
-    fn no_creatures() -> Vec<(u32, CreatureBox)> {
+    fn no_creatures() -> Vec<(u32, HitBox)> {
         Vec::new()
     }
 
@@ -455,8 +456,7 @@ mod tests {
     #[test]
     fn a_creature_beside_the_line_is_not_pointed_at() {
         let mut beside = creature_east(1.0);
-        beside.min.z += 1.0;
-        beside.max.z += 1.0;
+        beside.feet.z += 1.0;
         let pointed = point(
             EYE,
             EAST,
@@ -465,6 +465,28 @@ mod tests {
             [(1, beside)],
         );
         assert_eq!(pointed, Pointed::Nothing);
+    }
+
+    #[test]
+    fn the_line_meets_the_head_of_a_long_creature_only_where_it_faces() {
+        // game-mechanics/CREATURES.md, Creatures: hit boxes: the box turns
+        // with the creature. A wolf is 1.79 long and 0.55 wide.
+        use crate::creatures::kinds::WOLF;
+        let feet = EYE + Vec3::new(2.0, -0.4, 0.0);
+        let pointed = |yaw: f32| {
+            let wolf = CreatureBody::at(WOLF.grown, feet, yaw).hit_box();
+            let aside = EYE + Vec3::Z * 0.7;
+            point(
+                aside,
+                EAST,
+                GameMode::Survival,
+                world(&[], &[]),
+                [(1, wolf)],
+            )
+        };
+        assert_eq!(pointed(0.0), Pointed::Creature(1), "it stands across");
+        let along = std::f32::consts::FRAC_PI_2;
+        assert_eq!(pointed(along), Pointed::Nothing, "it stands along the line");
     }
 
     /// The first block along the line, found by stepping along it in tiny
