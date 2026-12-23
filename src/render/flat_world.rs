@@ -755,7 +755,9 @@ pub(super) fn block_material(
         // depth of the water under it, and is hidden while the eye is under
         // water (`super::underwater`); the one seen from below has the
         // water's own tint. The opacity of the one seen from above is
-        // given by its corners (`surface_colour`), so its own is whole.
+        // given by its corners (`surface_colour`), so its own is whole. The
+        // lighting step of water tells the surface by its one side
+        // (`super::block_light`).
         let (cull_mode, double_sided) = match look.seen {
             Seen::Both => (None, true),
             Seen::Above | Seen::Below => (Some(bevy::render::render_resource::Face::Back), false),

@@ -264,7 +264,9 @@ mod tests {
     use bevy::mesh::MeshTag;
 
     use super::super::block_light::{BlockMaterial, WaterMaterial};
-    use super::super::flat_world::{FlatWorldPlugin, OutOfDepthMaterial, chunk_faces, pack_light};
+    use super::super::flat_world::{
+        FlatWorldPlugin, OutOfDepthMaterial, block_material, chunk_faces, pack_light,
+    };
     use super::super::loose_light::LooseBlock;
     use super::super::test_cave::{Cave, IN_ROOM, TORCH};
     use super::*;
@@ -311,6 +313,8 @@ mod tests {
             (IVec3::new(8, 1, 9), SNOW_ID),
             (IVec3::new(9, 1, 5), Plant::ALL[0].id()),
             (IVec3::new(5, 1, 4), WATER_ID),
+            // Water in the floor, with open air two blocks above it.
+            (IVec3::new(7, 0, 7), WATER_ID),
         ] {
             cave.set(pos, id);
         }
@@ -323,13 +327,18 @@ mod tests {
             if look.id == torch::ID {
                 continue;
             }
+            // As the lighting step of water: the surface, its only face drawn
+            // for one side alone, is looked up as from above.
+            let surface =
+                look.id == WATER_ID && !block_material(&look, |_| Handle::default()).double_sided;
             let corners: Vec<Vec3> = faces.positions.iter().map(|at| Vec3::from(*at)).collect();
             for (quad, corners) in corners.chunks(4).enumerate() {
                 let normal = faces.normal_at(quad * 4);
                 let middle = corners.iter().sum::<Vec3>() / 4.0;
                 for (corner, at) in corners.iter().enumerate() {
                     let within = at.lerp(middle, 0.02);
-                    let blocks = level_at(&in_hand, within, normal);
+                    let towards = if surface { normal.abs() } else { normal };
+                    let blocks = level_at(&in_hand, within, towards);
                     let [shown, _] = pack_light(Lit { blocks, lost: 0 });
                     let [placed, _] = faces.light_of(quad * 4 + corner);
                     assert_eq!(shown, placed, "{} at {within} to {normal}", look.id);

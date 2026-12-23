@@ -328,6 +328,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 /// [`LIGHT_REACHING_SOURCE`].
 const WATER_LIGHT_IMPORTS: &str = r#"
 import bevy_pbr::render::pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing};
+import bevy_pbr::render::pbr_types::STANDARD_MATERIAL_FLAGS_DOUBLE_SIDED_BIT;
 "#;
 
 /// The lighting step of water, a fragment shader: the engine's own lighting,
@@ -361,7 +362,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let sheen = apply_pbr_lighting(black).rgb;
     let scattered = min(open.rgb - sheen, daylight_on(input, 1.0));
     let sky = scattered + max(sheen - sheen_beyond_noon(input), vec3<f32>(0.0));
-    let lit = lit_by(input, sky, light_on_land(in));
+    // Only the surface is drawn for one side alone (`super::flat_world`,
+    // `block_material`). From below too it shows the light above the water,
+    // so a torch in hand is looked up for it as from above.
+    var seen = in;
+    if ((input.material.flags & STANDARD_MATERIAL_FLAGS_DOUBLE_SIDED_BIT) == 0u) {
+        seen.world_normal = abs(in.world_normal);
+    }
+    let lit = lit_by(input, sky, light_on_land(seen));
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(input, vec4<f32>(lit, open.a));
     return out;
@@ -641,9 +649,16 @@ mod tests {
         // and so is a block that belongs to no chunk, whose tag is not 0. As
         // above, this checks the lighting steps themselves.
         let steps = steps();
+        assert!(steps.block.contains("light_on_land(in)"));
+        for wanted in [
+            "if ((input.material.flags & STANDARD_MATERIAL_FLAGS_DOUBLE_SIDED_BIT) == 0u) {",
+            "seen.world_normal = abs(in.world_normal);",
+            "light_on_land(seen)",
+        ] {
+            assert!(steps.water.contains(wanted), "water lacks `{wanted}`");
+        }
         for land in [&steps.block, &steps.water] {
             for wanted in [
-                "light_on_land(in)",
                 "if (get_tag(in.instance_index) != 0u) {",
                 "max(light.x, light_from_hand(in))",
                 &format!("const HAND_SIDE: i32 = {};", held_light::SIDE),
@@ -687,7 +702,7 @@ mod tests {
             "min(open.rgb - sheen, daylight_on(input, 1.0));",
             "scattered + max(sheen - sheen_beyond_noon(input), vec3<f32>(0.0));",
             "max(view_bindings::lights.ambient_color.rgb - FULL_SKY_LIGHT, vec3<f32>(0.0));",
-            "lit_by(input, sky, light_on_land(in))",
+            "lit_by(input, sky, light_on_land(seen))",
         ]) {
             assert!(
                 code.contains(wanted),
