@@ -204,6 +204,19 @@ impl<'w, W: CreatureWorld> Squares<'w, W> {
             })
     }
 
+    /// Where a creature of the sizes `form` can stand in the column of `place`,
+    /// at most some 8 blocks above or below it, the nearest levels first.
+    pub fn standing_near(&self, form: Form, place: Vec3) -> Option<Vec3> {
+        let column = column_of(place);
+        let middle = Vec3::new(column.x as f32 + 0.5, place.y, column.y as f32 + 0.5);
+        // Each look at the ground reaches from a step up to the deepest drop.
+        [0.0, 4.0, -4.0, 8.0].into_iter().find_map(|up| {
+            let floor = self.floor(column, form.width, place.y + up)?;
+            let room = body_box(form, middle.with_y(floor));
+            self.is_open(room, false).then(|| place.with_y(floor))
+        })
+    }
+
     /// Whether the ground all around the way from `feet` to `to` is at the level
     /// of the feet, with room for a creature of the sizes `form`.
     pub fn is_even(&self, form: Form, feet: Vec3, to: Vec3) -> bool {

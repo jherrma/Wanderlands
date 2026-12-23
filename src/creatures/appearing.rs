@@ -351,7 +351,7 @@ pub(super) fn hostile_appear<W: CreatureWorld>(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeSet, HashMap};
 
     use super::*;
     use crate::blocks::access::BlockAccess;
@@ -512,20 +512,27 @@ mod tests {
         assert_eq!(creatures(&mut app), 16);
     }
 
-    /// The hostile creatures around a player after a while of night on
-    /// `difficulty` in a meadow lit by `light`, and where the player stands.
+    /// Where the hostile creatures around a player after a while of night on
+    /// `difficulty` in a meadow lit by `light` appeared, from where they may
+    /// have wandered since, and where the player stands.
     fn hostile_after_a_while(difficulty: Difficulty, light: PlaceLight) -> (Vec<Vec3>, Vec3) {
         let mut app = app_in(Meadow::lit(light), difficulty);
         app.world_mut().resource_mut::<PlayTime>().start = 18_000;
         let player = put_player(&mut app);
-        wait(&mut app, 300);
-        let mut found = app.world_mut().query::<(&Creature, &CreatureBody)>();
-        let hostile = found
-            .iter(app.world())
-            .filter(|(creature, _)| crate::creatures::is_hostile(creature))
-            .map(|(_, body)| body.feet)
-            .collect();
-        (hostile, player)
+        let mut appeared: HashMap<Entity, Vec3> = HashMap::new();
+        let mut there = Vec::new();
+        for _ in 0..300 {
+            app.update();
+            let mut found = app
+                .world_mut()
+                .query::<(Entity, &Creature, &CreatureBody)>();
+            there = found
+                .iter(app.world())
+                .filter(|(_, creature, _)| crate::creatures::is_hostile(creature))
+                .map(|(entity, _, body)| *appeared.entry(entity).or_insert(body.feet))
+                .collect();
+        }
+        (there, player)
     }
 
     #[test]

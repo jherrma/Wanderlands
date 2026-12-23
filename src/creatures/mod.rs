@@ -8,14 +8,15 @@
 //! [`arrows`], and the cackler's blast in [`blast`].
 //!
 //! A creature walks where its [`Steering`] says, which follows the way to its
-//! [`ways::Goal`]; a hostile creature that is after a player gets one
-//! ([`hunting`]), and all others stand still.
+//! [`ways::Goal`]; a hostile creature gets one when it is after a player
+//! ([`hunting`]) and when it wanders ([`wandering`]); all others stand still.
 //!
 //! Creatures and the player push each other aside where they meet ([`apart`]).
 //!
-//! Not here yet: creatures do not wander, strike, breed and are not tamed. A creature of the land in water sinks
-//! instead of swimming (issue #239), so one in deep water drowns. Fire
-//! hurts none yet (issue #1113).
+//! Not here yet: friendly creatures and wolves do not wander, no creature
+//! strikes or breeds, and none is tamed. A creature of the land in water sinks
+//! instead of swimming (issue #239), so one in deep water drowns. Fire hurts
+//! none yet (issue #1113).
 
 mod apart;
 pub mod appearing;
@@ -36,6 +37,7 @@ mod sight;
 mod steps;
 pub mod summon;
 pub mod vanishing;
+pub mod wandering;
 pub mod ways;
 
 use std::marker::PhantomData;
@@ -140,6 +142,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     wake_and_sleep::<W>,
                     vanishing::vanish::<W>,
                     hunting::hunt::<W>,
+                    wandering::wander::<W>,
                     ways::rest,
                     ways::find_ways::<W>,
                     move_bodies::<W>,

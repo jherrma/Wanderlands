@@ -6,8 +6,8 @@
 //! ignored.
 //!
 //! A creature with a [`Hunt`] is busy with a player, and only this module gives
-//! it a [`Goal`]. One without is free: whatever makes it wander (issue #1111)
-//! may give it goals, and a hunt that starts takes its place.
+//! it a [`Goal`]. One without is free and wanders ([`super::wandering`]); a hunt
+//! that starts takes the place of its walk.
 //!
 //! Not here yet: it does not strike, as the specs do not say how near it has to
 //! be nor how long a strike takes before it lands, so it follows the player and
