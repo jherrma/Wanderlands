@@ -26,7 +26,8 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 ## Light in hand
 
-- When the player holds a torch in hand, the blocks immediately around the player are lit, in the same way a placed torch lights its surroundings (`BLOCKS.md`). The light moves with the player.
+- When the player holds a torch in hand, the blocks around the player are lit, in the same way a placed torch lights its surroundings (`BLOCKS.md`). The light moves with the player.
+- The light of a torch in hand is light from blocks, like that of a placed torch: while the torch is held, it counts for the light level of the places it reaches. So it counts for crops being planted and growing, for hostile creatures appearing and for the light level that the debug overlay shows (`CONTROLS.md`, Debug overlay).
 - When the player puts the torch away or swaps the item in hand, the light goes with it.
 - A torch held under water gives no light (`BLOCKS.md`).
 - How far the light reaches is data in `game-mechanics/LIGHT.md`.
