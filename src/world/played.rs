@@ -38,7 +38,8 @@ use crate::fluids::{FluidWorld, is_fluid};
 use crate::hud::debug_overlay::SurveyedWorld;
 use crate::inventory::drops::{ItemWorld, LyingItem};
 use crate::items::stack::ItemStack;
-use crate::light::place::PlaceLight;
+use crate::light::BlockLight;
+use crate::light::place::{self, PlaceLight};
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::pointing::Sight;
 use crate::render::clouds::CloudWorld;
@@ -316,6 +317,10 @@ impl CropWorld for MadeWorld {
 
     fn lights_at(&self, places: &[IVec3]) -> Vec<PlaceLight> {
         PlaceLight::of_all(self, places).unwrap_or_else(|| vec![PlaceLight::DARK; places.len()])
+    }
+
+    fn light_of_torch(&self, place: IVec3) -> Option<BlockLight> {
+        place::light_of_torch(self, place)
     }
 }
 
@@ -867,7 +872,7 @@ mod tests {
         let wait = crop_growth::wait_at(world.seed(), crop);
         let grow = |world: &mut MadeWorld, growth: &mut CropGrowth| {
             for _ in 0..=wait {
-                crop_growth::tick(world, growth, 15);
+                crop_growth::tick(world, growth, 15, None);
             }
             crops::stage(world.block_states(crop))
         };
@@ -911,7 +916,7 @@ mod tests {
         let wait = crop_growth::wait_at(world.seed(), crop);
         let grow = |world: &mut MadeWorld, growth: &mut CropGrowth| {
             for _ in 0..=wait {
-                crop_growth::tick(world, growth, 15);
+                crop_growth::tick(world, growth, 15, None);
             }
             crops::stage(world.block_states(crop))
         };

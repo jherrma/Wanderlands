@@ -5,8 +5,8 @@
 use bevy::prelude::*;
 
 use super::{
-    BRIGHTEST, BlockLight, Gives, LightPlace, dimming, gives, lets_light_through, light_level,
-    sky_level,
+    BRIGHTEST, BlockLight, Gives, LightPlace, TORCH_LIGHT, dimming, gives, lets_light_through,
+    light_level, sky_level,
 };
 use crate::blocks::kinds::snow::SNOW_ID;
 use crate::render::flat_world::{CHUNK_SIDE, DrawnWorld};
@@ -87,6 +87,25 @@ impl PlaceLight {
     }
 }
 
+/// The light that a torch at `place` of `world` gives, on its own: without the
+/// light of the blocks there and of the sky. `None` where the box around the
+/// place would leave the range of block coordinates, and below the world's
+/// lowest level.
+pub fn light_of_torch(world: &impl DrawnWorld, place: IVec3) -> Option<BlockLight> {
+    let min = place.checked_sub(IVec3::splat(REACH))?;
+    let min = min.with_y(min.y.max(world.lowest_level()));
+    let max = place.checked_add(IVec3::splat(REACH))?;
+    let size = max - min + IVec3::ONE;
+    let mut places = read_places(world, min, max);
+    for place in &mut places {
+        place.gives = 0;
+    }
+    let at = place - min;
+    let index = usize::try_from((at.y * size.z + at.z) * size.x + at.x).ok()?;
+    places.get_mut(index)?.gives = TORCH_LIGHT;
+    BlockLight::spread(min, size, &places)
+}
+
 /// The place whose light a player whose feet are at `feet` stands in: the
 /// block the feet are in, or the one above it where light neither passes nor
 /// comes from there, as in stairs.
@@ -164,7 +183,9 @@ pub fn block_at(world: &impl DrawnWorld, pos: IVec3) -> LightPlace {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocks::breaking::LAVA_ID;
     use crate::blocks::kinds::snow::{MOST_LAYERS, layer_states};
+    use crate::blocks::kinds::{door, torch};
     use crate::world::streaming::MadeWorld;
     use crate::worldgen::WorldSeed;
 
@@ -200,6 +221,41 @@ mod tests {
             let below = below.map(|light| light.sky_by_day);
             assert_eq!(below, Some(level), "below {layers} layers");
         }
+    }
+
+    #[test]
+    fn a_torch_alone_gives_the_light_of_a_placed_one_and_nothing_else_does() {
+        // specification/PLAYER.md, Light in hand: like a placed torch.
+        let mut world = roofed();
+        let torch = IVec3::new(24, 120, 24);
+        for x in 22..=26 {
+            for y in 118..=122 {
+                let id = if (x, y) == (24, 120) {
+                    door::ID
+                } else {
+                    "wanderlands:block:stone"
+                };
+                assert_eq!(world.set_block(IVec3::new(x, y, 26), id), Ok(()));
+            }
+        }
+        let lava = torch - IVec3::X * 4;
+        assert_eq!(world.set_block(lava, LAVA_ID), Ok(()));
+        let alone = light_of_torch(&world, torch);
+        assert_eq!(world.set_block(lava, "wanderlands:block:stone"), Ok(()));
+        assert_eq!(world.set_block(torch, torch::ID), Ok(()));
+        let around = || {
+            (-15..=15).flat_map(|x| {
+                (-3..=3).flat_map(move |y| (-3..=15).map(move |z| torch + IVec3::new(x, y, z)))
+            })
+        };
+        let places: Vec<IVec3> = around().collect();
+        let placed = PlaceLight::of_all(&world, &places);
+        let placed: Option<Vec<u8>> =
+            placed.map(|lights| lights.iter().map(|light| light.blocks).collect());
+        let alone: Option<Vec<u8>> =
+            alone.map(|light| places.iter().map(|pos| light.at(*pos)).collect());
+        assert!(alone.is_some());
+        assert_eq!(alone, placed);
     }
 
     #[test]
