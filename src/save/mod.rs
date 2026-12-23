@@ -8,6 +8,7 @@
 
 pub mod chunk;
 pub mod compress;
+pub mod creatures;
 pub mod file;
 pub mod last_played;
 pub mod load;
@@ -20,6 +21,7 @@ pub mod tar;
 pub mod version;
 
 pub use chunk::{ChunkSave, GroundItem, LocalPlace, PlacedChest, PlacedFurnace, SpreadingFluid};
+pub use creatures::{SavedCreature, SavedCreatures};
 pub use file::{
     Damage, LoadedChunk, OpenError, OpenedWorld, RenameError, SaveError, open_world, rename_world,
     write_world,

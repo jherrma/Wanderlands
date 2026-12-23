@@ -2,15 +2,15 @@
 //! (`specification/MOBS.md`). Other areas find a creature by its components:
 //! the player points at its hit box and hits it, the highlight outlines that
 //! box and drawing gives it a look. Creatures appear by the rules of
-//! [`appearing`], and hostile ones vanish by those of [`vanishing`].
+//! [`appearing`], and hostile ones vanish by those of [`vanishing`]. All of
+//! them are saved with the world ([`saved`]).
 //!
 //! A creature walks where its [`Steering`] says; so far nothing sets that in
 //! play, so creatures stand still.
 //!
 //! Not here yet: creatures do not decide where to go, push each other or the
-//! player aside, look about, attack, breed, are not tamed and are not saved
-//! (issue #76): leaving a world ends them. A creature of the land in water
-//! sinks instead of swimming.
+//! player aside, look about, attack, breed and are not tamed. A creature of
+//! the land in water sinks instead of swimming.
 
 pub mod appearing;
 pub mod body;
@@ -20,6 +20,7 @@ pub mod ground;
 pub mod health;
 pub mod kinds;
 pub mod places;
+pub mod saved;
 pub mod summon;
 pub mod vanishing;
 
@@ -123,7 +124,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     .run_if(resource_exists::<W>),
             )
             .init_resource::<Appearing>()
-            .add_systems(OnEnter(AppState::InGame), start_draws)
+            .add_systems(OnEnter(AppState::InGame), (start_draws, saved::bring_back))
             .add_systems(OnExit(AppState::InGame), forget_draws)
             .add_systems(
                 Update,
