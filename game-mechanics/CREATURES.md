@@ -171,6 +171,7 @@ Status of all values in this section: open, starting value. Distances are in blo
 | Cow | 1.0 | 3.0 | 2.5 | 2.0 |
 | Pig | 1.0 | 3.5 | 2.5 | 2.0 |
 | Sheep | 1.0 | 3.0 | 2.5 | 2.0 |
+| Horse | 1.2 | 8.0 | 2.5 | 2.0 |
 | Chicken | 1.0 | 3.0 | 2.5 | 2.0 |
 | Wolf | 1.5 | none | none | 2.0 |
 | Fish | 2.0 | 4.0 | none | as wandering and fleeing |
