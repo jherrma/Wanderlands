@@ -12,7 +12,7 @@ use crate::theme::{CARD_CORNER, Dimmed, Edge, Paint, Tint, soft_shadow};
 
 /// The size of the figure, and how far its feet stand above the bottom of the
 /// well it is in. The sizes in this file that name no other source are
-/// measured from the approved mockups (`assets-src/ui-mockups/`).
+/// measured from the approved mockups.
 const FIGURE: Vec2 = Vec2::new(76.0, 170.0);
 const BELOW_FIGURE: f32 = 22.0;
 /// The size of the shadow under the figure's feet and how far it reaches above

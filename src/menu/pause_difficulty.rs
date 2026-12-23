@@ -37,7 +37,7 @@ const PANEL_WIDTH: f32 = 420.0;
 const ROW_HEIGHT: f32 = 52.0;
 /// The height of the hint line with the room under it, the space under the rows, the room at the ends of a row
 /// and between a mark and its name, and the sizes of the mark, of its edge and
-/// of its dot, as the approved mockups draw them (`assets-src/ui-mockups/`).
+/// of its dot, as the approved mockups draw them.
 const HINT_HEIGHT: f32 = 42.0;
 const UNDER_ROWS: f32 = 20.0;
 const ROW_PADDING: f32 = 16.0;

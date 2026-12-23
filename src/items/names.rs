@@ -53,8 +53,7 @@ mod tests {
     #[test]
     fn an_item_has_its_recorded_name() {
         // FEATURE-NAMES.md, Terrain and resources, and Crafting and tools; the
-        // capital first letter is that of the approved mockups
-        // (assets-src/ui-mockups/).
+        // capital first letter is that of the approved mockups.
         for (id, tree, name) in [
             ("wanderlands:item:wood_pickaxe", None, "Wood pickaxe"),
             ("wanderlands:item:glass", None, "Glass block"),

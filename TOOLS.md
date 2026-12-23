@@ -27,26 +27,8 @@ to 22.
 | Music | SoundCraft | MIDI we wrote, built-in instruments | WAV | `soundcraft-cli` as above |
 | 3D models for mobs and items | Blender | `.blend` | GLB (glTF 2.0 binary) | `blender -b file.blend --python export.py` (see Blender) |
 | Fonts | Inter (OFL-1.1) for the interface, Liberation Mono (OFL-1.1) for the debug overlay; Ark Pixel Font kept in the repository for now; English only for now, Noto Sans fallbacks only for later languages | TTF/OTF from the font's release | TTF/OTF in `assets/fonts/<name>/` with `OFL.txt` | Not a tool job: see `## Fonts` |
-| Interface mockups | FigCraft | `assets-src/ui-mockups/build_mockups.py` (with `more_screens.py`) writes a command script | `mockups.json`, `frames.json` and the project `wanderlands-ui-mockups.figcraft`; PNG exports are not committed | see `## Interface mockups` |
-| Pixel art (16 to 64 px textures and icons) | Pixelorama (people), PhotoCraft (agents) | `.pxo` (Pixelorama) or `.pcraft` (PhotoCraft) in `assets-src/` | PNG at real size, 8 bit, sRGB | `photocraft-cli` / `mcp --headless`; Pixelorama CLI for export only. See `## Interface mockups
-
-- **What:** the approved mockups of the interface, in a light and a dark colour scheme
-  (`specification/INTERFACE.md`, values in `game-mechanics/INTERFACE.md`).
-- **Folder:** `assets-src/ui-mockups/`. `build_mockups.py` (which runs `more_screens.py`) writes
-  `mockups.json`, a command script for the FigCraft design tool, and `frames.json`, the layer id of
-  each screen's frame; `wanderlands-ui-mockups.figcraft` is the project the script builds.
-  `item_list.py` writes the item list's mockup the same way (`item_list.json`,
-  `item_list_frames.json`, `item-list.figcraft`).
-  `DESIGN-NOTES.md` describes the drawings; it is notes, not a spec, and the spec wins where they
-  differ.
-- **Rebuild:** `python3 build_mockups.py` from that folder, then run `mockups.json` with
-  `figcraft-cli run`. PNG exports of the screens are not committed (`AGENTS.md` rule 46).
-- **Scene of the main menu:** `scenes/` holds the background by day and by night, exported as PNG.
-  The game's copies are in `assets/ui/scenes/`.
-- **Not verified:** FigCraft's licence and command-line interface are not recorded in this file
-  yet, and the rebuild was not run in this repository.
-
-## Pixel-art editor` |
+| Mockups | FigCraft, Blender | our own scripts | pictures for the operator to approve, kept in the git-ignored `plan/`, never committed | no mockups go into the repository |
+| Pixel art (16 to 64 px textures and icons) | Pixelorama (people), PhotoCraft (agents) | `.pxo` (Pixelorama) or `.pcraft` (PhotoCraft) in `assets-src/` | PNG at real size, 8 bit, sRGB | `photocraft-cli` / `mcp --headless`; Pixelorama CLI for export only. See `## Pixel-art editor` |
 | OGG encoding of finished sounds | FFmpeg | WAV | OGG Vorbis | `ffmpeg -i in.wav -c:a libvorbis -q:a 5 out.ogg`; see `## FFmpeg` |
 
 ## Block textures
@@ -62,8 +44,7 @@ to 22.
 ## Icons
 
 - **Source:** `assets-src/textures/icon_art.py` holds every icon as a short list of flat shapes. It
-  takes its tones, and the pixels of the blocks' faces, from `block_art.py`. Where the approved
-  mockups (`assets-src/ui-mockups/`) draw an icon, it has the same shapes.
+  takes its tones, and the pixels of the blocks' faces, from `block_art.py`.
 - **Rebuild:** `python3 assets-src/textures/make_icons.py` writes `assets/ui/icons/items/*.png`,
   `assets/ui/icons/controls/*.png` (keys, mouse and controller buttons) and `assets/ui/icons/*.png`, and the player's figure, the arrow to a result and the furnace's flame
   to `assets/ui/pictures/`, at twice the size each has on screen (`game-mechanics/INTERFACE.md`,

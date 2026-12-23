@@ -17,7 +17,7 @@ use crate::theme::{
 const PRESSED_DOWN: f32 = 1.0;
 
 /// The sizes of the buttons at the foot of a panel, of those of a dialog and of
-/// that of the death screen, as the approved mockups draw them (`assets-src/ui-mockups/`).
+/// that of the death screen, as the approved mockups draw them.
 const FOOT_BUTTON_WIDTH: f32 = 140.0;
 const PRIMARY_FOOT_BUTTON_WIDTH: f32 = 180.0;
 const DIALOG_BUTTON_WIDTH: f32 = 180.0;

@@ -42,11 +42,9 @@ const EDGE_WIDTH: f32 = 1.0;
 /// The width of the ring of the slot in hand (`game-mechanics/INTERFACE.md`,
 /// Interface: shapes).
 const IN_HAND_RING: f32 = 3.0;
-/// The width of the ring of a result slot, as the approved mockups draw it
-/// (`assets-src/ui-mockups/`). Placeholder: the game spec gives none.
+/// The width of the ring of a result slot, as the approved mockups draw it. Placeholder: the game spec gives none.
 const RESULT_RING: f32 = 2.0;
-/// The count plate, measured from the approved mockups
-/// (`assets-src/ui-mockups/`): it is this high, this far from the slot's right
+/// The count plate, measured from the approved mockups: it is this high, this far from the slot's right
 /// and bottom sides, and has this much room beside the count and for each digit
 /// of it.
 const PLATE_HEIGHT: f32 = 16.0;
