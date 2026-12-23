@@ -112,7 +112,7 @@ pub fn point<T>(
 /// The first block that stops the line from `eye` along the unit vector
 /// `direction`, within `reach`, with the distance at which the line enters
 /// it. Visits the block positions the line crosses, in order.
-fn first_block(
+pub(crate) fn first_block(
     eye: Vec3,
     direction: Vec3,
     reach: f32,
@@ -220,7 +220,7 @@ pub fn eye_and_view(body: &Body) -> (Vec3, Vec3) {
 
 /// The distance along the line from `eye` along `direction` at which it
 /// enters `area`, or 0 if `eye` is inside it; `None` if it misses.
-fn entry_distance(eye: Vec3, direction: Vec3, area: CreatureBox) -> Option<f32> {
+pub(crate) fn entry_distance(eye: Vec3, direction: Vec3, area: CreatureBox) -> Option<f32> {
     let mut enter = 0.0_f32;
     let mut leave = f32::INFINITY;
     for axis in 0..3 {

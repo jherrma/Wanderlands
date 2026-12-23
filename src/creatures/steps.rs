@@ -179,6 +179,43 @@ impl<'w, W: CreatureWorld> Squares<'w, W> {
             })
     }
 
+    /// The place on the ground at or below `feet`, for something `width` wide:
+    /// under the feet, or the middle of the column beside them that holds it up.
+    /// `None` where there is none that a creature could stand on.
+    pub fn ground_under(&self, feet: Vec3, width: f32) -> Option<Vec3> {
+        let half = Vec2::splat(width / 2.0);
+        let (low, high) = ((feet.xz() - half).floor(), (feet.xz() + half).ceil());
+        let own = column_of(feet);
+        (low.y as i32..high.y as i32)
+            .flat_map(|z| (low.x as i32..high.x as i32).map(move |x| IVec2::new(x, z)))
+            .filter_map(|column| {
+                // No step up from here.
+                let floor = self.floor(column, width, feet.y - HIGHEST_STEP)?;
+                let middle = Vec3::new(column.x as f32 + 0.5, floor, column.y as f32 + 0.5);
+                Some(if column == own {
+                    feet.with_y(floor)
+                } else {
+                    middle
+                })
+            })
+            .max_by(|a, b| {
+                let near = |place: &Vec3| -place.xz().distance_squared(feet.xz());
+                a.y.total_cmp(&b.y).then(near(a).total_cmp(&near(b)))
+            })
+    }
+
+    /// Whether the ground all around the way from `feet` to `to` is at the level
+    /// of the feet, with room for a creature of the sizes `form`.
+    pub fn is_even(&self, form: Form, feet: Vec3, to: Vec3) -> bool {
+        let area = around(body_box(form, feet), body_box(form, to));
+        let (low, high) = (area.min.floor().as_ivec3(), area.max.ceil().as_ivec3());
+        (feet.y - to.y).abs() < 0.01
+            && self.is_open(area, false)
+            && (low.z..high.z)
+                .flat_map(|z| (low.x..high.x).map(move |x| IVec2::new(x, z)))
+                .all(|column| self.floor(column, 1.0, feet.y) == Some(feet.y))
+    }
+
     /// Whether a creature of the sizes `form` can go straight from `feet` to
     /// the place `to` at the same level.
     pub fn is_straight(&self, form: Form, feet: Vec3, to: Vec3) -> bool {
