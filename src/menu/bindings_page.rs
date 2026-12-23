@@ -70,7 +70,7 @@ const ROW_HEIGHT: f32 = 52.0;
 const BINDING: Vec2 = Vec2::new(190.0, 36.0);
 const PICTURE: f32 = 18.0;
 // The game spec gives no more sizes of this screen; the others are as the
-// approved mockups draw them (`assets-src/ui-mockups/`).
+// approved mockups draw them.
 /// The line with the names of the columns.
 const HEAD_HEIGHT: f32 = 24.0;
 /// How much lower than the middle of its line the name of a group stands, twice.

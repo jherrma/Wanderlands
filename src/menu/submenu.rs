@@ -11,8 +11,7 @@ use crate::glass::{GLASS_EDGE, Glass, GlassKind};
 use crate::text::font::{interface_text, painted_text};
 use crate::theme::{Fill, PANEL_CORNER, PANEL_PADDING, Paint, SPACE_GROUPS, TextStyle};
 
-/// The room above the name of a panel, as the approved mockups draw it
-/// (`assets-src/ui-mockups/`).
+/// The room above the name of a panel, as the approved mockups draw it.
 const ABOVE_NAME: f32 = 20.0;
 /// How far below the top edge of a panel with a name its first row begins
 /// (`game-mechanics/INTERFACE.md`, Interface: screens).

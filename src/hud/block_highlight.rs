@@ -48,8 +48,7 @@ use super::shape_outline::{Blades, blades_outline, boxes_faces};
 /// (`game-mechanics/INTERFACE.md`, Interface: HUD).
 const LINE_WIDTH: f32 = 2.0;
 /// The width of the dark line on screen, and the colours and opacities of the
-/// two lines and of the wash. Placeholders, after the approved mockups
-/// (`assets-src/ui-mockups/`): the game spec gives no numbers.
+/// two lines and of the wash. Placeholders, after the approved mockups: the game spec gives no numbers.
 const DARK_WIDTH: f32 = 1.0;
 const LIGHT: LinearRgba = LinearRgba::new(WHITE, WHITE, WHITE, 0.9);
 const DARK: LinearRgba = LinearRgba::new(0.0, 0.0, 0.0, 0.73);

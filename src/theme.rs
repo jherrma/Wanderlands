@@ -99,7 +99,7 @@ pub enum Paint {
     Track,
     ScrollThumb,
     /// The arrow from a crafting grid to its result slot. Placeholder: its
-    /// opacity is that of the approved mockups (`assets-src/ui-mockups/`).
+    /// opacity is that of the approved mockups.
     CraftingArrow,
     CountPlate,
     CountText,
@@ -230,7 +230,7 @@ pub struct Ring(pub Paint);
 pub struct Glow(pub Paint);
 
 /// The glow's opacity, how far it lies below the control and how soft it is,
-/// as the approved mockups draw it (`assets-src/ui-mockups/`). Placeholder:
+/// as the approved mockups draw it. Placeholder:
 /// the game spec gives no values (issue #899).
 const GLOW_OPACITY: f32 = 0.4;
 const GLOW_BELOW: f32 = 4.0;

@@ -18,8 +18,7 @@ use crate::glass::{GLASS_EDGE, Glass, GlassKind};
 use crate::theme::PANEL_CORNER;
 
 /// The space between the slots of the hotbar and the bottom of the screen
-/// (`game-mechanics/INTERFACE.md`, Interface: HUD). The approved mockup
-/// (`assets-src/ui-mockups/`) counts it from the slots: the glass around them
+/// (`game-mechanics/INTERFACE.md`, Interface: HUD). The approved mockup counts it from the slots: the glass around them
 /// reaches [`PANEL_PADDING`] further down.
 const BELOW_SLOTS: f32 = 28.0;
 /// The space between the outside of the hotbar's glass and its slots.

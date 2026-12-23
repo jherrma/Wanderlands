@@ -56,8 +56,7 @@ const PANEL_AWAY: f32 = 56.0;
 const COLUMN_PADDING: f32 = (PANEL_WIDTH - BUTTON_WIDTH) / 2.0;
 /// The room above and under the game's name and under the lines of the last
 /// played world, beyond the space between two buttons, and the distance of the
-/// version number from the corner, as the approved mockups draw them
-/// (`assets-src/ui-mockups/`).
+/// version number from the corner, as the approved mockups draw them.
 const ABOVE_NAME: f32 = 4.0;
 const UNDER_NAME: f32 = 62.0;
 const UNDER_WORLD: f32 = 21.0;

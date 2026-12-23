@@ -26,7 +26,7 @@ pub const RETURN_LABEL: &str = "Return to the world";
 /// The size of the panel (`game-mechanics/INTERFACE.md`, Interface: screens).
 const PANEL_SIZE: Vec2 = Vec2::new(420.0, 196.0);
 /// The room above the text and that under the button, less the panel's own,
-/// as the approved mockups draw them (`assets-src/ui-mockups/`).
+/// as the approved mockups draw them.
 const ABOVE_TEXT: f32 = 16.0;
 const UNDER_BUTTON: f32 = 8.0;
 
