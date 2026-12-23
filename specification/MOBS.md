@@ -54,7 +54,7 @@ origin: reference (creatures of the dark that attack the player, one of them fro
 There are four hostile creatures, and each has one thing of its own: the gloomer strikes, the archer shoots, the murkling climbs and the cackler explodes. All four can appear wherever it is dark enough (see Where and when creatures appear).
 
 - **Gloomer.** A hunched creature the player's height, that shuffles along and strikes hard at close range. Striking is all it does. While it hunts it is faster than the player walks, so the player has to run to get away. It makes a low sound now and then, so the player can hear it coming before it is near.
-- **Murkling.** A small, fast creature of the dark, low and long: less than half the player's height, and as long as the player is tall. It does not come in groups. It climbs walls (see Climbing). It scurries and leaps at the player and bites; each bite hurts less than a gloomer's blow. Because it is small, it can follow the player through a gap one block high, and its long body bends around corners, so it can turn in a passage one block wide. It makes a sharp chittering sound while it hunts.
+- **Murkling.** A small, fast creature of the dark, low and long: less than half the player's height, and as long as the player is tall. It does not come in groups. It climbs walls (see Climbing). It scurries and leaps at the player and bites (see Leaping); each bite hurts less than a gloomer's blow. Because it is small, it can follow the player through a gap one block high, and its long body bends around corners, so it can turn in a passage one block wide. It makes a sharp chittering sound while it hunts.
 - **Archer.** origin: reference. Its name is "archer". A hostile creature that carries a bow and shoots arrows at the player from a distance. An arrow is an item that the archer shoots (`ITEMS.md`); an arrow that hits the player hurts them by the damage rule (`TOOLS-AND-WEAPONS.md`). The player can see the archer draw and hear it shoot, and can see the arrow fly, so the player can dodge it or take cover behind a block. An arrow does not pass through solid blocks. Killed, the archer drops string (`ITEMS.md`). Arrows that the archer shot stay in the world where they come to rest, and the player can pick them up (`ITEMS.md`; see Arrows below). It appears where the light falls low enough, like every hostile creature (see Where and when creatures appear), and it fades in daylight like every hostile creature (see Where creatures vanish). Its look is decided in an issue, not in this spec; how far it shoots and how much an arrow hurts are data in `game-mechanics/CREATURES.md`.
 - **Cackler.** A manic creature that carries its own explosive and laughs about it. Its only attack is to blow itself up (see The cackler's blast). While it hunts it is faster than the player walks, so the player has to run to get away from it. The player hears its laugh before the blast, and can get away in time. Its look, voice and laugh are our own.
 
@@ -123,6 +123,15 @@ origin: original.
 - The murkling climbs straight up the side of a wall of any height and over its top, to reach the player it hunts or the place where it last saw them. A fence and a closed fence gate do not stop it.
 - It climbs walls only. It does not crawl along ceilings, so an overhang it cannot get around stops it.
 - The player can see that it is climbing.
+- When the way on leads down a drop of more than 3 blocks, such as the other side of a wall it has climbed, it does not climb down: it jumps and takes fall damage.
+
+## Leaping
+
+origin: original.
+
+- A murkling that hunts the player, or fights a tamed wolf, leaps at its target when the target is near and the way to it is clear. It leaps no higher or lower than a one-block difference in height. Between leaps it runs up and bites.
+- It flies toward the place where its target was when it jumped and does not steer in the air, so the player can step aside.
+- It bites on landing, only if it reaches its target.
 
 ## The cackler's blast
 
