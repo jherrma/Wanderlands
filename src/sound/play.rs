@@ -585,6 +585,32 @@ mod tests {
     }
 
     #[test]
+    fn logs_planks_and_stone_each_have_sounds_of_their_own() {
+        // specification/SOUND.md, Goals: logs sound deeper and heavier than
+        // planks, and both can be told from stone, so no recording of one
+        // serves another.
+        let mut sources = Assets::default();
+        let bank = SoundBank::load(&AssetLookup::default(), &mut sources);
+        for event in BlockEvent::ALL {
+            let mut recordings = std::collections::HashSet::new();
+            for material in [Material::Log, Material::Planks, Material::Stone] {
+                for variant in 1..=event.variants() {
+                    let sound = Sound::Block(material, event);
+                    let bytes = bank
+                        .get(sound, variant)
+                        .and_then(|handle| sources.get(handle))
+                        .map(|source| source.bytes.clone());
+                    assert!(
+                        recordings.insert(bytes),
+                        "{} is the recording of another sound",
+                        sound.name(variant),
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_sound_up_to_two_blocks_away_is_heard_at_full_loudness() {
         // game-mechanics/SOUND.md, Reach and timing: full loudness up to 2
         // blocks.
@@ -643,7 +669,7 @@ mod tests {
         for event in BlockEvent::ALL {
             let mut played = std::collections::BTreeSet::new();
             for _ in 0..200 {
-                played.insert(variety.pick(Sound::Block(Material::Wood, event)));
+                played.insert(variety.pick(Sound::Block(Material::Log, event)));
             }
             let all: std::collections::BTreeSet<u32> = (1..=event.variants()).collect();
             assert_eq!(played, all, "{event:?}");

@@ -158,7 +158,8 @@ to 22.
   (`assets/sounds/blocks/<material>_<event>_<n>.wav`) have no session: our script
   `scripts/make_block_sounds.py` synthesises them with numpy and scipy, and `soundcraft-cli convert`
   turns each take into the finished 16-bit WAV. Run it from the repository root:
-  `python3 scripts/make_block_sounds.py [material ...]`. The item sounds
+  `python3 scripts/make_block_sounds.py [material ...]`. The designs of stone, planks and logs are in
+  `scripts/solid_knocks.py`. The item sounds
   (`assets/sounds/items/<name>_<n>.wav`, the eating bite and a tool that breaks) come the same way from
   `python3 scripts/make_item_sounds.py`, the sounds of a wooden door opening and closing
   (`assets/sounds/blocks/wooden_door_<open|close>_<n>.wav`) from
