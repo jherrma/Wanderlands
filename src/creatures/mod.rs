@@ -152,9 +152,6 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     .run_if(playing)
                     .run_if(resource_exists::<W>),
             )
-            // Drowning comes after lava, as it does for the player, so that in
-            // a tick in which both are due it does not hold off the lava's
-            // greater hit.
             .add_systems(
                 FixedUpdate,
                 apart::keep_apart::<W>
@@ -163,6 +160,9 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     .run_if(playing)
                     .run_if(resource_exists::<W>),
             )
+            // Drowning comes after lava, as it does for the player, so that in
+            // a tick in which both are due it does not hold off the lava's
+            // greater hit.
             .add_systems(
                 FixedUpdate,
                 (
