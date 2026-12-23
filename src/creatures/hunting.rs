@@ -10,10 +10,10 @@
 //! that starts takes the place of its walk.
 //!
 //! How it strikes once it is near enough is in [`super::strikes`], how the
-//! cackler blows itself up in [`super::cackling`], and how a wolf fights in
-//! [`super::wolves`]. Not here yet: it does not fight back against a tamed wolf
-//! (issue #252). What each kind does of its own is in issues #253, #254, #256
-//! and #891.
+//! archer shoots in [`super::shooting`], how the cackler blows itself up in
+//! [`super::cackling`], and how a wolf fights in [`super::wolves`]. Not here yet:
+//! it does not fight back against a tamed wolf (issue #252). What each kind does
+//! of its own is in issues #253 and #254.
 
 use std::f32::consts::TAU;
 
@@ -24,7 +24,8 @@ use super::body::{CreatureBody, Steering, yaw_along};
 use super::cackling::Laughing;
 use super::ground::CreatureWorld;
 use super::health::Living;
-use super::kinds::{Hunter, kind};
+use super::kinds::{ARCHER, Hunter, kind};
+use super::shooting::aim;
 use super::sight::sees;
 use super::steps::Squares;
 use super::ways::{Goal, Progress, Way};
@@ -58,6 +59,9 @@ pub struct Hunt {
     looked: Option<u32>,
     /// The way it turns to at the end of this tick, unless it walks.
     face: Option<f32>,
+    /// The direction in which an archer has to shoot to hit the player it
+    /// sees, if it has a clear line of flight.
+    aim: Option<Vec3>,
     /// Whether it turns that way even if it walks: it was just hit.
     at_once: bool,
 }
@@ -126,14 +130,24 @@ pub(super) fn hunt<W: CreatureWorld>(
         if let Some(player) = seen {
             // One in the air is followed on the ground below.
             let place = squares.ground_under(player.feet, WIDTH);
+            let aim = (creature.kind == ARCHER.id)
+                .then(|| aim(body, player, |pos| world.collision(pos)))
+                .flatten();
             let next = Hunt {
                 last_seen: place.unwrap_or(player.feet),
                 sees: true,
                 looked: None,
                 face: towards(body.feet, player.feet),
+                aim,
                 at_once: false,
             };
-            let goal = next.goal(hunter, near_enough(body, &Room::of_player(player)));
+            // An archer comes no nearer than it needs to shoot.
+            let within = if aim.is_some() {
+                f32::INFINITY
+            } else {
+                near_enough(body, &Room::of_player(player))
+            };
+            let goal = next.goal(hunter, within);
             commands.entity(entity).insert((next, goal));
         } else if let Some(hit) = hits.iter().find(|hit| hit.creature == entity) {
             let place = squares.ground_under(hit.from, WIDTH);
@@ -142,14 +156,20 @@ pub(super) fn hunt<W: CreatureWorld>(
                 sees: false,
                 looked: None,
                 face: towards(body.feet, hit.from),
+                aim: None,
                 at_once: true,
             };
             let goal = next.goal(hunter, 0.0);
             commands.entity(entity).insert((next, goal, Way::default()));
         } else if let Some(mut hunt) = hunt {
             hunt.face = None;
-            hunt.sees = false;
-            if let Some(looked) = hunt.looked.as_mut() {
+            hunt.aim = None;
+            if std::mem::take(&mut hunt.sees) {
+                // It has just lost them, maybe from afar: now it goes there.
+                commands
+                    .entity(entity)
+                    .insert((hunt.goal(hunter, 0.0), Way::default()));
+            } else if let Some(looked) = hunt.looked.as_mut() {
                 *looked += 1;
                 if *looked > LOOK_TICKS {
                     commands.entity(entity).remove::<Hunt>();
@@ -171,6 +191,12 @@ impl Hunt {
     /// Whether it sees the player now.
     pub fn sees(&self) -> bool {
         self.sees
+    }
+
+    /// The direction in which an archer has to shoot to hit the player, if it
+    /// has a clear line of flight.
+    pub fn aim(&self) -> Option<Vec3> {
+        self.aim
     }
 
     /// The goal to go where it last knew the player to be, or `within` so many
@@ -203,7 +229,9 @@ mod tests {
     use crate::blocks::kinds::fence::FENCE;
     use crate::blocks::kinds::glass;
     use crate::blocks::kinds::stone::STONE_ID;
-    use crate::creatures::kinds::{CACKLER, COW, CreatureKind, GLOOMER, KINDS, Nature, WOLF};
+    use crate::creatures::kinds::{
+        ARCHER, CACKLER, COW, CreatureKind, GLOOMER, KINDS, Nature, WOLF,
+    };
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
     use crate::save::OpenWorld;
@@ -262,11 +290,11 @@ mod tests {
 
     #[test]
     fn every_hostile_kind_follows_a_player_it_sees_and_no_other_kind_does() {
-        // The cackler stops farther away and blows itself up
-        // ([`crate::creatures::cackling`]).
+        // The cackler and the archer stop farther away: each has tests of its
+        // own.
         let walkers = KINDS
             .iter()
-            .filter(|kind| !kind.swims && kind.id != CACKLER.id);
+            .filter(|kind| !kind.swims && ![CACKLER.id, ARCHER.id].contains(&kind.id));
         for kind in walkers {
             let player = Vec3::new(0.0, 0.0, -10.0);
             let (mut app, creature) = app_with(kind, player);

@@ -35,6 +35,9 @@ Striking, the gloomer heaves a rough growl up while its arms swing through the
 air, the murkling hisses once, faster and faster, into the snap of its jaws, and
 the wolf snarls low between its teeth and snaps them shut.
 
+The archer's shot is its bow, not its voice: the string snaps and hums low for a
+moment as the arrow hisses away.
+
 The variants and the lengths are those of game-mechanics/SOUND.md, Loudness
 and length (Creatures: now and then, hurt, death and strike). Each variant is drawn from a random generator seeded with the sound's
 name, so the same script always makes the same sounds. Each take is levelled
@@ -64,6 +67,7 @@ OUT_DIR = Path("assets/sounds/creatures")
 EVENTS = {"call": (3, (0.3, 1.2)), "hurt": (2, (0.2, 0.5)), "death": (1, (0.4, 1.0))}
 STRIKE = (2, (0.2, 0.4))
 LAUGH = (2, (1.4, 1.5))
+SHOOT = (2, (0.15, 0.3))
 
 
 def curve(n, points):
@@ -344,6 +348,17 @@ def murkling_strike(rng):
     return out
 
 
+def archer_shoot(rng):
+    m = samples(rng.uniform(0.24, 0.28))
+    t = b.seconds(m)
+    f0 = rng.uniform(120, 140) * (1 + 0.25 * np.exp(-t / 0.02))
+    phase = 2 * np.pi * np.cumsum(f0) / b.SR
+    hum = sum(a * np.sin(k * phase) * np.exp(-t * k / 0.09) for k, a in ((1, 1.0), (2, 0.6), (3, 0.45), (5, 0.2)))
+    snap = b.norm(b.band(rng.standard_normal(m), 900, 5000)) * np.exp(-t / 0.008)
+    hiss = b.norm(b.band(rng.standard_normal(m), 1800, 6500)) * curve(m, [(0, 0), (0.15, 1), (0.4, 0.5), (1, 0)])
+    return (b.norm(hum) + 0.8 * snap + 0.35 * hiss) * b.attack(m, 1) * curve(m, [(0, 1), (0.8, 0.8), (1, 0)])
+
+
 def cackler_laugh(rng):
     n = samples(1.5)
     out = np.zeros(n)
@@ -383,6 +398,8 @@ def take(kind, event, rng):
     """One take of the sound of the kind for the event."""
     if event == "strike":
         return STRIKES[kind](rng)
+    if event == "shoot":
+        return archer_shoot(rng)
     if event == "laugh":
         return cackler_laugh(rng)
     if event == "call":
@@ -403,7 +420,7 @@ def main(names):
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         for kind in names or KINDS:
-            events = EVENTS | ({"strike": STRIKE} if kind in STRIKES else {}) | ({"laugh": LAUGH} if kind == "cackler" else {})
+            events = EVENTS | ({"strike": STRIKE} if kind in STRIKES else {}) | ({"laugh": LAUGH} if kind == "cackler" else {}) | ({"shoot": SHOOT} if kind == "archer" else {})
             for event, (variants, length) in events.items():
                 for i in range(1, variants + 1):
                     name = f"{kind}_{event}_{i}"
