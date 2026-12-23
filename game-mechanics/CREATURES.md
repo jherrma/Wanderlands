@@ -209,6 +209,7 @@ These hold for every creature, hostile ones included.
 - A wolf's bite takes 4 health points, at most once a second, on every difficulty; a tamed wolf's bite is the same.
 - A wolf hunts at 5.5 blocks per second, and a tamed wolf follows its player at 7.0, as fast as the player runs.
 - A wild wolf that was hurt calms down when the player is more than 16 blocks away, or 32 seconds after it was last hurt.
+- A tamed wolf gives up on a creature that is more than 16 blocks from its player, or that it has not reached for 32 seconds. Status: operator.
 
 ### Drops and produce
 

@@ -34,6 +34,7 @@ Values carry a status word, defined in [CONVENTIONS.md](CONVENTIONS.md) (Status 
 | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | How much do hits hurt, how is a hit's damage worked out, how fast does an item recover after a hit, and how long do tools last? |
 | [FOOD.md](FOOD.md) | How much does each food fill the hunger bar, how do saturation and exhaustion work, how long does eating take, and how does poisoning work? |
 | [CREATURES.md](CREATURES.md) | How much health do creatures have, where do they appear and vanish, and how large are they? |
+| [BIRDS.md](BIRDS.md) | How large are the birds, when do they appear and leave, how do they move and how often do they call? |
 | [CROPS.md](CROPS.md) | How do crops grow, and what do they give, with the reference game's crop numbers for comparison? |
 | [FISHING.md](FISHING.md) | When does a fish bite, and how long is there to catch it? |
 | [WAYPOINTS.md](WAYPOINTS.md) | How near must a waypoint be to show its marker, how faint is a marker, and how long may a waypoint name be? |
