@@ -61,7 +61,7 @@ struct ReadyPart {
 pub(super) struct CreatureModels(HashMap<&'static str, Arc<ReadyModel>>);
 
 /// A matte material, which keeps the look of the blocks around it.
-fn matte(base: StandardMaterial) -> CreatureMaterial {
+pub(super) fn matte(base: StandardMaterial) -> CreatureMaterial {
     CreatureMaterial {
         base: StandardMaterial {
             perceptual_roughness: 1.0,

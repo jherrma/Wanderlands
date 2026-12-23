@@ -1,5 +1,6 @@
 //! Drawing the world.
 
+mod arrows;
 pub mod block_light;
 mod box_faces;
 mod caves;
@@ -30,7 +31,7 @@ use crate::app_state::{AppState, playing};
 
 /// Adds the light of the world, the colour of the sky and the sun and the
 /// moon, which follow the time of day, and the
-/// look of creatures and of falling blocks, and applies the graphics
+/// look of creatures, of arrows and of falling blocks, and applies the graphics
 /// settings to every 3D camera, in the menus too. The blocks need the world they
 /// are drawn from, so the world area adds them
 /// (`flat_world::FlatWorldPlugin`).
@@ -74,6 +75,7 @@ impl Plugin for RenderPlugin {
                 Update,
                 (
                     falling::draw_falling,
+                    arrows::draw_arrows,
                     // While the game is paused no tick comes, and the light
                     // stands still.
                     sun::follow_the_sun.run_if(playing),

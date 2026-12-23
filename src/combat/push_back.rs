@@ -2,8 +2,7 @@
 //! what is hit moves a little away from what hit it, along the ground, and
 //! never through a block.
 //!
-//! It is for every living thing. So far only creatures are hit; what hits the
-//! player will push the player's body with it too.
+//! It is for every living thing, the player and creatures alike.
 
 use bevy::math::ops;
 use bevy::prelude::*;
