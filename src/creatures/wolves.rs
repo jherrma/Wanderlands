@@ -116,7 +116,10 @@ impl Fight {
     /// A fight against the creature `foe` that turns to `face`.
     pub(super) fn against(foe: Entity, face: Option<f32>) -> Self {
         Self {
-            against: Against::Creatures(vec![foe]),
+            against: Against::Creatures {
+                foes: vec![foe],
+                unreached: 0,
+            },
             face,
         }
     }
