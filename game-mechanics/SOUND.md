@@ -87,7 +87,8 @@ Every block kind of [BLOCKS.md](BLOCKS.md) has one material, which gives its ste
 | Gravel | gravel |
 | Snow | snow, snow_block |
 | Stone | stone, cobblestone, bedrock, coal_ore, copper_ore, iron_ore, gold_ore, diamond_ore, obsidian, stone_stairs, furnace |
-| Wood | log, planks, wooden_stairs, workbench, chest, fence, fence_gate, wooden_door, torch |
+| Log | log |
+| Planks | planks, wooden_stairs, workbench, chest, fence, fence_gate, wooden_door, torch |
 | Plant | leaves, sapling, grass, high_grass, every flower kind ([FLOWERS.md](FLOWERS.md)), potato_crop, carrot_crop, wheat_crop |
 | Glass | glass, glass_pane |
 | Cloth | bed |

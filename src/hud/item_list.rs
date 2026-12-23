@@ -51,7 +51,7 @@ const ROW_WIDTH: f32 = COLUMNS as f32 * ROW_STEP - SLOT_GAP;
 /// its slots, the scrollbar and the padding.
 pub(super) const LIST_WIDTH: f32 = ROW_WIDTH + SCROLLBAR_ROOM + 2.0 * PANEL_PADDING;
 /// The room between the search field and the slots, measured from the approved
-/// mockup (`assets-src/ui-mockups/item_list.py`).
+/// mockup.
 const BELOW_FIELD: f32 = 8.0;
 /// The longest text the search field takes, so that the caret stays in the
 /// field. Placeholder: the game spec gives none.

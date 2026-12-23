@@ -18,7 +18,7 @@ const FREE_CENTRE: f32 = 3.0;
 /// The edge of the square the four arms fill.
 const CROSSHAIR_SIZE: f32 = 2.0 * (ARM_LENGTH + FREE_CENTRE) + ARM_THICKNESS;
 /// The white of an arm, and its halo: its colour and how soft it is.
-/// Placeholders, as the approved mockups draw them (`assets-src/ui-mockups/`):
+/// Placeholders, as the approved mockups draw them:
 /// the game spec gives no numbers.
 const ARM_COLOUR: Color = Color::srgba(1.0, 1.0, 1.0, 0.95);
 const HALO_COLOUR: Color = Color::srgba(0.0, 0.0, 0.0, 0.85);

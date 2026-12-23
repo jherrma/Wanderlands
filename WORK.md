@@ -146,14 +146,14 @@ Sound effects and music tracks, made with SoundCraft. Files are WAV until the op
 
 ## 9. MDL: 3D models (Blender)
 
-The player, creature and item models, exported as GLB by our own export script (`TOOLS.md`, Blender). The player model needs the player size from the movement spec (PLR-01). Creature and item models need SPC-05 and SPC-03.
+The player, creature and item models, exported as GLB by our own scripts (`TOOLS.md`, Creature models and Blender). The player model needs the player size from the movement spec (PLR-01). Creature and item models need SPC-05 and SPC-03.
 
 | ID | Title | Role | Depends on | Blocked by | Parallel with | Paths |
 | --- | --- | --- | --- | --- | --- | --- |
 | MDL-01 | Our own Blender export script (GPL-3.0 header) | implementer | none | none | all | `tools/blender/` |
 | MDL-02 | Player model, rigged | implementer | MDL-01, TEX-01, PLR-01 | none | all | `assets-src/models/player.blend`, `assets/models/player.glb` |
 | MDL-03 | Item models for items that are not flat | implementer | MDL-01, SPC-03 | game-mechanics/ | all | `assets-src/models/items/`, `assets/models/items/` |
-| MDL-04 | Creature models, rigged | implementer | MDL-01, SPC-05 | game-mechanics/ | all | `assets-src/models/mobs/`, `assets/models/mobs/` |
+| MDL-04 | Creature models, with parts that turn | implementer | SPC-05 | game-mechanics/ | all | `assets-src/creatures/`, `assets/models/creatures/` |
 
 ## 10. ANI: animations
 

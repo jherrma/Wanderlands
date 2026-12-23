@@ -5,8 +5,8 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, WINDOW_TITLE};
 use crate::{
-    assets, controls, creatures, day_night, glass, hud, inventory, menu, messages, player, render,
-    save, settings, sound, storage, text, theme, world,
+    assets, controls, creatures, day_night, frame_rate, glass, hud, inventory, menu, messages,
+    player, render, save, settings, sound, storage, text, theme, world,
 };
 
 /// Starts the game: opens the window and adds one plugin per area.
@@ -33,6 +33,7 @@ impl PluginGroup for GamePlugins {
             .add(storage::StoragePlugin)
             // After the storage: the settings are read from its data folder.
             .add(settings::SettingsPlugin)
+            .add(frame_rate::FrameRatePlugin)
             // After the storage and the settings: the mods are read from the data folder and
             // held to the script memory of the settings, and every area after this one sees the
             // content they add.

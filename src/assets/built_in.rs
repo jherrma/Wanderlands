@@ -5,7 +5,7 @@
 //! `BuiltIn` one of its sources.
 
 /// The textures built into the program. This table, `BUILT_IN_ICONS`,
-/// `BUILT_IN_SCENES`, `BUILT_IN_FONTS` and `BUILT_IN_SOUNDS` are the only
+/// `BUILT_IN_PICTURES`, `BUILT_IN_FONTS`, `BUILT_IN_MODELS` and `BUILT_IN_SOUNDS` are the only
 /// places that name a built-in asset file.
 pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
     (
@@ -1144,6 +1144,96 @@ pub(super) const BUILT_IN_FONTS: &[(&str, &[u8])] = &[
     ),
 ];
 
+/// The creature models built into the program, named
+/// `wanderlands:model/creature/<creature>` (`TOOLS.md`, 3D). Like `BUILT_IN`, this
+/// table names the files.
+pub(super) const BUILT_IN_MODELS: &[(&str, &[u8])] = &[
+    (
+        "wanderlands:model/creature/archer",
+        include_bytes!("../../assets/models/creatures/archer.glb"),
+    ),
+    (
+        "wanderlands:model/creature/cackler",
+        include_bytes!("../../assets/models/creatures/cackler.glb"),
+    ),
+    (
+        "wanderlands:model/creature/chicken",
+        include_bytes!("../../assets/models/creatures/chicken.glb"),
+    ),
+    (
+        "wanderlands:model/creature/chicken_young",
+        include_bytes!("../../assets/models/creatures/chicken_young.glb"),
+    ),
+    (
+        "wanderlands:model/creature/cow",
+        include_bytes!("../../assets/models/creatures/cow.glb"),
+    ),
+    (
+        "wanderlands:model/creature/cow_young",
+        include_bytes!("../../assets/models/creatures/cow_young.glb"),
+    ),
+    (
+        "wanderlands:model/creature/fish",
+        include_bytes!("../../assets/models/creatures/fish.glb"),
+    ),
+    (
+        "wanderlands:model/creature/fish_young",
+        include_bytes!("../../assets/models/creatures/fish_young.glb"),
+    ),
+    (
+        "wanderlands:model/creature/gloomer",
+        include_bytes!("../../assets/models/creatures/gloomer.glb"),
+    ),
+    (
+        "wanderlands:model/creature/horse",
+        include_bytes!("../../assets/models/creatures/horse.glb"),
+    ),
+    (
+        "wanderlands:model/creature/horse_saddled",
+        include_bytes!("../../assets/models/creatures/horse_saddled.glb"),
+    ),
+    (
+        "wanderlands:model/creature/horse_tamed",
+        include_bytes!("../../assets/models/creatures/horse_tamed.glb"),
+    ),
+    (
+        "wanderlands:model/creature/horse_young",
+        include_bytes!("../../assets/models/creatures/horse_young.glb"),
+    ),
+    (
+        "wanderlands:model/creature/murkling",
+        include_bytes!("../../assets/models/creatures/murkling.glb"),
+    ),
+    (
+        "wanderlands:model/creature/pig",
+        include_bytes!("../../assets/models/creatures/pig.glb"),
+    ),
+    (
+        "wanderlands:model/creature/pig_young",
+        include_bytes!("../../assets/models/creatures/pig_young.glb"),
+    ),
+    (
+        "wanderlands:model/creature/sheep",
+        include_bytes!("../../assets/models/creatures/sheep.glb"),
+    ),
+    (
+        "wanderlands:model/creature/sheep_shorn",
+        include_bytes!("../../assets/models/creatures/sheep_shorn.glb"),
+    ),
+    (
+        "wanderlands:model/creature/sheep_young",
+        include_bytes!("../../assets/models/creatures/sheep_young.glb"),
+    ),
+    (
+        "wanderlands:model/creature/wolf",
+        include_bytes!("../../assets/models/creatures/wolf.glb"),
+    ),
+    (
+        "wanderlands:model/creature/wolf_tamed",
+        include_bytes!("../../assets/models/creatures/wolf_tamed.glb"),
+    ),
+];
+
 /// The Ark Pixel Font, which stays in the repository but is not in the game
 /// (`TOOLS.md`, Fonts). The tests of damaged fonts use it: they need a font
 /// with CFF outlines and combining marks.
@@ -1391,6 +1481,7 @@ impl BuiltIn {
             .chain(BUILT_IN_ICONS)
             .chain(BUILT_IN_PICTURES)
             .chain(BUILT_IN_FONTS)
+            .chain(BUILT_IN_MODELS)
             .chain(BUILT_IN_SOUNDS)
             .find(|(entry, _)| *entry == name)
             .map(|(_, bytes)| *bytes)

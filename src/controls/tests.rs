@@ -35,6 +35,7 @@ fn clashes(bindings: &Bindings) -> Vec<(Action, Action)> {
         PauseMenu,
         OpenMessages,
         DebugOverlay,
+        FullScreen,
     ]
     .into_iter()
     .chain((0..9).map(Slot))
@@ -200,5 +201,22 @@ fn damaged_bindings_are_reported_and_give_the_defaults() {
         let read = load_bindings(Some(&DataFolder::Ready(root.clone())));
         assert_eq!(read, Bindings::default(), "{damaged:?}");
     }
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn bindings_from_before_the_full_screen_key_are_kept_even_with_its_key_in_use() {
+    // specification/CONTROLS.md, Changing the keys: the changes are kept, and
+    // no two actions of play share a key.
+    let root = scratch("full-screen");
+    let file = bindings_file(&root);
+    let old = r#"{"version":1,"keys":{"jump":"F11"},"buttons":{}}"#;
+    assert!(std::fs::write(&file, old).is_ok());
+    let read = load_bindings(Some(&DataFolder::Ready(root.clone())));
+    let f11 = Some(Trigger::Key(KeyCode::F11));
+    assert_eq!(read.trigger(Action::Jump), f11, "the player's choice");
+    let full_screen = read.trigger(Action::FullScreen);
+    assert!(full_screen.is_some() && full_screen != f11);
+    assert_eq!(clashes(&read), []);
     let _ = std::fs::remove_dir_all(root);
 }

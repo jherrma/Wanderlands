@@ -35,7 +35,7 @@ use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
 use crate::blocks::kinds::torch::{self, Mount};
 use crate::blocks::shape::Shape;
-use crate::creatures::body::{CreatureBody, CreatureBox};
+use crate::creatures::body::{CreatureBody, HitBox};
 use crate::faces::FACES;
 use crate::player::ground::Ground;
 use crate::player::movement::Body;
@@ -48,8 +48,7 @@ use super::shape_outline::{Blades, blades_outline, boxes_faces};
 /// (`game-mechanics/INTERFACE.md`, Interface: HUD).
 const LINE_WIDTH: f32 = 2.0;
 /// The width of the dark line on screen, and the colours and opacities of the
-/// two lines and of the wash. Placeholders, after the approved mockups
-/// (`assets-src/ui-mockups/`): the game spec gives no numbers.
+/// two lines and of the wash. Placeholders, after the approved mockups: the game spec gives no numbers.
 const DARK_WIDTH: f32 = 1.0;
 const LIGHT: LinearRgba = LinearRgba::new(WHITE, WHITE, WHITE, 0.9);
 const DARK: LinearRgba = LinearRgba::new(0.0, 0.0, 0.0, 0.73);
@@ -163,12 +162,7 @@ fn draw_highlight<G: Ground>(
                 pictures.insert(name.to_owned(), blades.clone());
                 blades
             },
-            |creature| {
-                creatures
-                    .get(*creature)
-                    .ok()
-                    .map(|body| body.creature_box())
-            },
+            |creature| creatures.get(*creature).ok().map(|body| body.hit_box()),
         );
         strips = highlight_strips(&faces, &edges, view);
     }
@@ -352,10 +346,10 @@ fn strip(edge: &Edge, view: View, sides: [f32; 2], longer: f32) -> Option<Face> 
 }
 
 /// What to highlight for what the player points at, seen from `eye`: the faces
-/// of the block's own shape or of the creature's box, and the edges around
+/// of the block's own shape or of the creature's hit box, and the edges around
 /// them; none when nothing is pointed at. `shape` gives the shape of a block;
 /// `blades` gives what the picture with a logical name shows of a plant;
-/// `creature_box` gives the box of a creature, or `None` for a creature that
+/// `creature_box` gives the hit box of a creature, or `None` for a creature that
 /// is no longer there.
 fn highlight_outline<T>(
     pointed: &Pointed<T>,
@@ -363,7 +357,7 @@ fn highlight_outline<T>(
     solid: impl Fn(IVec3) -> bool,
     shape: impl Fn(IVec3) -> Shape,
     blades: impl FnOnce(&str) -> Arc<Blades>,
-    creature_box: impl Fn(&T) -> Option<CreatureBox>,
+    creature_box: impl Fn(&T) -> Option<HitBox>,
 ) -> (Vec<Face>, Vec<Edge>) {
     let faces = match pointed {
         Pointed::Block(block) => match shape(*block) {
@@ -397,10 +391,10 @@ fn block_faces(block: IVec3, eye: Vec3, solid: impl Fn(IVec3) -> bool) -> Vec<Fa
     box_faces(min, min + Vec3::ONE, eye, |face| !solid(block + face))
 }
 
-/// The faces of a creature's box that a player whose eyes are at `eye` can
+/// The faces of a creature's hit box that a player whose eyes are at `eye` can
 /// see, each just outside the box. No block covers a face of a creature's box.
-fn creature_faces(area: CreatureBox, eye: Vec3) -> Vec<Face> {
-    box_faces(area.min, area.max, eye, |_| true)
+fn creature_faces(area: HitBox, eye: Vec3) -> Vec<Face> {
+    shape_faces(|unit| area.corner(unit), eye, |_| true)
 }
 
 /// The faces of the torch at `block`, set as `mount` says, that a player whose
@@ -482,6 +476,7 @@ mod tests {
     use crate::blocks::kinds::snow;
     use crate::blocks::state::{BlockStates, tree_states};
     use crate::blocks::tree_type::TreeType;
+    use crate::creatures::body::CreatureBox;
     use crate::world::streaming::MadeWorld;
     use crate::worldgen::WorldSeed;
 
@@ -556,17 +551,17 @@ mod tests {
     }
 
     /// No creature is there.
-    fn no_creature(_: &u32) -> Option<CreatureBox> {
+    fn no_creature(_: &u32) -> Option<HitBox> {
         None
     }
 
     /// A creature's box east of `eye`, level with it, its near face
     /// `distance` blocks away.
-    fn creature_east_of(eye: Vec3, distance: f32) -> CreatureBox {
-        CreatureBox {
+    fn creature_east_of(eye: Vec3, distance: f32) -> HitBox {
+        HitBox::from(CreatureBox {
             min: eye + Vec3::new(distance, -0.5, -0.45),
             max: eye + Vec3::new(distance + 0.9, 0.4, 0.45),
-        }
+        })
     }
 
     /// A world of full blocks.
@@ -580,7 +575,7 @@ mod tests {
         eye: Vec3,
         solid: impl Fn(IVec3) -> bool,
         shape: impl Fn(IVec3) -> Shape,
-        creature_box: impl Fn(&u32) -> Option<CreatureBox>,
+        creature_box: impl Fn(&u32) -> Option<HitBox>,
     ) -> (Vec<Face>, Vec<(Vec3, Vec3)>) {
         let whole = |_: &str| Arc::new(Blades::whole());
         let (faces, edges) = highlight_outline(pointed, eye, solid, shape, whole, creature_box);
@@ -819,6 +814,7 @@ mod tests {
         let (_, lines) = outlined(&Pointed::Creature(7_u32), eye, ground, full, |_| Some(area));
         assert_eq!(lines, outline_of(&creature_faces(area, eye)));
         assert!(!lines.is_empty(), "the creature's west face is seen");
+        let area = area.around();
         let centre = (area.min + area.max) / 2.0;
         let half = (area.max - area.min) / 2.0;
         for (start, end) in lines {

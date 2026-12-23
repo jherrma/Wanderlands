@@ -70,7 +70,7 @@ const ROW_HEIGHT: f32 = 52.0;
 const BINDING: Vec2 = Vec2::new(190.0, 36.0);
 const PICTURE: f32 = 18.0;
 // The game spec gives no more sizes of this screen; the others are as the
-// approved mockups draw them (`assets-src/ui-mockups/`).
+// approved mockups draw them.
 /// The line with the names of the columns.
 const HEAD_HEIGHT: f32 = 24.0;
 /// How much lower than the middle of its line the name of a group stands, twice.
@@ -193,6 +193,11 @@ const GROUPS: [(&str, &[Row]); 6] = [
             (
                 "Show or hide the debug overlay",
                 Cell::Own(Action::DebugOverlay),
+                Cell::Nothing,
+            ),
+            (
+                "Switch between window and full screen",
+                Cell::Own(Action::FullScreen),
                 Cell::Nothing,
             ),
         ],
@@ -386,12 +391,18 @@ struct Waiting {
 
 /// What the screen does with what the player presses.
 #[derive(Resource, Debug, Default)]
-struct Presses {
+pub(crate) struct Presses {
     waiting: Option<Waiting>,
     /// The press of this frame ended the waiting, so it does nothing else.
     taken: bool,
     /// The same of a mouse button until it is let go, which would click.
     click_taken: bool,
+}
+
+/// Whether what the player presses in this frame only becomes, or cancels, a
+/// binding.
+pub(crate) fn waits_for_press(presses: Option<&Presses>) -> bool {
+    presses.is_some_and(|presses| presses.waiting.is_some() || presses.taken)
 }
 
 /// The dialog that asks before resetting.

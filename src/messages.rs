@@ -57,7 +57,7 @@ const MESSAGE_GAP: f32 = 6.0;
 const OPEN_HEIGHT: f32 = 470.0;
 
 /// The space around the text of a message, the glass's edge included, and the height of its
-/// lines, as the approved mockup draws them (`assets-src/ui-mockups/`); no spec gives them.
+/// lines, as the approved mockup draws them; no spec gives them.
 const MESSAGE_PADDING: Vec2 = Vec2::new(12.0, 7.0);
 const LINE_HEIGHT: f32 = 16.0;
 /// The room the times take at the left of the opened area, and the space between the hairline

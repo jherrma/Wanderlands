@@ -1,66 +1,480 @@
-//! The look of creatures: each creature is drawn as the box its body fills,
-//! with the texture of its kind on every face.
+//! The look of creatures: each is drawn as the model of its kind, grown or
+//! young, standing where it stands and facing the way it faces, lit and shaded
+//! as the blocks around it are. The model comes from the asset lookup by its logical
+//! name; where no source has a usable one, a plain box of the creature's size
+//! is shown. A hostile creature that fades away in daylight is seen through
+//! more and more.
 
+use std::sync::Arc;
+
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
 use crate::assets::lookup::AssetLookup;
-use crate::creatures::Creature;
+use crate::assets::model::Model;
 use crate::creatures::body::CreatureBody;
-use crate::creatures::kinds::kind;
+use crate::creatures::kinds::{Form, Hit};
+use crate::creatures::vanishing::Fading;
+use crate::creatures::{Asleep, Creature};
 
-/// Gives every creature that has just appeared its look: a box the size of
-/// its body, standing where it stands.
-pub(super) fn dress_creatures(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut images: ResMut<Assets<Image>>,
-    lookup: Res<AssetLookup>,
-    creatures: Query<(Entity, &Creature, &CreatureBody), Added<Creature>>,
-) {
-    for (entity, creature, body) in &creatures {
-        // A kind the game does not know shows the placeholder texture.
-        let texture = kind(creature.kind)
-            .map(|kind| kind.texture)
-            .unwrap_or_default();
-        let material = StandardMaterial {
-            base_color_texture: Some(images.add(lookup.texture(texture))),
+use super::block_light::{CreatureLight, CreatureMaterial};
+use super::loose_light::LooseBlock;
+
+/// The logical name of the texture of the box shown for a creature with no
+/// usable model.
+const BOX_TEXTURE: &str = "wanderlands:creature/placeholder_cube";
+
+/// Marks a creature that has its look: the model's parts are its children,
+/// each with the part's name.
+#[derive(Component)]
+pub(super) struct Dressed;
+
+/// A model ready to be drawn, whose meshes and materials every creature with
+/// this look shares.
+struct ReadyModel(Vec<ReadyPart>);
+
+struct ReadyPart {
+    name: Option<Name>,
+    /// The part it hangs on, one of those before it.
+    parent: Option<usize>,
+    place: Transform,
+    faces: Vec<(Mesh3d, MeshMaterial3d<CreatureMaterial>)>,
+}
+
+/// The models made ready so far, by their logical names, each made the first
+/// time a creature with it is drawn.
+#[derive(Resource, Default)]
+pub(super) struct CreatureModels(HashMap<&'static str, Arc<ReadyModel>>);
+
+/// A matte material, which keeps the look of the blocks around it.
+fn matte(base: StandardMaterial) -> CreatureMaterial {
+    CreatureMaterial {
+        base: StandardMaterial {
             perceptual_roughness: 1.0,
-            ..default()
-        };
-        commands.entity(entity).insert((
-            Mesh3d(meshes.add(Cuboid::new(body.width, body.height, body.width))),
-            MeshMaterial3d(materials.add(material)),
-            Transform::from_translation(body.centre()),
-        ));
+            ..base
+        },
+        extension: CreatureLight {},
     }
 }
 
-/// Moves the look of every creature whose body moved, as a hit pushes it, to
-/// where the body stands now.
+fn ready(
+    model: Model,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<CreatureMaterial>,
+    images: &mut Assets<Image>,
+) -> ReadyModel {
+    let looks: Vec<_> = model
+        .looks
+        .into_iter()
+        .map(|look| {
+            materials.add(matte(StandardMaterial {
+                base_color: look.colour.into(),
+                base_color_texture: look.texture.map(|texture| images.add(texture)),
+                emissive: look.glow,
+                emissive_texture: look.glow_texture.map(|texture| images.add(texture)),
+                alpha_mode: look.alpha,
+                double_sided: look.both_sides,
+                cull_mode: (!look.both_sides).then_some(bevy::render::render_resource::Face::Back),
+                ..default()
+            }))
+        })
+        .collect();
+    let parts = model.parts.into_iter().map(|part| ReadyPart {
+        name: part.name.map(Name::new),
+        parent: part.parent,
+        place: part.place,
+        faces: part
+            .faces
+            .into_iter()
+            .filter_map(|(mesh, look)| {
+                let look = looks.get(look)?.clone();
+                Some((Mesh3d(meshes.add(mesh)), MeshMaterial3d(look)))
+            })
+            .collect(),
+    });
+    ReadyModel(parts.collect())
+}
+
+/// The box shown for a creature of the sizes `form` with no usable model: as
+/// large as the box that takes in its body.
+fn plain_box(
+    form: Form,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<CreatureMaterial>,
+    texture: Handle<Image>,
+) -> ReadyModel {
+    let Hit {
+        width,
+        length,
+        height,
+    } = form.hit;
+    let material = materials.add(matte(StandardMaterial {
+        base_color_texture: Some(texture),
+        ..default()
+    }));
+    ReadyModel(vec![ReadyPart {
+        name: None,
+        parent: None,
+        place: Transform::from_xyz(0.0, height / 2.0, 0.0),
+        faces: vec![(
+            Mesh3d(meshes.add(Cuboid::new(width, height, length))),
+            MeshMaterial3d(material),
+        )],
+    }])
+}
+
+/// Where a creature is drawn, `fraction` of the way from the last tick to
+/// this one.
+fn drawn_place(body: &CreatureBody, fraction: f32) -> Transform {
+    // Mixing two equal places would make one at rest tremble by a rounding.
+    let feet = if body.before == body.feet {
+        body.feet
+    } else {
+        body.before.lerp(body.feet, fraction)
+    };
+    Transform::from_translation(feet).with_rotation(Quat::from_rotation_y(body.yaw))
+}
+
+type Undressed = (Without<Dressed>, Without<Asleep>);
+
+/// Gives every creature that has none its look.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system takes each resource it reads as its own argument"
+)]
+pub(super) fn dress_creatures(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<CreatureMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+    mut models: ResMut<CreatureModels>,
+    lookup: Res<AssetLookup>,
+    time: Res<Time<Fixed>>,
+    creatures: Query<(Entity, &CreatureBody), (With<Creature>, Undressed)>,
+) {
+    for (creature, body) in &creatures {
+        let form = body.form;
+        let model = models
+            .0
+            .entry(form.model)
+            .or_insert_with(|| {
+                Arc::new(match lookup.model(form.model) {
+                    Some(model) => ready(model, &mut meshes, &mut materials, &mut images),
+                    None => {
+                        let texture = images.add(lookup.texture(BOX_TEXTURE));
+                        plain_box(form, &mut meshes, &mut materials, texture)
+                    }
+                })
+            })
+            .clone();
+        commands.entity(creature).insert((
+            Dressed,
+            LooseBlock::with_middle(Vec3::Y * form.height / 2.0),
+            drawn_place(body, time.overstep_fraction()),
+            Visibility::default(),
+        ));
+        let mut drawn: Vec<Entity> = Vec::new();
+        for part in &model.0 {
+            let hangs_on = part
+                .parent
+                .and_then(|parent| drawn.get(parent))
+                .copied()
+                .unwrap_or(creature);
+            let mut entity = commands.spawn((part.place, Visibility::default(), ChildOf(hangs_on)));
+            if let Some(name) = &part.name {
+                entity.insert(name.clone());
+            }
+            let entity = entity.id();
+            drawn.push(entity);
+            for (mesh, material) in &part.faces {
+                commands.spawn((mesh.clone(), material.clone(), ChildOf(entity)));
+            }
+        }
+    }
+}
+
+/// Marks a creature drawn partly gone, and each of its parts that has a
+/// material of its own for it.
+#[derive(Component)]
+pub(super) struct Faded;
+
+/// Draws each fading creature as far gone as it is.
+pub(super) fn fade(
+    mut commands: Commands,
+    mut materials: ResMut<Assets<CreatureMaterial>>,
+    creatures: Query<(Entity, &Fading), With<Dressed>>,
+    children: Query<&Children>,
+    mut parts: Query<(&mut MeshMaterial3d<CreatureMaterial>, Has<Faded>)>,
+) {
+    for (creature, fading) in &creatures {
+        let shows = fading.shows();
+        if shows >= 1.0 {
+            continue;
+        }
+        commands.entity(creature).insert(Faded);
+        for part in children.iter_descendants(creature) {
+            let Ok((mut look, own)) = parts.get_mut(part) else {
+                continue;
+            };
+            if !own {
+                let Some(mut shared) = materials.get(&look.0).cloned() else {
+                    continue;
+                };
+                shared.base.alpha_mode = AlphaMode::Blend;
+                look.0 = materials.add(shared);
+                commands.entity(part).insert(Faded);
+            }
+            if let Some(mut material) = materials.get_mut(&look.0) {
+                material.base.base_color.set_alpha(shows);
+            }
+        }
+    }
+}
+
+type Outdated = (
+    With<Dressed>,
+    Or<(With<Asleep>, (With<Faded>, Without<Fading>))>,
+);
+
+/// Takes the look from every creature that fell asleep, as nothing of the
+/// part of the world it is in is drawn, and from every one that stopped
+/// fading, which then gets its whole look again.
+pub(super) fn undress(mut commands: Commands, creatures: Query<Entity, Outdated>) {
+    for creature in &creatures {
+        commands
+            .entity(creature)
+            .despawn_related::<Children>()
+            .remove::<(Dressed, Faded, LooseBlock)>();
+    }
+}
+
+/// Moves the look of every creature to where its body is between the last two
+/// ticks, turned the way it faces.
 pub(super) fn follow_bodies(
-    mut creatures: Query<(&CreatureBody, &mut Transform), Changed<CreatureBody>>,
+    time: Res<Time<Fixed>>,
+    mut creatures: Query<(&CreatureBody, &mut Transform), With<Dressed>>,
 ) {
     for (body, mut look) in &mut creatures {
-        look.translation = body.centre();
+        look.set_if_neq(drawn_place(body, time.overstep_fraction()));
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use bevy::ecs::system::RunSystemOnce;
-
     use super::*;
+    use crate::assets::lookup::AssetSource;
+    use crate::assets::model::tests::body_and_head;
     use crate::creatures::creature;
-    use crate::creatures::kinds::PLACEHOLDER_CUBE;
+    use crate::creatures::kinds::{COW, WOLF};
+
+    /// The name of a model that only [`Pack`] has, and that is broken.
+    const BROKEN: &str = "test:model/creature/broken";
+
+    /// A source with a model for the cow and a broken one.
+    struct Pack(Vec<u8>);
+
+    impl AssetSource for Pack {
+        fn label(&self) -> &str {
+            "pack"
+        }
+
+        fn bytes(&self, name: &str) -> Option<&[u8]> {
+            match name {
+                "wanderlands:model/creature/cow" => Some(&self.0),
+                BROKEN => Some(b"no model"),
+                _ => None,
+            }
+        }
+    }
+
+    /// An app that draws creatures with the models of [`Pack`].
+    fn app() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Mesh>()
+            .init_asset::<CreatureMaterial>()
+            .init_asset::<Image>()
+            .init_resource::<CreatureModels>()
+            .insert_resource(AssetLookup::new(vec![Box::new(Pack(body_and_head()))]))
+            .add_systems(
+                Update,
+                (undress, follow_bodies, dress_creatures, fade).chain(),
+            );
+        app
+    }
+
+    /// The names of the drawn parts, and how many meshes there are.
+    fn drawn(app: &mut App) -> (Vec<String>, usize) {
+        let mut names = app.world_mut().query::<&Name>();
+        let mut names: Vec<_> = names
+            .iter(app.world())
+            .map(|name| name.as_str().to_owned())
+            .filter(|name| ["body", "head"].contains(&name.as_str()))
+            .collect();
+        names.sort();
+        let meshes = app.world_mut().query::<&Mesh3d>().iter(app.world()).count();
+        (names, meshes)
+    }
+
+    #[test]
+    fn a_creature_shows_the_model_a_pack_gives_for_it() {
+        // AGENTS.md, Packs: every asset is found by its logical name.
+        let mut app = app();
+        app.world_mut()
+            .spawn(creature(&COW, false, Vec3::ZERO, 0.0));
+        app.update();
+        let parts = vec!["body".to_owned(), "head".to_owned()];
+        assert_eq!(drawn(&mut app), (parts, 2));
+    }
+
+    #[test]
+    fn a_creature_with_a_broken_model_shows_a_box_of_its_size_on_its_feet() {
+        let mut app = app();
+        let mut wolf = creature(&WOLF, false, Vec3::new(4.5, 65.0, 0.5), 0.0);
+        wolf.1.form.model = BROKEN;
+        app.world_mut().spawn(wolf);
+        app.update();
+        app.update();
+        let mut meshes = app.world_mut().query::<(&Mesh3d, &ChildOf)>();
+        let found: Vec<_> = meshes
+            .iter(app.world())
+            .map(|(mesh, part)| (mesh.0.clone(), part.parent()))
+            .collect();
+        assert_eq!(found.len(), 1, "one box");
+        let (mesh, part) = &found[0];
+        let lifted = app.world().get::<Transform>(*part).map(|at| at.translation);
+        assert_eq!(lifted, Some(Vec3::Y * 0.85 / 2.0));
+        let size = app
+            .world()
+            .resource::<Assets<Mesh>>()
+            .get(mesh)
+            .and_then(|mesh| mesh.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3())
+            .map(|corners| {
+                corners
+                    .iter()
+                    .fold(Vec3::ZERO, |most, corner| most.max(Vec3::from(*corner)))
+                    * 2.0
+            });
+        assert_eq!(size, Some(Vec3::new(0.55, 0.85, 1.79)));
+    }
+
+    #[test]
+    fn a_sleeping_creature_is_not_drawn_until_it_wakes() {
+        let mut app = app();
+        let cow = app
+            .world_mut()
+            .spawn(creature(&COW, false, Vec3::ZERO, 0.0))
+            .id();
+        app.update();
+        app.world_mut().entity_mut(cow).insert(Asleep);
+        app.update();
+        assert_eq!(drawn(&mut app).1, 0);
+        app.world_mut().entity_mut(cow).remove::<Asleep>();
+        app.update();
+        assert_eq!(drawn(&mut app).1, 2);
+    }
+
+    /// How much each drawn face of the creatures shows: 1 is all of it.
+    fn shown(app: &mut App) -> Vec<f32> {
+        let mut looks = app.world_mut().query::<&MeshMaterial3d<CreatureMaterial>>();
+        let materials = app.world().resource::<Assets<CreatureMaterial>>();
+        looks
+            .iter(app.world())
+            .filter_map(|look| materials.get(&look.0))
+            .map(|material| match material.base.alpha_mode {
+                AlphaMode::Opaque => 1.0,
+                _ => material.base.base_color.alpha(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn only_the_creature_that_fades_is_seen_through_until_it_stops() {
+        // specification/MOBS.md, Where creatures vanish, Daylight.
+        let mut app = app();
+        let spawn = |app: &mut App| {
+            let cow = creature(&COW, false, Vec3::ZERO, 0.0);
+            app.world_mut().spawn(cow).id()
+        };
+        let fading = spawn(&mut app);
+        spawn(&mut app);
+        app.update();
+        app.world_mut()
+            .entity_mut(fading)
+            .insert(Fading::half_gone());
+        app.update();
+        let mut half = shown(&mut app);
+        half.sort_by(f32::total_cmp);
+        assert_eq!(half, [0.5, 0.5, 1.0, 1.0], "two faces of each");
+        app.world_mut().entity_mut(fading).remove::<Fading>();
+        app.update();
+        app.update();
+        assert_eq!(shown(&mut app), [1.0; 4], "it has its whole look again");
+    }
 
     #[test]
     fn a_creature_that_is_pushed_is_seen_where_its_body_stands() {
-        let mut world = World::new();
-        let (kind, body, health) = creature(&PLACEHOLDER_CUBE, Vec3::new(4.5, 65.0, 0.5));
-        let pushed = world.spawn((kind, body, health, Transform::default())).id();
-        let _ = world.run_system_once(follow_bodies);
-        let look = world.get::<Transform>(pushed).map(|look| look.translation);
-        assert_eq!(look, Some(body.centre()));
+        let mut app = app();
+        let cow = app
+            .world_mut()
+            .spawn(creature(&COW, false, Vec3::ZERO, 0.0))
+            .id();
+        app.update();
+        let pushed = Vec3::new(4.5, 65.0, 0.5);
+        if let Some(mut body) = app.world_mut().get_mut::<CreatureBody>(cow) {
+            body.feet = pushed;
+            body.before = pushed;
+        }
+        app.update();
+        let look = app
+            .world()
+            .get::<Transform>(cow)
+            .map(|look| look.translation);
+        assert_eq!(look, Some(pushed));
+    }
+
+    /// The lowest and the highest corner of the faces of `model`.
+    fn extent(model: &Model) -> (Vec3, Vec3) {
+        let mut places: Vec<Transform> = Vec::new();
+        let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+        for part in &model.parts {
+            let on = part.parent.map_or(Transform::IDENTITY, |at| places[at]);
+            let place = on * part.place;
+            places.push(place);
+            for (mesh, _) in &part.faces {
+                let corners = mesh
+                    .attribute(Mesh::ATTRIBUTE_POSITION)
+                    .and_then(|corners| corners.as_float3())
+                    .unwrap_or_default();
+                for corner in corners {
+                    let corner = place.transform_point(Vec3::from(*corner));
+                    low = low.min(corner);
+                    high = high.max(corner);
+                }
+            }
+        }
+        (low, high)
+    }
+
+    #[test]
+    fn every_creature_has_a_model_that_its_hit_box_takes_in() {
+        // game-mechanics/CREATURES.md, Creatures: hit boxes: the box takes in
+        // the body as it is seen. The sizes are given to a hundredth.
+        let lookup = AssetLookup::default();
+        for kind in crate::creatures::kinds::KINDS {
+            for form in [Some(kind.grown), kind.young].into_iter().flatten() {
+                let model = lookup.model(form.model);
+                assert!(model.is_some(), "{} has a model", form.model);
+                let Some(model) = model else { continue };
+                let (low, high) = extent(&model);
+                let most = Vec3::new(form.hit.width / 2.0, form.hit.height, form.hit.length / 2.0);
+                let least = Vec3::new(-most.x, 0.0, -most.z);
+                assert!(
+                    (low - least).min_element() > -0.011 && (most - high).min_element() > -0.011,
+                    "{}: from {low} to {high}",
+                    form.model
+                );
+            }
+        }
     }
 }

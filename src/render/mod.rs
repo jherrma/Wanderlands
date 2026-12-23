@@ -14,6 +14,7 @@ pub mod flat_world;
 pub mod graphics;
 mod loose_light;
 mod merge;
+pub mod resolution;
 pub mod shading;
 pub mod shadow_reach;
 pub mod sky;
@@ -47,14 +48,26 @@ impl Plugin for RenderPlugin {
                 steady_shadows::SteadyShadowsPlugin,
             ))
             .add_systems(OnEnter(AppState::InGame), sun::spawn_world_light)
+            // Before the light is laid on them, in the same frame.
+            .init_resource::<creatures::CreatureModels>()
             .add_systems(
-                PostUpdate,
-                (creatures::dress_creatures, creatures::follow_bodies)
+                Update,
+                (
+                    creatures::undress,
+                    creatures::follow_bodies,
+                    creatures::dress_creatures,
+                    creatures::fade,
+                )
+                    .chain()
                     .run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 Update,
-                (graphics::apply_shadows, graphics::apply_anti_aliasing),
+                (
+                    graphics::apply_shadows,
+                    graphics::apply_anti_aliasing,
+                    resolution::draw_at_resolution,
+                ),
             )
             .add_systems(
                 Update,

@@ -20,12 +20,14 @@
 //! (`super::sun`), so no face is drawn again as the day goes on. A face lit
 //! by both the sky and blocks is as bright as the brighter of the two lights
 //! (`specification/BLOCKS.md`, Light). A block that belongs to no chunk, a
-//! falling block or a lying item, is lit all over by the light of the place it
+//! falling block, a lying item or a creature, is lit all over by the light of the place it
 //! is in, which its mesh carries as a tag (`super::loose_light`).
 //!
 //! Water keeps its own look, the engine's lighting with its sheen, and gets
 //! only as much of it as light reaches it. Lava and fire, which are not lit
-//! at all, and creatures keep the engine's material.
+//! at all, keep the engine's material. Creatures are lit as blocks are, with
+//! the face shading of blocks worked out here as they turn, and with what
+//! glows of them on top.
 
 use bevy::{
     asset::uuid_handle,
@@ -209,8 +211,10 @@ fn block_light(input: PbrInput) -> vec4<f32> {
         * input.diffuse_occlusion;
     return vec4<f32>(view_bindings::view.exposure * (direct + around), base.a);
 }
+"#;
 
-@fragment
+/// What a block face shows of it all.
+const BLOCK_FACE_SOURCE: &str = r#"@fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var input = pbr_input_from_standard_material(in, is_front);
     input.material.base_color = alpha_discard(
@@ -223,6 +227,38 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let lit = lit_by(input, min(sky.rgb, daylight_on(input, 1.0)), light_reaching(in));
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(input, vec4<f32>(lit, sky.a));
+    return out;
+}
+"#;
+
+/// What a face of a creature shows: lit as a block face is, and darkened by
+/// the way it faces in the world as the faces of blocks are
+/// (`game-mechanics/LIGHT.md`, Face shading). A creature turns, so its faces
+/// get their brightness here and not from their corners; one between two of
+/// the directions gets a brightness between theirs. What glows of it, such as
+/// its eyes, shows in the dark too.
+const CREATURE_FACE_SOURCE: &str = r#"
+fn brightness_facing(normal: vec3<f32>) -> f32 {
+    let share = normal * normal;
+    let upright = select({BOTTOM}, {TOP}, normal.y > 0.0);
+    return share.x * {EAST_WEST} + share.y * upright + share.z * {NORTH_SOUTH};
+}
+
+@fragment
+fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    var input = pbr_input_from_standard_material(in, is_front);
+    input.material.base_color = alpha_discard(
+        input.material.flags,
+        input.material.alpha_cutoff,
+        input.material.base_color,
+    );
+    let shown = input.material.base_color;
+    input.material.base_color = vec4<f32>(shown.rgb * brightness_facing(input.N), shown.a);
+    let sky = block_light(input);
+    // The light of the sky is never brighter than full daylight.
+    let lit = lit_by(input, min(sky.rgb, daylight_on(input, 1.0)), light_reaching(in));
+    var out: FragmentOutput;
+    out.color = main_pass_post_lighting_processing(input, vec4<f32>(lit + input.material.emissive.rgb, sky.a));
     return out;
 }
 "#;
@@ -275,6 +311,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 /// that reaches a face, the numbers of full daylight, the brightest light
 /// level and the rim of the shadow maps put in.
 fn lighting_step(imports: &str, own: &str) -> String {
+    let facing = |normal| format!("{:?}", super::shading::face_brightness(normal));
     [imports, LIGHT_REACHING_SOURCE, own]
         .concat()
         .replace(
@@ -289,6 +326,10 @@ fn lighting_step(imports: &str, own: &str) -> String {
             "{BRIGHTEST}",
             &format!("{:?}", f32::from(crate::light::BRIGHTEST)),
         )
+        .replace("{TOP}", &facing(IVec3::Y))
+        .replace("{BOTTOM}", &facing(IVec3::NEG_Y))
+        .replace("{EAST_WEST}", &facing(IVec3::X))
+        .replace("{NORTH_SOUTH}", &facing(IVec3::Z))
         .replace(
             "{RIM_TEXELS}",
             &format!("{:?}", super::steady_shadows::RIM_TEXELS as f32),
@@ -297,6 +338,12 @@ fn lighting_step(imports: &str, own: &str) -> String {
 
 /// The handle the lighting step of blocks is kept under.
 const BLOCK_LIGHT: Handle<Shader> = uuid_handle!("5b0e3c2e-8f4d-4f7a-9d61-2a7c0b1e4d93");
+
+/// The handle the lighting step of creatures is kept under.
+const CREATURE_LIGHT: Handle<Shader> = uuid_handle!("8e4d1f60-52ab-4c1e-b3d7-90c6e5a2f718");
+
+/// Where the lighting step of creatures stands among the engine's shaders.
+const CREATURE_LIGHT_PATH: &str = "wanderlands/render/creature_light";
 
 /// Where the shader stands among the engine's shaders, for its messages.
 const BLOCK_LIGHT_PATH: &str = "wanderlands/render/block_light";
@@ -328,6 +375,19 @@ impl MaterialExtension for BlockLight {
 /// The material of solid textured blocks near the camera of play.
 pub type BlockMaterial = ExtendedMaterial<StandardMaterial, BlockLight>;
 
+/// The look of creatures: lit and darkened as blocks are.
+#[derive(Asset, AsBindGroup, TypePath, Debug, Clone, Default)]
+pub struct CreatureLight {}
+
+impl MaterialExtension for CreatureLight {
+    fn fragment_shader() -> ShaderRef {
+        ShaderRef::Handle(CREATURE_LIGHT)
+    }
+}
+
+/// The material of creatures.
+pub type CreatureMaterial = ExtendedMaterial<StandardMaterial, CreatureLight>;
+
 /// The look of water: the engine's, as bright as light reaches it.
 #[derive(Asset, AsBindGroup, TypePath, Debug, Clone, Default)]
 pub struct WaterLight {}
@@ -341,7 +401,8 @@ impl MaterialExtension for WaterLight {
 /// The material of water.
 pub type WaterMaterial = ExtendedMaterial<StandardMaterial, WaterLight>;
 
-/// Adds the lighting steps of blocks and of water, the material of water and
+/// Adds the lighting steps of blocks, creatures and water, the materials of
+/// water and creatures and
 /// the block material that is in the depth pass; the one out of it is added
 /// with the drawing of the land.
 pub struct BlockLightPlugin;
@@ -349,10 +410,13 @@ pub struct BlockLightPlugin;
 impl Plugin for BlockLightPlugin {
     fn build(&self, app: &mut App) {
         if let Some(mut shaders) = app.world_mut().get_resource_mut::<Assets<Shader>>() {
-            let block = lighting_step(BLOCK_LIGHT_IMPORTS, BLOCK_LIGHT_SOURCE);
+            let faces = |own: &str| [BLOCK_LIGHT_SOURCE, own].concat();
+            let block = lighting_step(BLOCK_LIGHT_IMPORTS, &faces(BLOCK_FACE_SOURCE));
+            let creature = lighting_step(BLOCK_LIGHT_IMPORTS, &faces(CREATURE_FACE_SOURCE));
             let water = lighting_step(WATER_LIGHT_IMPORTS, WATER_LIGHT_SOURCE);
             for (handle, source, path) in [
                 (BLOCK_LIGHT, block, BLOCK_LIGHT_PATH),
+                (CREATURE_LIGHT, creature, CREATURE_LIGHT_PATH),
                 (WATER_LIGHT, water, WATER_LIGHT_PATH),
             ] {
                 if let Err(error) = shaders.insert(&handle, Shader::from_wesl(source, path)) {
@@ -362,6 +426,7 @@ impl Plugin for BlockLightPlugin {
         }
         app.add_plugins((
             MaterialPlugin::<BlockMaterial>::default(),
+            MaterialPlugin::<CreatureMaterial>::default(),
             MaterialPlugin::<WaterMaterial>::default(),
         ));
     }
@@ -390,7 +455,10 @@ mod tests {
         // itself: it never reads where the eye is (the view direction), and
         // never asks the engine for the mirrored part of a light, its
         // reflection of the sky, or its whole lighting, which holds both.
-        let code = code(BLOCK_LIGHT_IMPORTS, BLOCK_LIGHT_SOURCE);
+        let code = code(
+            BLOCK_LIGHT_IMPORTS,
+            &[BLOCK_LIGHT_SOURCE, BLOCK_FACE_SOURCE].concat(),
+        );
         for unwanted in [
             "input.V",
             "specular",
@@ -413,7 +481,10 @@ mod tests {
         // or the light from blocks where that is brighter, and is never darker
         // than at light level 0. As above, this checks the lighting step
         // itself.
-        let code = code(BLOCK_LIGHT_IMPORTS, BLOCK_LIGHT_SOURCE);
+        let code = code(
+            BLOCK_LIGHT_IMPORTS,
+            &[BLOCK_LIGHT_SOURCE, BLOCK_FACE_SOURCE].concat(),
+        );
         for wanted in LIGHT_REACHING
             .into_iter()
             .chain(["lit_by(input, min(sky.rgb, daylight_on(input, 1.0)), light_reaching(in))"])
@@ -421,6 +492,27 @@ mod tests {
             assert!(
                 code.contains(wanted),
                 "the lighting step of blocks lacks `{wanted}`"
+            );
+        }
+    }
+
+    #[test]
+    fn a_creature_is_darkened_by_the_way_it_faces_as_a_block_is() {
+        // game-mechanics/LIGHT.md, Face shading: top 1, bottom 0.5, east and
+        // west 0.6, north and south 0.8. As above, this checks the lighting
+        // step itself.
+        let code = code(
+            BLOCK_LIGHT_IMPORTS,
+            &[BLOCK_LIGHT_SOURCE, CREATURE_FACE_SOURCE].concat(),
+        );
+        for wanted in [
+            "select(0.5, 1.0, normal.y > 0.0)",
+            "share.x * 0.6 + share.y * upright + share.z * 0.8",
+            "shown.rgb * brightness_facing(input.N)",
+        ] {
+            assert!(
+                code.contains(wanted),
+                "the lighting step of creatures lacks `{wanted}`"
             );
         }
     }

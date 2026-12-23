@@ -1,38 +1,298 @@
-//! The creature kinds the game knows. For now there is one: the placeholder
-//! creature, a plain box that stands still, which stands in for the real
-//! creatures (`specification/MOBS.md`) until they have bodies, models and
-//! behaviour of their own.
+//! The creature kinds the game knows (`specification/MOBS.md`, The MVP
+//! creatures), with their health, sizes and hit boxes
+//! (`game-mechanics/CREATURES.md`) and the biomes they live in.
+
+use crate::worldgen::Biome;
+
+/// How a creature kind stands to the player (`specification/MOBS.md`, Kinds
+/// of creature).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Nature {
+    Friendly,
+    Neutral,
+    Hostile,
+}
+
+/// The box in which the crosshair points at a creature and a blow hits it
+/// (`game-mechanics/CREATURES.md`, Creatures: hit boxes), in blocks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Hit {
+    pub width: f32,
+    /// From its front to its back.
+    pub length: f32,
+    pub height: f32,
+}
+
+/// The sizes and the look of a creature, grown or young.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Form {
+    /// The room it takes as it moves and stands, the same in both directions
+    /// across the ground, in blocks (`game-mechanics/CREATURES.md`,
+    /// Creatures: sizes).
+    pub width: f32,
+    pub height: f32,
+    pub hit: Hit,
+    /// The logical name of its model, for the asset lookup.
+    pub model: &'static str,
+}
 
 /// One creature kind and its properties.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CreatureKind {
     /// The full id, `namespace:creature:descriptor` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
-    /// The width of its box, the same in both directions across the ground,
-    /// in blocks.
-    pub width: f32,
-    /// The height of its box, in blocks.
-    pub height: f32,
-    /// Its health when it appears, in points.
+    pub nature: Nature,
+    /// Whether it is a creature of the water, which swims, and not of the
+    /// land.
+    pub swims: bool,
+    /// The biomes it appears in, by daylight in a group (`specification/MOBS.md`,
+    /// The MVP creatures); none for a hostile kind, which is tied to no place.
+    pub home: &'static [Biome],
+    /// Its health when it appears, its maximum, in points. The game spec
+    /// gives one number for each kind, so a young one has it too.
     pub health: f32,
-    /// The logical name of its texture, for the asset lookup.
-    pub texture: &'static str,
+    pub grown: Form,
+    /// Its young form; `None` for a kind with no young.
+    pub young: Option<Form>,
 }
 
-/// The placeholder creature: a box of one block, the size of a block so it
-/// reads as a stand-in. Its size and health are placeholders that no spec
-/// sets (`game-mechanics/CREATURES.md` has no placeholder creature); its
-/// health is small, so a few hits remove it.
-pub const PLACEHOLDER_CUBE: CreatureKind = CreatureKind {
-    id: "wanderlands:creature:placeholder_cube",
-    width: 1.0,
-    height: 1.0,
-    health: 3.0,
-    texture: "wanderlands:creature/placeholder_cube",
+impl CreatureKind {
+    /// Its form, `young` or grown; the grown one for a kind with no young.
+    pub fn form(&self, young: bool) -> Form {
+        self.young.filter(|_| young).unwrap_or(self.grown)
+    }
+}
+
+/// A form `width` wide and `height` high, whose hit box is `hit` wide, long
+/// and high.
+const fn form(model: &'static str, (width, height): (f32, f32), hit: [f32; 3]) -> Form {
+    let [hit_width, length, hit_height] = hit;
+    Form {
+        width,
+        height,
+        hit: Hit {
+            width: hit_width,
+            length,
+            height: hit_height,
+        },
+        model,
+    }
+}
+
+/// A kind of the land that has no young.
+const fn without_young(
+    id: &'static str,
+    nature: Nature,
+    home: &'static [Biome],
+    health: f32,
+    grown: Form,
+) -> CreatureKind {
+    CreatureKind {
+        id,
+        nature,
+        swims: false,
+        home,
+        health,
+        grown,
+        young: None,
+    }
+}
+
+/// A friendly kind of the land.
+const fn animal(
+    id: &'static str,
+    home: &'static [Biome],
+    health: f32,
+    grown: Form,
+    young: Form,
+) -> CreatureKind {
+    CreatureKind {
+        id,
+        nature: Nature::Friendly,
+        swims: false,
+        home,
+        health,
+        grown,
+        young: Some(young),
+    }
+}
+
+pub const COW: CreatureKind = animal(
+    "wanderlands:creature:cow",
+    &[Biome::Plains, Biome::Forest],
+    10.0,
+    form(
+        "wanderlands:model/creature/cow",
+        (0.9, 1.4),
+        [0.9, 1.65, 1.4],
+    ),
+    form(
+        "wanderlands:model/creature/cow_young",
+        (0.45, 0.7),
+        [0.51, 0.83, 0.7],
+    ),
+);
+
+pub const PIG: CreatureKind = animal(
+    "wanderlands:creature:pig",
+    &[Biome::Plains, Biome::Forest],
+    10.0,
+    form(
+        "wanderlands:model/creature/pig",
+        (0.9, 0.9),
+        [0.77, 1.48, 0.9],
+    ),
+    form(
+        "wanderlands:model/creature/pig_young",
+        (0.45, 0.45),
+        [0.39, 0.71, 0.45],
+    ),
+);
+
+pub const SHEEP: CreatureKind = animal(
+    "wanderlands:creature:sheep",
+    &[Biome::Plains, Biome::Mountains],
+    8.0,
+    form(
+        "wanderlands:model/creature/sheep",
+        (0.9, 1.3),
+        [0.87, 1.61, 1.3],
+    ),
+    form(
+        "wanderlands:model/creature/sheep_young",
+        (0.45, 0.65),
+        [0.52, 0.72, 0.65],
+    ),
+);
+
+pub const CHICKEN: CreatureKind = animal(
+    "wanderlands:creature:chicken",
+    &[Biome::Plains, Biome::Forest],
+    4.0,
+    form(
+        "wanderlands:model/creature/chicken",
+        (0.4, 0.7),
+        [0.4, 0.7, 0.7],
+    ),
+    form(
+        "wanderlands:model/creature/chicken_young",
+        (0.3, 0.4),
+        [0.33, 0.47, 0.4],
+    ),
+);
+
+pub const HORSE: CreatureKind = animal(
+    "wanderlands:creature:horse",
+    &[Biome::Plains],
+    20.0,
+    form(
+        "wanderlands:model/creature/horse",
+        (0.64, 1.9),
+        [0.64, 2.21, 1.9],
+    ),
+    form(
+        "wanderlands:model/creature/horse_young",
+        (0.31, 1.0),
+        [0.31, 1.0, 1.0],
+    ),
+);
+
+pub const FISH: CreatureKind = CreatureKind {
+    swims: true,
+    ..animal(
+        "wanderlands:creature:fish",
+        &[Biome::Ocean],
+        4.0,
+        form(
+            "wanderlands:model/creature/fish",
+            (0.5, 0.3),
+            [0.3, 0.5, 0.3],
+        ),
+        form(
+            "wanderlands:model/creature/fish_young",
+            (0.25, 0.15),
+            [0.15, 0.28, 0.15],
+        ),
+    )
 };
 
+pub const WOLF: CreatureKind = without_young(
+    "wanderlands:creature:wolf",
+    Nature::Neutral,
+    &[Biome::Forest, Biome::Mountains],
+    8.0,
+    form(
+        "wanderlands:model/creature/wolf",
+        (0.6, 0.85),
+        [0.55, 1.79, 0.85],
+    ),
+);
+
+pub const GLOOMER: CreatureKind = without_young(
+    "wanderlands:creature:gloomer",
+    Nature::Hostile,
+    &[],
+    20.0,
+    form(
+        "wanderlands:model/creature/gloomer",
+        (0.6, 1.8),
+        [0.93, 1.21, 1.8],
+    ),
+);
+
+/// Its body is longer than the room it takes: it bends around corners
+/// (`specification/MOBS.md`, Hostile creatures), so only its width stands in
+/// the way of blocks.
+pub const MURKLING: CreatureKind = without_young(
+    "wanderlands:creature:murkling",
+    Nature::Hostile,
+    &[],
+    12.0,
+    form(
+        "wanderlands:model/creature/murkling",
+        (0.8, 0.8),
+        [0.8, 1.8, 0.8],
+    ),
+);
+
+pub const ARCHER: CreatureKind = without_young(
+    "wanderlands:creature:archer",
+    Nature::Hostile,
+    &[],
+    16.0,
+    form(
+        "wanderlands:model/creature/archer",
+        (0.6, 1.8),
+        [0.81, 0.93, 1.8],
+    ),
+);
+
+pub const CACKLER: CreatureKind = without_young(
+    "wanderlands:creature:cackler",
+    Nature::Hostile,
+    &[],
+    16.0,
+    form(
+        "wanderlands:model/creature/cackler",
+        (0.6, 1.8),
+        [0.78, 0.72, 1.8],
+    ),
+);
+
 /// Every creature kind of the base game.
-pub const KINDS: &[CreatureKind] = &[PLACEHOLDER_CUBE];
+pub const KINDS: &[CreatureKind] = &[
+    COW, PIG, SHEEP, CHICKEN, HORSE, FISH, WOLF, GLOOMER, MURKLING, ARCHER, CACKLER,
+];
+
+/// A creature for the tests: a box of one block that a few hits remove.
+#[cfg(test)]
+pub const TEST_CUBE: CreatureKind = without_young(
+    "test:creature:cube",
+    Nature::Friendly,
+    &[],
+    3.0,
+    form("test:model/creature/cube", (1.0, 1.0), [1.0, 1.0, 1.0]),
+);
 
 /// The creature kind with this full id, if the game knows it.
 pub fn kind(id: &str) -> Option<&'static CreatureKind> {
@@ -44,15 +304,37 @@ mod tests {
     use super::*;
     use crate::ids::{IdKind, is_id_of};
 
-    // game-mechanics/BLOCKS.md, Ids: a creature kind's id is of the kind `creature`.
+    // game-mechanics/BLOCKS.md, Ids: a creature kind's id is of the kind
+    // `creature`, and every kind has exactly one.
     #[test]
-    fn every_creature_kind_has_an_id_of_the_kind_creature() {
+    fn every_creature_kind_has_an_id_of_its_own_of_the_kind_creature() {
+        let mut ids = std::collections::HashSet::new();
         for kind in KINDS {
             assert!(
                 is_id_of(kind.id, IdKind::Creature),
                 "{} is a creature id",
                 kind.id
             );
+            assert!(ids.insert(kind.id), "{} is there twice", kind.id);
+        }
+    }
+
+    // game-mechanics/CREATURES.md, Friendly creatures and wolves: young ones
+    // appear among the friendly creatures; Creatures: sizes: no other kind
+    // has young, and a young one is smaller.
+    #[test]
+    fn every_friendly_kind_and_no_other_has_a_smaller_young_form() {
+        for kind in KINDS {
+            assert_eq!(
+                kind.young.is_some(),
+                kind.nature == Nature::Friendly,
+                "{}",
+                kind.id
+            );
+            if let Some(young) = kind.young {
+                assert!(young.width < kind.grown.width, "{}", kind.id);
+                assert!(young.height < kind.grown.height, "{}", kind.id);
+            }
         }
     }
 }

@@ -9,8 +9,10 @@
 //! - Sound: a slider for the loudness of all sounds, in percent
 //!   (`game-mechanics/SOUND.md`, Loudness setting).
 //! - Graphics: the colour scheme of the interface, a switch with the two
-//!   sides Light and Dark (issue #875), vertical sync, on or off (issue
-//!   #497), a slider for the view
+//!   sides Light and Dark (issue #875), the window mode, a switch with the
+//!   sides Window and Full screen, sliders for the render resolution, in
+//!   percent, and the frame rate limit, in frames per second (issue #1098),
+//!   vertical sync, on or off (issue #497), a slider for the view
 //!   distance, in chunks, which sets the simulation distance too (issue
 //!   #644), a slider for the field of view, in degrees (issue #828),
 //!   anti-aliasing and, in the desktop versions only, shadows, each with a
@@ -59,6 +61,9 @@ use super::switch::{
 };
 use crate::assets::lookup::AssetLookup;
 use crate::controls::{Action, Controls, wheel_scroll};
+use crate::settings::display::{
+    FRAME_RATE_LIMITS, RENDER_RESOLUTIONS, ScreenMode, nearest_frame_rate, nearest_resolution,
+};
 use crate::settings::{
     ColourScheme, DISTANCE_CHOICES, FIELD_OF_VIEW_STEP, MAX_FIELD_OF_VIEW, MAX_SENSITIVITY,
     MAX_TURN_SPEED, MAX_VOLUME, MIN_FIELD_OF_VIEW, MIN_SENSITIVITY, MIN_TURN_SPEED, Quality,
@@ -78,9 +83,13 @@ use crate::theme::{
 pub const SETTINGS_LABEL: &str = "Settings";
 /// The label of the colour scheme's row, recorded in `FEATURE-NAMES.md`.
 pub const COLOUR_SCHEME_LABEL: &str = "Colour scheme";
+/// The label of the window mode's row, recorded in `FEATURE-NAMES.md`.
+pub const WINDOW_MODE_LABEL: &str = "Window mode";
 /// The labels of the sliders. The names are recorded in
 /// `FEATURE-NAMES.md`.
 pub const VIEW_DISTANCE_LABEL: &str = "View distance";
+pub const RENDER_RESOLUTION_LABEL: &str = "Render resolution";
+pub const FRAME_RATE_LIMIT_LABEL: &str = "Frame rate limit";
 pub const LOUDNESS_LABEL: &str = "Loudness";
 pub const MOUSE_SENSITIVITY_LABEL: &str = "Mouse sensitivity";
 pub const CONTROLLER_TURN_SPEED_LABEL: &str = "Controller turn speed";
@@ -93,6 +102,8 @@ const CHANGE_LABEL: &str = "Change";
 const KEYS_HINT: &str = "What every key, mouse button and controller button does.";
 /// The hint lines of the settings that need one.
 const COLOUR_SCHEME_HINT: &str = "Light or dark interface.";
+const RENDER_RESOLUTION_HINT: &str = "How finely the world is drawn. Lower is faster.";
+const FRAME_RATE_LIMIT_HINT: &str = "Lower in menus and in the background.";
 const LOUDNESS_HINT: &str = "All sounds, from silent to full.";
 const MOUSE_SENSITIVITY_HINT: &str = "How far the view turns for one movement of the mouse.";
 const CONTROLLER_TURN_SPEED_HINT: &str =
@@ -146,6 +157,9 @@ impl SettingsSection {
             SettingsSection::Sound => vec![SettingsAction::Slider(SliderKind::Loudness)],
             SettingsSection::Graphics => [
                 SettingsAction::ColourScheme,
+                SettingsAction::WindowMode,
+                SettingsAction::Slider(SliderKind::RenderResolution),
+                SettingsAction::Slider(SliderKind::FrameRateLimit),
                 SettingsAction::Switch(Switch::Vsync),
                 SettingsAction::Slider(SliderKind::ViewDistance),
                 SettingsAction::Slider(SliderKind::FieldOfView),
@@ -287,6 +301,16 @@ pub fn distance_text(chunks: u32) -> String {
     format!("{chunks} chunks")
 }
 
+/// The text beside the render resolution slider, in percent.
+pub fn resolution_text(percent: u32) -> String {
+    format!("{percent}%")
+}
+
+/// The text beside the frame rate limit slider, in frames per second.
+pub fn frame_rate_text(limit: Option<u32>) -> String {
+    limit.map_or_else(|| "Unlimited".to_owned(), |limit| format!("{limit} FPS"))
+}
+
 /// The text beside the loudness slider, in percent.
 pub fn loudness_text(percent: u32) -> String {
     format!("{percent}%")
@@ -331,6 +355,10 @@ pub enum SliderKind {
     FieldOfView,
     /// The memory all scripts may use together (issue #859).
     ScriptMemory,
+    /// How finely the world is drawn (issue #1098).
+    RenderResolution,
+    /// The most pictures a second the game draws (issue #1098).
+    FrameRateLimit,
 }
 
 /// The last stop of the view distance slider: one stop for each of
@@ -366,13 +394,15 @@ fn distance_stop(chunks: u32) -> usize {
 
 impl SliderKind {
     /// Every kind, in the order of their declaration.
-    const ALL: [SliderKind; 6] = [
+    const ALL: [SliderKind; 8] = [
         SliderKind::ViewDistance,
         SliderKind::Loudness,
         SliderKind::MouseSensitivity,
         SliderKind::ControllerTurnSpeed,
         SliderKind::FieldOfView,
         SliderKind::ScriptMemory,
+        SliderKind::RenderResolution,
+        SliderKind::FrameRateLimit,
     ];
 
     /// The last stop of the slider.
@@ -384,6 +414,8 @@ impl SliderKind {
             SliderKind::ControllerTurnSpeed => TURN_SPEED_LAST_STOP,
             SliderKind::FieldOfView => FIELD_OF_VIEW_LAST_STOP,
             SliderKind::ScriptMemory => script_memory_choices(largest_script_memory()).len() - 1,
+            SliderKind::RenderResolution => RENDER_RESOLUTIONS.len() - 1,
+            SliderKind::FrameRateLimit => FRAME_RATE_LIMITS.len() - 1,
         }
     }
 
@@ -410,6 +442,18 @@ impl SliderKind {
                 script_memory_choices(largest)
                     .iter()
                     .position(|choice| *choice == mib)
+                    .unwrap_or(0)
+            }
+            SliderKind::RenderResolution => {
+                let percent = nearest_resolution(settings.render_resolution);
+                (RENDER_RESOLUTIONS.iter())
+                    .position(|choice| *choice == percent)
+                    .unwrap_or(0)
+            }
+            SliderKind::FrameRateLimit => {
+                let limit = nearest_frame_rate(settings.frame_rate_limit);
+                (FRAME_RATE_LIMITS.iter())
+                    .position(|choice| *choice == limit)
                     .unwrap_or(0)
             }
         }
@@ -440,6 +484,16 @@ impl SliderKind {
                     settings.set_script_memory(*mib);
                 }
             }
+            SliderKind::RenderResolution => {
+                if let Some(percent) = RENDER_RESOLUTIONS.get(stop) {
+                    settings.render_resolution = *percent;
+                }
+            }
+            SliderKind::FrameRateLimit => {
+                if let Some(limit) = FRAME_RATE_LIMITS.get(stop) {
+                    settings.frame_rate_limit = *limit;
+                }
+            }
         }
     }
 
@@ -452,6 +506,8 @@ impl SliderKind {
             SliderKind::ControllerTurnSpeed => turn_speed_text(settings.controller_turn_speed),
             SliderKind::FieldOfView => field_of_view_text(settings.field_of_view),
             SliderKind::ScriptMemory => script_memory_text(settings.script_memory),
+            SliderKind::RenderResolution => resolution_text(settings.render_resolution),
+            SliderKind::FrameRateLimit => frame_rate_text(settings.frame_rate_limit),
         }
     }
 
@@ -462,6 +518,8 @@ impl SliderKind {
             SliderKind::MouseSensitivity => MOUSE_SENSITIVITY_HINT,
             SliderKind::ControllerTurnSpeed => CONTROLLER_TURN_SPEED_HINT,
             SliderKind::ScriptMemory => SCRIPT_MEMORY_HINT,
+            SliderKind::RenderResolution => RENDER_RESOLUTION_HINT,
+            SliderKind::FrameRateLimit => FRAME_RATE_LIMIT_HINT,
             SliderKind::ViewDistance | SliderKind::FieldOfView => "",
         }
     }
@@ -482,6 +540,8 @@ impl SliderKind {
             SliderKind::ControllerTurnSpeed => CONTROLLER_TURN_SPEED_LABEL,
             SliderKind::FieldOfView => FIELD_OF_VIEW_LABEL,
             SliderKind::ScriptMemory => SCRIPT_MEMORY_LABEL,
+            SliderKind::RenderResolution => RENDER_RESOLUTION_LABEL,
+            SliderKind::FrameRateLimit => FRAME_RATE_LIMIT_LABEL,
         }
     }
 
@@ -502,6 +562,8 @@ pub enum SettingsAction {
     /// scheme, and the left and right keys choose the left and the right side
     /// of its switch while it is selected.
     ColourScheme,
+    /// The row of the window mode, which works as that of the colour scheme.
+    WindowMode,
     /// The row of a slider. The left and right keys move the slider while
     /// it is selected.
     Slider(SliderKind),
@@ -638,6 +700,10 @@ pub struct SectionRows(pub SettingsSection);
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SchemeSide(pub ColourScheme);
 
+/// A side of the window mode's switch; choosing it chooses its mode.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowSide(pub ScreenMode);
+
 /// The toggle of a setting, and its knob.
 #[derive(Component)]
 struct SwitchTrack(Switch);
@@ -690,7 +756,7 @@ const KNOB_SIZE: f32 = 20.0;
 const THUMB_SIZE: f32 = 20.0;
 
 // The game spec gives no more sizes of this page; the others are as the
-// approved mockups draw them (`assets-src/ui-mockups/`).
+// approved mockups draw them.
 /// The widths of the switches: of the sections, the colour scheme and the
 /// quality steps.
 const SECTION_SWITCH_WIDTH: f32 = 440.0;
@@ -759,6 +825,7 @@ impl Plugin for SettingsPagePlugin {
                     show_focus::<SettingsSelection>,
                     show_sections,
                     show_scheme,
+                    show_window_mode,
                     show_switches,
                     show_ladders,
                     show_sliders,
@@ -773,6 +840,7 @@ impl Plugin for SettingsPagePlugin {
             .add_observer(on_settings_action)
             .add_observer(on_step_chosen)
             .add_observer(on_scheme_chosen)
+            .add_observer(on_window_mode_chosen)
             .add_observer(on_slider_change);
     }
 }
@@ -863,6 +931,8 @@ fn spawn_row(rows: &mut ChildSpawnerCommands, row: SettingsAction, settings: &Se
         rows.spawn(switch_row(switch, settings));
     } else if row == SettingsAction::ColourScheme {
         rows.spawn(scheme_row(settings.colour_scheme));
+    } else if row == SettingsAction::WindowMode {
+        rows.spawn(window_mode_row(settings.window_mode));
     } else if row == SettingsAction::KeysAndButtons {
         rows.spawn(keys_row());
     }
@@ -968,6 +1038,24 @@ fn scheme_row(scheme: ColourScheme) -> impl Bundle {
                 switch_track(SCHEME_SWITCH_WIDTH, ROW_SWITCH_HEIGHT),
                 FocusShown(SettingsAction::ColourScheme),
                 children![light, dark],
+            ),
+        ],
+    )
+}
+
+/// The row of the window mode: its name, and a switch with the two sides
+/// Window and Full screen. The current mode is the side on the green thumb.
+fn window_mode_row(mode: ScreenMode) -> impl Bundle {
+    let [window, full] =
+        ScreenMode::ALL.map(|own| switch_side(WindowSide(own), own.name(), own == mode));
+    (
+        setting_row(SettingsAction::WindowMode, side_by_side(ROW_HEIGHT)),
+        children![
+            setting_name(WINDOW_MODE_LABEL, "", ()),
+            (
+                switch_track(SCHEME_SWITCH_WIDTH, ROW_SWITCH_HEIGHT),
+                FocusShown(SettingsAction::WindowMode),
+                children![window, full],
             ),
         ],
     )
@@ -1400,6 +1488,18 @@ fn choose_scheme(
     }
 }
 
+/// Sets the window mode, and writes the settings when that changed them.
+fn choose_window_mode(
+    mode: ScreenMode,
+    settings: &mut ResMut<Settings>,
+    data_folder: Option<&DataFolder>,
+) {
+    if settings.window_mode != mode {
+        settings.window_mode = mode;
+        store_settings(data_folder, settings);
+    }
+}
+
 /// Opens the section `step` places along the row of the names from the open
 /// one, up to the last name at either end, and selects its name.
 fn step_section(step: isize, open: &mut ResMut<OpenSection>, selection: &mut SettingsSelection) {
@@ -1452,6 +1552,15 @@ fn navigate_with_keys(
         let [left, right] = ColourScheme::ALL;
         if step != 0 {
             choose_scheme(
+                if step < 0 { left } else { right },
+                &mut settings,
+                data_folder.as_deref(),
+            );
+        }
+    } else if selection.0 == SettingsAction::WindowMode {
+        let [left, right] = ScreenMode::ALL;
+        if step != 0 {
+            choose_window_mode(
                 if step < 0 { left } else { right },
                 &mut settings,
                 data_folder.as_deref(),
@@ -1541,6 +1650,15 @@ fn show_scheme(settings: Res<Settings>, mut sides: Query<(&SchemeSide, &mut Swit
     for (scheme, mut side) in &mut sides {
         side.set_if_neq(SwitchSide {
             chosen: scheme.0 == settings.colour_scheme,
+        });
+    }
+}
+
+/// The thumb of the window mode's switch is on the side of the current mode.
+fn show_window_mode(settings: Res<Settings>, mut sides: Query<(&WindowSide, &mut SwitchSide)>) {
+    for (mode, mut side) in &mut sides {
+        side.set_if_neq(SwitchSide {
+            chosen: mode.0 == settings.window_mode,
         });
     }
 }
@@ -1683,6 +1801,22 @@ fn on_step_chosen(
     }
 }
 
+/// A side of the window mode's switch that the player chose sets the mode and
+/// selects the row.
+fn on_window_mode_chosen(
+    activate: On<Activate>,
+    sides: Query<&WindowSide>,
+    mut selection: ResMut<SettingsSelection>,
+    mut settings: ResMut<Settings>,
+    data_folder: Option<Res<DataFolder>>,
+) {
+    let Ok(WindowSide(mode)) = sides.get(activate.entity) else {
+        return;
+    };
+    selection.0 = SettingsAction::WindowMode;
+    choose_window_mode(*mode, &mut settings, data_folder.as_deref());
+}
+
 /// A side of the colour scheme's switch that the player chose sets the scheme
 /// and selects the row.
 fn on_scheme_chosen(
@@ -1727,6 +1861,10 @@ fn on_settings_action(
         SettingsAction::ColourScheme => {
             let other = settings.colour_scheme.other();
             choose_scheme(other, &mut settings, data_folder.as_deref());
+        }
+        SettingsAction::WindowMode => {
+            let other = settings.window_mode.other();
+            choose_window_mode(other, &mut settings, data_folder.as_deref());
         }
         // Turned over above.
         SettingsAction::Switch(_) | SettingsAction::Ladder(_) => {}
@@ -2205,6 +2343,8 @@ mod tests {
                         | SliderKind::ControllerTurnSpeed
                         | SliderKind::FieldOfView
                         | SliderKind::ScriptMemory
+                        | SliderKind::RenderResolution
+                        | SliderKind::FrameRateLimit
                 )
             })
             .collect();
@@ -2515,10 +2655,14 @@ mod tests {
     fn each_section_holds_its_settings() {
         let mut app = app_with_the_page_open(no_folder());
         // specification/MENUS.md, Settings: Graphics holds the colour scheme,
+        // the window mode, the render resolution, the frame rate limit,
         // vertical sync, the view distance, the field of view, anti-aliasing,
         // shadows and corner shading, in that order.
         let graphics = vec![
             SettingsAction::ColourScheme,
+            SettingsAction::WindowMode,
+            SettingsAction::Slider(SliderKind::RenderResolution),
+            SettingsAction::Slider(SliderKind::FrameRateLimit),
             SettingsAction::Switch(Switch::Vsync),
             SettingsAction::Slider(SliderKind::ViewDistance),
             SettingsAction::Slider(SliderKind::FieldOfView),
@@ -2836,6 +2980,78 @@ mod tests {
         ] {
             tap(&mut app, key);
             assert_eq!(scheme(&app), wanted, "after {key:?}");
+        }
+    }
+
+    #[test]
+    fn the_display_settings_offer_their_choices_apply_at_once_and_are_kept() {
+        // game-mechanics/GRAPHICS.md, Display settings: the choices.
+        use crate::settings::{load_settings, settings_file};
+        let name = format!("wanderlands-settings-page-display-{}", std::process::id());
+        let root = std::env::temp_dir().join(name);
+        let _ = std::fs::remove_dir_all(&root);
+        let mut app = app_with_the_page_open(DataFolder::open_folder(root.clone()));
+        open(&mut app, SettingsSection::Graphics);
+        let resolutions = ["50%", "60%", "70%", "80%", "90%", "100%", "150%", "200%"];
+        let limits = [
+            "30 FPS",
+            "60 FPS",
+            "90 FPS",
+            "120 FPS",
+            "144 FPS",
+            "240 FPS",
+            "Unlimited",
+        ];
+        for (kind, choices) in [
+            (SliderKind::RenderResolution, &resolutions[..]),
+            (SliderKind::FrameRateLimit, &limits[..]),
+        ] {
+            select(&mut app, kind.action());
+            for _ in choices {
+                tap(&mut app, KeyCode::ArrowLeft);
+            }
+            for wanted in choices {
+                let settings = *app.world().resource::<Settings>();
+                assert_eq!(kind.text(&settings), *wanted);
+                assert!(texts(&mut app).contains(&wanted.to_string()), "{wanted}");
+                let kept = load_settings(&settings_file(&root));
+                assert_eq!(kept, settings, "read back at the next start");
+                tap(&mut app, KeyCode::ArrowRight);
+            }
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_window_mode_shows_the_mode_the_key_chose_and_the_player_can_choose_it() {
+        // specification/CONTROLS.md, Inventory and menu; MENUS.md, Settings.
+        let mut app = app_with_the_page_open(no_folder());
+        app.add_plugins(crate::settings::SettingsPlugin);
+        open(&mut app, SettingsSection::Graphics);
+        let shown = |app: &mut App| {
+            let mut sides = app.world_mut().query::<(&WindowSide, &SwitchSide)>();
+            let sides = sides.iter(app.world());
+            let chosen: Vec<ScreenMode> = sides
+                .filter(|(_, side)| side.chosen)
+                .map(|(mode, _)| mode.0)
+                .collect();
+            assert_eq!(chosen.len(), 1, "one mode is chosen");
+            chosen.first().copied()
+        };
+        let mode = |app: &App| app.world().resource::<Settings>().window_mode;
+        let [window, full] = ScreenMode::ALL;
+        activate(&mut app, WindowSide(window));
+        assert_eq!((mode(&app), shown(&mut app)), (window, Some(window)));
+        tap(&mut app, KeyCode::F11);
+        assert_eq!((mode(&app), shown(&mut app)), (full, Some(full)));
+        select(&mut app, SettingsAction::WindowMode);
+        for (key, wanted) in [
+            (KeyCode::ArrowLeft, window),
+            (KeyCode::ArrowRight, full),
+            (KeyCode::Enter, window),
+        ] {
+            tap(&mut app, key);
+            assert_eq!(mode(&app), wanted, "after {key:?}");
         }
     }
 

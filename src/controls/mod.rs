@@ -86,6 +86,8 @@ pub enum Action {
     OpenMessages,
     /// Show or hide the debug overlay.
     DebugOverlay,
+    /// Switch between a window and full screen.
+    FullScreen,
     /// Move the selection of a screen, or the value of the selected control.
     /// The left stick does it too, and either goes on while it is held.
     MenuUp,
@@ -489,6 +491,33 @@ impl Controls<'_, '_> {
         (self.keys.as_deref()).is_some_and(|pressed| {
             keys.any(|key| pressed.just_pressed(key) && !SHIFT.contains(&key))
         })
+    }
+
+    /// [`Controls::just_pressed`] for an action of play that also works in every
+    /// menu and on every screen. There only a key that neither types nor does
+    /// anything of the screen's own does it.
+    pub fn just_pressed_in_menus(&self, action: Action) -> bool {
+        use KeyCode as Key;
+        const FREE: [KeyCode; 15] = [
+            Key::F1,
+            Key::F2,
+            Key::F3,
+            Key::F4,
+            Key::F5,
+            Key::F6,
+            Key::F7,
+            Key::F8,
+            Key::F9,
+            Key::F10,
+            Key::F11,
+            Key::F12,
+            Key::PrintScreen,
+            Key::ScrollLock,
+            Key::Pause,
+        ];
+        let mut keys = self.bindings().keys(action);
+        (self.keys.as_deref())
+            .is_some_and(|pressed| keys.any(|key| pressed.just_pressed(key) && FREE.contains(&key)))
     }
 
     /// [`Controls::just_pressed`] for the keys and mouse buttons alone.

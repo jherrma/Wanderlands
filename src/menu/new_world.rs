@@ -65,8 +65,7 @@ const SCREEN_NEEDS: Vec2 = Vec2::new(
     PANEL_SIZE.x + 2.0 * WINDOW_ROOM,
     PANEL_SIZE.y + 2.0 * WINDOW_ROOM,
 );
-/// The height of a label up to its control, and the space under a control, as the approved mockups draw them
-/// (`assets-src/ui-mockups/`).
+/// The height of a label up to its control, and the space under a control, as the approved mockups draw them.
 const LABEL_HEIGHT: f32 = 22.0;
 const UNDER_CONTROL: f32 = 18.0;
 

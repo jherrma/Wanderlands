@@ -107,7 +107,7 @@ const fn chest_panel_height(rows: usize) -> f32 {
 }
 /// The room from the top of a part's label to the part, and between the top row
 /// and the label of the backpack. These and the sizes below that name no other
-/// source are measured from the approved mockups (`assets-src/ui-mockups/`).
+/// source are measured from the approved mockups.
 const LABEL_ROOM: f32 = 24.0;
 const BELOW_TOP_ROW: f32 = 20.0;
 /// The room between the backpack and the hotbar (`game-mechanics/INTERFACE.md`,

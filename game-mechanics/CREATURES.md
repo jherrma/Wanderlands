@@ -123,7 +123,7 @@ Status of all values in this section: open, starting value. Distances are in blo
 ### Appearing
 
 - When a part of the land is first made, 1 chunk in 8 gets a group of one kind that suits its biome.
-- A group of cows, pigs, sheep, chickens or wolves has 2 to 4 creatures; a group of fish has 2 to 8. Each count is equally likely.
+- A group of cows, pigs, sheep, chickens, horses or wolves has 2 to 4 creatures; a group of fish has 2 to 8. Each count is equally likely.
 - Every 4 minutes a new group may appear near a player, if fewer than 16 friendly creatures are within 128 blocks of that player. It appears no nearer than 24 blocks to any player.
 - 1 in 16 friendly creatures that appear in the wild is young.
 
@@ -149,6 +149,14 @@ These hold for every creature, hostile ones included.
 - A hurt creature gets back 1 health point every 8 seconds.
 - A creature of the land has air for 15 seconds under water, then drowns as the player does.
 - A fish out of the water dies after 8 seconds.
+
+### Hurt and death
+
+These hold for every creature, hostile ones included.
+
+- A hurt creature shows it for 0.5 seconds (10 ticks).
+- A dying creature falls over in 1 second (20 ticks), then fades away in 1 second (20 ticks).
+- Its drops appear when it has faded away.
 
 ### Wheat, breeding and young
 

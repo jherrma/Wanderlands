@@ -23,7 +23,7 @@ use crate::app_state::{InGameOverlay, PauseState};
 
 /// The root of a part of the display that shows over the world during play. It
 /// makes way for the in-game menu and the death screen, whose approved mockups
-/// show the bare world (`assets-src/ui-mockups/`; no spec says it). Its
+/// show the bare world. Its
 /// `Visibility` stays the part's own.
 #[derive(Component, Debug, Clone, Copy, Default)]
 #[require(Node)]
@@ -97,7 +97,7 @@ mod tests {
     #[test]
     fn the_display_makes_way_for_the_in_game_menu_and_the_death_screen_only() {
         // No spec says it; the approved mockups of the two screens show the
-        // bare world (`assets-src/ui-mockups/`).
+        // bare world.
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .init_state::<AppState>()

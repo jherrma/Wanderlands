@@ -30,6 +30,7 @@ use crate::blocks::soil_water::{SoilWorld, Soils};
 use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::blocks::state::{FACING, ORIENTATION, TREE_TYPE};
 use crate::blocks::tree_type::{TreeType, tree_of};
+use crate::creatures::ground::CreatureWorld;
 use crate::falling::FallingWorld;
 use crate::fire::FIRE_ID;
 use crate::fluids::water::STILL;
@@ -45,7 +46,7 @@ use crate::render::flat_world::{Cell, DrawnWorld, eye_in_water, face_of};
 use crate::worldgen::{Tuning, WorldSeed};
 
 use super::block_kinds::collision_in;
-use super::block_world::{BlockWorld, HIGHEST_LEVEL};
+use super::block_world::{BlockWorld, HIGHEST_LEVEL, LOWEST_LEVEL};
 use super::streaming::MadeWorld;
 
 impl MadeWorld {
@@ -130,6 +131,33 @@ impl Ground for MadeWorld {
 
     fn shape(&self, pos: IVec3) -> Shape {
         shape_at(self, pos)
+    }
+}
+
+/// Creatures live in the made world.
+impl CreatureWorld for MadeWorld {
+    fn is_loaded(&self, pos: IVec3) -> bool {
+        self.is_made(BlockWorld::chunk_of(pos))
+    }
+
+    fn settled_chunks(&self) -> Vec<IVec2> {
+        self.drawable_chunks()
+    }
+
+    fn lowest(&self) -> i32 {
+        LOWEST_LEVEL
+    }
+
+    fn highest_in(&self, column: IVec2) -> i32 {
+        self.chunk_top(BlockWorld::chunk_of(IVec3::new(column.x, 0, column.y)))
+    }
+
+    fn light_at(&self, pos: IVec3) -> PlaceLight {
+        PlaceLight::of(self, pos).unwrap_or(PlaceLight::DARK)
+    }
+
+    fn land(&self) -> (WorldSeed, Tuning) {
+        (MadeWorld::seed(self), MadeWorld::tuning(self))
     }
 }
 

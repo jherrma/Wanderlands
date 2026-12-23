@@ -5,8 +5,7 @@
 //! the bars themselves ([`super::vitals`], [`super::air_bar`]).
 //!
 //! The sizes are those of `game-mechanics/INTERFACE.md`, Interface: HUD; what
-//! it does not give is measured from the approved mockup
-//! (`assets-src/ui-mockups/`, the `hotbar` screens).
+//! it does not give is measured from the approved mockup.
 
 use bevy::prelude::*;
 
