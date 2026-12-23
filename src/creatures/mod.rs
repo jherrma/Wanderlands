@@ -5,12 +5,13 @@
 //! [`appearing`], and hostile ones vanish by those of [`vanishing`]. All of
 //! them are saved with the world ([`saved`]).
 //!
-//! A creature walks where its [`Steering`] says; so far nothing sets that in
-//! play, so creatures stand still.
+//! A creature walks where its [`Steering`] says, which follows the way to its
+//! [`ways::Goal`]; so far nothing gives it a goal in play, so creatures stand
+//! still.
 //!
-//! Not here yet: creatures do not decide where to go, push each other or the
-//! player aside, look about, attack, breed and are not tamed. A creature of
-//! the land in water sinks instead of swimming.
+//! Not here yet: creatures do not decide where they want to go, push each
+//! other or the player aside, look about, attack, breed and are not tamed. A
+//! creature of the land in water sinks instead of swimming.
 
 pub mod appearing;
 pub mod body;
@@ -21,8 +22,11 @@ pub mod health;
 pub mod kinds;
 pub mod places;
 pub mod saved;
+mod search;
+mod steps;
 pub mod summon;
 pub mod vanishing;
+pub mod ways;
 
 use std::marker::PhantomData;
 
@@ -114,6 +118,8 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                 (
                     wake_and_sleep::<W>,
                     vanishing::vanish::<W>,
+                    ways::rest,
+                    ways::find_ways::<W>,
                     move_bodies::<W>,
                     appearing::groups_appear::<W>,
                     appearing::hostile_appear::<W>,
@@ -221,13 +227,14 @@ pub(crate) mod tests {
     use crate::blocks::access::BlockAccess;
     use crate::blocks::kinds::bed::BED;
     use crate::blocks::kinds::fence::FENCE;
+    use crate::blocks::state::BlockStates;
     use crate::day_night::PlayTime;
     use crate::difficulty::Difficulty;
     use crate::light::place::PlaceLight;
     use crate::player::ground::Collision;
     use crate::save::OpenWorld;
     use crate::tick::{TICK, TICKS_PER_SECOND};
-    use crate::world::block_kinds::collision_of;
+    use crate::world::block_kinds::collision_in;
     use crate::worldgen::Tuning;
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
@@ -241,6 +248,7 @@ pub(crate) mod tests {
         pub loaded: i32,
         pub light: PlaceLight,
         put: HashMap<IVec3, Option<&'static str>>,
+        states: HashMap<IVec3, BlockStates>,
     }
 
     impl Default for Meadow {
@@ -249,6 +257,7 @@ pub(crate) mod tests {
                 loaded: 64,
                 light: PlaceLight::OPEN,
                 put: HashMap::new(),
+                states: HashMap::new(),
             }
         }
     }
@@ -266,6 +275,11 @@ pub(crate) mod tests {
             self.put.insert(pos, Some(id));
         }
 
+        pub fn put_in_states(&mut self, pos: IVec3, id: &'static str, states: BlockStates) {
+            self.put(pos, id);
+            self.states.insert(pos, states);
+        }
+
         pub fn take(&mut self, pos: IVec3) {
             self.put.insert(pos, None);
         }
@@ -276,6 +290,10 @@ pub(crate) mod tests {
             let ground = (pos.y <= 64).then_some(crate::blocks::def::GRASS_BLOCK_ID);
             let here = self.put.get(&pos).copied().unwrap_or(ground);
             here.filter(|_| self.is_loaded(pos))
+        }
+
+        fn block_states(&self, pos: IVec3) -> BlockStates {
+            self.states.get(&pos).cloned().unwrap_or_default()
         }
 
         fn holds(&self, pos: IVec3) -> bool {
@@ -299,7 +317,9 @@ pub(crate) mod tests {
         }
 
         fn collision(&self, pos: IVec3) -> Collision {
-            self.block_id(pos).map_or(Collision::Passable, collision_of)
+            self.block_id(pos).map_or(Collision::Passable, |id| {
+                collision_in(id, &self.block_states(pos))
+            })
         }
 
         fn is_water(&self, pos: IVec3) -> bool {

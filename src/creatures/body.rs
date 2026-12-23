@@ -331,11 +331,14 @@ pub fn has_room(area: CreatureBox, collision: impl Fn(IVec3) -> Collision) -> bo
         min: area.min - Vec3::Y,
         ..area
     };
-    squares_in(lower).all(|pos| {
-        collision(pos).boxes().all(|(low, high)| {
-            let (low, high) = (pos.as_vec3() + low, pos.as_vec3() + high);
-            (0..3).any(|axis| area.min[axis] >= high[axis] || area.max[axis] <= low[axis])
-        })
+    squares_in(lower).all(|pos| is_clear(area, pos, collision(pos)))
+}
+
+/// Whether `area` is free of the block of `collision` in the square `pos`.
+pub(super) fn is_clear(area: CreatureBox, pos: IVec3, collision: Collision) -> bool {
+    collision.boxes().all(|(low, high)| {
+        let (low, high) = (pos.as_vec3() + low, pos.as_vec3() + high);
+        (0..3).any(|axis| area.min[axis] >= high[axis] || area.max[axis] <= low[axis])
     })
 }
 
