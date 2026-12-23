@@ -82,7 +82,7 @@ These are goals; the full list and every number are data in `game-mechanics/READ
 
 ### Materials
 
-- **Wood and planks, one per tree type.** The logs are oak wood, birch wood, beech wood and pine wood; the planks are oak planks, birch planks, beech planks and pine planks (`BLOCKS.md`). Logs come from trees; planks are crafted from a log and are of the same tree type as the log. The logs of every tree type are one item kind with a tree-type state, and so are the planks: planks of different tree types each look different and do not stack together. How recipes treat tree types is in `RECIPES.md` (Tree types in recipes).
+- **Logs and planks, one per tree type.** The logs are oak log, birch log, beech log and pine log; the planks are oak planks, birch planks, beech planks and pine planks (`BLOCKS.md`). Logs come from trees; planks are crafted from a log and are of the same tree type as the log. The logs of every tree type are one item kind with a tree-type state, and so are the planks: planks of different tree types each look different and do not stack together. How recipes treat tree types is in `RECIPES.md` (Tree types in recipes).
 - **Sticks.** Crafted from planks. Sticks have no tree type (`RECIPES.md`, Tree types in recipes).
 - **Coal.** From coal ore. A fuel for the furnace and a crafting material, used for torches.
 - **Charcoal.** Made by burning a log of any tree type in the furnace (`RECIPES.md`). origin: reference. It does what coal does: it is a fuel for the furnace and a crafting material for torches. Coal and charcoal are separate items.

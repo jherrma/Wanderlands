@@ -12,7 +12,7 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
 ## Which blocks burn
 
 - Every wooden block of the game is flammable: it can catch fire. These are:
-  - the logs of every tree type (oak wood, birch wood, beech wood and pine wood);
+  - the logs of every tree type (oak log, birch log, beech log and pine log);
   - the planks of every tree type;
   - the leaves of every tree type (oak leaves, birch leaves, beech leaves and pine needles);
   - the saplings of every tree type;
