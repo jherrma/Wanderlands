@@ -180,9 +180,14 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     burn::<W>,
                     hunting::turn,
                     wolves::turn,
-                    appearing::groups_appear::<W>,
-                    appearing::hostile_appear::<W>,
-                    birds::birds_appear::<W>,
+                    // Those that appear, in a group of their own: a chain has
+                    // no more than 20 parts.
+                    (
+                        appearing::groups_appear::<W>,
+                        appearing::hostile_appear::<W>,
+                        birds::birds_appear::<W>,
+                    )
+                        .chain(),
                     summon::summon::<W>,
                 )
                     .chain()
