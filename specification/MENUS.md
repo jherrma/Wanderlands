@@ -88,7 +88,7 @@ Origin: original.
 - **Continue** opens the last played world, where the player left it.
 - **Save and Quit**, in the in-game menu, returns to the main menu (see The in-game menu).
 - **Quit** closes the game after a short confirmation, so a click by mistake does not lose the player's place.
-- Closing the window closes the game at once, without saving.
+- Closing the window works the same way as **Quit**. While a world is open, closing the window instead closes the game at once, without saving.
 
 ## Debug world generation
 
