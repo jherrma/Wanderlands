@@ -12,5 +12,10 @@ This file states where the game runs.
 - The controls are the same on every platform (`CONTROLS.md`). The keyboard and the mouse are the default. A game controller is supported on every one of the three platforms, with the same layout on each. Controls for a touch screen come later.
 - The controllers that must work have two sticks, two triggers, two bumpers, four face buttons and a d-pad.
 
+## Speed
+
+- The game plays smoothly on a computer with integrated graphics, and uses the power of a strong graphics card when there is one.
+- With the **Low** preset it reaches the target frame rate on the weak reference machine. The machine, the frame rate and the view distance are data in `game-mechanics/GRAPHICS.md`.
+
 ## Open questions
 

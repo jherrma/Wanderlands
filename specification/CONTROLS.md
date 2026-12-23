@@ -39,6 +39,7 @@ This file states the controls of the player and the block highlight, as goals. T
 - While a chest is open, a left click with shift held moves the stack of the slot from the player's slots into the chest, or from the chest into the player's slots. What does not fit stays in its slot.
 - Escape opens the in-game menu (the pause menu), with Resume, Save, Difficulty, Settings and Save and Quit (`MENUS.md`). Save and Quit returns to the main menu. Escape does not open it while the death screen is open. On the compass screen, Escape closes that screen (`WAYPOINTS.md`).
 - F3 shows and hides the debug overlay during play (see Debug overlay).
+- F11 switches between a window and borderless full screen (`MENUS.md`, Settings).
 - Enter opens the message area during play, while no screen is open (`MENUS.md`, Messages). On a menu screen Enter keeps its menu meaning: it presses the selected button, as on the death screen (`MENUS.md`, The death screen); it does not open the message area there. Escape closes the opened message area, and then does not open the in-game menu. Once chat exists, Escape closes it without sending what was typed.
 
 ## Controller
@@ -69,6 +70,7 @@ This file states the controls of the player and the block highlight, as goals. T
 | Open the message area | Enter | View button |
 | Close the message area | Escape | View button, or the right face button |
 | Show or hide the debug overlay | F3 | See Open questions |
+| Switch between window and full screen | F11 | None |
 | In menus, dialogs and the on-screen keyboard: confirm | Enter or left mouse button | Bottom face button |
 | In menus, dialogs and the on-screen keyboard: cancel, or go back one step | Escape | Right face button |
 | With a text field selected: show or hide the on-screen keyboard | None, the keyboard types | Left face button |

@@ -37,6 +37,7 @@ Values carry a status word, defined in [CONVENTIONS.md](CONVENTIONS.md) (Status 
 | [CROPS.md](CROPS.md) | How do crops grow, and what do they give, with the reference game's crop numbers for comparison? |
 | [FISHING.md](FISHING.md) | When does a fish bite, and how long is there to catch it? |
 | [WAYPOINTS.md](WAYPOINTS.md) | How near must a waypoint be to show its marker, how faint is a marker, and how long may a waypoint name be? |
+| [GRAPHICS.md](GRAPHICS.md) | What steps do the graphics settings have, what do the presets set, and how fast must the game run? |
 | [CONTROLLER.md](CONTROLLER.md) | What numbers does the game controller use? |
 | [SAVING.md](SAVING.md) | How often does the game save, which versions does a save record, what is the save file, and where are saves, settings and key bindings kept on each platform? |
 | [SOUND.md](SOUND.md) | How loud, how long, how far and how varied is each group of sounds, how often do repeating sounds play, what range does the loudness setting have, and which material does each block sound like? |
