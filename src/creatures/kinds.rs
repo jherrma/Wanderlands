@@ -302,9 +302,10 @@ pub const FISH: CreatureKind = CreatureKind {
     )
 };
 
-/// Whom it fights is in [`super::wolves`]. Not here yet: it does not wander
-/// (issue #250).
+/// Whom it fights is in [`super::wolves`].
 pub const WOLF: CreatureKind = CreatureKind {
+    wanders: Some(1.5),
+    area: Some(32.0),
     // The same on every difficulty.
     strikes: Some(Strike {
         damages: [4.0; 4],
