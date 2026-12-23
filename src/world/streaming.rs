@@ -41,8 +41,8 @@ use crate::inventory::drops::LyingItem;
 use crate::items::stack::ItemStack;
 use crate::player::movement::Body;
 use crate::save::{ChunkStore, NewWorldSettings};
-use crate::worldgen::features::trees::{clear_of_trees_tuned, grown_states};
-use crate::worldgen::{Generated, Tuning, WorldSeed, generate_tuned, spawn_column_tuned};
+use crate::worldgen::features::trees::{grown_states, start_column_tuned};
+use crate::worldgen::{Generated, Tuning, WorldSeed, generate_tuned};
 
 use super::block_world::{
     BlockWorld, CHUNK_AREA, CHUNK_PLACES, CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL, OutsideWorld,
@@ -272,13 +272,11 @@ impl MadeWorld {
     }
 
     /// Where a new player of this world first stands: on top of the land at
-    /// the start column world generation picks for the seed, moved to the
-    /// nearest column clear of trees so the player never starts inside a
-    /// trunk or a crown (issue #521). It does not
+    /// the start column world generation picks for the seed, which is clear
+    /// of trees (issue #521) and of cave openings (issue #688). It does not
     /// need the chunk to be made.
     pub fn start_feet(&self) -> Vec3 {
-        let (column, _) = spawn_column_tuned(self.seed, self.tuning);
-        let (column, land) = clear_of_trees_tuned(self.seed, self.tuning, column);
+        let (column, land) = start_column_tuned(self.seed, self.tuning);
         let ground = land.surface.max(land.water_level);
         Vec3::new(
             column.x as f32 + 0.5,
@@ -2241,26 +2239,52 @@ mod tests {
     }
 
     // specification/PLAYER.md, Spawn point: the player of a new world
-    // stands on grass in the plains, also after stepping aside from trees.
+    // stands on dry grass land in the plains, with nothing where the player
+    // stands: not over a cave opening, in water, in a tree or in a plant.
+    // The seeds are fixed, so each run checks the same worlds (issue #688).
     #[test]
     fn a_new_worlds_player_stands_on_grass_in_the_plains() {
         use crate::blocks::def::GRASS_BLOCK_ID;
         use crate::worldgen::biome::Biome;
         use crate::worldgen::terrain::Terrain;
-        for value in [0, 9, 31, 42, 15_801_663_922_195_724_746, u64::MAX] {
+        let seeds = [
+            0,
+            9,
+            31,
+            42,
+            u64::MAX,
+            // The first place looked at lies under water.
+            10_552_581_195_912_530_838,
+            18_233_950_511_824_051_346,
+            // It lies beside a cave opening that takes the ground away.
+            9_431_020_891_120_093_346,
+            4_749_320_442_185_338_218,
+            11_193_442_798_364_848_232,
+            // It lies in a wood with no clear column near it.
+            5_163_864_484_102_038_724,
+            4_959_785_046_152_733_983,
+        ];
+        for value in seeds {
             let seed = WorldSeed::chosen(value);
-            let world = MadeWorld::new_world(seed);
-            let feet = world.start_feet().floor().as_ivec3();
+            let feet = MadeWorld::new(seed).start_feet().floor().as_ivec3();
+            let mut blocks = HashMap::new();
+            generate_tuned(seed, &Tuning::default(), &[feet.xz()], 0, |pos, block| {
+                blocks.insert(pos, block.id);
+            });
+            // The caves put air where they take the ground away.
+            let at = |pos: IVec3| blocks.get(&pos).copied().filter(|id| *id != AIR_ID);
             assert_eq!(
                 Terrain::new(seed).biome(feet.xz()),
                 Biome::Plains,
                 "seed {value}: {feet}"
             );
             assert_eq!(
-                world.block_id(feet - IVec3::Y),
+                at(feet - IVec3::Y),
                 Some(GRASS_BLOCK_ID),
                 "seed {value}: {feet}"
             );
+            assert_eq!(at(feet), None, "seed {value}: the feet at {feet}");
+            assert_eq!(at(feet + IVec3::Y), None, "seed {value}: the head");
         }
     }
 
