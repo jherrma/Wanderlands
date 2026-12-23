@@ -34,6 +34,7 @@ Hostile creatures appear:
 - Never within 24 blocks of any player. Status: reference.
 - Only within 128 blocks of a player. Status: reference.
 - Never on peaceful (`specification/DIFFICULTY.md`). Status: operator.
+- While the limit allows (Hostile creatures: spawn limits), in each second there is a chance of 1 in 10 for each player that one hostile creature appears near them, in a place that meets these rules. With no such place, none appears. Status: open, starting value.
 
 Hostile creatures vanish:
 - Far away: a hostile creature more than 128 blocks from every player vanishes at once. Status: reference.
@@ -76,6 +77,16 @@ Speeds in blocks per second; the player walks at 4.317 and runs at 7.0 ([Player:
 - The murkling climbs at 2.5 blocks per second.
 - The archer shoots when it sees the player within 16 blocks.
 - A hostile creature looks around where it last saw the player for 8 seconds before it gives up.
+
+## Creatures: wandering
+
+These hold for every creature that wanders. Each value chosen at random has each moment, length and direction equally likely. Status of all values: open, starting value.
+
+- A creature stands for 2 to 8 seconds between two walks.
+- One walk goes 2 to 8 blocks, in any direction.
+- A friendly creature keeps within 16 blocks, and a wolf within 32 blocks, of where it appeared or was born.
+- A hostile creature has no area of its own.
+- Creatures wander wherever the world around them is loaded, whether or not a player is near.
 
 ## The cackler's blast
 
