@@ -3,7 +3,7 @@ larger pictures: the player's figure and the arrow to a crafting result.
 
 Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). Nothing here is sampled or traced.
 The look is that of specification/INTERFACE.md, Icons, and of the approved interface mockups
-(`assets-src/ui-mockups/`): plain flat shapes, few marks, slightly rounded corners, no outlines.
+: plain flat shapes, few marks, slightly rounded corners, no outlines.
 Where the mockups draw an icon, it is drawn here from the same shapes.
 
 The tones come from `block_art.py`, and an item that is a block shows the pixels of its block's

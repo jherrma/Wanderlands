@@ -123,7 +123,7 @@ Status of all values in this section: open, starting value. Distances are in blo
 ### Appearing
 
 - When a part of the land is first made, 1 chunk in 8 gets a group of one kind that suits its biome.
-- A group of cows, pigs, sheep, chickens or wolves has 2 to 4 creatures; a group of fish has 2 to 8. Each count is equally likely.
+- A group of cows, pigs, sheep, chickens, horses or wolves has 2 to 4 creatures; a group of fish has 2 to 8. Each count is equally likely.
 - Every 4 minutes a new group may appear near a player, if fewer than 16 friendly creatures are within 128 blocks of that player. It appears no nearer than 24 blocks to any player.
 - 1 in 16 friendly creatures that appear in the wild is young.
 

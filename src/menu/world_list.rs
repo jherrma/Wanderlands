@@ -489,7 +489,7 @@ const LIST_NEEDS: Vec2 = Vec2::new(
     PANEL_SIZE.y + 2.0 * WINDOW_ROOM,
 );
 // The game spec gives no more sizes of these; the others are as the
-// approved mockups draw them (`assets-src/ui-mockups/`).
+// approved mockups draw them.
 /// The width of a row, which leaves the scrollbar its room at the right.
 const ROW_WIDTH: f32 = CONTENT_WIDTH - SCROLLBAR_ROOM;
 /// The room in a row at its ends, beside its lines and beside its buttons,
