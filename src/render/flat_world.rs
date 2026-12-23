@@ -3347,11 +3347,38 @@ fn add_torch_faces<W: DrawnWorld>(
     add_crossed_faces(groups, shown, pos, kind, crossed, [1.0; 3], shading);
 }
 
+/// The faces of the wooden door at `pos`: those of the box of its panel, thin,
+/// along one edge of its square ([`door::Door::panel`]). Each is given by its
+/// place in [`CUBE_FACES`], its direction and its corners, counted from the
+/// lowest corner of the square. The face between the two halves and the one on
+/// the block under the door are never seen, so of the two flat faces there is
+/// only the upper half's top.
+pub(super) fn door_faces(
+    world: &impl DrawnWorld,
+    pos: IVec3,
+) -> impl Iterator<Item = (usize, IVec3, [Vec3; 4])> {
+    let door = world.door(pos).unwrap_or(door::Door {
+        facing: crate::blocks::kinds::stairs::Facing::North,
+        half: door::Half::Lower,
+        open: false,
+        hinge: door::Hinge::Left,
+    });
+    let (low, high) = door.panel();
+    CUBE_FACES
+        .into_iter()
+        .enumerate()
+        .filter(move |(_, (normal, _))| match door.half {
+            door::Half::Lower => normal.y == 0,
+            door::Half::Upper => normal.y >= 0,
+        })
+        .map(move |(face, (normal, corners))| {
+            let corners = corners.map(|corner| low + Vec3::from_array(corner) * (high - low));
+            (face, normal, corners)
+        })
+}
+
 /// Adds the faces of the wooden door of the kind `kind` at `pos` to
-/// `groups`: the box of its panel, thin, along one edge of its square
-/// ([`door::Door::panel`]), each face showing the texture of its half. The
-/// face between the two halves and the one on the block under the door are
-/// never seen, so only the upper half's top is drawn of the two flat faces.
+/// `groups` ([`door_faces`]), each showing the texture of its half.
 fn add_door_faces<W: DrawnWorld>(
     groups: &mut Groups,
     shown: &Snapshot<W>,
@@ -3359,28 +3386,11 @@ fn add_door_faces<W: DrawnWorld>(
     kind: u32,
     shading: Shading,
 ) {
-    let door = shown.world.door(pos).unwrap_or(door::Door {
-        facing: crate::blocks::kinds::stairs::Facing::North,
-        half: door::Half::Lower,
-        open: false,
-        hinge: door::Hinge::Left,
-    });
-    let (low, high) = door.panel();
     let state = shown.look_state(pos, kind);
     let deep = shown.in_closed_cave(pos);
-    for (face, (normal, corners)) in CUBE_FACES.into_iter().enumerate() {
-        let flat_hidden = match door.half {
-            door::Half::Lower => normal.y != 0,
-            door::Half::Upper => normal.y < 0,
-        };
-        if flat_hidden {
-            continue;
-        }
+    for (face, normal, corners) in door_faces(shown.world, pos) {
         let (texture, along) = shown.face_look(pos, kind, state, face);
-        let at = corners.map(|corner| {
-            let inside = Vec3::from_array(corner);
-            (pos.as_vec3() + low + inside * (high - low)).to_array()
-        });
+        let at = corners.map(|corner| (pos.as_vec3() + corner).to_array());
         let colours = shading.faces.then(|| {
             let brightness = face_brightness(normal);
             [[brightness, brightness, brightness, 1.0]; 4]
@@ -3401,7 +3411,7 @@ fn add_door_faces<W: DrawnWorld>(
             pos,
             at,
             normal,
-            face_uvs(corners, along),
+            face_uvs(corners.map(|corner| corner.to_array()), along),
             colours,
             quad_order([OPEN_CORNER; 4]),
             lit,
