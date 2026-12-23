@@ -4,7 +4,7 @@ Small definitions that need no file of their own: stacking, the hotbar, moving i
 
 ## Stacking and inventory
 
-- Every item stacks to 64 (2 to the power of 6). The limit is the same for every kind of item that stacks (see the buckets below).
+- Every item stacks to 64 (2 to the power of 6). The limit is the same for every kind of item that stacks (see the buckets below; tools and swords never stack: status operator).
 - A bucket of water and a bucket of lava, wood or iron, do not stack: one slot holds one of them. The empty buckets stack like every other item. Status: operator.
 - One inventory slot holds up to 64 items of one kind. When a slot holds 64 items it is full, and the next item of that kind needs another slot.
 - Items of one kind (the same kind and the same state) join into one stack in the inventory, up to 64. Status: operator.
