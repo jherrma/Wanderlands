@@ -28,11 +28,8 @@ use std::marker::PhantomData;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
-use crate::blocks::kinds::bed::BED;
-use crate::blocks::kinds::fence::COLLISION_HEIGHT as FENCE_HEIGHT;
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::player::fall::{Fall, fall_damage};
-use crate::player::ground::Collision;
 use crate::worldgen::WorldSeed;
 use appearing::Appearing;
 use body::{CreatureBody, Steering, squares_in};
@@ -179,17 +176,6 @@ fn wake_and_sleep<W: CreatureWorld>(
     }
 }
 
-/// What the block at `pos` of `world` holds for a creature that walks across
-/// the ground. A placed bed is only one block high, but no creature passes over
-/// it (issue #182), so for a walk it is as high as a fence.
-fn wall<W: CreatureWorld>(world: &W, pos: IVec3) -> Collision {
-    if world.block_id(pos) == Some(BED.id) {
-        Collision::of_height(FENCE_HEIGHT)
-    } else {
-        world.collision(pos)
-    }
-}
-
 /// What a tick of a creature's body reads and moves.
 type Moving = (
     &'static Creature,
@@ -210,13 +196,7 @@ pub(crate) fn move_bodies<W: CreatureWorld>(
     for (creature, steering, mut body, mut stride, mut fall, mut health) in &mut creatures {
         let swims = kind(creature.kind).is_some_and(|kind| kind.swims);
         let wet = squares_in(body.creature_box()).any(|pos| world.is_water(pos));
-        let landed = body.tick(
-            *steering,
-            swims,
-            wet,
-            |pos| world.collision(pos),
-            |pos| wall(&*world, pos),
-        );
+        let landed = body.tick(*steering, swims, wet, |pos| world.collision(pos));
         let walked = (body.feet - body.before).with_y(0.0).length();
         stride.tick(if landed || wet { walked } else { 0.0 });
         let fallen = fall.follow(body.feet.y, landed, wet);
@@ -238,6 +218,8 @@ pub(crate) mod tests {
     use super::*;
     use crate::app_state::PauseState;
     use crate::blocks::access::BlockAccess;
+    use crate::blocks::kinds::bed::BED;
+    use crate::blocks::kinds::fence::FENCE;
     use crate::day_night::PlayTime;
     use crate::difficulty::Difficulty;
     use crate::light::place::PlaceLight;
@@ -476,10 +458,14 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_creature_passes_over_a_block_in_its_way_and_not_over_a_bed() {
-        // Issue #182: a creature climbs a one-block step, and cannot pass
-        // over or through a placed bed.
-        for (block, passes) in [(crate::blocks::def::GRASS_BLOCK_ID, true), (BED.id, false)] {
+    fn a_creature_climbs_onto_and_over_a_bed_and_is_stopped_by_a_fence() {
+        // specification/MOBS.md, How creatures move: a bed is a one-block step
+        // like any other, and a fence is too high for any creature.
+        for (block, passes) in [
+            (crate::blocks::def::GRASS_BLOCK_ID, true),
+            (BED.id, true),
+            (FENCE.id, false),
+        ] {
             let mut app = app_in_the_meadow();
             for z in -2..=2 {
                 app.world_mut()
@@ -487,8 +473,23 @@ pub(crate) mod tests {
                     .put(IVec3::new(3, 65, z), block);
             }
             let cow = put(&mut app, &kinds::COW, Vec3::new(0.5, 65.0, 0.5));
-            let x = walk_east(&mut app, cow, 120).map(|feet| feet.x);
-            assert_eq!(x > Some(4.0), passes, "{block}: at {x:?}");
+            let mut highest: f32 = 0.0;
+            for _ in 0..140 {
+                let feet = walk_east(&mut app, cow, 1);
+                if feet.is_some_and(|feet| feet.x > 3.0 && feet.x < 4.0) {
+                    highest = highest.max(feet.map_or(0.0, |feet| feet.y));
+                }
+            }
+            let feet = feet_of(&app, cow);
+            assert_eq!(
+                feet.map(|feet| feet.x) > Some(4.5),
+                passes,
+                "{block}: at {feet:?}"
+            );
+            if passes {
+                assert!(highest >= 66.0, "{block}: over it, not through it");
+                assert_eq!(feet.map(|feet| feet.y), Some(65.0), "{block}: down again");
+            }
         }
     }
 
