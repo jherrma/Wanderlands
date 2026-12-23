@@ -74,6 +74,14 @@ pub struct CreatureKind {
     /// How fast it wanders, in blocks per second; `None` for a kind that does
     /// not wander yet.
     pub wanders: Option<f32>,
+    /// How far from its home it keeps as it wanders, in blocks
+    /// (`game-mechanics/CREATURES.md`, Creatures: wandering); `None` for a kind
+    /// with no area of its own.
+    pub area: Option<f32>,
+    /// How fast it flees when it is attacked, in blocks per second
+    /// (`game-mechanics/CREATURES.md`, Friendly creatures and wolves, Moving);
+    /// `None` for a kind that does not flee.
+    pub flees: Option<f32>,
 }
 
 impl CreatureKind {
@@ -117,6 +125,8 @@ const fn without_young(
         young: None,
         hunts: None,
         wanders: None,
+        area: None,
+        flees: None,
     }
 }
 
@@ -138,73 +148,92 @@ const fn animal(
         young: Some(young),
         hunts: None,
         wanders: None,
+        area: Some(16.0),
+        flees: None,
     }
 }
 
-pub const COW: CreatureKind = animal(
-    "wanderlands:creature:cow",
-    &[Biome::Plains, Biome::Forest],
-    10.0,
-    form(
-        "wanderlands:model/creature/cow",
-        (0.9, 1.4),
-        [0.9, 1.65, 1.4],
-    ),
-    form(
-        "wanderlands:model/creature/cow_young",
-        (0.45, 0.7),
-        [0.51, 0.83, 0.7],
-    ),
-);
+pub const COW: CreatureKind = CreatureKind {
+    wanders: Some(1.0),
+    flees: Some(3.0),
+    ..animal(
+        "wanderlands:creature:cow",
+        &[Biome::Plains, Biome::Forest],
+        10.0,
+        form(
+            "wanderlands:model/creature/cow",
+            (0.9, 1.4),
+            [0.9, 1.65, 1.4],
+        ),
+        form(
+            "wanderlands:model/creature/cow_young",
+            (0.45, 0.7),
+            [0.51, 0.83, 0.7],
+        ),
+    )
+};
 
-pub const PIG: CreatureKind = animal(
-    "wanderlands:creature:pig",
-    &[Biome::Plains, Biome::Forest],
-    10.0,
-    form(
-        "wanderlands:model/creature/pig",
-        (0.9, 0.9),
-        [0.77, 1.48, 0.9],
-    ),
-    form(
-        "wanderlands:model/creature/pig_young",
-        (0.45, 0.45),
-        [0.39, 0.71, 0.45],
-    ),
-);
+pub const PIG: CreatureKind = CreatureKind {
+    wanders: Some(1.0),
+    flees: Some(3.5),
+    ..animal(
+        "wanderlands:creature:pig",
+        &[Biome::Plains, Biome::Forest],
+        10.0,
+        form(
+            "wanderlands:model/creature/pig",
+            (0.9, 0.9),
+            [0.77, 1.48, 0.9],
+        ),
+        form(
+            "wanderlands:model/creature/pig_young",
+            (0.45, 0.45),
+            [0.39, 0.71, 0.45],
+        ),
+    )
+};
 
-pub const SHEEP: CreatureKind = animal(
-    "wanderlands:creature:sheep",
-    &[Biome::Plains, Biome::Mountains],
-    8.0,
-    form(
-        "wanderlands:model/creature/sheep",
-        (0.9, 1.3),
-        [0.87, 1.61, 1.3],
-    ),
-    form(
-        "wanderlands:model/creature/sheep_young",
-        (0.45, 0.65),
-        [0.52, 0.72, 0.65],
-    ),
-);
+pub const SHEEP: CreatureKind = CreatureKind {
+    wanders: Some(1.0),
+    flees: Some(3.0),
+    ..animal(
+        "wanderlands:creature:sheep",
+        &[Biome::Plains, Biome::Mountains],
+        8.0,
+        form(
+            "wanderlands:model/creature/sheep",
+            (0.9, 1.3),
+            [0.87, 1.61, 1.3],
+        ),
+        form(
+            "wanderlands:model/creature/sheep_young",
+            (0.45, 0.65),
+            [0.52, 0.72, 0.65],
+        ),
+    )
+};
 
-pub const CHICKEN: CreatureKind = animal(
-    "wanderlands:creature:chicken",
-    &[Biome::Plains, Biome::Forest],
-    4.0,
-    form(
-        "wanderlands:model/creature/chicken",
-        (0.4, 0.7),
-        [0.4, 0.7, 0.7],
-    ),
-    form(
-        "wanderlands:model/creature/chicken_young",
-        (0.3, 0.4),
-        [0.33, 0.47, 0.4],
-    ),
-);
+pub const CHICKEN: CreatureKind = CreatureKind {
+    wanders: Some(1.0),
+    flees: Some(3.0),
+    ..animal(
+        "wanderlands:creature:chicken",
+        &[Biome::Plains, Biome::Forest],
+        4.0,
+        form(
+            "wanderlands:model/creature/chicken",
+            (0.4, 0.7),
+            [0.4, 0.7, 0.7],
+        ),
+        form(
+            "wanderlands:model/creature/chicken_young",
+            (0.3, 0.4),
+            [0.33, 0.47, 0.4],
+        ),
+    )
+};
 
+/// The game spec gives no speeds for it yet (issue #1150), so it stands still.
 pub const HORSE: CreatureKind = animal(
     "wanderlands:creature:horse",
     &[Biome::Plains],
@@ -222,6 +251,8 @@ pub const HORSE: CreatureKind = animal(
 );
 
 pub const FISH: CreatureKind = CreatureKind {
+    wanders: Some(2.0),
+    flees: Some(4.0),
     swims: true,
     ..animal(
         "wanderlands:creature:fish",

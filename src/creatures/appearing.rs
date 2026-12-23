@@ -357,6 +357,7 @@ mod tests {
     use crate::blocks::access::BlockAccess;
     use crate::creatures::kinds::COW;
     use crate::creatures::tests::{Meadow, app_in, creatures, put};
+    use crate::creatures::wandering::Home;
     use crate::light::place::PlaceLight;
     use crate::world::streaming::MadeWorld;
 
@@ -494,10 +495,12 @@ mod tests {
             app.world_mut().resource_mut::<Appearing>().waited = NEW_GROUP_TICKS - 1;
             wait(&mut app, CHUNKS_TRIED);
         }
-        let places = places(&mut app);
-        assert!(places.len() > first, "and more come after them");
-        for place in places {
-            let apart = place.distance(player);
+        // Where each came, as they wander afterwards.
+        let mut homes = app.world_mut().query::<&Home>();
+        let homes: Vec<Vec2> = homes.iter(app.world()).map(|home| home.0).collect();
+        assert!(homes.len() > first, "and more come after them");
+        for home in homes {
+            let apart = home.distance(player.xz());
             assert!(apart > 24.0 && apart <= 128.0, "{apart} blocks away");
         }
     }

@@ -13,6 +13,7 @@ use crate::blocks::kinds::torch;
 use crate::combat::damage::DamagePlugin;
 use crate::creatures::arrows::{Flight, arrow, move_arrows};
 use crate::creatures::creature;
+use crate::creatures::fleeing::HurtBy;
 use crate::creatures::kinds::{COW, WOLF};
 use crate::falling::FallingPlugin;
 use crate::fluids::{FluidWorld, FluidsPlugin};
@@ -324,6 +325,28 @@ fn a_blast_hurts_and_pushes_every_creature_near_it() {
     assert!(near.0 < CREATURE_DAMAGE, "less than at the centre");
     assert!(near.1 > further.1 && further.1 > 0.0, "pushed");
     assert_eq!(far, (0.0, 0.0), "beyond 6 blocks");
+}
+
+#[test]
+fn only_the_creatures_a_blast_hurts_get_to_know_where_it_was() {
+    // specification/MOBS.md, Wandering and fleeing: a friendly creature runs
+    // away from whatever hurt it.
+    let mut app = app();
+    let [near, _] = [2.0, 9.0].map(|distance| {
+        let feet = middle() + Vec3::Z * distance;
+        app.world_mut().spawn(creature(&COW, false, feet, 0.0)).id()
+    });
+    set_off(&mut app);
+    let hurts = app.world().resource::<Messages<HurtBy>>();
+    let told: Vec<HurtBy> = hurts.get_cursor().read(hurts).copied().collect();
+    let from = middle();
+    assert_eq!(
+        told,
+        [HurtBy {
+            creature: near,
+            from
+        }]
+    );
 }
 
 #[test]

@@ -27,6 +27,7 @@ use super::Creature;
 use super::appearing::difficulty_of;
 use super::arrows::{Arrow, body_box, pick_up_arrows};
 use super::body::{CreatureBody, CreatureBox};
+use super::fleeing::HurtBy;
 use super::ground::CreatureWorld;
 use super::health::{Living, live};
 use super::move_bodies;
@@ -91,19 +92,21 @@ impl<W> Default for BlastPlugin<W> {
 
 impl<W: CreatureWorld + BlockEditor> Plugin for BlastPlugin<W> {
     fn build(&self, app: &mut App) {
-        app.add_message::<Blast>().add_systems(
-            FixedUpdate,
-            // Once everything has moved, and before creatures show a hurt and
-            // die of it.
-            blast::<W>
-                .after(move_player::<W>)
-                .after(move_bodies::<W>)
-                .after(tick_items::<W>)
-                .after(pick_up_arrows)
-                .before(live)
-                .run_if(playing)
-                .run_if(resource_exists::<W>),
-        );
+        app.add_message::<Blast>()
+            .add_message::<HurtBy>()
+            .add_systems(
+                FixedUpdate,
+                // Once everything has moved, and before creatures show a hurt and
+                // die of it.
+                blast::<W>
+                    .after(move_player::<W>)
+                    .after(move_bodies::<W>)
+                    .after(tick_items::<W>)
+                    .after(pick_up_arrows)
+                    .before(live)
+                    .run_if(playing)
+                    .run_if(resource_exists::<W>),
+            );
     }
 }
 
@@ -230,7 +233,8 @@ fn blast<W: CreatureWorld + BlockEditor>(
     mode: Option<Res<GameMode>>,
     arrows: Query<(Entity, &Arrow)>,
     mut players: Query<(&mut Body, &mut Health), Without<Creature>>,
-    mut creatures: Query<(&mut CreatureBody, &mut Health), (With<Creature>, Living)>,
+    mut creatures: Query<(Entity, &mut CreatureBody, &mut Health), (With<Creature>, Living)>,
+    mut hurts: MessageWriter<HurtBy>,
     mut screen: BlockScreen,
 ) {
     let mode = mode.as_deref().copied().unwrap_or_default();
@@ -264,9 +268,12 @@ fn blast<W: CreatureWorld + BlockEditor>(
             let size = (WIDTH, body.height());
             body.feet = pushed_by(push, body.feet, size, at, body.yaw, collision);
         }
-        for (mut body, mut health) in &mut creatures {
+        for (creature, mut body, mut health) in &mut creatures {
             let area = body.creature_box();
             let push = hurt(at, creature_damage, area, Target::Creature, &mut health);
+            if push > 0.0 {
+                hurts.write(HurtBy { creature, from: at });
+            }
             let size = (body.form.width, body.form.height);
             body.feet = pushed_by(push, body.feet, size, at, body.yaw, collision);
         }

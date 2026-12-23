@@ -1,6 +1,7 @@
 //! Creatures are saved with the world and come back with it
 //! (`specification/MOBS.md`, Rules): each with its kind, its place, the way it
-//! faces, its health, whether it is young and how long it still burns.
+//! faces, its health, whether it is young, how long it still burns and where
+//! its home is, which its area lies around.
 //! Everything else about it starts anew: a fall, its air, its short protection
 //! after damage, how long it was left alone and how far it has faded.
 //!
@@ -16,6 +17,7 @@ use super::appearing::Appearing;
 use super::body::CreatureBody;
 use super::health::Vitals;
 use super::kinds::kind;
+use super::wandering::Home;
 use super::{Creature, creature};
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
@@ -27,6 +29,7 @@ type Kept = (
     &'static CreatureBody,
     &'static Health,
     &'static Burning,
+    &'static Home,
 );
 
 /// The creatures of the open world, as a save reads them.
@@ -46,17 +49,20 @@ impl CreaturesToSave<'_, '_> {
         let living = self
             .living
             .iter()
-            .filter(|(_, _, health, _)| !health.is_gone());
-        saved.creatures.extend(
-            living.map(|(creature, body, health, burning)| SavedCreature {
-                kind: creature.kind.to_owned(),
-                young: creature.young,
-                feet: body.feet,
-                yaw: body.yaw,
-                health: health.points,
-                burning: *burning,
-            }),
-        );
+            .filter(|(_, _, health, ..)| !health.is_gone());
+        saved
+            .creatures
+            .extend(
+                living.map(|(creature, body, health, burning, home)| SavedCreature {
+                    kind: creature.kind.to_owned(),
+                    young: creature.young,
+                    feet: body.feet,
+                    yaw: body.yaw,
+                    health: health.points,
+                    burning: *burning,
+                    home: home.0,
+                }),
+            );
         if let Some(appearing) = self.appearing.as_deref() {
             saved.settled.extend(appearing.settled());
         }
@@ -88,6 +94,7 @@ pub(super) fn bring_back(
             .insert((
                 Health::of(health),
                 Vitals::hurt_before(kind, health),
+                Home(saved.home),
                 saved.burning,
             ));
         false
@@ -140,6 +147,7 @@ mod tests {
                 feet,
                 yaw: 0.0,
                 health,
+                home: feet.xz(),
                 burning: Burning::default(),
             }],
             settled: Vec::new(),
@@ -218,6 +226,18 @@ mod tests {
             .map(|(_, health, vitals)| (health.points, vitals.is_hurt()))
             .collect();
         assert_eq!(cows, [(4.0, false)]);
+    }
+
+    #[test]
+    fn a_creature_away_from_its_home_comes_back_with_the_same_home() {
+        // game-mechanics/CREATURES.md, Creatures: wandering: its area is where
+        // it appeared, not where it was when the world was saved.
+        let feet = Vec3::new(0.5, 65.0, 0.5);
+        let mut cow = a_saved(&COW, feet, 5.0);
+        cow.creatures[0].home = Vec2::new(12.5, -3.5);
+        let mut app = opened(Meadow::default(), cow.clone());
+        let again = saved(&mut app).creatures;
+        assert!(again.contains(&cow.creatures[0]), "{again:?}");
     }
 
     #[test]

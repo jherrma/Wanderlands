@@ -9,11 +9,12 @@
 //!
 //! A creature walks where its [`Steering`] says, which follows the way to its
 //! [`ways::Goal`]; a hostile creature gets one when it is after a player
-//! ([`hunting`]) and when it wanders ([`wandering`]); all others stand still.
+//! ([`hunting`]) and when it wanders ([`wandering`]), and a friendly one when it
+//! wanders and when it flees ([`fleeing`]); all others stand still.
 //!
 //! Creatures and the player push each other aside where they meet ([`apart`]).
 //!
-//! Not here yet: friendly creatures and wolves do not wander, no creature
+//! Not here yet: wolves and horses do not wander, no creature
 //! strikes or breeds, and none is tamed. A creature of the land in water sinks
 //! instead of swimming (issue #239), so one in deep water drowns. Fire hurts
 //! none yet (issue #1113).
@@ -25,10 +26,12 @@ pub mod blast;
 pub mod body;
 pub mod draws;
 pub mod drops;
+pub mod fleeing;
 pub mod gait;
 pub mod ground;
 pub mod health;
 pub mod hunting;
+pub mod idle;
 pub mod kinds;
 pub mod places;
 pub mod saved;
@@ -59,7 +62,9 @@ use drops::leave_drops;
 use gait::Stride;
 use ground::CreatureWorld;
 use health::{Dying, Living, Vitals, breathe, live, remove_dead};
+use idle::Poise;
 use kinds::{CreatureKind, Nature, kind};
+use wandering::Home;
 
 /// A creature, of the kind with this full id.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,11 +94,13 @@ pub type CreatureBundle = (
     Fall,
     Vitals,
     Burning,
+    Home,
+    Poise,
     DespawnOnExit<AppState>,
 );
 
 /// A creature of `kind`, `young` or grown, standing with its feet at `feet`
-/// and facing `yaw`, with the full health of its kind.
+/// and facing `yaw`, with the full health of its kind. There is its home.
 pub fn creature(kind: &CreatureKind, young: bool, feet: Vec3, yaw: f32) -> CreatureBundle {
     (
         Creature {
@@ -107,6 +114,8 @@ pub fn creature(kind: &CreatureKind, young: bool, feet: Vec3, yaw: f32) -> Creat
         Fall::at(feet.y),
         Vitals::of(kind),
         Burning::default(),
+        Home(feet.xz()),
+        Poise::of(kind),
         DespawnOnExit(AppState::InGame),
     )
 }
@@ -136,13 +145,16 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
     fn build(&self, app: &mut App) {
         app.add_message::<summon::SummonCreature>()
             .add_message::<hunting::HurtByPlayer>()
+            .add_message::<fleeing::HurtBy>()
             .add_systems(
                 FixedUpdate,
                 (
                     wake_and_sleep::<W>,
                     vanishing::vanish::<W>,
                     hunting::hunt::<W>,
+                    fleeing::flee::<W>,
                     wandering::wander::<W>,
+                    idle::hold_heads,
                     ways::rest,
                     ways::find_ways::<W>,
                     move_bodies::<W>,
