@@ -374,7 +374,7 @@ type MovingPlayer<'a> = (
     Has<KeepsFlying>,
 );
 
-fn move_player<G: Ground>(
+pub(crate) fn move_player<G: Ground>(
     controls: Controls,
     shown: Res<G>,
     mode: Res<GameMode>,
