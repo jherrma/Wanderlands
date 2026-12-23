@@ -98,6 +98,7 @@ Three rules make hostile creatures vanish. Each one applies on its own, in the c
 
 ## Arrows
 
+- An arrow flies in an arc: it falls a little as it flies, and the archer aims higher to make up for it.
 - An arrow that the archer shot stays in the world where it comes to rest, whether it missed or not, and the player can pick it up like any item (`ITEMS.md`).
 - An arrow that misses sticks in the block it hit, and stays there until the player picks it up or it disappears.
 - A landed arrow is not a lasting part of the world. An arrow that is not picked up disappears some time after it comes to rest, while its chunk is loaded. How long is data in `game-mechanics/MISC.md` (Items on the ground).
