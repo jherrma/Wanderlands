@@ -36,6 +36,8 @@ const BEYOND: f32 = 1.5;
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
 pub struct HurtBy {
     pub creature: Entity,
+    /// The creature that did, if it is still there.
+    pub by: Option<Entity>,
     /// Where the attack came from.
     pub from: Vec3,
 }
@@ -221,7 +223,11 @@ mod tests {
                 } else {
                     // As a tamed wolf will tell it (issue #60).
                     let from = START + from;
-                    app.world_mut().write_message(HurtBy { creature, from });
+                    app.world_mut().write_message(HurtBy {
+                        creature,
+                        by: None,
+                        from,
+                    });
                 }
                 let case = format!("{} hit from {from}", kind.id);
                 let places = watch(&mut app, creature, 80);
@@ -283,7 +289,11 @@ mod tests {
         for kind in [&WOLF, &GLOOMER] {
             let (mut app, creature) = app_with(kind, 5);
             let from = START + Vec3::Z;
-            app.world_mut().write_message(HurtBy { creature, from });
+            app.world_mut().write_message(HurtBy {
+                creature,
+                by: None,
+                from,
+            });
             watch(&mut app, creature, 3);
             assert!(app.world().get::<Flight>(creature).is_none(), "{}", kind.id);
         }

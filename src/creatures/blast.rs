@@ -263,7 +263,11 @@ fn blast<W: CreatureWorld + BlockEditor>(
             let area = body.creature_box();
             let push = hurt(at, full, area, Target::Creature, &mut health);
             if push > 0.0 {
-                hurts.write(HurtBy { creature, from: at });
+                hurts.write(HurtBy {
+                    creature,
+                    by: None,
+                    from: at,
+                });
             }
             let size = (body.form.width, body.form.height);
             body.feet = pushed_by(push, body.feet, size, at, body.yaw, collision);

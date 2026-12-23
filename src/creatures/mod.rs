@@ -16,7 +16,7 @@
 //! Hostile ones strike the player up close ([`strikes`]), the archer shoots
 //! ([`shooting`]), and the cackler laughs and blows itself up ([`cackling`]).
 //! Wolves strike the player who hurt them or, once tamed, what their player
-//! fights ([`wolves`]).
+//! fights ([`wolves`]). What a wolf bites strikes back ([`fighting_back`]).
 //!
 //! Not here yet: wolves and horses do not wander, no creature breeds, and
 //! nothing tames a wolf. A creature of the land in water sinks instead of
@@ -31,6 +31,7 @@ pub mod body;
 pub mod cackling;
 pub mod draws;
 pub mod drops;
+mod fighting_back;
 pub mod fleeing;
 pub mod gait;
 pub mod ground;
@@ -162,6 +163,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                 (
                     wake_and_sleep::<W>,
                     vanishing::vanish::<W>,
+                    fighting_back::fight_back::<W>,
                     hunting::hunt::<W>,
                     cackling::cackle,
                     shooting::shoot,

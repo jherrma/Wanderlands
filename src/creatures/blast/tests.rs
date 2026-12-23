@@ -346,6 +346,7 @@ fn only_the_creatures_a_blast_hurts_get_to_know_where_it_was() {
     assert_eq!(
         told,
         [HurtBy {
+            by: None,
             creature: near,
             from
         }]
