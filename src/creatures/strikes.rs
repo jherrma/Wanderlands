@@ -1,15 +1,14 @@
 //! Creatures strike up close (`specification/MOBS.md`, Attacking;
 //! `game-mechanics/CREATURES.md`, Creatures: strikes, Hostile creatures:
-//! damage). A hostile one that sees the player it hunts, or a wolf that fights
-//! ([`super::wolves`]), begins a strike when it is near enough, which is seen and
-//! heard; a moment later the hit lands, unless its foe got out of reach or
-//! behind a block. A foe that is a creature is struck by the rules for the
-//! player: the specs give no others.
+//! damage). A hostile one that sees the player it hunts, one that fights back
+//! ([`super::fighting_back`]) or a wolf that fights ([`super::wolves`]) begins a
+//! strike when it is near enough, which is seen and heard; a moment later the
+//! hit lands, unless its foe got out of reach or behind a block. A foe that is a
+//! creature is struck by the rules for the player: the specs give no others.
 //!
 //! The gloomer, the murkling and the wolf strike. The archer shoots
-//! ([`super::shooting`]) and the cackler blows itself up ([`super::cackling`]). Not here yet: hostile
-//! creatures that fight back against a tamed wolf (issue #252), and the
-//! murkling's leap (issue #254).
+//! ([`super::shooting`]) and the cackler blows itself up ([`super::cackling`]).
+//! Not here yet: the murkling's leap (issue #254).
 
 use bevy::prelude::*;
 
@@ -83,6 +82,8 @@ type Striker = (
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
 pub(super) struct Bite {
     creature: Entity,
+    /// The one that bites.
+    by: Entity,
     /// The health points it takes.
     amount: f32,
     /// Where the one that bites stands and how it is turned.
@@ -125,7 +126,8 @@ pub(super) fn strike<W: CreatureWorld>(
         if !lands && !ready {
             continue;
         }
-        // A wolf strikes nobody but the one it fights, its player least of all.
+        // One that fights strikes nobody but its foe, a tamed wolf its player
+        // least of all.
         let foe = match fight {
             Some(fight) => fight.foe(),
             None => is_hostile(creature).then_some(Foe::Player),
@@ -165,6 +167,7 @@ pub(super) fn strike<W: CreatureWorld>(
         } else if let (Some(Foe::Creature(creature)), Some(_)) = (foe, prey) {
             bites.write(Bite {
                 creature,
+                by: entity,
                 amount: strike.damage(difficulty),
                 from: body.feet,
                 yaw: body.yaw,
@@ -192,6 +195,7 @@ pub(super) fn bite_creatures<W: CreatureWorld>(
 ) {
     for &Bite {
         creature,
+        by,
         amount,
         from,
         yaw,
@@ -205,7 +209,11 @@ pub(super) fn bite_creatures<W: CreatureWorld>(
             amount,
         };
         if health.take(Target::Creature, damage) {
-            hurts.write(HurtBy { creature, from });
+            hurts.write(HurtBy {
+                creature,
+                by: Some(by),
+                from,
+            });
             let size = (body.form.width, body.form.height);
             body.feet = pushed_back(body.feet, size, from, yaw, |pos| world.collision(pos));
         }

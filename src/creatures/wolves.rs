@@ -96,7 +96,8 @@ enum Against {
     },
 }
 
-/// A wolf that fights.
+/// A creature that fights: a wolf, or a hostile creature that fights back
+/// against another one ([`super::fighting_back`]).
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct Fight {
     against: Against,
@@ -112,6 +113,14 @@ pub(super) enum Foe {
 }
 
 impl Fight {
+    /// A fight against the creature `foe` that turns to `face`.
+    pub(super) fn against(foe: Entity, face: Option<f32>) -> Self {
+        Self {
+            against: Against::Creatures(vec![foe]),
+            face,
+        }
+    }
+
     /// Whom it fights now.
     pub(super) fn foe(&self) -> Option<Foe> {
         match &self.against {
@@ -246,7 +255,7 @@ fn joined<'a>(
     ))
 }
 
-/// A wolf that fights and stands turns to its foe at the end of the tick, after
+/// A creature that fights and stands turns to its foe at the end of the tick, after
 /// the bodies moved.
 pub(super) fn turn(mut wolves: Query<(&Fight, &Steering, &mut CreatureBody), Living>) {
     for (fight, steering, mut body) in &mut wolves {
