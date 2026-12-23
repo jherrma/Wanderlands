@@ -35,6 +35,9 @@ mod tests {
     use super::*;
     use crate::app_state::{AppState, InGameOverlay, PauseState};
     use crate::difficulty::Difficulty;
+    use crate::falling::FallingPlugin;
+    use crate::falling::hurt::Buried;
+    use crate::falling::tests::TestWorld;
     use crate::player::hunger::PlayerHunger;
     use crate::player::{GroundPlugin, PlayerPlugin};
     use crate::save::OpenWorld;
@@ -241,6 +244,31 @@ mod tests {
                 .within_limits();
             }
             assert_eq!(losses(&mut app, lava, nowhere, 5), [(1, lost)]);
+        }
+    }
+
+    #[test]
+    fn a_landed_block_round_the_player_does_not_hold_off_the_lava() {
+        // game-mechanics/FLUIDS.md, Lava: 4 points; game-mechanics/
+        // FALLING-BLOCKS.md, Landing damage: 1 point every 10 ticks inside
+        // the block, as often as the lava hurts. No source of truth for
+        // which comes first: the choice made here is that touching lava
+        // always hurts at once.
+        const FEET: IVec3 = IVec3::new(0, 65, 0);
+        for (lava, lost) in [(nowhere as fn(IVec3) -> bool, 1.0), (at_the_feet, 4.0)] {
+            let mut app = app_in_survival();
+            app.insert_resource(TestWorld::made(&[(FEET, "wanderlands:block:sand")]))
+                .add_plugins(FallingPlugin::<TestWorld>::default());
+            let mut buried = Buried::default();
+            buried.add(FEET);
+            let mut players = app.world_mut().query_filtered::<Entity, With<Body>>();
+            let players: Vec<_> = players.iter(app.world()).collect();
+            for player in players {
+                app.world_mut().entity_mut(player).insert(buried.clone());
+            }
+            assert_eq!(losses(&mut app, nowhere, nowhere, 9), []);
+            let hits = [(1, lost), (11, lost), (21, lost)];
+            assert_eq!(losses(&mut app, lava, nowhere, 25), hits);
         }
     }
 

@@ -26,6 +26,7 @@ use crate::blocks::def::falls;
 use crate::blocks::kinds::door;
 use crate::blocks::kinds::plants::{is_passable_plant, placing_replaces};
 use crate::blocks::kinds::torch;
+use crate::combat::burning::PlayerBurns;
 use crate::faces::FACES;
 use crate::items::stack::ItemStack;
 
@@ -326,7 +327,9 @@ impl<W: FallingWorld + Resource<Mutability = Mutable>> Plugin for FallingPlugin<
             .add_message::<FallEnded>()
             .add_systems(
                 FixedUpdate,
-                (fall::<W>, hurt::hurt_player::<W>).chain().run_if(playing),
+                (fall::<W>, hurt::hurt_player::<W>.after(PlayerBurns))
+                    .chain()
+                    .run_if(playing),
             )
             .add_systems(OnExit(AppState::InGame), settle::<W>);
     }
@@ -363,7 +366,7 @@ fn settle<W: FallingWorld + Resource<Mutability = Mutable>>(
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use std::collections::HashMap;
 
     use super::*;

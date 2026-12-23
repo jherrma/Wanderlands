@@ -29,6 +29,12 @@ const HURT_TICKS: u32 = TICKS_PER_SECOND as u32;
 /// Lava).
 const BURNING_DAMAGE: f32 = 1.0;
 
+/// The tick of lava and burning for the player. What hurts the player less
+/// than lava comes after it, so that in a tick in which both are due the
+/// short protection holds off the lesser hit and not the lava's.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PlayerBurns;
+
 /// How long a living thing goes on burning. By default it does not burn.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Burning {

@@ -37,7 +37,7 @@ use bevy::prelude::*;
 use crate::app_state::{
     AppState, InGameOverlay, OpensOverlay, PauseState, overlay_open, player_controls, playing,
 };
-use crate::combat::burning::Burning;
+use crate::combat::burning::{Burning, PlayerBurns};
 use crate::controls::{Action, Controls};
 use crate::modes::GameMode;
 use crate::tick::TICKS_PER_SECOND;
@@ -175,11 +175,14 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                 // starving, so that a drowning hit and a starving hit in one
                 // tick always land in the same order. Lava and burning read
                 // where the body ended the tick too, and hurt before
-                // starving, so that the lesser hit does not hold off the
-                // lava's.
+                // starving and before a landed block the player is inside
+                // ([`PlayerBurns`]), so that the lesser hit does not hold off
+                // the lava's.
                 (
                     move_player::<G>.in_set(PlayerMoves),
-                    burning::burn::<G>.before(hunger::starve),
+                    burning::burn::<G>
+                        .in_set(PlayerBurns)
+                        .before(hunger::starve),
                     air::breathe::<G>.after(hunger::starve).before(hunger::heal),
                 )
                     .chain()
