@@ -14,8 +14,8 @@
 //! Creatures and the player push each other aside where they meet ([`apart`]).
 //!
 //! Not here yet: creatures do not wander, strike, breed and are not tamed. A creature of the land in water sinks
-//! instead of swimming (issue #239), so one in deep water drowns. Fire and
-//! lava hurt none yet (issue #1113).
+//! instead of swimming (issue #239), so one in deep water drowns. Fire
+//! hurts none yet (issue #1113).
 
 mod apart;
 pub mod appearing;
@@ -55,7 +55,7 @@ use draws::CreatureDraws;
 use drops::leave_drops;
 use gait::Stride;
 use ground::CreatureWorld;
-use health::{Dying, Vitals, breathe, live, remove_dead};
+use health::{Dying, Living, Vitals, breathe, live, remove_dead};
 use kinds::{CreatureKind, Nature, kind};
 
 /// A creature, of the kind with this full id.
@@ -152,6 +152,9 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     .run_if(playing)
                     .run_if(resource_exists::<W>),
             )
+            // Drowning comes after lava, as it does for the player, so that in
+            // a tick in which both are due it does not hold off the lava's
+            // greater hit.
             .add_systems(
                 FixedUpdate,
                 apart::keep_apart::<W>
@@ -163,7 +166,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
             .add_systems(
                 FixedUpdate,
                 (
-                    breathe::<W>.after(move_bodies::<W>).before(live),
+                    breathe::<W>.after(burn::<W>).before(live),
                     leave_drops::<W>.after(live).before(remove_dead),
                 )
                     .run_if(playing)
@@ -276,9 +279,10 @@ pub(crate) fn move_bodies<W: CreatureWorld>(
 
 /// One tick of lava and burning for every creature
 /// ([`crate::combat::burning`]), where its body ended its move of the tick.
+/// Nothing hurts one that is dying.
 fn burn<W: CreatureWorld>(
     world: Res<W>,
-    mut creatures: Query<(&CreatureBody, &mut Burning, &mut Health), Without<Asleep>>,
+    mut creatures: Query<(&CreatureBody, &mut Burning, &mut Health), Living>,
 ) {
     for (body, mut burning, mut health) in &mut creatures {
         let squares = || squares_in(body.creature_box());
@@ -627,7 +631,6 @@ pub(crate) mod tests {
         // the same way; game-mechanics/FLUIDS.md, Lava: 4 points every 10
         // ticks, then 1 point every second for 300 ticks.
         let mut app = app_in_the_meadow();
-        app.add_plugins(crate::combat::damage::DamagePlugin);
         let cow = put(&mut app, &kinds::COW, Vec3::new(0.5, 65.0, 0.5));
         app.world_mut().entity_mut(cow).insert(Health::of(100.0));
         assert_eq!(losses(&mut app, cow, 30), [], "unhurt on dry land");
@@ -637,6 +640,41 @@ pub(crate) mod tests {
         fill(&mut app, None);
         let after: Vec<_> = (1..=15).map(|second| (second * 20, 1.0)).collect();
         assert_eq!(losses(&mut app, cow, 400), after);
+    }
+
+    #[test]
+    fn a_creature_whose_health_lava_takes_dies() {
+        // specification/MOBS.md, Health and death. A cow has 10 points.
+        let mut app = app_in_the_meadow();
+        let cow = put(&mut app, &kinds::COW, Vec3::new(0.5, 65.0, 0.5));
+        fill(&mut app, Some(crate::blocks::breaking::LAVA_ID));
+        let is_dying = |app: &App| app.world().get::<Dying>(cow).is_some();
+        assert_eq!(losses(&mut app, cow, 20), [(1, 4.0), (11, 4.0)]);
+        assert!(!is_dying(&app));
+        assert_eq!(losses(&mut app, cow, 1), [(1, 2.0)]);
+        assert!(is_dying(&app), "in the tick its health is gone");
+    }
+
+    #[test]
+    fn a_drowning_hit_due_in_the_same_tick_does_not_hold_off_the_lava() {
+        // game-mechanics/FLUIDS.md, Lava: 4 points every 10 ticks; game-
+        // mechanics/CREATURES.md, Health and air: 2 points in tick 300 and
+        // every 20 ticks. No source of truth for which comes first: the
+        // choice made here is the player's, that lava always hurts at once.
+        let water = crate::blocks::breaking::WATER_ID;
+        let lava = crate::blocks::breaking::LAVA_ID;
+        let drowning: &[(u32, f32)] = &[(1, 2.0), (21, 2.0)];
+        let both: &[(u32, f32)] = &[(1, 4.0), (11, 4.0), (21, 4.0)];
+        for (at_the_feet, hits) in [(water, drowning), (lava, both)] {
+            let mut app = app_in_the_meadow();
+            let cow = put(&mut app, &kinds::COW, Vec3::new(0.5, 65.0, 0.5));
+            app.world_mut().entity_mut(cow).insert(Health::of(100.0));
+            let mut meadow = app.world_mut().resource_mut::<Meadow>();
+            meadow.put(IVec3::new(0, 66, 0), water);
+            assert_eq!(losses(&mut app, cow, 299), []);
+            fill(&mut app, Some(at_the_feet));
+            assert_eq!(losses(&mut app, cow, 25), hits);
+        }
     }
 
     #[test]
