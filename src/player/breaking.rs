@@ -11,8 +11,10 @@
 //! Breaking progress is not kept: it starts again from nothing when the
 //! player points at another block or lets go of the button
 //! (`game-mechanics/BREAKING-TIMES.md`, Break progress: Stopping, Coming
-//! back). While a block is being broken, the progress gives the crack stage
-//! it shows (Break progress: Stages, Timing), which the render area draws.
+//! back). The two halves of a door are broken as one, so it goes on from one
+//! to the other (Break progress: Wooden door). While a block is being broken,
+//! the progress gives the crack stage it shows (Break progress: Stages,
+//! Timing), which the render area draws.
 
 use std::time::Duration;
 
@@ -87,6 +89,14 @@ impl BreakProgress {
         None
     }
 
+    /// Goes on with the break of the block at `from`, if that is the one being
+    /// broken, on the block at `to`, which is broken as one with it.
+    fn go_on(&mut self, from: IVec3, to: IVec3) {
+        if self.block == Some(from) {
+            self.block = Some(to);
+        }
+    }
+
     /// The block being broken and the tick of the break the last tick was,
     /// counting the tick breaking started as tick 0, if any: none when
     /// nothing is being broken, and none on a block that is never broken.
@@ -145,6 +155,11 @@ pub(crate) fn break_pointed<G: BlockEditor>(
         Some(block) => further_logs(&*world, block, tool, ducking),
         None => Vec::new(),
     };
+    if let Some(half) = block.filter(|_| id.as_deref() == Some(door::ID))
+        && let Some(other) = door::other_half(&*world, half, &world.block_states(half))
+    {
+        progress.go_on(other, half);
+    }
     let done = progress.tick(held, block, |_| {
         let one = breaking::break_time(id.as_deref()?, tool, mode)?;
         Some(felling_time(one, further.len()))

@@ -3624,6 +3624,56 @@ mod tests {
     }
 
     #[test]
+    fn the_break_of_a_door_goes_on_from_one_half_to_the_other() {
+        // game-mechanics/BREAKING-TIMES.md, Break progress: Wooden door. By
+        // hand a door takes 4.5 seconds (Breaking times), however often the
+        // player turns from one half to the other.
+        let time = ticks_of(4_500);
+        let upper = DOOR + IVec3::Y;
+        let mut app = app_in_the_yard(GameMode::Survival, door_yard(true));
+        look_at(&mut app, DOOR);
+        let ticks = |app: &App| app.world().resource::<Seen>().ticks;
+        let start = ticks(&app);
+        hold_left(&mut app, 1);
+        for (half, held) in [(DOOR, 30), (upper, 60), (DOOR, time - 1)] {
+            look_at(&mut app, half);
+            let left = start + held - ticks(&app);
+            hold_left(&mut app, left);
+            let digging = app.world().resource::<BreakProgress>().digging();
+            assert_eq!(digging, Some((half, held - 1)), "held for {held} ticks");
+        }
+        look_at(&mut app, upper);
+        let left = start + time - ticks(&app);
+        hold_left(&mut app, left);
+        assert_eq!(block(&app, DOOR), None, "the lower half is gone");
+        assert_eq!(block(&app, upper), None, "the upper half is gone");
+        assert_eq!(doors_dropped(&app), 1);
+    }
+
+    #[test]
+    fn the_break_of_a_door_starts_again_on_a_door_standing_on_it() {
+        // game-mechanics/BREAKING-TIMES.md, Break progress: only the other half
+        // of the same door is not another block (Wooden door, Stopping).
+        let mut yard = door_yard(true);
+        let next = DOOR + IVec3::Y * 2;
+        for (from, to) in [(DOOR, next), (DOOR + IVec3::Y, next + IVec3::Y)] {
+            yard.set(to, Some(crate::blocks::kinds::door::ID));
+            let states = yard.block_states(from);
+            yard.states.insert(to, states);
+        }
+        let mut app = app_in_the_yard(GameMode::Survival, yard);
+        look_at(&mut app, DOOR + IVec3::Y);
+        hold_left(&mut app, 30);
+        look_at(&mut app, next);
+        hold_left(&mut app, 5);
+        let digging = app.world().resource::<BreakProgress>().digging();
+        assert!(
+            digging.is_some_and(|(block, tick)| block == next && tick < 10),
+            "{digging:?}"
+        );
+    }
+
+    #[test]
     fn breaking_the_block_under_a_door_breaks_the_door_off_and_drops_it() {
         // specification/BLOCKS.md, Wooden door: it breaks off, dropping
         // itself, when the block under it goes away.
