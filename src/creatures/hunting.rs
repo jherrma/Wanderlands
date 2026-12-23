@@ -13,7 +13,7 @@
 //! archer shoots in [`super::shooting`], how the cackler blows itself up in
 //! [`super::cackling`], how a hostile creature fights back against another
 //! creature in [`super::fighting_back`], and how a wolf fights in
-//! [`super::wolves`]. What each kind does of its own is in issues #253 and #254.
+//! [`super::wolves`]. How the murkling climbs on its way is in [`super::ways`].
 
 use std::f32::consts::TAU;
 
@@ -161,15 +161,15 @@ pub(super) fn hunt<W: CreatureWorld>(
                 at_once: true,
             };
             let goal = next.goal(hunter, 0.0);
-            commands.entity(entity).insert((next, goal, Way::default()));
+            commands.entity(entity).insert((next, goal));
+            search_anew(&mut commands, entity, body);
         } else if let Some(mut hunt) = hunt {
             hunt.face = None;
             hunt.aim = None;
             if std::mem::take(&mut hunt.sees) {
                 // It has just lost them, maybe from afar: now it goes there.
-                commands
-                    .entity(entity)
-                    .insert((hunt.goal(hunter, 0.0), Way::default()));
+                commands.entity(entity).insert(hunt.goal(hunter, 0.0));
+                search_anew(&mut commands, entity, body);
             } else if let Some(looked) = hunt.looked.as_mut() {
                 *looked += 1;
                 if *looked > LOOK_TICKS {
@@ -185,6 +185,15 @@ pub(super) fn hunt<W: CreatureWorld>(
                 commands.entity(entity).insert(hunt.goal(hunter, 0.0));
             }
         }
+    }
+}
+
+/// The creature `entity` drops the way it is on, but not in the middle of a wall,
+/// where it would fall: there it goes on, and searches anew at the top if it wants to
+/// go elsewhere by then.
+fn search_anew(commands: &mut Commands, entity: Entity, body: &CreatureBody) {
+    if !body.climbing {
+        commands.entity(entity).insert(Way::default());
     }
 }
 

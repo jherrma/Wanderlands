@@ -8,7 +8,8 @@
 //!
 //! The gloomer, the murkling and the wolf strike. The archer shoots
 //! ([`super::shooting`]) and the cackler blows itself up ([`super::cackling`]).
-//! Not here yet: the murkling's leap (issue #254).
+//! Not here yet: the murkling's leap (issue #254), of which no spec gives how far
+//! or how high it goes (issue #1178).
 
 use bevy::prelude::*;
 

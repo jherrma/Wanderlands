@@ -11,18 +11,24 @@
 //! All creatures share one allowance of search in each tick; those that find
 //! no turn wait for the next one, the longest waiting first.
 //!
+//! A murkling that hunts also climbs walls on its way (`specification/MOBS.md`,
+//! Climbing): straight up and over the top, and down on the other side where
+//! the drop is too high to walk off. The specs do not say how it gets down
+//! (issue #1178).
+//!
 //! Not here yet: a creature that is in the water by accident does not make for
-//! the shore (issue #239), and the murkling does not climb walls.
+//! the shore (issue #239).
 
 use bevy::prelude::*;
 
 use super::Creature;
-use super::body::{CreatureBody, Steering, squares_in};
+use super::body::{Climb, CreatureBody, Steering, squares_in};
 use super::ground::CreatureWorld;
 use super::health::Living;
-use super::kinds::{Form, kind};
+use super::hunting::Hunt;
+use super::kinds::kind;
 use super::search::{Found, search};
-use super::steps::{Squares, column_of};
+use super::steps::{Mover, Squares, column_of, is_climb, is_same};
 use crate::tick::TICKS_PER_SECOND;
 
 /// How many places the searches of one tick may go on from together; the last
@@ -46,6 +52,9 @@ const STRAIGHT: f32 = 4.0;
 const AT: f32 = 0.01;
 /// How far above or below its goal a creature may be to have reached it.
 const SAME_LEVEL: f32 = 1.0;
+/// How far, in blocks, something may push a creature that climbs before it loses
+/// its hold and falls: a hit pushes farther. No rule of the game.
+const LOSES_HOLD: f32 = 0.5;
 
 /// Where a creature wants to go.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
@@ -164,7 +173,7 @@ impl Way {
         &mut self,
         found: Found,
         goal: Vec3,
-        (squares, form, feet): (&Squares<W>, Form, Vec3),
+        (squares, mover, feet): (&Squares<W>, Mover, Vec3),
     ) {
         self.drop_way();
         self.sought = Some(goal);
@@ -177,19 +186,20 @@ impl Way {
         // It need not go back to the middle of the square it is in.
         if let [start, second, ..] = self.places[..]
             && start.y == second.y
-            && squares.is_straight(form, feet, second)
+            && squares.is_straight(mover.form, feet, second)
         {
             self.next = 1;
         }
     }
 
     /// Where the body goes in this tick on its way: to the next place, or on
-    /// to the one after it once it is there and can still get to that.
+    /// to the one after it once it is there and can still get to that. One that
+    /// climbs does so at `climbs` blocks per second.
     fn follow<W: CreatureWorld>(
         &mut self,
-        speed: f32,
+        (speed, climbs): (f32, Option<f32>),
         body: &CreatureBody,
-        swims: bool,
+        mover: Mover,
         squares: &Squares<W>,
     ) -> Steering {
         let in_a_tick = speed / TICKS_PER_SECOND as f32;
@@ -199,7 +209,7 @@ impl Way {
         let mut to = place;
         let mut apart = (to - body.feet).xz();
         let level = body.feet.y - place.y;
-        let before = self.next.checked_sub(1).and_then(|at| self.places.get(at));
+        let mut before = (self.next.checked_sub(1)).and_then(|at| self.places.get(at).copied());
         let after = self.places.get(self.next + 1).copied();
         // A creature that jumped up here need not wait to land, unless the way
         // goes down.
@@ -222,15 +232,40 @@ impl Way {
                 return Steering::default();
             };
             let by = column_of(after) - column_of(place);
-            if squares.step(body.form, swims, place, by) != Some(after) {
+            if squares.next(mover, place, by) != Some(after) {
                 // The blocks have changed.
                 self.drop_way();
                 return Steering::default();
             }
+            before = Some(place);
             to = after;
             apart = (to - body.feet).xz();
         }
-        let distance = apart.length();
+        // Down at the foot of a wall it walks again.
+        let is_down = |from: Vec3| to.y < from.y && body.feet.y - to.y < AT;
+        let climb = before.filter(|&from| is_climb(from, to) && !is_down(from));
+        let steering = match (climb, climbs) {
+            (Some(from), Some(climbs)) => {
+                let wall = Wall { from, to };
+                let steering = wall.climb((speed, climbs), body, squares);
+                if steering.is_none() {
+                    // It lost its hold: it falls and searches again.
+                    self.drop_way();
+                    return Steering::default();
+                }
+                steering
+            }
+            (Some(_), None) => {
+                self.drop_way();
+                return Steering::default();
+            }
+            (None, _) => None,
+        };
+        let distance = if climb.is_some() {
+            apart.length() + (to.y - body.feet.y).abs()
+        } else {
+            apart.length()
+        };
         if distance <= AT && to == place {
             // Over the place, not yet down on it.
             return Steering::default();
@@ -252,7 +287,68 @@ impl Way {
             return Steering::default();
         }
         // Not past the place, where the way may turn beside a drop.
-        Steering::walk(apart, speed.min(distance * TICKS_PER_SECOND as f32))
+        steering.unwrap_or_else(|| walk_to(apart, speed))
+    }
+}
+
+/// Walking by `apart` at `speed` blocks per second, and no farther in this tick.
+fn walk_to(apart: Vec2, speed: f32) -> Steering {
+    Steering::walk(apart, speed.min(apart.length() * TICKS_PER_SECOND as f32))
+}
+
+/// The climb from one place of a way to the next.
+struct Wall {
+    from: Vec3,
+    to: Vec3,
+}
+
+impl Wall {
+    /// One tick of climbing it with `body`, which walks and climbs at these
+    /// speeds in blocks per second. Up it goes beside the wall and then across
+    /// onto its top; down it goes across, over the edge, and then beside the wall
+    /// to its foot. `None` where nothing holds it any more.
+    fn climb<W: CreatureWorld>(
+        &self,
+        (speed, climbs): (f32, f32),
+        body: &CreatureBody,
+        squares: &Squares<W>,
+    ) -> Option<Steering> {
+        let &Self { from, to } = self;
+        let (feet, form) = (body.feet, body.form);
+        let up = to.y > from.y;
+        let (foot, top) = if up { (from, to) } else { (to, from) };
+        let into = column_of(top) - column_of(foot);
+        let wall = into.as_vec2();
+        // Beside the wall the body touches it.
+        let beside = foot.xz() + wall * (1.0 - form.width) / 2.0;
+        let off = feet.xz() - beside;
+        let aside = off.perp_dot(wall).abs();
+        let rises = feet.y < top.y - AT;
+        let over = off.dot(wall);
+        let holds = aside <= LOSES_HOLD && over >= -LOSES_HOLD && (!rises || over <= LOSES_HOLD);
+        // What is left of the wall from here up still leads to its top.
+        let leads_up = || {
+            let here = foot.with_y(feet.y);
+            let end = squares.climb_up(form, here, into);
+            end.is_some_and(|end| is_same(end, top))
+        };
+        if !holds || (rises && !leads_up()) {
+            return None;
+        }
+        let in_a_tick = climbs / TICKS_PER_SECOND as f32;
+        let (across, rise) = if up && rises {
+            (-off, in_a_tick.min(top.y - feet.y))
+        } else if up {
+            (to.xz() - feet.xz(), 0.0)
+        } else if rises || off.length() <= AT {
+            (-off, -in_a_tick.min(feet.y - foot.y))
+        } else {
+            (-off, 0.0)
+        };
+        Some(Steering {
+            climb: Some(Climb { rise, wall }),
+            ..walk_to(across, speed)
+        })
     }
 }
 
@@ -264,7 +360,24 @@ type Walking = (
     &'static Goal,
     &'static mut Way,
     &'static mut Steering,
+    Has<Hunt>,
 );
+
+/// How a creature moves, and how fast it climbs, in blocks per second: only one
+/// that hunts does, and only of a kind that can.
+fn moves(creature: &Creature, body: &CreatureBody, hunts: bool) -> (Mover, Option<f32>) {
+    let kind = kind(creature.kind);
+    let climbs = kind
+        .and_then(|kind| kind.hunts)
+        .filter(|_| hunts)
+        .and_then(|hunter| hunter.climbs);
+    let mover = Mover {
+        form: body.form,
+        swims: kind.is_some_and(|kind| kind.swims),
+        climbs: climbs.is_some(),
+    };
+    (mover, climbs)
+}
 
 /// One tick of every creature that has a goal: those that need a way search
 /// for one, as far as the tick's allowance goes, and all of them go on along
@@ -272,13 +385,16 @@ type Walking = (
 pub(super) fn find_ways<W: CreatureWorld>(world: Res<W>, mut creatures: Query<Walking, Living>) {
     let squares = Squares::of(&*world);
     let mut searching: Vec<(u32, Entity)> = Vec::new();
-    for (entity, creature, body, goal, mut way, mut steering) in &mut creatures {
-        let swims = kind(creature.kind).is_some_and(|kind| kind.swims);
+    for (entity, creature, body, goal, mut way, mut steering, hunts) in &mut creatures {
+        let (mover, climbs) = moves(creature, body, hunts);
+        let swims = mover.swims;
+        // One that is there beside a wall climbs on until it can stand.
+        let stands = || !body.climbing || squares.place_of(body.form, swims, body.feet).is_some();
         way.waited = way.waited.saturating_add(1);
         let to = if !(goal.place.is_finite() && goal.speed > 0.0 && goal.speed.is_finite()) {
             way.no_way();
             Steering::default()
-        } else if goal.is_reached(body.feet, swims) {
+        } else if goal.is_reached(body.feet, swims) && stands() {
             way.drop_way();
             way.progress = Progress::Arrived;
             way.patience = 0;
@@ -310,7 +426,7 @@ pub(super) fn find_ways<W: CreatureWorld>(world: Res<W>, mut creatures: Query<Wa
                     searching.push((way.waited, entity));
                 }
             }
-            way.follow(goal.speed, body, swims, &squares)
+            way.follow((goal.speed, climbs), body, mover, &squares)
         };
         steering.set_if_neq(to);
     }
@@ -321,24 +437,24 @@ pub(super) fn find_ways<W: CreatureWorld>(world: Res<W>, mut creatures: Query<Wa
         if looked_at >= PLACES_IN_A_TICK {
             break;
         }
-        let Ok((_, creature, body, goal, mut way, mut steering)) = creatures.get_mut(entity) else {
+        let Ok((_, creature, body, goal, mut way, mut steering, hunts)) = creatures.get_mut(entity)
+        else {
             continue;
         };
-        let swims = kind(creature.kind).is_some_and(|kind| kind.swims);
-        let form = body.form;
-        let found = match squares.place_of(form, swims, body.feet) {
+        let (mover, climbs) = moves(creature, body, hunts);
+        let found = match squares.place_of(body.form, mover.swims, body.feet) {
             Some(start) => search(
                 &squares,
-                (form, swims),
+                mover,
                 start,
                 goal.place,
-                |place| goal.is_reached(place, swims),
+                |place| goal.is_reached(place, mover.swims),
                 &mut looked_at,
             ),
             None => Found::Nothing,
         };
-        way.take(found, goal.place, (&squares, form, body.feet));
-        steering.set_if_neq(way.follow(goal.speed, body, swims, &squares));
+        way.take(found, goal.place, (&squares, mover, body.feet));
+        steering.set_if_neq(way.follow((goal.speed, climbs), body, mover, &squares));
     }
 }
 
@@ -360,14 +476,16 @@ mod tests {
     use crate::blocks::kinds::fence::{FENCE, FENCE_GATE_ID};
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::blocks::state::{BlockStates, OPEN, YES};
+    use crate::combat::damage::Health;
     use crate::creatures::body::has_room;
     use crate::creatures::creature;
     use crate::creatures::draws::Draws;
-    use crate::creatures::kinds::{COW, CreatureKind, FISH, GLOOMER, KINDS};
+    use crate::creatures::hunting::HurtByPlayer;
+    use crate::creatures::kinds::{COW, CreatureKind, FISH, GLOOMER, KINDS, MURKLING};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
     use crate::player::ground::Ground;
-    use crate::player::movement::CONTACT;
+    use crate::player::movement::{Body, CONTACT};
     use crate::save::OpenWorld;
     use crate::worldgen::WorldSeed;
 
@@ -691,6 +809,243 @@ mod tests {
         assert_eq!(walk(&mut app, fish, 400).0, Some(Progress::NoWay));
     }
 
+    /// Sends a murkling after a player at `player`, by a hit from there, and
+    /// watches it for at most `ticks` ticks, until it is within a block and a half
+    /// of them. Gives whether it got there and its body in each tick.
+    fn murkling_hunts(
+        app: &mut App,
+        murkling: Entity,
+        player: Vec3,
+        ticks: u32,
+    ) -> (bool, Vec<CreatureBody>) {
+        app.world_mut().write_message(HurtByPlayer {
+            creature: murkling,
+            from: player,
+        });
+        let mut bodies = Vec::new();
+        for _ in 0..ticks {
+            app.update();
+            bodies.extend(app.world().get::<CreatureBody>(murkling).copied());
+            if feet(app, murkling).distance(player) < 1.5 {
+                return (true, bodies);
+            }
+        }
+        (false, bodies)
+    }
+
+    /// Puts the block `id` on the ring `reach` blocks around the middle, `height`
+    /// high from the ground.
+    fn pen(app: &mut App, reach: i32, height: i32, id: &'static str) {
+        for at in ring(reach) {
+            for y in 65..65 + height {
+                meadow(app).put(IVec3::new(at.x, y, at.y), id);
+            }
+        }
+    }
+
+    #[test]
+    fn a_hunting_murkling_climbs_over_a_wall_of_any_height_to_the_player() {
+        // specification/MOBS.md, Climbing; game-mechanics/CREATURES.md, Hostile
+        // creatures: speeds and sight: 2.5 blocks per second.
+        let player = on_the_ground(0, 0);
+        for (id, height) in [
+            (FENCE.id, 1),
+            (FENCE_GATE_ID, 1),
+            (STONE_ID, 2),
+            (STONE_ID, 5),
+            (STONE_ID, 24),
+        ] {
+            let mut app = meadow_app();
+            pen(&mut app, 3, height, id);
+            let murkling = put(&mut app, &MURKLING, on_the_ground(8, 1));
+            let (there, bodies) = murkling_hunts(&mut app, murkling, player, 900);
+            let case = format!("{id} {height} high: {:?}", bodies.last());
+            assert!(there, "{case}");
+            let highest = bodies.iter().map(|body| body.feet.y).fold(0.0, f32::max);
+            assert!(highest >= 65.0 + height as f32, "over the top: {case}");
+            // It climbs all the way, up and down, at that speed.
+            let on_the_wall = |body: &&CreatureBody| body.raised.1 == 1.0;
+            for body in bodies.iter().filter(on_the_wall) {
+                let by = (body.feet.y - body.before.y).abs();
+                assert!(by <= 2.5 / 20.0 + 1.0e-4, "{by} in a tick: {case}");
+            }
+            let climbed: f32 = (bodies.iter().filter(on_the_wall))
+                .map(|body| (body.feet.y - body.before.y).abs())
+                .sum();
+            assert!(climbed >= height as f32 - 1.0, "{climbed} climbed: {case}");
+            let world = app.world().resource::<Meadow>();
+            for body in &bodies {
+                let mut area = body.creature_box();
+                (area.min, area.max) = (area.min + CONTACT, area.max - CONTACT);
+                assert!(
+                    has_room(area, |pos| world.collision(pos)),
+                    "{case} {body:?}"
+                );
+            }
+            let health = app.world().get::<Health>(murkling).map(|it| it.points);
+            assert_eq!(health, Some(MURKLING.health), "no fall hurt it: {case}");
+        }
+    }
+
+    #[test]
+    fn a_murkling_climbs_up_to_a_player_it_sees_on_a_pillar() {
+        let mut app = meadow_app();
+        for y in 65..71 {
+            meadow(&mut app).put(IVec3::new(0, y, -9), STONE_ID);
+        }
+        let player = on_the_ground(0, -9) + Vec3::Y * 6.0;
+        app.world_mut().spawn(Body::at(player, 0.0));
+        let murkling = put(&mut app, &MURKLING, on_the_ground(0, 0));
+        let mut nearest = f32::INFINITY;
+        for _ in 0..200 {
+            app.update();
+            nearest = nearest.min(feet(&app, murkling).distance(player));
+        }
+        assert!(nearest < 1.0, "{nearest} blocks away");
+    }
+
+    #[test]
+    fn an_overhang_stops_a_murkling() {
+        // specification/MOBS.md, Climbing: it does not crawl along ceilings.
+        let mut app = meadow_app();
+        pen(&mut app, 3, 4, STONE_ID);
+        for at in ring(4) {
+            meadow(&mut app).put(IVec3::new(at.x, 68, at.y), STONE_ID);
+        }
+        let murkling = put(&mut app, &MURKLING, on_the_ground(8, 0));
+        let (there, bodies) = murkling_hunts(&mut app, murkling, on_the_ground(0, 0), 600);
+        assert!(!there);
+        assert!(
+            bodies.iter().all(|body| body.feet.y < 66.5),
+            "it stays below"
+        );
+    }
+
+    #[test]
+    fn only_a_murkling_climbs_and_only_while_it_hunts() {
+        // specification/MOBS.md, How creatures move, Climbing: to reach the
+        // player it hunts or the place where it last saw them.
+        for (kind, hunts, climbs) in [
+            (&MURKLING, true, true),
+            (&MURKLING, false, false),
+            (&GLOOMER, true, false),
+        ] {
+            let mut app = meadow_app();
+            pen(&mut app, 3, 1, FENCE.id);
+            let outside = on_the_ground(6, 0);
+            let creature = put(&mut app, kind, on_the_ground(0, 0));
+            let out = if hunts {
+                murkling_hunts(&mut app, creature, outside, 300).0
+            } else {
+                give_goal(&mut app, creature, outside, 1.5);
+                walk(&mut app, creature, 300).0 == Some(Progress::Arrived)
+            };
+            assert_eq!(out, climbs, "{} hunts: {hunts}", kind.id);
+        }
+    }
+
+    #[test]
+    fn a_murkling_falls_when_the_wall_it_climbs_is_gone_or_a_hit_throws_it_off() {
+        for hit in [false, true] {
+            let mut app = meadow_app();
+            pen(&mut app, 3, 12, STONE_ID);
+            let murkling = put(&mut app, &MURKLING, on_the_ground(8, 0));
+            app.world_mut().write_message(HurtByPlayer {
+                creature: murkling,
+                from: on_the_ground(0, 0),
+            });
+            let mut ticks = 0;
+            while feet(&app, murkling).y < 70.0 && ticks < 300 {
+                app.update();
+                ticks += 1;
+            }
+            assert!(feet(&app, murkling).y >= 70.0, "it climbs");
+            if hit {
+                // A hit pushes it a block back.
+                if let Some(mut body) = app.world_mut().get_mut::<CreatureBody>(murkling) {
+                    body.feet.x += 1.0;
+                }
+            } else {
+                for (at, y) in ring(3).flat_map(|at| (65..77).map(move |y| (at, y))) {
+                    meadow(&mut app).take(IVec3::new(at.x, y, at.y));
+                }
+            }
+            let mut lowest = f32::INFINITY;
+            for _ in 0..20 {
+                app.update();
+                lowest = lowest.min(feet(&app, murkling).y);
+            }
+            assert_eq!(lowest, 65.0, "hit: {hit}");
+        }
+    }
+
+    #[test]
+    fn on_random_walls_a_murkling_gets_wherever_the_search_knows_a_way() {
+        let mut climbed = 0;
+        for seed in 0..30 {
+            let mut draws = Draws::named(WorldSeed::chosen(seed), "test/walls");
+            let mut app = meadow_app();
+            for at in (1..=6).flat_map(ring) {
+                let high = [0, 0, 0, 1, 2, 3, 5, 8][draws.below(8) as usize];
+                for y in 65..65 + high {
+                    meadow(&mut app).put(IVec3::new(at.x, y, at.y), STONE_ID);
+                }
+                if draws.one_in(8) {
+                    meadow(&mut app).put(IVec3::new(at.x, 65 + high, at.y), FENCE.id);
+                }
+                if draws.one_in(8) {
+                    let y = 68 + draws.below(4) as i32;
+                    meadow(&mut app).put(IVec3::new(at.x, y, at.y), STONE_ID);
+                }
+            }
+            let goal = on_the_ground(draws.below(13) as i32 - 6, draws.below(13) as i32 - 6);
+            let murkling = put(&mut app, &MURKLING, on_the_ground(0, 0));
+            let world = app.world().resource::<Meadow>();
+            let squares = Squares::of(world);
+            let Some(goal) = squares.standing_near(MURKLING.grown, false, goal) else {
+                continue;
+            };
+            let known = search(
+                &squares,
+                Mover {
+                    form: MURKLING.grown,
+                    swims: false,
+                    climbs: true,
+                },
+                on_the_ground(0, 0),
+                goal,
+                |place| column_of(place) == column_of(goal) && (place.y - goal.y).abs() < 1.0,
+                &mut 0,
+            );
+            let Found::Way(places) = known else { continue };
+            app.world_mut().write_message(HurtByPlayer {
+                creature: murkling,
+                from: goal,
+            });
+            let (mut there, mut bodies) = (false, Vec::new());
+            for _ in 0..1_000 {
+                app.update();
+                bodies.extend(app.world().get::<CreatureBody>(murkling).copied());
+                there |= feet(&app, murkling).distance(goal) < 0.8;
+                if there {
+                    break;
+                }
+            }
+            assert!(there, "seed {seed}: {:?} on {places:?}", bodies.last());
+            climbed += u32::from(places.windows(2).any(|two| is_climb(two[0], two[1])));
+            let world = app.world().resource::<Meadow>();
+            for body in &bodies {
+                let mut area = body.creature_box();
+                (area.min, area.max) = (area.min + CONTACT, area.max - CONTACT);
+                assert!(
+                    has_room(area, |pos| world.collision(pos)),
+                    "seed {seed} {body:?}"
+                );
+            }
+        }
+        assert!(climbed >= 8, "only {climbed} ways had a climb");
+    }
+
     #[test]
     fn on_random_ground_a_body_can_walk_every_way_that_is_found() {
         // The search and the body follow the same rules: a creature arrives
@@ -727,7 +1082,11 @@ mod tests {
             let world = app.world().resource::<Meadow>();
             let known = search(
                 &Squares::of(world),
-                (kind.grown, false),
+                Mover {
+                    form: kind.grown,
+                    swims: false,
+                    climbs: false,
+                },
                 on_the_ground(0, 0),
                 goal,
                 |place| column_of(place) == column_of(goal) && (place.y - goal.y).abs() < 1.0,

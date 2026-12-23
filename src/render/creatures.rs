@@ -11,6 +11,7 @@
 use std::f32::consts::{FRAC_PI_2, TAU};
 use std::sync::Arc;
 
+use bevy::math::ops;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
@@ -166,6 +167,21 @@ fn drawn_place(body: &CreatureBody, fraction: f32) -> Transform {
         body.yaw_before + turned * fraction
     };
     Transform::from_translation(feet).with_rotation(Quat::from_rotation_y(yaw))
+        * raised(body, fraction)
+}
+
+/// How a creature that climbs is drawn from where it stands: raised against the
+/// wall before it, upright with its belly to it, its tail where its feet were.
+fn raised(body: &CreatureBody, fraction: f32) -> Transform {
+    let share = body.raised.0.lerp(body.raised.1, fraction);
+    if share == 0.0 {
+        return Transform::IDENTITY;
+    }
+    let angle = share * FRAC_PI_2;
+    let hit = body.form.hit;
+    // It turns about its tail, which stays on the ground, and leans on the wall.
+    let to = Vec3::new(0.0, hit.length / 2.0, -hit.height / 2.0) * ops::sin(angle);
+    Transform::from_translation(to).with_rotation(Quat::from_rotation_x(angle))
 }
 
 /// Where a creature whose body is drawn at `place` is drawn as it dies,
@@ -441,8 +457,10 @@ mod tests {
     use super::*;
     use crate::assets::lookup::AssetSource;
     use crate::assets::model::tests::body_and_head;
+    use crate::creatures::body::{Climb, Steering};
     use crate::creatures::creature;
-    use crate::creatures::kinds::{COW, WOLF};
+    use crate::creatures::kinds::{COW, MURKLING, WOLF};
+    use crate::player::ground::Collision;
 
     /// The name of a model that only [`Pack`] has, and that is broken.
     const BROKEN: &str = "test:model/creature/broken";
@@ -656,6 +674,40 @@ mod tests {
         assert!(corner(1.0, 0.0).abs() < 1.0e-4, "its side is on the ground");
         assert!(corner(1.0, 1.0).abs() < 1.0e-4, "from its feet to its back");
         assert!(corner(-1.0, 1.0) > 0.5, "the other side is up");
+    }
+
+    #[test]
+    fn a_climbing_murkling_is_seen_upright_against_the_wall_in_its_hit_box() {
+        // specification/MOBS.md, Climbing: the player can see that it climbs;
+        // game-mechanics/CREATURES.md, Creatures: hit boxes: the box takes in the
+        // body as it is seen.
+        let mut body = CreatureBody::at(MURKLING.grown, Vec3::new(4.5, 70.0, 0.5), 0.7);
+        for _ in 0..20 {
+            let steering = Steering {
+                climb: Some(Climb {
+                    rise: 0.1,
+                    wall: Vec2::X,
+                }),
+                ..default()
+            };
+            body.tick(steering, false, false, |_| Collision::Passable);
+        }
+        let place = drawn_place(&body, 1.0);
+        let head = place.transform_point(Vec3::new(0.0, 0.4, -0.9));
+        let tail = place.transform_point(Vec3::new(0.0, 0.4, 0.9));
+        assert!(head.y - tail.y > 1.7, "{head} above {tail}");
+        let belly = place.transform_point(Vec3::ZERO);
+        let back = place.transform_point(Vec3::Y * 0.8);
+        assert!(
+            belly.x - back.x > 0.7,
+            "its belly is to the wall: {belly} {back}"
+        );
+        let around = body.hit_box().around();
+        let (low, high) = (around.min - 1.0e-3, around.max + 1.0e-3);
+        for corner in [Vec3::new(-0.4, 0.0, -0.9), Vec3::new(0.4, 0.8, 0.9)] {
+            let seen = place.transform_point(corner);
+            assert!(seen.cmpge(low).all() && seen.cmple(high).all(), "{seen}");
+        }
     }
 
     #[test]

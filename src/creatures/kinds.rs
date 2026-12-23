@@ -48,11 +48,18 @@ pub struct Hunter {
     pub speed: f32,
     /// Its greatest view distance, in blocks.
     pub sees: f32,
+    /// How fast it climbs walls, in blocks per second; `None` for a kind that
+    /// does not.
+    pub climbs: Option<f32>,
 }
 
 /// One that hunts at `speed`. Every hostile kind sees equally far.
 const fn hunter(speed: f32) -> Option<Hunter> {
-    Some(Hunter { speed, sees: 16.0 })
+    Some(Hunter {
+        speed,
+        sees: 16.0,
+        climbs: None,
+    })
 }
 
 /// How a kind strikes up close (`game-mechanics/CREATURES.md`, Hostile
@@ -365,7 +372,11 @@ pub const GLOOMER: CreatureKind = CreatureKind {
 /// (`specification/MOBS.md`, Hostile creatures), so only its width stands in
 /// the way of blocks.
 pub const MURKLING: CreatureKind = CreatureKind {
-    hunts: hunter(6.0),
+    hunts: Some(Hunter {
+        speed: 6.0,
+        sees: 16.0,
+        climbs: Some(2.5),
+    }),
     strikes: Some(Strike {
         damages: [0.0, 2.0, 3.0, 4.0],
         every: 20,

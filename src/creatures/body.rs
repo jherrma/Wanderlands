@@ -19,6 +19,11 @@ use crate::tick::TICKS_PER_SECOND;
 /// How creatures move: a one-block step).
 pub const HIGHEST_STEP: f32 = 1.0;
 
+/// How much of the way between level and upright a creature raises or lowers
+/// itself in a tick as it gets onto a wall or off it. No spec says how fast: it is
+/// part of the look.
+const RAISED_PER_TICK: f32 = 0.25;
+
 /// An upright box square to the axes of the world, from its lowest corner to
 /// its highest: the room something takes among the blocks.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -148,12 +153,28 @@ pub struct Steering {
     pub towards: Vec2,
     /// How fast, in blocks per second.
     pub speed: f32,
+    /// Set while it climbs: then nothing but this and blocks holds it.
+    pub climb: Option<Climb>,
+}
+
+/// One tick of climbing a wall (`specification/MOBS.md`, Climbing).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Climb {
+    /// How far up it goes in this tick, in blocks; down where it is negative,
+    /// and 0 as it gets over the top.
+    pub rise: f32,
+    /// The direction of the wall across the ground, which it faces.
+    pub wall: Vec2,
 }
 
 impl Steering {
     /// Walking towards `towards` at `speed` blocks per second.
     pub fn walk(towards: Vec2, speed: f32) -> Self {
-        Self { towards, speed }
+        Self {
+            towards,
+            speed,
+            climb: None,
+        }
     }
 
     /// The direction and the distance of the walk of one tick, or `None` for a
@@ -220,6 +241,11 @@ pub struct CreatureBody {
     pub yaw_before: f32,
     /// Whether it stood on a block at the end of the last tick's fall.
     pub on_ground: bool,
+    /// Whether it climbed in the last tick, or got over the top of a wall.
+    pub climbing: bool,
+    /// How far it is raised against a wall, before the last tick and now: 0
+    /// level, 1 upright.
+    pub raised: (f32, f32),
     /// Its sizes.
     pub form: Form,
 }
@@ -234,6 +260,8 @@ impl CreatureBody {
             yaw,
             yaw_before: yaw,
             on_ground: false,
+            climbing: false,
+            raised: (0.0, 0.0),
             form,
         }
     }
@@ -247,14 +275,34 @@ impl CreatureBody {
         }
     }
 
-    /// The box in which the crosshair points at it and a blow hits it.
+    /// The box in which the crosshair points at it and a blow hits it. It takes
+    /// in the body as it is seen, so that of one that is upright against a wall
+    /// is as high as the creature is long.
     pub fn hit_box(&self) -> HitBox {
         let hit = self.form.hit;
+        let (length, height) = if self.raised.1 > 0.5 {
+            (hit.height, hit.length)
+        } else {
+            (hit.length, hit.height)
+        };
         HitBox {
             feet: self.feet,
             turn: ops::sin_cos(self.yaw),
-            half: Vec2::new(hit.width, hit.length) / 2.0,
-            height: hit.height,
+            half: Vec2::new(hit.width, length) / 2.0,
+            height,
+        }
+    }
+
+    /// One tick of climbing as `steering` says: it goes up or down, then across,
+    /// as far as blocks let it, and faces the wall.
+    fn climb(&mut self, climb: Climb, steering: Steering, collision: impl Fn(IVec3) -> Collision) {
+        self.vertical_speed = 0.0;
+        self.on_ground = false;
+        self.yaw = yaw_along(climb.wall);
+        let (width, height) = (self.form.width, self.form.height);
+        (self.feet, _) = move_up(self.feet, width, height, climb.rise, &collision);
+        if let Some((towards, distance)) = steering.of_one_tick() {
+            self.walk(towards * distance, collision);
         }
     }
 
@@ -267,8 +315,8 @@ impl CreatureBody {
     ///
     /// In `water` it sinks as slowly as a player who does nothing, and a
     /// creature that `swims` stays at its level; out of the water a creature
-    /// that swims does not walk. Gives whether it landed on a block or stood
-    /// on one.
+    /// that swims does not walk. One that climbs is held by the wall instead.
+    /// Gives whether it landed on a block or stood on one.
     pub fn tick(
         &mut self,
         steering: Steering,
@@ -278,6 +326,18 @@ impl CreatureBody {
     ) -> bool {
         self.before = self.feet;
         self.yaw_before = self.yaw;
+        self.climbing = steering.climb.is_some();
+        let upright = steering.climb.is_some_and(|climb| climb.rise != 0.0);
+        let by = if upright {
+            RAISED_PER_TICK
+        } else {
+            -RAISED_PER_TICK
+        };
+        self.raised = (self.raised.1, (self.raised.1 + by).clamp(0.0, 1.0));
+        if let Some(climb) = steering.climb {
+            self.climb(climb, steering, collision);
+            return false;
+        }
         self.vertical_speed = if !in_water {
             (self.vertical_speed - GRAVITY).max(-FASTEST_FALL)
         } else if swims {

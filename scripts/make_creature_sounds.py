@@ -35,6 +35,9 @@ Striking, the gloomer heaves a rough growl up while its arms swing through the
 air, the murkling hisses once, faster and faster, into the snap of its jaws, and
 the wolf snarls low between its teeth and snaps them shut.
 
+While it hunts, the murkling chitters: a quick run of sharp, dry clicks, each with a
+short thin squeak in it, that hurries and rises.
+
 The archer's shot is its bow, not its voice: the string snaps and hums low for a
 moment as the arrow hisses away.
 
@@ -68,6 +71,7 @@ EVENTS = {"call": (3, (0.3, 1.2)), "hurt": (2, (0.2, 0.5)), "death": (1, (0.4, 1
 STRIKE = (2, (0.2, 0.4))
 LAUGH = (2, (1.4, 1.5))
 SHOOT = (2, (0.15, 0.3))
+CHITTER = (3, (0.2, 0.5))
 
 
 def curve(n, points):
@@ -348,6 +352,21 @@ def murkling_strike(rng):
     return out
 
 
+def murkling_chitter(rng):
+    out = np.zeros(samples(0.5))
+    at, step, pitch = 0.0, rng.uniform(0.042, 0.05), rng.uniform(1900, 2200)
+    end = rng.uniform(0.32, 0.42)
+    while at < end:
+        m = samples(0.026)
+        squeak = b.norm(voice(rng, pitch * curve(m, [(0, 1.3), (1, 0.85)]), 0.04, 0.3, 1.0)) * curve(m, [(0, 0), (0.15, 1), (1, 0)])
+        click = b.ring(m, rng, [rng.uniform(2400, 3000), rng.uniform(4200, 5400)], [0.003, 0.002], [1.0, 0.8])
+        put(out, (click + 0.45 * squeak) * rng.uniform(0.7, 1), at)
+        at += step
+        step *= 0.96
+        pitch *= 1.02
+    return out
+
+
 def archer_shoot(rng):
     m = samples(rng.uniform(0.24, 0.28))
     t = b.seconds(m)
@@ -398,6 +417,8 @@ def take(kind, event, rng):
     """One take of the sound of the kind for the event."""
     if event == "strike":
         return STRIKES[kind](rng)
+    if event == "chitter":
+        return murkling_chitter(rng)
     if event == "shoot":
         return archer_shoot(rng)
     if event == "laugh":
@@ -420,7 +441,7 @@ def main(names):
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         for kind in names or KINDS:
-            events = EVENTS | ({"strike": STRIKE} if kind in STRIKES else {}) | ({"laugh": LAUGH} if kind == "cackler" else {}) | ({"shoot": SHOOT} if kind == "archer" else {})
+            events = EVENTS | ({"strike": STRIKE} if kind in STRIKES else {}) | ({"laugh": LAUGH} if kind == "cackler" else {}) | ({"shoot": SHOOT} if kind == "archer" else {}) | ({"chitter": CHITTER} if kind == "murkling" else {})
             for event, (variants, length) in events.items():
                 for i in range(1, variants + 1):
                     name = f"{kind}_{event}_{i}"

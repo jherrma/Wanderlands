@@ -1,7 +1,7 @@
 //! When creatures are heard (`specification/SOUND.md`, Steps and Creatures;
 //! `game-mechanics/SOUND.md`): the sound of its own that each kind makes now
-//! and then, and the steps and landings of creatures on the blocks they walk
-//! on. The sounds of being hurt and of dying are written by
+//! and then, the murkling's chitter as it hunts, and the steps and landings of
+//! creatures on the blocks they walk on. The sounds of being hurt and of dying are written by
 //! [`crate::creatures::health`], those of striking by
 //! [`crate::creatures::strikes`], and the cackler's laugh by
 //! [`crate::creatures::cackling`].
@@ -18,7 +18,8 @@ use crate::creatures::body::CreatureBody;
 use crate::creatures::draws::CreatureDraws;
 use crate::creatures::ground::CreatureWorld;
 use crate::creatures::health::Living;
-use crate::creatures::kinds::{ARCHER, CACKLER, KINDS, kind};
+use crate::creatures::hunting::Hunt;
+use crate::creatures::kinds::{ARCHER, CACKLER, KINDS, MURKLING, kind};
 use crate::creatures::{Asleep, Creature, move_bodies};
 use crate::tick::TICKS_PER_SECOND;
 
@@ -29,6 +30,9 @@ use crate::tick::TICKS_PER_SECOND;
 const CALL_EVERY: f64 = 8.0;
 /// The same of a sitting owl: a chance of 1 in 16 in each second.
 const OWL_CALLS_EVERY: f64 = 16.0;
+/// How often a murkling that hunts chitters, on average, in seconds
+/// (`game-mechanics/SOUND.md`, Reach and timing).
+const CHITTER_EVERY: f64 = 1.5;
 
 /// What a creature does that makes a sound of its kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -45,24 +49,27 @@ pub enum CreatureEvent {
     Laugh,
     /// The archer shoots an arrow.
     Shoot,
+    /// The murkling chitters while it hunts.
+    Chitter,
 }
 
 impl CreatureEvent {
     /// Every event that makes a creature sound.
-    pub const ALL: [CreatureEvent; 6] = [
+    pub const ALL: [CreatureEvent; 7] = [
         CreatureEvent::Call,
         CreatureEvent::Hurt,
         CreatureEvent::Death,
         CreatureEvent::Strike,
         CreatureEvent::Laugh,
         CreatureEvent::Shoot,
+        CreatureEvent::Chitter,
     ];
 
     /// How many variants each kind has of it (`game-mechanics/SOUND.md`,
     /// Loudness and length).
     pub fn variants(self) -> u32 {
         match self {
-            CreatureEvent::Call => 3,
+            CreatureEvent::Call | CreatureEvent::Chitter => 3,
             CreatureEvent::Death => 1,
             _ => 2,
         }
@@ -75,7 +82,7 @@ impl CreatureEvent {
         match self {
             CreatureEvent::Call if is_owl(kind) => -10.0,
             CreatureEvent::Call if is_bird(kind) => -12.0,
-            CreatureEvent::Call => -8.0,
+            CreatureEvent::Call | CreatureEvent::Chitter => -8.0,
             CreatureEvent::Strike | CreatureEvent::Shoot => -6.0,
             CreatureEvent::Hurt | CreatureEvent::Death | CreatureEvent::Laugh => -4.0,
         }
@@ -91,6 +98,7 @@ impl CreatureEvent {
             CreatureEvent::Strike => "strike",
             CreatureEvent::Laugh => "laugh",
             CreatureEvent::Shoot => "shoot",
+            CreatureEvent::Chitter => "chitter",
         };
         let kind = kind.rsplit(':').next().unwrap_or(kind);
         format!("wanderlands:sound/creature/{kind}_{event}_{variant}")
@@ -126,6 +134,7 @@ impl CreatureSound {
                 CreatureEvent::Strike => kind.strikes.is_some(),
                 CreatureEvent::Laugh => kind.id == CACKLER.id,
                 CreatureEvent::Shoot => kind.id == ARCHER.id,
+                CreatureEvent::Chitter => kind.id == MURKLING.id,
                 _ => true,
             };
             let events = CreatureEvent::ALL.into_iter().filter(makes);
@@ -150,7 +159,7 @@ impl<W: CreatureWorld> Plugin for CreatureSoundsPlugin<W> {
             .add_message::<CreatureSound>()
             .add_systems(
                 FixedUpdate,
-                (give_footing, steps_and_landings::<W>, calls)
+                (give_footing, steps_and_landings::<W>, calls, chitters)
                     .chain()
                     .after(move_bodies::<W>)
                     .run_if(playing)
@@ -191,6 +200,29 @@ fn calls(
     }
 }
 
+/// Every murkling that hunts chitters at random besides, on average once every
+/// [`CHITTER_EVERY`] seconds.
+fn chitters(
+    draws: Option<ResMut<CreatureDraws>>,
+    hunters: Query<(&Creature, &CreatureBody), (Living, With<Hunt>)>,
+    mut sounds: MessageWriter<CreatureSound>,
+) {
+    let Some(mut draws) = draws else { return };
+    for (creature, body) in &hunters {
+        if creature.kind == MURKLING.id
+            && draws
+                .calls
+                .one_in((CHITTER_EVERY * TICKS_PER_SECOND) as u32)
+        {
+            sounds.write(CreatureSound {
+                kind: creature.kind,
+                event: CreatureEvent::Chitter,
+                at: body.feet + Vec3::Y * body.form.height,
+            });
+        }
+    }
+}
+
 /// Gives every creature a footing to count its steps with.
 fn give_footing(
     mut commands: Commands,
@@ -212,7 +244,7 @@ fn steps_and_landings<W: CreatureWorld>(
         if kind(creature.kind).is_some_and(|kind| kind.swims) {
             continue;
         }
-        let Some(event) = footing.tick(body.feet, body.on_ground, false) else {
+        let Some(event) = footing.tick(body.feet, body.on_ground, body.climbing) else {
             continue;
         };
         if let Some(material) = material_under(&*world, body.feet, body.form.width) {
@@ -231,9 +263,14 @@ mod tests {
     use super::super::play::{BlockEvent, Sound, SoundBank};
     use super::*;
     use crate::assets::lookup::AssetLookup;
+    use crate::blocks::kinds::stone::STONE_ID;
     use crate::creatures::body::Steering;
-    use crate::creatures::kinds::{COW, FISH, OWL};
+    use crate::creatures::kinds::{COW, FISH, GLOOMER, OWL};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
+    use crate::difficulty::Difficulty;
+    use crate::modes::GameMode;
+    use crate::player::movement::Body;
+    use crate::save::OpenWorld;
     use crate::worldgen::WorldSeed;
 
     #[test]
@@ -241,7 +278,7 @@ mod tests {
         // specification/SOUND.md, Creatures; game-mechanics/SOUND.md, Loudness
         // and length: now and then 0.3 to 1.2 s, hurt 0.2 to 0.5 s, death
         // 0.4 to 1 s, strike 0.2 to 0.4 s, an
-        // arrow shot 0.15 to 0.3 s, and the laugh as long as the 1.5 s
+        // arrow shot 0.15 to 0.3 s, a chitter 0.2 to 0.5 s, and the laugh as long as the 1.5 s
         // of game-mechanics/CREATURES.md, The cackler's blast.
         let mut sources = Assets::default();
         let bank = SoundBank::load(&AssetLookup::default(), &mut sources);
@@ -256,6 +293,7 @@ mod tests {
                 CreatureEvent::Strike => (0.2, 0.4),
                 CreatureEvent::Laugh => (1.4, 1.5),
                 CreatureEvent::Shoot => (0.15, 0.3),
+                CreatureEvent::Chitter => (0.2, 0.5),
             };
             for variant in 1..=event.variants() {
                 let name = event.name(kind, variant);
@@ -320,6 +358,45 @@ mod tests {
         }
         assert!((8..=36).contains(&calls.len()), "{} calls", calls.len());
         assert!(calls.iter().all(|call| call.kind == COW.id));
+    }
+
+    #[test]
+    fn a_murkling_chitters_while_it_hunts_and_no_other_creature_does() {
+        // game-mechanics/SOUND.md, Reach and timing: on average once every 1.5
+        // seconds, so about 40 times in a minute. Nothing hunts a player in
+        // creative mode.
+        for (kind, mode, times) in [
+            (&MURKLING, GameMode::Survival, 20..=65),
+            (&MURKLING, GameMode::Creative, 0..=0),
+            (&GLOOMER, GameMode::Survival, 0..=0),
+        ] {
+            let mut app = app();
+            app.insert_resource(CreatureDraws::of(WorldSeed::chosen(7)));
+            app.insert_resource(mode);
+            // Too small for others to appear, and with a roof, under which it
+            // does not fade in the daylight.
+            let mut meadow = app.world_mut().resource_mut::<Meadow>();
+            meadow.loaded = 16;
+            for (x, z) in (-15..=15).flat_map(|x| (-15..=15).map(move |z| (x, z))) {
+                meadow.put(IVec3::new(x, 75, z), STONE_ID);
+            }
+            app.world_mut().resource_mut::<OpenWorld>().difficulty = Difficulty::Easy;
+            let start = Vec3::new(0.5, 65.0, 0.5);
+            app.world_mut()
+                .spawn(Body::at(start + Vec3::NEG_Z * 4.0, 0.0));
+            let creature = put(&mut app, kind, start);
+            let sounds = heard::<CreatureSound>(&mut app, 1_200);
+            assert!(app.world().get::<Creature>(creature).is_some(), "it stays");
+            let chitters = sounds
+                .iter()
+                .filter(|it| it.event == CreatureEvent::Chitter);
+            let chitters = chitters.count();
+            assert!(
+                times.contains(&chitters),
+                "{} {mode:?}: {chitters}",
+                kind.id
+            );
+        }
     }
 
     #[test]
