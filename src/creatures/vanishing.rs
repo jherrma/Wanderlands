@@ -10,6 +10,7 @@ use super::appearing::{AROUND, difficulty_of};
 use super::body::{CreatureBody, squares_in};
 use super::draws::CreatureDraws;
 use super::ground::CreatureWorld;
+use super::health::Dying;
 use super::places::{DARK_ENOUGH, is_in_the_open};
 use super::{Asleep, Creature, is_hostile};
 use crate::day_night::PlayTime;
@@ -85,14 +86,15 @@ type Vanishing<'a> = (
     Has<Asleep>,
 );
 
-/// One tick of vanishing far away, left alone and in daylight.
+/// One tick of vanishing far away, left alone and in daylight. A creature that
+/// is dying does not vanish: its death gives drops.
 pub(super) fn vanish<W: CreatureWorld>(
     mut commands: Commands,
     world: Res<W>,
     time: Option<Res<PlayTime>>,
     draws: Option<ResMut<CreatureDraws>>,
     players: Query<&Body>,
-    mut creatures: Query<Vanishing>,
+    mut creatures: Query<Vanishing, Without<Dying>>,
 ) {
     let Some(mut draws) = draws else { return };
     let draws = &mut draws.vanishing;

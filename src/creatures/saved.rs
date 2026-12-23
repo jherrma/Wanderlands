@@ -1,7 +1,7 @@
 //! Creatures are saved with the world and come back with it
 //! (`specification/MOBS.md`, Rules): each with its kind, its place, the way it
 //! faces, its health and whether it is young. Everything else about it starts
-//! anew: a fall, its short protection after damage, how long it was left alone
+//! anew: a fall, its air, its short protection after damage, how long it was left alone
 //! and how far it has faded.
 //!
 //! Not here yet, because creatures do not have it yet: how far a young one has
@@ -14,6 +14,7 @@ use bevy::prelude::*;
 
 use super::appearing::Appearing;
 use super::body::CreatureBody;
+use super::health::Vitals;
 use super::kinds::kind;
 use super::{Creature, creature};
 use crate::combat::damage::Health;
@@ -71,9 +72,10 @@ pub(super) fn bring_back(
         // Its health is at most that of its kind, and one of a kind that has no
         // young is grown.
         let young = saved.young && kind.young.is_some();
+        let health = saved.health.min(kind.health);
         commands
             .spawn(creature(kind, young, saved.feet, saved.yaw))
-            .insert(Health::of(saved.health.min(kind.health)));
+            .insert((Health::of(health), Vitals::hurt_before(kind, health)));
         false
     });
 }
@@ -185,6 +187,21 @@ mod tests {
             let case = format!("{x} blocks away at {time} on {difficulty:?}");
             assert_eq!(there(&mut app, x), stays, "{case}");
         }
+    }
+
+    #[test]
+    fn a_hurt_creature_comes_back_hurt_and_does_not_cry_out_again() {
+        // specification/MOBS.md, Rules: it keeps its health. The load is no
+        // new hurt (Health and death: it shows one when it is hurt).
+        let feet = Vec3::new(0.5, 65.0, 0.5);
+        let mut app = opened(Meadow::default(), a_saved(&COW, feet, 4.0));
+        app.update();
+        let mut cows = app.world_mut().query::<(&CreatureBody, &Health, &Vitals)>();
+        let cows: Vec<_> = (cows.iter(app.world()))
+            .filter(|(body, ..)| body.feet == feet)
+            .map(|(_, health, vitals)| (health.points, vitals.is_hurt()))
+            .collect();
+        assert_eq!(cows, [(4.0, false)]);
     }
 
     #[test]

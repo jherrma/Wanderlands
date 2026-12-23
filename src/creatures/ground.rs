@@ -4,12 +4,13 @@
 use bevy::prelude::*;
 
 use crate::blocks::access::BlockAccess;
+use crate::inventory::drops::ItemWorld;
 use crate::light::place::PlaceLight;
 use crate::player::ground::Ground;
 use crate::worldgen::{Tuning, WorldSeed};
 
-/// The world creatures live in.
-pub trait CreatureWorld: Ground + BlockAccess {
+/// The world creatures live in, and leave their drops in.
+pub trait CreatureWorld: Ground + BlockAccess + ItemWorld {
     /// Whether the chunk that holds the column of `pos` is made now. Nothing
     /// is known of the blocks of any other.
     fn is_loaded(&self, pos: IVec3) -> bool;

@@ -7,7 +7,9 @@
 //! a short time ([`PROTECTION_TICKS`]); only poisoning hurts all the same, and
 //! starts no such time. The push back of a hit is in [`super::push_back`].
 //!
-//! Not here yet: how a hit looks and sounds (issue #238).
+//! How a creature shows a hurt and dies is in [`crate::creatures::health`].
+//!
+//! Not here yet: how the player shows a hurt.
 //! Difficulty changes only hostile and starving damage; the game has no
 //! hostile source yet, and how starving follows the difficulty is in
 //! [`crate::player::hunger`].
@@ -48,7 +50,7 @@ pub enum Source {
     /// (`specification/TOOLS-AND-WEAPONS.md`, Sources of damage;
     /// `specification/FOOD-AND-HUNGER.md`, When hunger is low or empty).
     Starving,
-    /// Running out of air under water, for the player (`specification/
+    /// Running out of air under water (`specification/
     /// TOOLS-AND-WEAPONS.md`, Sources of damage; `specification/FLUIDS.md`,
     /// Air under water).
     Drowning,
