@@ -57,9 +57,14 @@ const FULL_SUN_FROM: f32 = 0.3;
 /// vector: from the east (positive x) at sunrise, highest at noon, to the
 /// west at sunset, and below the horizon by night.
 pub fn towards_sun(tick: u32) -> Vec3 {
-    let day = DAY_LENGTH_TICKS;
-    let since_sunrise = (tick % day + day - SUNRISE_TICK % day) % day;
-    let angle = since_sunrise as f32 / day as f32 * TAU;
+    towards_sun_between(tick % DAY_LENGTH_TICKS, 0.0)
+}
+
+/// The direction towards the sun when the part `on` of the tick after the
+/// tick of the day `tick` has passed.
+fn towards_sun_between(tick: u32, on: f32) -> Vec3 {
+    let since_sunrise = (tick as f32 - SUNRISE_TICK as f32) + on;
+    let angle = since_sunrise / DAY_LENGTH_TICKS as f32 * TAU;
     let (height, east) = (ops::sin(angle), ops::cos(angle));
     Vec3::new(east, height, SOUTH_LEAN).normalize()
 }
@@ -82,8 +87,14 @@ fn open_share(tick: u32) -> f32 {
 /// towards where it comes from, always above the horizon (the sun by day,
 /// the moon by night), and its strength in lux.
 pub fn sky_light(tick: u32) -> (Vec3, f32) {
-    let sun = towards_sun(tick);
-    let full = (sun.y / FULL_SUN_FROM).clamp(0.0, 1.0);
+    sky_light_between(tick % DAY_LENGTH_TICKS, 0.0)
+}
+
+/// [`sky_light`] when the part `on` of the tick after `tick` has passed. The
+/// strength is that of the tick.
+fn sky_light_between(tick: u32, on: f32) -> (Vec3, f32) {
+    let sun = towards_sun_between(tick, on);
+    let full = (towards_sun(tick).y / FULL_SUN_FROM).clamp(0.0, 1.0);
     let strength = MOONLIGHT + (NOON_SUNLIGHT - MOONLIGHT) * full;
     if sun.y > 0.0 {
         (sun, strength)
@@ -131,6 +142,22 @@ fn colour_around(tick: u32) -> Color {
     Color::WHITE.with_alpha(open_share(tick))
 }
 
+/// How far the light of the world is rolled about its own direction, in
+/// radians. Nothing in the world lies along the rows of the shadow maps
+/// then, so the straight edge of a block's shadow moves on texel by texel
+/// and not all of it at once. Any angle does that is not near a quarter turn
+/// or half of one.
+const ROLL: f32 = 0.45;
+
+/// The light of the world shining from the direction `towards`. The sun and
+/// the moon go round the axis from north to south, and the light keeps to
+/// that axis: it hardly rolls as they go on, so the shadow maps hardly turn.
+pub(super) fn shining_from(towards: Vec3) -> Transform {
+    let mut light = Transform::default().looking_to(-towards, Vec3::Z);
+    light.rotate_local_z(ROLL);
+    light
+}
+
 /// The light of the world, while the player is in it.
 #[derive(Component)]
 pub struct WorldLight;
@@ -161,19 +188,30 @@ pub(super) fn spawn_world_light(
         },
         cascades,
         applied,
-        Transform::default().looking_to(-towards, Vec3::Y),
+        shining_from(towards),
     ));
 }
 
 /// Keeps the light of the world at the time of day of play. Its shadows
-/// follow the settings in `super::graphics`.
+/// follow the settings in `super::graphics`. The light moves on with every
+/// picture and not only with every tick, between the last two ticks as the
+/// camera does, so that the long shadows of a low sun glide.
 pub(super) fn follow_the_sun(
     time: Option<Res<PlayTime>>,
+    ticks: Option<Res<Time<Fixed>>>,
     mut lights: Query<(&mut DirectionalLight, &mut Transform), With<WorldLight>>,
     around: Option<ResMut<GlobalAmbientLight>>,
 ) {
-    let tick = time.map_or(0, |time| time.time_of_day());
-    let (towards, strength) = sky_light(tick);
+    let tick = time.as_ref().map_or(0, |time| time.time_of_day());
+    // Before the first tick there is none to come from.
+    let (last, on) = match (&time, ticks) {
+        (Some(time), Some(ticks)) if time.ticks > 0 => (
+            (tick + DAY_LENGTH_TICKS - 1) % DAY_LENGTH_TICKS,
+            ticks.overstep_fraction(),
+        ),
+        _ => (tick, 0.0),
+    };
+    let (towards, strength) = sky_light_between(last, on);
     if let Some(mut around) = around {
         let (brightness, color) = (light_around(tick), colour_around(tick));
         if around.brightness != brightness || around.color != color {
@@ -181,7 +219,7 @@ pub(super) fn follow_the_sun(
             around.color = color;
         }
     }
-    let wanted = Transform::default().looking_to(-towards, Vec3::Y);
+    let wanted = shining_from(towards);
     for (mut light, mut transform) in &mut lights {
         if light.illuminance != strength {
             light.illuminance = strength;
@@ -414,5 +452,25 @@ mod tests {
             let drawn = app.world().resource::<Settings>().drawn_shadows();
             assert_eq!(light(&mut app).1, drawn != Quality::Off, "{shadows:?}");
         }
+    }
+
+    #[test]
+    fn the_light_moves_on_between_two_ticks() {
+        // specification/WORLD.md, Day and night: the shadows glide.
+        let mut app = lit_app(3_000, Settings::default());
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            crate::tick::TICK / 4,
+        ));
+        app.world_mut().resource_mut::<PlayTime>().ticks = 1;
+        app.update();
+        let before = light(&mut app).0;
+        app.update();
+        let after = light(&mut app).0;
+        let tick = towards_sun(3_000).distance(towards_sun(3_001));
+        let moved = before.distance(after);
+        assert!(
+            moved > 0.0 && moved < tick,
+            "{moved} of the {tick} of a tick"
+        );
     }
 }

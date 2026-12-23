@@ -185,7 +185,7 @@ Counts and times that are not powers of two are starting values chosen for play.
 
 ## Creatures: sizes
 
-Width and height of each creature and of the player, in blocks; one block is one metre ([Blocks: shapes](BLOCKS.md)). The width is the same in both directions across the ground, except for the murkling, which is 1.8 long from head to tail. Not powers of two, because they follow the reference game one to one.
+Width and height of each creature and of the player as they move and stand, in blocks: the room each takes and what blocks its way. one block is one metre ([Blocks: shapes](BLOCKS.md)). The width is the same in both directions across the ground, except for the murkling, which is 1.8 long from head to tail. Not powers of two, because they follow the reference game one to one.
 
 | Creature | Width | Height | Young: width | Young: height | Status |
 |---|---|---|---|---|---|
@@ -198,6 +198,7 @@ Width and height of each creature and of the player, in blocks; one block is one
 | Gloomer | 0.6 | 1.8 | none | none | operator; the player's size |
 | Murkling | 0.8 | 0.8 | none | none | operator; it is also 1.8 long |
 | Cackler | 0.6 | 1.8 | none | none | operator; the player's size |
+| Horse | 0.64 | 1.9 | 0.31 | 1.0 | operator |
 | Fish | 0.5 | 0.3 | 0.25 | 0.15 | open, starting value |
 
 The player:
@@ -207,6 +208,24 @@ The player:
 | Standing | 0.6 | 1.8 | reference |
 | Ducking | 0.6 | 1.5 | reference |
 | Swimming | 0.6 | 0.6 | reference |
+
+## Creatures: hit boxes
+
+The space in which the crosshair points at a creature and a blow or an arrow hits it, in blocks. It takes in the body as it is seen and turns with the creature. It does not change where a creature can go. Status: operator.
+
+| Creature | Width | Length | Height | Young: width | Young: length | Young: height |
+|---|---|---|---|---|---|---|
+| Cow | 0.9 | 1.65 | 1.4 | 0.51 | 0.83 | 0.7 |
+| Pig | 0.77 | 1.48 | 0.9 | 0.39 | 0.71 | 0.45 |
+| Sheep | 0.87 | 1.61 | 1.3 | 0.52 | 0.72 | 0.65 |
+| Chicken | 0.4 | 0.7 | 0.7 | 0.33 | 0.47 | 0.4 |
+| Horse | 0.64 | 2.21 | 1.9 | 0.31 | 1.0 | 1.0 |
+| Fish | 0.3 | 0.5 | 0.3 | 0.15 | 0.28 | 0.15 |
+| Wolf | 0.55 | 1.79 | 0.85 | none | none | none |
+| Gloomer | 0.93 | 1.21 | 1.8 | none | none | none |
+| Murkling | 0.8 | 1.8 | 0.8 | none | none | none |
+| Archer | 0.81 | 0.93 | 1.8 | none | none | none |
+| Cackler | 0.78 | 0.72 | 1.8 | none | none | none |
 
 ## Horses and boats
 

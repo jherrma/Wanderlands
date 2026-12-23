@@ -130,7 +130,7 @@ import bevy_pbr::render::{
     pbr_functions::{alpha_discard, main_pass_post_lighting_processing},
     mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT,
     mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT,
-    shadows::fetch_directional_shadow,
+    shadows::sample_directional_cascade,
 };
 "#;
 
@@ -138,6 +138,40 @@ import bevy_pbr::render::{
 /// lighting: the texture, the face shading of the corners, the cut-out gaps
 /// and the fog are the engine's.
 const BLOCK_LIGHT_SOURCE: &str = r#"
+// How many texels at each side of a shadow map lie beyond its band
+// (`super::steady_shadows`).
+const RIM_TEXELS: f32 = {RIM_TEXELS};
+
+// How much of the light `i` reaches the face: 1 in the open, 0 in shadow.
+//
+// Each band of the shadows is everything up to a distance from the eye
+// (`super::steady_shadows`), so the band is picked by distance too: what
+// shadow a place has does not depend on where the player looks. The outer
+// fifth of a band fades into the next one, and that of the last band into
+// the open, so no edge between them sweeps over the land.
+fn shadow_at(i: u32, input: PbrInput) -> f32 {
+    let light = &view_bindings::lights.directional_lights[i];
+    let texels = f32(textureDimensions(view_bindings::directional_shadow_textures).x) - 2.0 * RIM_TEXELS;
+    let apart = distance(input.world_position.xyz, view_bindings::view.world_position);
+    for (var band: u32 = 0u; band < (*light).num_cascades; band = band + 1u) {
+        let reach = 0.5 * texels * (*light).cascades[band].texel_size;
+        if (apart >= reach) {
+            continue;
+        }
+        let shadow = sample_directional_cascade(i, band, input.world_position, input.world_normal, input.frag_coord.xy);
+        let fade = (apart / reach - 0.8) / 0.2;
+        if (fade <= 0.0) {
+            return shadow;
+        }
+        var beyond = 1.0;
+        if (band + 1u < (*light).num_cascades) {
+            beyond = sample_directional_cascade(i, band + 1u, input.world_position, input.world_normal, input.frag_coord.xy);
+        }
+        return mix(shadow, beyond, fade);
+    }
+    return 1.0;
+}
+
 // The sun or the moon, the light of the sky around, and shadows: the
 // lights the world has. No lamps, so no look-up of the lamps near a pixel.
 //
@@ -156,21 +190,13 @@ fn block_light(input: PbrInput) -> vec4<f32> {
     lighting.layers[0].N = N;
     lighting.layers[0].roughness = perceptualRoughnessToRoughness(input.material.perceptual_roughness);
 
-    let view_z = dot(vec4<f32>(
-        view_bindings::view.view_from_world[0].z,
-        view_bindings::view.view_from_world[1].z,
-        view_bindings::view.view_from_world[2].z,
-        view_bindings::view.view_from_world[3].z
-    ), input.world_position);
-
     var direct = vec3<f32>(0.0);
     for (var i: u32 = 0u; i < view_bindings::lights.n_directional_lights; i = i + 1u) {
         let light = &view_bindings::lights.directional_lights[i];
         var shadow = 1.0;
         if ((input.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u
                 && ((*light).flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u) {
-            shadow = fetch_directional_shadow(i, input.world_position, input.world_normal, view_z, input.frag_coord.xy)
-                * input.directional_shadow_factor;
+            shadow = shadow_at(i, input) * input.directional_shadow_factor;
         }
         // Seen head on: the eye along the face's own direction.
         var derived = derive_lighting_input(N, N, (*light).direction_to_light.xyz);
@@ -246,8 +272,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 "#;
 
 /// A lighting step out of what it `imports` and its `own` code, with the light
-/// that reaches a face, the numbers of full daylight and the brightest light
-/// level put in.
+/// that reaches a face, the numbers of full daylight, the brightest light
+/// level and the rim of the shadow maps put in.
 fn lighting_step(imports: &str, own: &str) -> String {
     [imports, LIGHT_REACHING_SOURCE, own]
         .concat()
@@ -262,6 +288,10 @@ fn lighting_step(imports: &str, own: &str) -> String {
         .replace(
             "{BRIGHTEST}",
             &format!("{:?}", f32::from(crate::light::BRIGHTEST)),
+        )
+        .replace(
+            "{RIM_TEXELS}",
+            &format!("{:?}", super::steady_shadows::RIM_TEXELS as f32),
         )
 }
 

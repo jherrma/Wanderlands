@@ -43,6 +43,7 @@ use crate::blocks::kinds::furnace::{Furnace, FurnaceSlots};
 use crate::blocks::soil_water::{DISTANCES, SoilWait};
 use crate::blocks::state::{BlockStates, MAX_STATES, NO_STATES, is_valid_state_part};
 use crate::ids::{current_block_id, is_earlier_form_id, is_valid_id};
+use crate::inventory::spread;
 use crate::items::stack::ItemStack;
 use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
 
@@ -1154,11 +1155,13 @@ fn read_extras(input: &mut Bytes) -> Option<ReadExtras> {
         .map(|c| {
             c.place.is_inside().then_some(())?;
             let slots = c.slots.into_iter().map(slot).collect::<Option<Vec<_>>>()?;
+            let mut chest = Chest {
+                slots: slots.try_into().ok()?,
+            };
+            spread(chest.slots.iter_mut().collect());
             Some(PlacedChest {
                 place: c.place,
-                chest: Chest {
-                    slots: slots.try_into().ok()?,
-                },
+                chest,
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -1749,6 +1752,25 @@ pub(crate) mod tests {
             let found = read.map(|(save, damage)| (save.chests.len(), damage.extras));
             assert_eq!(found, Some((kept.unwrap_or(0), kept.is_none())), "{chests}");
         }
+    }
+
+    // specification/ITEMS.md, Inventory and stacking: tools never stack. A
+    // chest saved with a stack of them opens with every one of them.
+    #[test]
+    fn a_stack_of_tools_in_a_saved_chest_takes_a_slot_for_each() {
+        let axes = r#"{"id":"wanderlands:item:iron_axe","count":5}"#;
+        let slots = format!("{axes}{}", ",null".repeat(26));
+        let read = read_with_extras(&format!(
+            r#"{{"ground_items":[],"furnaces":[],"spreading":[],"chests":[{{"place":{{"x":1,"y":70,"z":1}},"slots":[{slots}]}}]}}"#
+        ));
+        let counts = read.map(|(save, _)| {
+            let chests = save.chests.iter();
+            chests
+                .flat_map(|placed| placed.chest.stacks())
+                .map(|stack| stack.count)
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(counts, Some(vec![1; 5]));
     }
 
     #[test]

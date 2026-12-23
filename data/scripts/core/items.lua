@@ -1,6 +1,6 @@
 -- The items of the base game that are not blocks of the block table
 -- (specification/ITEMS.md). An item is an id; a tool item also says which tool
--- it is, so that the game knows what the player holds.
+-- it is, so that the game knows what the player holds. A tool item never stacks.
 
 local function plain(id)
   item { id = "wanderlands:item:" .. id }
@@ -9,7 +9,7 @@ end
 for _, id in ipairs({
   "stick", "wool", "iron_ingot", "copper_ingot", "gold_ingot", "diamond",
   "coal", "charcoal", "bone", "bonemeal", "string", "snowball", "arrow",
-  "dough", "fishing_rod", "glass_pane",
+  "dough", "glass_pane",
   "wood_bucket", "iron_bucket",
 }) do
   plain(id)
@@ -34,3 +34,7 @@ end
 
 -- The scissors, made in iron only.
 item { id = "wanderlands:item:scissors", tool = { class = "scissors", material = "iron" } }
+
+-- The fishing rod: a tool that breaks no block, so it has no class. It does not
+-- stack either.
+item { id = "wanderlands:item:fishing_rod", stacks = false }

@@ -25,6 +25,7 @@ use bevy::prelude::*;
 
 use crate::settings::{Quality, Settings};
 
+use super::steady_shadows::BandReaches;
 use super::sun::WorldLight;
 
 /// How the shadows of one step of the ladder are drawn.
@@ -158,10 +159,12 @@ pub struct LightShadows(pub Quality);
 
 /// The light of the world with shadows as `quality` draws them: whether it
 /// casts any and the bands they are drawn in.
-pub fn light_shadows(quality: Quality) -> (bool, CascadeShadowConfig, LightShadows) {
+pub fn light_shadows(quality: Quality) -> (bool, (CascadeShadowConfig, BandReaches), LightShadows) {
+    let config = look_or_lowest(quality).cascade_config();
+    let reaches = BandReaches(config.bounds.clone());
     (
         shadow_look(quality).is_some(),
-        look_or_lowest(quality).cascade_config(),
+        (config, reaches),
         LightShadows(quality),
     )
 }
@@ -175,6 +178,7 @@ pub(super) fn apply_shadows(
         (
             &mut DirectionalLight,
             &mut CascadeShadowConfig,
+            &mut BandReaches,
             &mut LightShadows,
         ),
         With<WorldLight>,
@@ -189,13 +193,14 @@ pub(super) fn apply_shadows(
     {
         map.size = look.map_size;
     }
-    for (mut light, mut cascades, mut applied) in &mut lights {
+    for (mut light, mut cascades, mut reaches, mut applied) in &mut lights {
         if applied.0 == quality {
             continue;
         }
-        let (on, config, marker) = light_shadows(quality);
+        let (on, (config, bands), marker) = light_shadows(quality);
         light.shadow_maps_enabled = on;
         *cascades = config;
+        *reaches = bands;
         *applied = marker;
     }
     for (camera, filtering) in &mut cameras {

@@ -18,13 +18,14 @@ pub mod shading;
 pub mod shadow_reach;
 pub mod sky;
 pub mod sky_bodies;
+pub mod steady_shadows;
 pub mod sun;
 pub mod underwater;
 pub mod view_fog;
 
 use bevy::prelude::*;
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, playing};
 
 /// Adds the light of the world, the colour of the sky and the sun and the
 /// moon, which follow the time of day, and the
@@ -40,7 +41,11 @@ impl Plugin for RenderPlugin {
             .add_plugins(block_light::BlockLightPlugin)
             .add_plugins(clouds::CloudLookPlugin)
             .add_plugins(MaterialPlugin::<flat_world::OutOfDepthMaterial>::default())
-            .add_plugins((sky_bodies::SkyBodiesPlugin, shadow_reach::ShadowReachPlugin))
+            .add_plugins((
+                sky_bodies::SkyBodiesPlugin,
+                shadow_reach::ShadowReachPlugin,
+                steady_shadows::SteadyShadowsPlugin,
+            ))
             .add_systems(OnEnter(AppState::InGame), sun::spawn_world_light)
             .add_systems(
                 PostUpdate,
@@ -55,7 +60,9 @@ impl Plugin for RenderPlugin {
                 Update,
                 (
                     falling::draw_falling,
-                    sun::follow_the_sun,
+                    // While the game is paused no tick comes, and the light
+                    // stands still.
+                    sun::follow_the_sun.run_if(playing),
                     sky::follow_the_time_of_day,
                 )
                     .run_if(in_state(AppState::InGame)),
