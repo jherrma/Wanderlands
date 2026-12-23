@@ -15,3 +15,6 @@ secrets/
 # Reference-game files must never be committed (AGENTS.md rule 44)
 reference/
 __pycache__/
+
+# Python packages for the asset scripts (TOOLS.md)
+.venv/
