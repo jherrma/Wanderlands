@@ -194,7 +194,7 @@ origin: reference (a tamed animal that is saddled and ridden); taming it with wh
 
 ## Attacking
 
-- A hostile creature goes after the player only when it sees them (see Sight). When it sees the player, it follows them, finding its way around blocks, and attacks when it is close enough to reach them. The cackler attacks with its blast. The archer attacks from a distance by shooting arrows, and needs a clear line of flight to the player.
+- A hostile creature goes after the player only when it sees them (see Sight). When it sees the player, it follows them, finding its way around blocks, and attacks when it is close enough to reach them. The cackler attacks with its blast. The archer attacks from a distance by shooting arrows, and needs a clear line of flight to the player. It keeps its distance, draws its bow before each shot, and lowers it when the player takes cover or gets out of range.
 - A wild wolf follows and attacks too, but only a player who hurt it, on every difficulty level, peaceful included. A tamed wolf that is not sitting attacks a creature that attacks its player or that its player attacks, a friendly creature included (see Taming).
 - A hostile creature fights back when it is attacked: it attacks whatever attacked it, a tamed wolf included (for the cackler, see The cackler's blast). A friendly creature that is attacked tries to run away instead (see Wandering and fleeing).
 - An attack is a hit as stated in the damage rule (`TOOLS-AND-WEAPONS.md`). How much each kind of creature hurts is data in `game-mechanics/CREATURES.md`; for hostile creatures it depends on the difficulty (`DIFFICULTY.md`).
