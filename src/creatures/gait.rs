@@ -311,6 +311,18 @@ const BLUE_TIT: Gait = Gait {
     draw: &[],
 };
 
+/// Slow deep beats of broad wings, the tail held still but for a little.
+const OWL: Gait = Gait {
+    stride: 2.0,
+    motions: &[
+        motion("wing_left", Turn::Roll, 0.6, 1, 0.0),
+        motion("wing_right", Turn::Roll, 0.6, 1, 0.5),
+        motion("tail", Turn::Swing, 0.05, 1, 0.25),
+    ],
+    blow: &[],
+    draw: &[],
+};
+
 /// The way creatures of the kind with this full id move, `None` for a kind
 /// that has none, which moves all of a piece.
 fn gait(kind: &str) -> Option<&'static Gait> {
@@ -330,6 +342,7 @@ fn gait(kind: &str) -> Option<&'static Gait> {
         (kinds::ROBIN.id, &ROBIN),
         (kinds::BLACKBIRD.id, &BLACKBIRD),
         (kinds::BLUE_TIT.id, &BLUE_TIT),
+        (kinds::OWL.id, &OWL),
     ]
     .into_iter()
     .find_map(|(id, gait)| (id == kind).then_some(gait))

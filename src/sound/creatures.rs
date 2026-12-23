@@ -27,6 +27,8 @@ use crate::tick::TICKS_PER_SECOND;
 /// often, with a chance of 1 in 8 in each second (`game-mechanics/BIRDS.md`,
 /// Calls).
 const CALL_EVERY: f64 = 8.0;
+/// The same of a sitting owl: a chance of 1 in 16 in each second.
+const OWL_CALLS_EVERY: f64 = 16.0;
 
 /// What a creature does that makes a sound of its kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -71,6 +73,7 @@ impl CreatureEvent {
     /// `game-mechanics/BIRDS.md`, Calls).
     pub fn loudness(self, kind: &str) -> f32 {
         match self {
+            CreatureEvent::Call if is_owl(kind) => -10.0,
             CreatureEvent::Call if is_bird(kind) => -12.0,
             CreatureEvent::Call => -8.0,
             CreatureEvent::Strike | CreatureEvent::Shoot => -6.0,
@@ -97,6 +100,12 @@ impl CreatureEvent {
 /// Whether the kind with the full id `id` is a bird of the trees.
 fn is_bird(id: &str) -> bool {
     kind(id).is_some_and(|kind| kind.flies.is_some())
+}
+
+/// Whether the kind with the full id `id` is a bird of the night.
+fn is_owl(id: &str) -> bool {
+    let flier = kind(id).and_then(|kind| kind.flies);
+    flier.is_some_and(|flier| flier.by_night)
 }
 
 /// A creature's sound to play where the creature is.
@@ -151,7 +160,7 @@ impl<W: CreatureWorld> Plugin for CreatureSoundsPlugin<W> {
 }
 
 /// Every creature that is awake and not dying makes its sound at random, on average once
-/// every [`CALL_EVERY`] seconds; a bird only as it sits.
+/// every [`CALL_EVERY`] seconds; a bird only as it sits, and an owl more seldom.
 fn calls(
     draws: Option<ResMut<CreatureDraws>>,
     creatures: Query<(&Creature, &CreatureBody, Option<&Bird>), Living>,
@@ -167,7 +176,12 @@ fn calls(
         if silent {
             continue;
         }
-        if draws.calls.one_in((CALL_EVERY * TICKS_PER_SECOND) as u32) {
+        let every = if is_owl(creature.kind) {
+            OWL_CALLS_EVERY
+        } else {
+            CALL_EVERY
+        };
+        if draws.calls.one_in((every * TICKS_PER_SECOND) as u32) {
             sounds.write(CreatureSound {
                 kind: creature.kind,
                 event: CreatureEvent::Call,
@@ -218,7 +232,7 @@ mod tests {
     use super::*;
     use crate::assets::lookup::AssetLookup;
     use crate::creatures::body::Steering;
-    use crate::creatures::kinds::{COW, FISH};
+    use crate::creatures::kinds::{COW, FISH, OWL};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::worldgen::WorldSeed;
 
@@ -234,6 +248,8 @@ mod tests {
         let mut heard = std::collections::HashSet::new();
         for (kind, event) in CreatureSound::all() {
             let (shortest, longest) = match event {
+                // game-mechanics/BIRDS.md, Calls.
+                CreatureEvent::Call if kind == OWL.id => (0.8, 2.0),
                 CreatureEvent::Call => (0.3, 1.2),
                 CreatureEvent::Hurt => (0.2, 0.5),
                 CreatureEvent::Death => (0.4, 1.0),
@@ -261,7 +277,8 @@ mod tests {
         // game-mechanics/BIRDS.md, Calls.
         let call = |kind: &str| CreatureEvent::Call.loudness(kind);
         for kind in KINDS.iter().filter(|kind| kind.flies.is_some()) {
-            assert_eq!(call(kind.id), -12.0, "{}", kind.id);
+            let loudness = if kind.id == OWL.id { -10.0 } else { -12.0 };
+            assert_eq!(call(kind.id), loudness, "{}", kind.id);
         }
         assert_eq!(call(COW.id), -8.0, "game-mechanics/SOUND.md");
     }

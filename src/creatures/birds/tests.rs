@@ -1,7 +1,7 @@
 use super::*;
 use crate::blocks::kinds::stone::STONE_ID;
 use crate::creatures::hunting::HurtByPlayer;
-use crate::creatures::kinds::{BLACKBIRD, BLUE_TIT, ROBIN, SPARROW};
+use crate::creatures::kinds::{BLACKBIRD, BLUE_TIT, OWL, ROBIN, SPARROW};
 use crate::creatures::tests::{Meadow, app_in_the_meadow};
 use crate::inventory::drops::ItemWorld;
 use crate::save::{SavedCreature, SavedCreatures};
@@ -145,7 +145,10 @@ fn no_bird_appears_without_trees_or_outside_the_dawn() {
         for _ in 0..300 {
             app.update();
         }
-        assert_eq!(birds(&mut app), [], "at {tick}, trees: {trees:?}");
+        let mut there = birds(&mut app);
+        // At dusk an owl may come.
+        there.retain(|(kind, _)| tick != DUSK || *kind != OWL.id);
+        assert_eq!(there, [], "at {tick}, trees: {trees:?}");
     }
 }
 
@@ -294,7 +297,11 @@ fn day_birds_leave_one_by_one_at_dusk_and_are_gone_far_from_the_player() {
     let mut last: Vec<Vec3> = Vec::new();
     for _ in 0..2400 {
         app.update();
-        let now: Vec<Vec3> = birds(&mut app).iter().map(|(_, at)| *at).collect();
+        // An owl may come meanwhile.
+        let sparrows = birds(&mut app)
+            .into_iter()
+            .filter(|(kind, _)| *kind == SPARROW.id);
+        let now: Vec<Vec3> = sparrows.map(|(_, at)| at).collect();
         if now.len() < last.len() {
             let farthest = last
                 .iter()
@@ -415,4 +422,131 @@ fn a_bird_of_a_save_is_back_in_its_tree_and_goes_on() {
     }
     assert_ne!(birds(&mut app), [(BLACKBIRD.id, seat)], "it flew on");
     assert_eq!(birds(&mut app).len(), 1);
+}
+
+/// A test app just before a dusk in which the time goes on, with nine players
+/// far from each other, each among trees.
+fn app_at_dusk(seed: u64) -> (App, Vec<Vec3>) {
+    let places: Vec<(i32, i32)> = (-1..=1)
+        .flat_map(|x| (-1..=1).map(move |z| (x * 200, z * 200)))
+        .collect();
+    let (mut app, first) = app_at(DUSK - 2, &[], Vec3::ZERO);
+    app.world_mut().despawn(first);
+    app.world_mut().resource_mut::<Meadow>().loaded = 300;
+    let settled = app.world().resource::<Meadow>().settled_chunks();
+    app.world_mut()
+        .resource_mut::<crate::creatures::appearing::Appearing>()
+        .settle(settled);
+    let mut players = Vec::new();
+    for (x, z) in places {
+        for (dx, dz) in (-2..=2).flat_map(|dx| (-2..=2).map(move |dz| (dx, dz))) {
+            plant(&mut app, x + dx * 12, z + dz * 12);
+        }
+        let player = Vec3::new(x as f32 + 0.5, 65.0, z as f32 + 0.5);
+        app.world_mut().spawn(Body::at(player, 0.0));
+        players.push(player);
+    }
+    app.insert_resource(CreatureDraws::of(WorldSeed::chosen(seed)));
+    app.add_systems(FixedUpdate, |mut time: ResMut<PlayTime>| time.ticks += 1);
+    (app, players)
+}
+
+/// How many of `birds` are nearer to each of `players` than to the others.
+fn birds_of_each(birds: &[(&'static str, Vec3)], players: &[Vec3]) -> Vec<usize> {
+    let near = |player: &Vec3| {
+        let near = birds.iter().filter(|(_, at)| at.distance(*player) < 100.0);
+        near.count()
+    };
+    players.iter().map(near).collect()
+}
+
+#[test]
+fn an_owl_comes_at_about_one_dusk_in_four_and_never_two() {
+    // game-mechanics/BIRDS.md, Appearing and leaving.
+    let mut came = 0;
+    for seed in 0..6 {
+        let (mut app, players) = app_at_dusk(seed);
+        for _ in 0..2010 {
+            app.update();
+        }
+        let owls = birds(&mut app);
+        assert!(owls.iter().all(|(kind, _)| *kind == OWL.id), "{owls:?}");
+        let of_each = birds_of_each(&owls, &players);
+        assert!(of_each.iter().all(|&owls| owls <= 1), "{of_each:?}");
+        came += owls.len();
+    }
+    // 54 chances of 1 in 4.
+    assert!((6..=22).contains(&came), "about 13 are due: {came}");
+}
+
+#[test]
+fn an_owl_comes_in_a_tree_16_to_64_blocks_away() {
+    // game-mechanics/BIRDS.md, Appearing and leaving.
+    let (mut app, players) = app_at_dusk(1);
+    let (mut before, mut came) = (0, 0);
+    for _ in 0..2010 {
+        app.update();
+        let owls = birds(&mut app);
+        if owls.len() > before {
+            let (_, seat) = owls[owls.len() - 1];
+            assert!(is_on_leaves(app.world().resource::<Meadow>(), seat));
+            let apart = |player: &Vec3| (16.0..=64.0).contains(&seat.distance(*player));
+            assert!(players.iter().any(apart), "{seat}");
+            came += 1;
+        }
+        before = owls.len();
+    }
+    assert!(came > 0, "one came");
+}
+
+#[test]
+fn no_owl_comes_where_one_is_near() {
+    // game-mechanics/BIRDS.md, Appearing and leaving.
+    for seed in 0..3 {
+        let (mut app, players) = app_at_dusk(seed);
+        for player in &players {
+            let seat = *player + Vec3::new(24.0, 6.0, 24.0);
+            app.world_mut().spawn(creature(&OWL, false, seat, 0.0));
+        }
+        for _ in 0..2010 {
+            app.update();
+        }
+        let of_each = birds_of_each(&birds(&mut app), &players);
+        assert_eq!(of_each, [1; 9], "seed {seed}");
+    }
+}
+
+#[test]
+fn an_owl_is_about_all_night_hoots_as_it_sits_and_leaves_at_dawn() {
+    // specification/BIRDS.md; game-mechanics/BIRDS.md, Calls: 1 in 16 in each
+    // second.
+    let player = Vec3::new(0.5, 65.0, 30.5);
+    let (mut app, _) = app_at(18_000, &[(0, 0), (12, 0)], player);
+    app.add_plugins(CreatureSoundsPlugin::<Meadow>::default());
+    let owl = put_bird(&mut app, &OWL, on_the_tree(0, 0));
+    let (mut sat, mut hoots, mut flew) = (0, 0, 0);
+    for _ in 0..4700 {
+        app.world_mut()
+            .resource_mut::<Messages<CreatureSound>>()
+            .clear();
+        app.update();
+        let sits = sits(&app, owl);
+        let mut sounds = app.world_mut().resource_mut::<Messages<CreatureSound>>();
+        let heard = sounds.drain().filter(|sound| sound.kind == OWL.id).count();
+        assert!(sits || heard == 0, "it flies");
+        sat += usize::from(sits);
+        flew += usize::from(!sits);
+        hoots += heard;
+    }
+    assert!(flew > 50, "it flies from tree to tree");
+    let expected = sat / (16 * 20);
+    assert!(
+        hoots > expected / 3 && hoots < expected * 5 / 3,
+        "{hoots} hoots, about {expected} are due"
+    );
+    set_time(&mut app, DAWN);
+    app.add_systems(FixedUpdate, |mut time: ResMut<PlayTime>| time.ticks += 1);
+    // The day birds that come meanwhile are no owls.
+    watch(&mut app, owl, 2400);
+    assert!(feet(&app, owl).is_none(), "it is gone by day");
 }

@@ -1221,6 +1221,14 @@ pub(super) const BUILT_IN_MODELS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/models/creatures/murkling.glb"),
     ),
     (
+        "wanderlands:model/creature/owl",
+        include_bytes!("../../assets/models/creatures/owl.glb"),
+    ),
+    (
+        "wanderlands:model/creature/owl_flying",
+        include_bytes!("../../assets/models/creatures/owl_flying.glb"),
+    ),
+    (
         "wanderlands:model/creature/pig",
         include_bytes!("../../assets/models/creatures/pig.glb"),
     ),
@@ -1561,6 +1569,12 @@ pub(super) const BUILT_IN_SOUNDS: &[(&str, &[u8])] = sounds!(
     "murkling_hurt_2",
     "murkling_strike_1",
     "murkling_strike_2",
+    "owl_call_1",
+    "owl_call_2",
+    "owl_call_3",
+    "owl_death_1",
+    "owl_hurt_1",
+    "owl_hurt_2",
     "pig_call_1",
     "pig_call_2",
     "pig_call_3",

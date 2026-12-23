@@ -1,4 +1,4 @@
-"""The day birds as boxes with pixel pictures on their faces, each sitting and flying.
+"""The birds as boxes with pixel pictures on their faces, each sitting and flying.
 
 Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). Drawn from how the real birds look and
 from specification/BIRDS.md; nothing is sampled, traced or taken from elsewhere. The boxes, their
@@ -21,6 +21,8 @@ T.update({
     "black": Tones("#303238", "#24262B", "#454851"), "bill": Tones("#F0A02E"),
     "cap": Tones("#3E78BD"), "line": Tones("#35507F"), "lemon": Tones("#EBCB42"), "leaf": Tones("#83A052"),
     "bwing": Tones("#4C80B4"),
+    "tawny": Tones("#82603F", "#5E4229", "#A07C54"), "disc": Tones("#CDB48C"), "chest": Tones("#D6C09A"),
+    "talon": Tones("#D9C38F"),
 })
 
 
@@ -143,4 +145,40 @@ def blackbird():
         joints(body=(None, (0, 0, 5)), head=("body", (0, 4, 6)), tail=("body", (0, -3, 6)), wing_=("body", (2.5, .5, 6)), leg_=("body", (1, -2, 3))))
 
 
-BIRDS = [*sparrow(), *robin(), *blackbird(), *blue_tit()]
+def owl():
+    k = dict(d="disc", r="tawny-", e="eye", b="talon", l="disc+", t="tawny")
+    face = ["tddttddt",
+            "dddrrddd",
+            "deeddeed",
+            "deeddeed",
+            "dddddddd",
+            "rddddddr"]
+    head = [b(-4.5, -3, 9, 9, 6, 6, "tawny", "none", ("sides", 1, 1, 2, 1, "tawny-"), ("sides", 3, 3, 2, 1, "tawny+"), ("back", 1, 1, 2, 2, "tawny-"),
+              ("back", 5, 3, 3, 1, "tawny-"), ("back", 3, 4, 2, 1, "tawny+"), ("sides", 0, 0, 1, 6, "tawny-")),
+            b(-3.5, -2.5, 15, 7, 5, 1, "tawny", "none", ("top", 1, 0, 1, 4, "tawny-"), ("top", 4, 1, 1, 3, "tawny-")),
+            b(-4, 3, 9, 8, 1, 6, "tawny", "none", *pic("front", face, **k)),
+            b(-.5, 3.6, 10.4, 1, 1, 2, "talon", "none")]
+    breast = pic("front", [".......", ".r...r.", ".r.r.r.", "...r...", ".r...r.", ".r.r.r.", "...r...", "......."], r="tawny-")
+    sitting = [
+        b(-3.5, -3, 1, 7, 6, 8, "chest", "none", *breast, ("back", 0, 0, 7, 8, "tawny"), ("back", 1, 2, 1, 3, "tawny-"), ("back", 4, 3, 1, 3, "tawny-")),
+        *of("wing_", *pair(3.5, -4, 2, 1, 6, 7, "tawny", "none", ("sides", 0, 1, 3, 1, "disc"),
+                           ("sides", 1, 4, 1, 2, "tawny-"), ("sides", 4, 1, 1, 2, "tawny-"), ("sides", 3, 5, 3, 1, "tawny-"))),
+        *of("leg_", *pair(1, 0, 0, 2, 4, 1, "talon", "none", ("top", 0, 0, 2, 4, "chest"), ("top", 0, 0, 2, 1, "talon"))),
+        *of("tail", *turned([b(-2, -5, 1.5, 4, 2, 5, "tawny-", "none", ("back", 0, 1, 4, 1, "tawny"), ("back", 0, 3, 4, 1, "tawny"))], "x", 8, (0, -3, 5)))]
+    spread = wings(3.5, 3.5, 7, (6, 7), (6, 6), "tawny", "disc", "tawny")
+    # bars across the flight feathers, above and below
+    spread = [replace(box, over=box.over + [("top", 0, 3, 6, 1, "tawny-"), ("top", 0, 1, 2, 1, "tawny+"), ("bottom", 0, 3, 6, 1, "tawny"),
+                                            ("bottom", 0, 5, 6, 1, "tawny")]) for box in spread]
+    flying = [
+        b(-3.5, -6, 3, 7, 10, 6, "tawny", "none", ("bottom", 0, 0, 7, 10, "chest"), ("sides", 0, 3, 10, 3, "chest"), ("front", 0, 2, 7, 4, "chest"),
+          ("top", 1, 3, 1, 3, "tawny-"), ("top", 4, 5, 1, 3, "tawny-"), ("top", 5, 1, 1, 2, "tawny+"),
+          *[("bottom", u, v, 1, 2, "tawny-") for u, v in ((1, 1), (3, 3), (5, 1), (1, 5), (5, 5), (3, 7))]),
+        *of("tail", b(-3, -10, 6.5, 6, 4, 1, "tawny", "none", ("top", 0, 1, 6, 1, "tawny-"), ("top", 0, 3, 6, 1, "tawny-"), ("bottom", 0, 1, 6, 1, "disc"),
+                      ("bottom", 0, 3, 6, 1, "disc"))),
+        *of("head", *moved(head, 0, 5, -5.5)), *spread, *of("leg_", *pair(1, -6, 2, 2, 3, 1, "chest", "none"))]
+    return bird("owl", .5, head, [], sitting, flying,
+                joints(body=(None, (0, 0, 5)), head=("body", (0, 0, 9)), tail=("body", (0, -3, 6)), wing_=("body", (3.5, -1, 9)), leg_=(None, (2, 1, 1))),
+                joints(body=(None, (0, 0, 6)), head=("body", (0, 4, 6)), tail=("body", (0, -6, 7)), wing_=("body", (3.5, 0, 7.5)), leg_=("body", (2, -5, 3))))
+
+
+BIRDS = [*sparrow(), *robin(), *blackbird(), *blue_tit(), *owl()]

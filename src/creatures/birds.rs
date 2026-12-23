@@ -1,6 +1,7 @@
 //! The birds that live in the trees (`specification/BIRDS.md`,
 //! `game-mechanics/BIRDS.md`). Day birds appear at dawn on the leaves of trees
-//! near a player and leave at dusk. A bird sits for a while and then flies to
+//! near a player and leave at dusk; now and then an owl appears at dusk and
+//! leaves at dawn. A bird sits for a while and then flies to
 //! another seat; it flies off when a player comes close, when it is hurt and
 //! when its seat is gone. One that finds no other seat flies away.
 //!
@@ -8,10 +9,10 @@
 //! until they die. They sit in the middle of the top of a block of leaves and
 //! fly in straight lines through free air.
 //!
-//! When they are heard is in [`crate::sound::creatures`]. Not here yet: the owl
-//! (issue #1166).
+//! When they are heard is in [`crate::sound::creatures`].
 
 use bevy::math::ops;
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
 use super::body::{CreatureBody, has_room, squares_in, yaw_along};
@@ -20,7 +21,7 @@ use super::gait::Stride;
 use super::ground::CreatureWorld;
 use super::health::{Dying, Vitals};
 use super::kinds::{CreatureKind, Flier, Form, KINDS, kind};
-use super::{Asleep, Creature, creature};
+use super::{Asleep, Creature, CreatureBundle, creature};
 use crate::blocks::breaking::{LAVA_ID, WATER_ID};
 use crate::blocks::kinds::leaves;
 use crate::combat::damage::Health;
@@ -36,6 +37,8 @@ const SECOND: u32 = TICKS_PER_SECOND as u32;
 const APPEARS: (f32, f32) = (16.0, 64.0);
 /// With so many day birds within [`APPEARS`] of a player no more appear.
 const DAY_BIRDS: usize = 8;
+/// The chance that an owl appears for a player at a dusk is one in this many.
+const OWL_ONE_IN: u32 = 4;
 /// The least and the most ticks a bird sits: 5 to 20 seconds.
 const SITS: (u32, u32) = (5 * SECOND, 20 * SECOND);
 /// How far away the next seat may be, in blocks.
@@ -391,9 +394,50 @@ fn away<W: CreatureWorld>(
     free
 }
 
+/// How many birds that are about by night, or by day, are around `player`.
+fn birds_near(birds: &Query<(&Creature, &CreatureBody)>, by_night: bool, player: Vec3) -> usize {
+    let near = birds.iter().filter(|(creature, body)| {
+        let flier = kind(creature.kind).and_then(|kind| kind.flies);
+        flier.is_some_and(|flier| flier.by_night == by_night)
+            && body.feet.distance(player) <= APPEARS.1
+    });
+    near.count()
+}
+
+/// The kinds that appear at the tick of the day `tick` and are about by night,
+/// or by day.
+fn kinds_that_appear(by_night: bool, tick: u32) -> Vec<&'static CreatureKind> {
+    let appears = |kind: &&CreatureKind| {
+        kind.flies.is_some_and(|flier| {
+            flier.by_night == by_night && time_for(flier, tick) == Time::Active { appears: true }
+        })
+    };
+    KINDS.iter().filter(appears).collect()
+}
+
+/// A bird of one of `kinds` on a seat around `player`; `None` where a search
+/// finds none.
+fn newcomer<W: CreatureWorld>(
+    world: &W,
+    kinds: &[&'static CreatureKind],
+    player: Vec3,
+    draws: &mut Draws,
+) -> Option<(CreatureBundle, Bird)> {
+    let kind = draws.pick(kinds)?;
+    let across = 2 * APPEARS.1 as u32 + 1;
+    let seat = (0..COLUMNS_TRIED).find_map(|_| {
+        let away = IVec2::new(draws.below(across) as i32, draws.below(across) as i32);
+        let column = player.floor().as_ivec3().xz() + away - IVec2::splat(APPEARS.1 as i32);
+        let seat = seat_in(world, kind.grown, column)?;
+        let apart = seat.distance(player);
+        (APPEARS.0..=APPEARS.1).contains(&apart).then_some(seat)
+    })?;
+    Some((creature(kind, false, seat, draws.yaw()), Bird::new(draws)))
+}
+
 /// Day birds appear at dawn, one after another, in the trees around each player
 /// who has too few of them near.
-pub(super) fn birds_appear<W: CreatureWorld>(
+pub(super) fn day_birds_appear<W: CreatureWorld>(
     mut commands: Commands,
     world: Res<W>,
     time: Option<Res<PlayTime>>,
@@ -403,37 +447,68 @@ pub(super) fn birds_appear<W: CreatureWorld>(
 ) {
     let Some(mut draws) = draws else { return };
     let draws = &mut draws.birds;
-    let tick = time.map_or(0, |time| time.time_of_day());
-    let kinds: Vec<(&'static CreatureKind, Flier)> = KINDS
-        .iter()
-        .filter_map(|kind| Some((kind, kind.flies?)))
-        .filter(|(_, flier)| time_for(*flier, tick) == Time::Active { appears: true })
-        .filter(|(_, flier)| !flier.by_night)
-        .collect();
+    let kinds = kinds_that_appear(false, time.map_or(0, |time| time.time_of_day()));
     if kinds.is_empty() {
         return;
     }
     for player in places_of(&players) {
-        let near = birds.iter().filter(|(creature, body)| {
-            let flier = kind(creature.kind).and_then(|kind| kind.flies);
-            flier.is_some_and(|flier| !flier.by_night) && body.feet.distance(player) <= APPEARS.1
-        });
-        if near.count() >= DAY_BIRDS || !draws.one_in(DUE_ONE_IN) {
+        if birds_near(&birds, false, player) >= DAY_BIRDS || !draws.one_in(DUE_ONE_IN) {
             continue;
         }
-        let Some((kind, _)) = draws.pick(&kinds) else {
-            continue;
-        };
-        let across = 2 * APPEARS.1 as u32 + 1;
-        let seat = (0..COLUMNS_TRIED).find_map(|_| {
-            let away = IVec2::new(draws.below(across) as i32, draws.below(across) as i32);
-            let column = player.floor().as_ivec3().xz() + away - IVec2::splat(APPEARS.1 as i32);
-            let seat = seat_in(&*world, kind.grown, column)?;
-            let apart = seat.distance(player);
-            (APPEARS.0..=APPEARS.1).contains(&apart).then_some(seat)
+        if let Some(bird) = newcomer(&*world, &kinds, player, draws) {
+            commands.spawn(bird);
+        }
+    }
+}
+
+/// How many ticks are left of the dusk that `tick` is in, `None` at any other
+/// time.
+fn left_of_dusk(tick: u32) -> Option<u32> {
+    let since = (tick % DAY_LENGTH_TICKS).checked_sub(DUSK_TICK)?;
+    TWILIGHT_TICKS.checked_sub(since).filter(|&left| left > 0)
+}
+
+/// For each player whether an owl comes for them in this dusk, and in how many
+/// ticks: decided once, at a random moment of the dusk.
+#[derive(Debug, Default)]
+pub(super) struct OwlsDue(HashMap<Entity, Option<u32>>);
+
+/// At dusk an owl may appear in a tree around each player who has none near.
+/// Where a dusk is not whole, as after a load, the chance is that share of it, so
+/// that leaving and entering the world again gives no more owls.
+pub(super) fn owls_appear<W: CreatureWorld>(
+    mut commands: Commands,
+    world: Res<W>,
+    time: Option<Res<PlayTime>>,
+    draws: Option<ResMut<CreatureDraws>>,
+    mut due: Local<OwlsDue>,
+    players: Query<(Entity, &Body, Option<&Health>)>,
+    birds: Query<(&Creature, &CreatureBody)>,
+) {
+    let Some(mut draws) = draws else { return };
+    let draws = &mut draws.owls;
+    let tick = time.map_or(0, |time| time.time_of_day());
+    let Some(left) = left_of_dusk(tick) else {
+        due.0.clear();
+        return;
+    };
+    let kinds = kinds_that_appear(true, tick);
+    for (entity, body, health) in &players {
+        let due = due.0.entry(entity).or_insert_with(|| {
+            let comes = draws.below(OWL_ONE_IN * TWILIGHT_TICKS) < left;
+            comes.then(|| draws.below(left))
         });
-        if let Some(seat) = seat {
-            commands.spawn((creature(kind, false, seat, draws.yaw()), Bird::new(draws)));
+        match due {
+            Some(ticks) if *ticks > 0 => *ticks -= 1,
+            Some(_) if birds_near(&birds, true, body.feet) > 0 => *due = None,
+            Some(_) if !health.is_some_and(Health::is_gone) => {
+                // It looks for a tree until the dusk is over.
+                if let Some(owl) = newcomer(&*world, &kinds, body.feet, draws) {
+                    commands.spawn(owl);
+                    *due = None;
+                }
+            }
+            _ => {}
         }
     }
 }
