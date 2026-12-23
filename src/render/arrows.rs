@@ -27,7 +27,13 @@ pub(super) struct Drawn;
 /// Where an arrow is drawn, `fraction` of the way from the last tick to this
 /// one.
 fn drawn_place(arrow: &Arrow, fraction: f32) -> Transform {
-    Transform::from_translation(arrow.before.lerp(arrow.place, fraction))
+    // Mixing two equal places would make one at rest tremble by a rounding.
+    let place = if arrow.before == arrow.place {
+        arrow.place
+    } else {
+        arrow.before.lerp(arrow.place, fraction)
+    };
+    Transform::from_translation(place)
         .with_rotation(Quat::from_rotation_arc(Vec3::NEG_Z, arrow.direction))
 }
 
@@ -80,6 +86,23 @@ mod tests {
 
     use super::*;
     use crate::creatures::arrows::{Flight, arrow};
+
+    #[test]
+    fn an_arrow_at_rest_is_drawn_in_one_place_all_the_time() {
+        let place = Vec3::new(3.0, 70.0, -2.0);
+        let flight = Flight {
+            speed: 1.0,
+            drop: 0.0,
+        };
+        let resting = arrow(place, Vec3::X, flight).map(|bundle| bundle.0);
+        assert!(resting.is_some(), "there is an arrow");
+        for step in 0..100 {
+            let fraction = step as f32 / 100.0;
+            let drawn = resting.as_ref().map(|arrow| drawn_place(arrow, fraction));
+            let drawn = drawn.map(|drawn| drawn.translation);
+            assert_eq!(drawn, Some(place), "{fraction} of a tick on");
+        }
+    }
 
     #[test]
     fn an_arrow_is_drawn_pointing_the_way_it_flies() {
