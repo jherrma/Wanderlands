@@ -4,8 +4,8 @@
 //! wolves, Moving). It never fights back. Difficulty and game mode play no
 //! part.
 //!
-//! Only an attack has a place to run away from: a fall, drowning, lava and
-//! burning make no creature flee.
+//! Only an attack has a place to run away from: a fall, drowning, fire, lava
+//! and burning make no creature flee.
 
 use bevy::math::ops;
 use bevy::prelude::*;

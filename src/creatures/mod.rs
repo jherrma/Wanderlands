@@ -24,7 +24,7 @@
 //!
 //! Not here yet: no creature breeds, and nothing tames a wolf. A creature of the
 //! land in water sinks instead of swimming (issue #239), so one in deep water
-//! drowns. Fire hurts none yet (issue #1113).
+//! drowns.
 
 mod apart;
 pub mod appearing;
