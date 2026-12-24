@@ -11,13 +11,13 @@
 
 use bevy::prelude::*;
 
-use super::Creature;
 use super::arrows::{Flight, arrow, body_box, creature_met, first_block};
 use super::body::CreatureBody;
 use super::health::Living;
 use super::hunting::Hunt;
 use super::kinds::{Shooter, kind};
 use super::wolves::{AttacksPlayer, Fight, Foe};
+use super::{Creature, Number};
 use crate::combat::damage::Health;
 use crate::player::ground::Collision;
 use crate::player::movement::Body;
@@ -143,6 +143,7 @@ fn arrives(
 /// What shooting reads and changes of a creature.
 type Archer = (
     Entity,
+    &'static Number,
     &'static Creature,
     &'static CreatureBody,
     &'static Health,
@@ -158,7 +159,8 @@ pub(super) fn shoot(
     mut attacks: MessageWriter<AttacksPlayer>,
     mut sounds: MessageWriter<CreatureSound>,
 ) {
-    for (entity, creature, body, health, hunt, fight, shooting) in &mut creatures {
+    let creatures = creatures.iter_mut().sort::<&Number>();
+    for (entity, _, creature, body, health, hunt, fight, shooting) in creatures {
         let shooter = kind(creature.kind).and_then(|kind| kind.shoots.as_ref());
         let Some(shooter) = shooter.filter(|_| !health.is_gone()) else {
             continue;

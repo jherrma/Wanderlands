@@ -106,6 +106,7 @@ impl Plugin for PlayerPlugin {
                     hunger::heal,
                 )
                     .chain()
+                    .in_set(PlayerSuffers)
                     .run_if(playing),
             )
             .add_systems(OnEnter(AppState::InGame), hold_cursor)
@@ -136,6 +137,12 @@ impl Plugin for PlayerPlugin {
 /// The player's body moves by one tick.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PlayerMoves;
+
+/// What hurts the player without anybody's doing: hunger, poisoning and a block
+/// that lands on them. The hits of creatures come after it, so that a tick in
+/// which both are due always ends the same way.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PlayerSuffers;
 
 /// The player in the world `G`: it starts on it, walks and falls in it,
 /// points at its blocks and its creatures, and hits the creatures. The world

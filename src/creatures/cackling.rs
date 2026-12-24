@@ -9,7 +9,6 @@
 
 use bevy::prelude::*;
 
-use super::Creature;
 use super::blast::Blast;
 use super::body::CreatureBody;
 use super::health::Living;
@@ -17,6 +16,7 @@ use super::hunting::Hunt;
 use super::kinds::kind;
 use super::ways::Goal;
 use super::wolves::AttacksPlayer;
+use super::{Creature, Number};
 use crate::combat::damage::Health;
 use crate::modes::GameMode;
 use crate::player::movement::Body;
@@ -32,6 +32,7 @@ pub struct Laughing {
 /// What laughing reads and changes of a creature.
 type Cackler = (
     Entity,
+    &'static Number,
     &'static Creature,
     &'static CreatureBody,
     &'static Health,
@@ -56,7 +57,8 @@ pub(super) fn cackle(
         .filter(|(_, health)| !ignored && !health.is_some_and(Health::is_gone))
         .map(|(body, _)| body.feet)
         .collect();
-    for (entity, creature, body, health, hunt, laughing) in &mut creatures {
+    let creatures = creatures.iter_mut().sort::<&Number>();
+    for (entity, _, creature, body, health, hunt, laughing) in creatures {
         let blaster = kind(creature.kind).and_then(|kind| kind.blasts.as_ref());
         let Some(blaster) = blaster.filter(|_| !health.is_gone()) else {
             continue;

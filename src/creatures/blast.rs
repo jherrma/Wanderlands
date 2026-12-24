@@ -41,8 +41,8 @@ use crate::inventory::drops::tick_items;
 use crate::modes::GameMode;
 use crate::player::breaking::{attached_to, break_whole, take_whole};
 use crate::player::ground::BlockEditor;
-use crate::player::move_player;
 use crate::player::movement::{Body, WIDTH};
+use crate::player::{PlayerSuffers, move_player};
 use crate::save::OpenWorld;
 use crate::save::load::ChunkStore;
 
@@ -88,6 +88,7 @@ impl<W: CreatureWorld + BlockEditor> Plugin for BlastPlugin<W> {
                 // die of it.
                 blast::<W>
                     .after(move_player::<W>)
+                    .after(PlayerSuffers)
                     .after(move_bodies::<W>)
                     .after(tick_items::<W>)
                     .after(pick_up_arrows)

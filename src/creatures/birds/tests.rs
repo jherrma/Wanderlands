@@ -332,10 +332,11 @@ fn a_bird_flies_off_from_a_player_who_comes_near_or_hurts_it() {
         if flies {
             watch(&mut app, bird, 60);
             let there = feet(&app, bird).unwrap_or(seat);
-            assert!(
-                sits(&app, bird) && there.x > 8.0,
-                "in the other tree: {there}"
-            );
+            // Another leaf seat, on this tree or the other, not near the player.
+            assert!(sits(&app, bird) && there != seat, "it sits at {there}");
+            assert!(is_on_leaves(app.world().resource::<Meadow>(), there));
+            let player = seat - Vec3::X * near;
+            assert!(there.distance(player) > 4.0, "it sits at {there}");
         }
     }
 }

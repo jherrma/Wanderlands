@@ -13,11 +13,11 @@
 
 use bevy::prelude::*;
 
-use super::Creature;
 use super::birds::Bird;
 use super::body::CreatureBody;
 use super::ground::CreatureWorld;
 use super::health::Living;
+use super::{Creature, Number};
 use crate::combat::damage::Health;
 use crate::player::ground::Collision;
 use crate::player::movement::{Body, CONTACT, RUN_PER_TICK, WIDTH, move_across};
@@ -122,7 +122,7 @@ type Pushes = (Living, With<Creature>, Without<Bird>);
 pub(super) fn keep_apart<W: CreatureWorld>(
     world: Res<W>,
     mut players: Query<(Entity, &mut Body, Option<&Health>)>,
-    mut creatures: Query<(Entity, &mut CreatureBody), Pushes>,
+    mut creatures: Query<(Entity, &Number, &mut CreatureBody), Pushes>,
 ) {
     let mut rooms: Vec<(Entity, Room)> = players
         .iter()
@@ -131,10 +131,12 @@ pub(super) fn keep_apart<W: CreatureWorld>(
         .chain(
             creatures
                 .iter()
-                .map(|(entity, body)| (entity, Room::of_creature(body))),
+                .sort::<&Number>()
+                .map(|(entity, _, body)| (entity, Room::of_creature(body))),
         )
         .collect();
-    // In the order of x, only the next few can reach each one.
+    // In the order of x, only the next few can reach each one. Those at the same
+    // x stay in the order of their numbers.
     rooms.sort_by(|(_, a), (_, b)| a.feet.x.total_cmp(&b.feet.x));
     let widest = rooms.iter().map(|(_, room)| room.width).fold(0.0, f32::max);
     let before: Vec<Vec3> = rooms.iter().map(|(_, room)| room.feet).collect();
@@ -157,7 +159,7 @@ pub(super) fn keep_apart<W: CreatureWorld>(
         }
         if let Ok((_, mut body, _)) = players.get_mut(*entity) {
             body.feet = room.feet;
-        } else if let Ok((_, mut body)) = creatures.get_mut(*entity) {
+        } else if let Ok((_, _, mut body)) = creatures.get_mut(*entity) {
             body.feet = room.feet;
         }
     }
@@ -252,6 +254,28 @@ mod tests {
         let mut players = app.world_mut().query::<&Body>();
         let feet = players.iter(app.world()).next().map(|body| body.feet);
         feet.unwrap_or(Vec3::NAN)
+    }
+
+    #[test]
+    fn a_creature_decides_by_where_the_player_is_after_moving() {
+        // Issue #1253. A gloomer goes for where the player is now.
+        let mut app = app_with_a_walking_player();
+        let hunter = put(&mut app, &GLOOMER, START + Vec3::Z * 6.0);
+        let mut before = player(&mut app);
+        let mut seen = 0;
+        for _ in 0..40 {
+            app.update();
+            let now = player(&mut app);
+            let goal = app.world().get::<crate::creatures::ways::Goal>(hunter);
+            if let Some(goal) = goal
+                && now != before
+            {
+                assert_eq!(goal.place, now);
+                seen += 1;
+            }
+            before = now;
+        }
+        assert!(seen > 10, "it saw the player walk for {seen} ticks");
     }
 
     fn feet(app: &App, creature: Entity) -> Vec3 {

@@ -13,7 +13,7 @@ use super::ground::CreatureWorld;
 use super::health::Dying;
 use super::places::is_in_the_open;
 use super::spawning::spawning;
-use super::{Asleep, Creature, is_hostile};
+use super::{Asleep, Creature, Number, is_hostile};
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
 use crate::light::open_sky_level;
@@ -71,6 +71,7 @@ pub(super) fn vanish_on_peaceful(
 
 type Vanishing<'a> = (
     Entity,
+    &'a Number,
     &'a Creature,
     &'a CreatureBody,
     Option<&'a mut LeftAlone>,
@@ -84,14 +85,13 @@ pub(super) fn vanish<W: CreatureWorld>(
     mut commands: Commands,
     world: Res<W>,
     time: Option<Res<PlayTime>>,
-    draws: Option<ResMut<CreatureDraws>>,
+    draws: Option<Res<CreatureDraws>>,
     players: Query<&Body>,
     mut creatures: Query<Vanishing, Without<Dying>>,
 ) {
-    let (Some(mut draws), Some(rules)) = (draws, spawning()) else {
+    let (Some(draws), Some(rules)) = (draws, spawning()) else {
         return;
     };
-    let draws = &mut draws.vanishing;
     let players: Vec<Vec3> = players.iter().map(|body| body.feet).collect();
     if players.is_empty() {
         return;
@@ -99,10 +99,11 @@ pub(super) fn vanish<W: CreatureWorld>(
     // It is day while the open is too bright for hostile creatures to
     // appear.
     let day = open_sky_level(time.map_or(0, |time| time.time_of_day())) > rules.dark_enough;
-    for (entity, creature, body, alone, fading, asleep) in &mut creatures {
+    for (entity, &number, creature, body, alone, fading, asleep) in &mut creatures {
         if !is_hostile(creature) {
             continue;
         }
+        let mut draws = draws.of_its_own("creatures/vanishing", number);
         let nearest = players
             .iter()
             .map(|player| player.distance_squared(body.feet))
@@ -172,9 +173,13 @@ mod tests {
     fn app_at(start: u32) -> App {
         let mut app = App::new();
         app.init_resource::<Meadow>()
+            .init_resource::<crate::creatures::NextNumber>()
             .insert_resource(PlayTime { start, ticks: 0 })
             .insert_resource(CreatureDraws::of(WorldSeed::chosen(5)))
-            .add_systems(Update, vanish::<Meadow>);
+            .add_systems(
+                Update,
+                (crate::creatures::draws::next_tick, vanish::<Meadow>).chain(),
+            );
         app.world_mut()
             .spawn(Body::at(Vec3::new(0.5, 65.0, 0.5), 0.0));
         app

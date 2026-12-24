@@ -10,12 +10,12 @@
 
 use bevy::prelude::*;
 
-use super::Creature;
 use super::body::CreatureBody;
 use super::draws::{CreatureDraws, Draws};
 use super::ground::CreatureWorld;
 use super::health::Dying;
 use super::kinds::kind;
+use super::{Creature, Number};
 use crate::items::stack::ItemStack;
 
 /// What `creature` leaves this time.
@@ -39,15 +39,15 @@ fn rolled(creature: &Creature, draws: &mut Draws) -> Vec<ItemStack> {
 /// it lies.
 pub(super) fn leave_drops<W: CreatureWorld>(
     mut world: ResMut<W>,
-    draws: Option<ResMut<CreatureDraws>>,
-    dying: Query<(&Creature, &CreatureBody, &Dying)>,
+    draws: Option<Res<CreatureDraws>>,
+    dying: Query<(&Number, &Creature, &CreatureBody, &Dying)>,
 ) {
-    let Some(mut draws) = draws else { return };
-    for (creature, body, dying) in &dying {
+    let Some(draws) = draws else { return };
+    for (&number, creature, body, dying) in dying.iter().sort::<&Number>() {
         if !dying.is_over() {
             continue;
         }
-        for stack in rolled(creature, &mut draws.drops) {
+        for stack in rolled(creature, &mut draws.of_its_own("creatures/drops", number)) {
             world.put_item(body.feet, stack, true);
         }
     }
@@ -70,7 +70,7 @@ mod tests {
     /// The least and the most of each item that 300 creatures of `kind`
     /// left, and how many of them left it.
     fn seen(kind: &'static str) -> Vec<(String, u32, u32, u32)> {
-        let mut draws = CreatureDraws::of(WorldSeed::chosen(3)).drops;
+        let mut draws = Draws::named(WorldSeed::chosen(3), "test");
         let mut seen: Vec<(String, u32, u32, u32)> = Vec::new();
         for _ in 0..300 {
             for stack in rolled(&Creature { kind, young: false }, &mut draws) {
