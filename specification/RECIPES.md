@@ -15,7 +15,7 @@ This file states what recipes are and how the player finds and uses them, in the
 ## Crafting
 
 - The player can craft small recipes at any time from a small grid in the inventory, for example planks from a log, sticks from planks and the workbench itself.
-- Larger recipes, such as the tools and swords of `ITEMS.md`, need the workbench, a block the player places and uses (`BLOCKS.md`). Its grid is larger. The sizes of both grids are data in `game-mechanics/RECIPES.md` (Recipes: grids).
+- Larger recipes, such as the pickaxes, shovels, axes, hoes and swords of `ITEMS.md`, need the workbench, a block the player places and uses (`BLOCKS.md`). Its grid is larger. The sizes of both grids are data in `game-mechanics/RECIPES.md` (Recipes: grids).
 - A recipe made for the small grid also works in the workbench's larger grid. The inventory grid cannot make a recipe that needs the larger grid.
 - A recipe with a fixed arrangement may be placed anywhere in the grid where it fits: what counts is where the inputs lie relative to each other, not in which slots. The empty slots around it do not matter. Its mirrored arrangement is accepted in the same way (see What a recipe is).
 - When the inputs match a recipe, the player sees the output before taking it. Taking the output uses up the inputs, except where a recipe below says that an input is left behind, and except while output is left in the output slot (see below). In creative mode crafting uses up no input: each item stays in the grid as it is, a bucket of water included (`GAME-MODES.md`).

@@ -226,6 +226,7 @@ These hold for every creature, hostile ones included.
 | Wolf | bones | 1 to 2 |
 
 - Where a count is a range, each count is equally likely.
+- A creature that dies while burning drops its meat cooked instead of raw (`specification/FIRE.md`).
 - A sheep's wool grows back in 4 minutes.
 - A chicken lays an egg every 4 to 8 minutes.
 
