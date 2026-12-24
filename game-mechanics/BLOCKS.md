@@ -20,7 +20,7 @@ Block and item ids, block states, block properties, drops and tools, block shape
 - The names that find textures and sounds are not ids: changing an id changes no texture or sound. Status: operator.
 - Tree type, facing, growth stage, wet tilled dirt and an open fence gate are states of one kind, never separate ids. Status: operator.
 - The side a torch is set on is its state `facing`, the same state name as stairs use. Its values are `up` (the torch stands on top of a block, upright) and `north`, `south`, `east` and `west`. A side value names the side of the supporting block that the torch is set on, and also the direction the torch leans: its top points away from the supporting block toward that direction. A torch with `facing` `north` is on the north side of its supporting block, sits in the space north of it, and leans north. Status: operator.
-- State names, as the save stores them (`SAVING.md`, Save file): `tree_type`, `orientation` (log), `grown` (log; a save without it reads as no), `facing` (stairs, torch, furnace, chest and wooden door), `lit` (furnace), `joined` (chest), `growth_stage` (crops), `wet` (tilled dirt), `half` and `hinge` (wooden door), `open` (fence gate and wooden door) and `layers` (snow). Status: operator.
+- State names, as the save stores them (`SAVING.md`, Save file): `tree_type`, `orientation` (log), `grown` (log; a save without it reads as no), `facing` (stairs, torch, furnace, chest, wooden door and bed), `lit` (furnace), `joined` (chest), `growth_stage` (crops), `wet` (tilled dirt), `half` (wooden door and bed), `hinge` (wooden door), `open` (fence gate and wooden door) and `layers` (snow). Status: operator.
 
 ## Blocks: ids and states
 
@@ -61,7 +61,7 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The descriptor of each i
 | Furnace | `wanderlands:block:furnace` | facing: `north`, `south`, `east`, `west`; lit: yes or no | state: operator; id open |
 | Chest | `wanderlands:block:chest` | facing: `north`, `south`, `east`, `west`; joined: `none`, `left` or `right` | operator |
 | Torch | `wanderlands:block:torch` | facing: `up`, `north`, `south`, `east`, `west` | state: operator; id open |
-| Bed | `wanderlands:block:bed` | open: its direction and which of its two squares | open |
+| Bed | `wanderlands:block:bed` | facing: `north`, `south`, `east`, `west`, the way the bed lies (`specification/BLOCKS.md`); half: `near` or `far`, the square nearer the player who placed it or the one further away | id open; one kind with these states: operator |
 | Fence | `wanderlands:block:fence` | none; it joins to the blocks next to it | open |
 | Wooden door | `wanderlands:block:wooden_door` | facing; half: lower or upper; open: yes or no; hinge: left or right | id open; one kind with these states: operator |
 | Fence gate | `wanderlands:block:fence_gate` | open: yes or no; its direction is open | id open; one kind with an open state: operator |
@@ -115,7 +115,7 @@ How to read the table:
 | Furnace | yes | yes | solid | full | no | no | yes: opens its screen | yes: one input, one fuel and one output slot | 13 while it burns, 0 otherwise | reference |
 | Chest | yes | yes | solid | a box 14 of 16 wide and deep and 14 of 16 high; a large chest is one box over both places | no | no | yes: opens its screen | yes: 27 slots (9 by 3); a large chest 54 (9 by 6) | 0 | reference |
 | Torch | yes | yes, on the side or top of a solid block | passable | a small block | yes | no | no | no | 14 | reference |
-| Bed | yes | yes, on a solid block, where both squares are free | solid | 2 by 1 squares; see [Blocks: shapes](#blocks-shapes) | light: in part; sight: open | no | yes: sets the spawn point; sleeping at night | no | 0 | reference |
+| Bed | yes | yes, where both squares are free and both stand on a solid block | solid | 2 by 1 squares; see [Blocks: shapes](#blocks-shapes) | light: in part; sight: open | no | yes: sets the spawn point; sleeping at night | no | 0 | reference |
 | Fence | yes | yes, on a solid block | solid | joins to the solid blocks next to it; see [Blocks: shapes](#blocks-shapes) | light: yes; sight: open | no | no | no | 0 | reference |
 | Wooden door | yes | yes, on a solid block; two blocks high | only its thin panel is solid, open or closed (see [Blocks: shapes](#blocks-shapes)) | a thin panel on one edge of each of its two blocks | light: in part, open or closed; sight: open | no | yes: opens and closes | no | 0 | reference |
 | Fence gate | yes | yes, on a solid block | solid while closed, passable while open | as the fence while closed; see [Blocks: shapes](#blocks-shapes) | light: yes, open or closed; sight: open | no | yes: opens and closes | no | 0 | reference |
@@ -131,6 +131,7 @@ Open questions:
 - Can the player place a grass block, an ore block, grass or high grass? The goal states name no item of a grass block, grass or high grass. An ore block is a furnace input (`specification/RECIPES.md`), so an item of it exists, but no goal state says how a player in survival mode gets one, since a broken ore gives its ore item, not the block.
 - Are leaves solid, are they full, and are they replaceable? `specification/FLUIDS.md` says leaves stop water; no goal state says whether the player stands on them or walks through them.
 - The shape of tilled dirt, and whether it lets light through.
+- The shape of fire.
 - Are crops replaceable, and what shape do they have at each growth stage?
 - Is lava replaceable, so that placing a block in still or flowing lava removes it?
 - Is snow solid or passable, how high is its collision at each number of layers, and is a single layer replaceable (`specification/BLOCKS.md`, Open questions)?
