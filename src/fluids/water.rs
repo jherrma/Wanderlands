@@ -425,11 +425,6 @@ mod tests {
             true
         }
 
-        fn lava_places(&self) -> Vec<IVec3> {
-            // No test of water alone starts a fire.
-            Vec::new()
-        }
-
         fn take_fluid_changes(&mut self) -> Vec<IVec3> {
             std::mem::take(&mut self.changed)
                 .into_iter()

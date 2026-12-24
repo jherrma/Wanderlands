@@ -271,10 +271,6 @@ impl FluidWorld for MadeWorld {
         level.is_none_or(|level| self.load_block(pos, id, &NO_STATES, Some(level)).is_ok())
     }
 
-    fn lava_places(&self) -> Vec<IVec3> {
-        self.lava_near_flammable()
-    }
-
     fn is_loaded(&self, pos: IVec3) -> bool {
         self.is_made(BlockWorld::chunk_of(pos))
     }
@@ -338,6 +334,10 @@ impl FireWorld for MadeWorld {
 
     fn fire_places(&self) -> Vec<IVec3> {
         MadeWorld::fire_places(self)
+    }
+
+    fn lava_places(&self) -> Vec<IVec3> {
+        self.lava_near_flammable()
     }
 
     fn chunks_to_player(&self, pos: IVec3) -> Option<u32> {
@@ -1430,19 +1430,18 @@ mod tests {
         assert!(!MadeWorld::holds(&world, far));
     }
 
-    /// Runs `ticks` game ticks of the fluids in `world`.
-    fn run_fluids(world: &mut MadeWorld, ticks: u32) {
-        use crate::fluids::lava::{Lava, LavaRules};
-        use crate::fluids::{tick, water::Water};
-        let (mut lava, mut water) = (Lava::default(), Water::default());
-        for _ in 0..ticks {
-            tick(world, &mut lava, &mut water, LavaRules::SURFACE);
-        }
+    /// Runs the fires of `world` until one burns at `pos`, for at most 300
+    /// tries of the lava. Returns whether one burned there.
+    fn catches_fire(world: &mut MadeWorld, pos: IVec3) -> bool {
+        use crate::fire::{Done, Fires, tick};
+        use crate::scripting::fire::FireScript;
+        let (mut fires, mut script) = (Fires::default(), FireScript::default());
+        (0..300 * 40).any(|_| {
+            let ran = tick(world, None, &mut fires, &mut script, &mut Done::default());
+            assert_eq!(ran, Ok(()));
+            MadeWorld::block_id(world, pos) == Some(FIRE_ID)
+        })
     }
-
-    /// Enough ticks that lava which can start a fire has started it: many
-    /// tries for each place above it.
-    const MANY_TRIES: u32 = 3000;
 
     // specification/FLUIDS.md, Lava and fire: still lava starts fires, also
     // lava that world generation made and that never flowed (issue #226).
@@ -1471,10 +1470,8 @@ mod tests {
         let lava = found.unwrap_or_default();
         let log = lava + IVec3::Y * 2;
         assert_eq!(world.set_block(log, WoodKind::Log.id()), Ok(()));
-        run_fluids(&mut world, MANY_TRIES);
-        assert_eq!(
-            MadeWorld::block_id(&world, lava + IVec3::Y),
-            Some(FIRE_ID),
+        assert!(
+            catches_fire(&mut world, lava + IVec3::Y),
             "a fire over the lava at {lava}"
         );
     }
@@ -1492,8 +1489,7 @@ mod tests {
         for (pos, id) in [(lava, LAVA_ID), (fire + IVec3::X, WoodKind::Log.id())] {
             assert_eq!(world.load_block(pos, id, &NO_STATES, None), Ok(()));
         }
-        run_fluids(&mut world, MANY_TRIES);
-        assert_eq!(MadeWorld::block_id(&world, fire), Some(FIRE_ID));
+        assert!(catches_fire(&mut world, fire));
     }
 
     // specification/FLUIDS.md, Water and the world: water waits where the

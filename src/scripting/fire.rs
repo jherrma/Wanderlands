@@ -1,6 +1,7 @@
-//! The script that says where the lighter starts a fire and how a fire spreads, burns and goes out,
-//! `data/scripts/core/fire.lua` (`AGENTS.md` rule 62). The game asks it when the lighter is used
-//! and at each try of a fire, and carries out what it answers (`crate::fire`).
+//! The script that says where the lighter starts a fire, when lava does and how a fire spreads,
+//! burns and goes out, `data/scripts/core/fire.lua` (`AGENTS.md` rule 62). The game asks it when the
+//! lighter is used and at each try of lava and of a fire, and carries out what it answers
+//! (`crate::fire`).
 //!
 //! Apart from `lights`, it is asked in a game tick, so it works with the basic operations alone, as
 //! the tick does.
@@ -35,7 +36,7 @@ pub struct Reach {
 /// The most blocks a script may have a fire reach, so that a try stays quick.
 const FARTHEST_REACH: i32 = 8;
 
-/// The fire's script. Once it failed, every fire burns on as it is.
+/// The fire's script. Once it failed, every fire burns on as it is and none starts.
 pub struct FireScript(Behaviour);
 
 impl Default for FireScript {
@@ -63,10 +64,27 @@ impl FireScript {
     /// The ticks until a fire tries next, at least 1, for the random number `draw`, from 0 up to
     /// 1. `None` once the script failed, whose error is given once.
     pub fn wait(&mut self, draw: f64) -> Result<Option<u32>, ScriptError> {
-        self.0.ask(|script| match script.call("wait", draw)? {
-            0 => Err(script.error("wait gave no ticks")),
+        self.ticks("wait", draw)
+    }
+
+    /// The ticks until lava tries next to start fires, at least 1, for the random number `draw`,
+    /// from 0 up to 1. `None` once the script failed, whose error is given once.
+    pub fn lava_wait(&mut self, draw: f64) -> Result<Option<u32>, ScriptError> {
+        self.ticks("lava_wait", draw)
+    }
+
+    /// The ticks the function `wait` of the script gives for `draw`, at least 1.
+    fn ticks(&mut self, wait: &str, draw: f64) -> Result<Option<u32>, ScriptError> {
+        self.0.ask(|script| match script.call(wait, draw)? {
+            0 => Err(script.error(&format!("{wait} gave no ticks"))),
             ticks => Ok(ticks),
         })
+    }
+
+    /// Whether a place near lava that touches a flammable block catches fire at a try of the lava.
+    /// `None` once the script failed, whose error is given once.
+    pub fn lava_lights(&mut self, draw: f64) -> Result<Option<bool>, ScriptError> {
+        self.0.ask(|script| script.call("lava_lights", draw))
     }
 
     /// Whether a fire burns at a try, with the nearest player `apart` chunks away. `None` once
@@ -143,6 +161,8 @@ mod tests {
             let mut script = of(format!("function wait() return {wait} end"));
             assert!(script.wait(0.5).is_err(), "a wait of {wait}");
             assert_eq!(script.wait(0.5), Ok(None), "a wait of {wait}: only once");
+            let mut script = of(format!("function lava_wait() return {wait} end"));
+            assert!(script.lava_wait(0.5).is_err(), "a wait of lava of {wait}");
         }
         let before = BeforeTry {
             age: 0,

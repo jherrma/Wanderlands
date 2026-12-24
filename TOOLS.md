@@ -386,11 +386,13 @@ makes. Where the veins lie is worked out in Rust, from the seed.
 each call within a work budget of its own. They are in `data/scripts/core/`. In `murkling.lua`,
 `leap` says whether a murkling leaps, how high and how far up or down. The engine calls it only for
 a murkling that could leap, and does what needs the blocks: it finds out whether the way is clear,
-and moves the body. In `fire.lua`, `lights` says where the lighter starts a fire, `wait` how long a
-fire waits until its next try and `burns` whether it burns at all then; `try` says how old it is from
-then on, or that it goes out; `reaches`, `catches` and `burns_down` say how far it spreads, which
-places catch fire and which blocks burn down. The engine finds out what is around the fire, changes
-the blocks, and gives the random numbers, drawn from the seed of the world. In `burning.lua`, `tick`
+and moves the body. In `fire.lua`, `lights` says where the lighter starts a fire, `lava_wait` how
+long lava waits until it tries next to start fires and `lava_lights` whether a place just above it
+that touches a flammable block catches fire then; `wait` says how long a fire waits until its next try
+and `burns` whether it burns at all then; `try` says how old it is from then on, or that it goes out;
+`reaches`, `catches` and `burns_down` say how far it spreads, which places catch fire and which blocks
+burn down. The engine finds out what is around the fire and the lava, changes the blocks, and gives
+the random numbers, drawn from the seed of the world. In `burning.lua`, `tick`
 says how much fire, lava and burning hurt someone in a tick and how long they burn on. The engine
 asks it only for the player and creatures who touch fire or lava or burn, and takes the health by
 the damage rule. A behaviour script that fails is reported and not called again. A script called in a

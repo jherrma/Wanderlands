@@ -1,6 +1,6 @@
--- Where the lighter starts a fire, and how a fire spreads, burns blocks down, grows
--- older and goes out (specification/FIRE.md; game-mechanics/FIRE.md, Fire). Times are in
--- ticks, 20 to a second. A `draw` is a random number from 0 up to, but not including, 1.
+-- Where the lighter starts a fire, when lava does, and how a fire spreads, burns blocks
+-- down, grows older and goes out (specification/FIRE.md; game-mechanics/FIRE.md). Times are
+-- in ticks, 20 to a second. A `draw` is a random number from 0 up to, but not including, 1.
 
 local SOONEST, LATEST = 30, 40 -- from one try to the next: 1.5 to 2 seconds
 local OLDEST = 15 -- the age where it stops growing older
@@ -8,6 +8,8 @@ local GROWS_OLDER = 1 / 3 -- the chance of it at each try
 local BURNS_ANYHOW = 3 -- up to this age it burns whatever is around it
 local FARTHEST = 8 -- how many chunks away a player may be for it to go on
 local ASIDE, BELOW, ABOVE = 1, 1, 4 -- how many blocks away it spreads
+local LAVA_SOONEST, LAVA_LATEST = 30, 40 -- from one try of lava to the next: 1.5 to 2 seconds
+local LAVA_LIGHTS = 1 / 10 -- the chance of a place near it at each try
 
 -- Asked when the lighter is used on a block: does a fire start in the empty place
 -- beside it? Used on a fire it starts no other, so a button held on lights one.
@@ -17,6 +19,18 @@ local ASIDE, BELOW, ABOVE = 1, 1, 4 -- how many blocks away it spreads
 -- fed: whether a block that burns shares a face with the place
 function lights(on_fire, carried, fed)
   return not on_fire and (carried or fed)
+end
+
+-- Asked when a world is entered, and again at each try of lava to start fires: how many
+-- ticks until its next try?
+function lava_wait(draw)
+  return LAVA_SOONEST + math.floor(draw * (LAVA_LATEST - LAVA_SOONEST + 1))
+end
+
+-- Asked at each try, for each lava block and each empty place just above it or one block to
+-- the side of that, next to a block that burns: does the place catch fire?
+function lava_lights(draw)
+  return draw < LAVA_LIGHTS
 end
 
 -- Asked for a new fire, and again at each of its tries: how many ticks until its
