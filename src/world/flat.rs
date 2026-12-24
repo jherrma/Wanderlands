@@ -291,8 +291,9 @@ impl Ground for ShownWorld {
             .then(|| self.fluid_level(pos).unwrap_or(STILL))
     }
 
-    fn is_lava(&self, pos: IVec3) -> bool {
-        ShownWorld::block_id(self, pos) == Some(LAVA_ID)
+    fn lava_level(&self, pos: IVec3) -> Option<u8> {
+        (ShownWorld::block_id(self, pos) == Some(LAVA_ID))
+            .then(|| self.fluid_level(pos).unwrap_or(STILL))
     }
 
     fn is_still_fluid(&self, pos: IVec3) -> bool {

@@ -345,7 +345,7 @@ mod tests {
         let (blocks, water) = pool(top);
         let mut health = full_health();
         for _ in 0..ticks {
-            let landed = tick_in_fluids(body, input, &blocks, &water, |_| false, |_| false);
+            let landed = tick_in_fluids(body, input, &blocks, &water, |_| false, |_| None);
             let touching = Touching {
                 lava: false,
                 water: in_water(body, &water),

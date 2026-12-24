@@ -49,7 +49,8 @@
 //! more slowly (`specification/FLUIDS.md`, Lava and the player), at the
 //! numbers of `game-mechanics/FLUIDS.md` (Lava): half the walking speed to
 //! the sides, and a slower sinking, swimming up and sinking faster. It never
-//! runs. Flowing lava does not push it.
+//! runs. Flowing lava pushes it along its flow and falling lava pushes it down,
+//! as water does, but more slowly.
 //!
 //! Movement runs in game ticks (`crate::tick`)
 //! (`game-mechanics/BREAKING-TIMES.md`), independent of the frame rate. The
@@ -142,6 +143,10 @@ pub const LAVA_SINK_FASTER_SPEED: f32 = 0.64;
 /// The top sinking speed in lava, in blocks per second
 /// (`game-mechanics/FLUIDS.md`, Lava).
 pub const LAVA_TOP_SINK_SPEED: f32 = 0.8;
+/// How fast flowing lava pushes the player along its flow, and falling lava
+/// pushes the player down, in blocks per second (`game-mechanics/FLUIDS.md`,
+/// Lava).
+pub const LAVA_FLOW_PUSH_SPEED: f32 = 0.7;
 /// The player's height in the swimming pose, in blocks
 /// (`game-mechanics/CREATURES.md`, Creatures: sizes).
 pub const SWIM_HEIGHT: f32 = 0.6;
@@ -192,6 +197,8 @@ const LAVA_SWIM_UP_PER_TICK: f32 = LAVA_SWIM_UP_SPEED / TICKS_PER_SECOND as f32;
 const LAVA_SINK_FASTER_PER_TICK: f32 = LAVA_SINK_FASTER_SPEED / TICKS_PER_SECOND as f32;
 /// The top sinking speed in lava, in blocks per tick.
 const LAVA_TOP_SINK_PER_TICK: f32 = LAVA_TOP_SINK_SPEED / TICKS_PER_SECOND as f32;
+/// The push of flowing or falling lava in one tick.
+const LAVA_FLOW_PUSH_PER_TICK: f32 = LAVA_FLOW_PUSH_SPEED / TICKS_PER_SECOND as f32;
 /// The push of flowing or falling water in one tick.
 pub(crate) const FLOW_PUSH_PER_TICK: f32 = FLOW_PUSH_SPEED / TICKS_PER_SECOND as f32;
 /// Under water in flowing water, the part of a tick's swim that follows the
@@ -355,14 +362,15 @@ pub fn tick(
     input: MoveInput,
     collision: impl Fn(IVec3) -> Collision,
 ) -> Option<f32> {
-    tick_in_fluids(body, input, collision, |_| None, |_| false, |_| false)
+    tick_in_fluids(body, input, collision, |_| None, |_| false, |_| None)
 }
 
 /// [`tick`] in a world with water and lava: `water` gives the level of the
 /// water in the block at a position (`game-mechanics/FLUIDS.md`, Water),
 /// `None` where the block holds no water, `eye_under` whether an eye at a
-/// point is under the water's surface, and `lava` whether the block at a
-/// position holds lava.
+/// point is under the water's surface, and `lava` the level of the lava in
+/// the block at a position (`game-mechanics/FLUIDS.md`, Lava), `None` where
+/// it holds none.
 ///
 /// A body with any part in water swims: it sinks with [`WATER_GRAVITY`] in
 /// place of [`GRAVITY`], never faster than the top sinking speed, moves at
@@ -377,14 +385,15 @@ pub fn tick(
 /// takes the swimming pose.
 ///
 /// A body with any part in lava moves by the same rules at the slower speeds
-/// of lava, also where another part of it is in water, and does not run.
+/// of lava, also where another part of it is in water, and does not run. Lava
+/// that flows or falls pushes it as water does, at the speed of lava's push.
 pub fn tick_in_fluids(
     body: &mut Body,
     input: MoveInput,
     collision: impl Fn(IVec3) -> Collision,
     water: impl Fn(IVec3) -> Option<u8>,
     eye_under: impl Fn(Vec3) -> bool,
-    lava: impl Fn(IVec3) -> bool,
+    lava: impl Fn(IVec3) -> Option<u8>,
 ) -> Option<f32> {
     body.jumped = false;
     body.swimming = false;
@@ -393,7 +402,7 @@ pub fn tick_in_fluids(
         return None;
     }
     let is_water = |pos: IVec3| water(pos).is_some();
-    let is_fluid = |pos: IVec3| is_water(pos) || lava(pos);
+    let is_fluid = |pos: IVec3| is_water(pos) || lava(pos).is_some();
     let was_in_fluid = covered(body.feet, body.height()).any(is_fluid);
     if input.duck && !was_in_fluid {
         body.ducking = true;
@@ -423,7 +432,8 @@ pub fn tick_in_fluids(
     let in_lava = in_lava(body, &lava);
     body.swimming = in_water;
     let eye = body.feet + Vec3::Y * body.eye_height();
-    let eyes_under = surface.is_some() && (eye_under(eye) || lava(eye.floor().as_ivec3()));
+    let eyes_under =
+        surface.is_some() && (eye_under(eye) || lava(eye.floor().as_ivec3()).is_some());
     // At the surface, space climbs out at the edge: the top of a block in
     // the way may be at most this high.
     let climb_to = surface
@@ -434,6 +444,7 @@ pub fn tick_in_fluids(
         body.jumped = true;
     }
     let (flow, falling_water) = flow_of(covered(body.feet, height), &water);
+    let (lava_flow, falling_lava) = flow_of(covered(body.feet, height), &lava);
     // The move down or up of this tick, beyond the body's own speed.
     let mut extra_rise = 0.0;
     if let Some(surface) = surface {
@@ -460,6 +471,9 @@ pub fn tick_in_fluids(
         }
         if falling_water {
             extra_rise -= FLOW_PUSH_PER_TICK;
+        }
+        if falling_lava {
+            extra_rise -= LAVA_FLOW_PUSH_PER_TICK;
         }
     } else {
         body.vertical_speed = (body.vertical_speed - GRAVITY).max(-FASTEST_FALL);
@@ -489,6 +503,7 @@ pub fn tick_in_fluids(
     } else {
         walk_step(body.yaw, input, speed) + flow * FLOW_PUSH_PER_TICK
     };
+    let walk = walk + lava_flow * LAVA_FLOW_PUSH_PER_TICK;
     let rise = body.vertical_speed + extra_rise;
     let downward = rise < 0.0;
     let stopped = move_along(&mut body.feet, Axis::Y, rise, height, &collision).is_some();
@@ -554,10 +569,11 @@ pub fn in_water(body: &Body, water: impl Fn(IVec3) -> Option<u8>) -> bool {
     covered(body.feet, body.height()).any(|pos| water(pos).is_some())
 }
 
-/// Whether any part of `body` is in lava, where `lava` says which blocks
-/// hold it (`specification/FLUIDS.md`, Lava).
-pub fn in_lava(body: &Body, lava: impl Fn(IVec3) -> bool) -> bool {
-    covered(body.feet, body.height()).any(lava)
+/// Whether any part of `body` is in lava, where `lava` gives the level of the
+/// lava in a block, `None` where it holds none (`specification/FLUIDS.md`,
+/// Lava).
+pub fn in_lava(body: &Body, lava: impl Fn(IVec3) -> Option<u8>) -> bool {
+    covered(body.feet, body.height()).any(|pos| lava(pos).is_some())
 }
 
 /// The level of the surface of the water or lava that a body `height` blocks
@@ -578,7 +594,8 @@ fn surface_of(feet: Vec3, height: f32, fluid: impl Fn(IVec3) -> bool) -> Option<
 /// Flowing water flows away from the water that feeds it: from each flowing
 /// block towards the water beside it of a higher level, and away from the
 /// water beside it of a lower one. Water that falls feeds the water it lands
-/// in as still water does. Still water does not push.
+/// in as still water does. Still water does not push. Lava flows by the same
+/// rules, so `water` may give the levels of lava instead.
 pub(crate) fn flow_of(
     places: impl IntoIterator<Item = IVec3>,
     water: impl Fn(IVec3) -> Option<u8>,
@@ -1267,6 +1284,27 @@ mod tests {
             Vec3::new(0.0, 0.0, -10.92),
             "flying forward",
         );
+    }
+
+    // specification/GAME-MODES.md: entering water or lava does not stop
+    // flying. With no key held the player neither sinks nor is pushed, and W
+    // moves at the flying speed of 10.92 blocks per second.
+    #[test]
+    fn a_player_flies_on_in_flowing_water_and_lava() {
+        let flowing = |pos: IVec3| Some(pos.x.rem_euclid(7) as u8 + 1);
+        let dry = |_: IVec3| None;
+        for (input, speed) in [(MoveInput::default(), 0.0), (W, 10.92)] {
+            let mut in_water = flying_body();
+            let mut in_lava = flying_body();
+            let start = in_water.feet;
+            for _ in 0..20 {
+                tick_in_fluids(&mut in_water, input, full(ground), flowing, |_| true, dry);
+                tick_in_fluids(&mut in_lava, input, full(ground), dry, |_| false, flowing);
+            }
+            let flown = Vec3::new(0.0, 0.0, -speed);
+            assert_near(in_water.feet - start, flown, "in water");
+            assert_near(in_lava.feet - start, flown, "in lava");
+        }
     }
 
     // game-mechanics/PLAYER.md, Player: movement: running while flying is
@@ -2334,7 +2372,7 @@ mod tests {
     ) {
         for _ in 0..ticks {
             let eye_under = |eye: Vec3| levels(eye.floor().as_ivec3()).is_some();
-            tick_in_fluids(body, input, &blocks, &levels, eye_under, |_| false);
+            tick_in_fluids(body, input, &blocks, &levels, eye_under, |_| None);
         }
     }
 
@@ -2645,13 +2683,25 @@ mod tests {
     }
 
     /// The move of the feet over each tick of `ticks` with `input` held, with
-    /// lava in the blocks `lava` gives.
+    /// still lava in the blocks `lava` gives.
     fn moves_in_lava(
         body: &mut Body,
         input: MoveInput,
         ticks: u32,
         solid: impl Fn(IVec3) -> bool,
         lava: impl Fn(IVec3) -> bool,
+    ) -> Vec<Vec3> {
+        moves_in_lava_levels(body, input, ticks, solid, |pos| lava(pos).then_some(STILL))
+    }
+
+    /// The move of the feet over each tick of `ticks` with `input` held, in
+    /// lava of the levels `lava` gives.
+    fn moves_in_lava_levels(
+        body: &mut Body,
+        input: MoveInput,
+        ticks: u32,
+        solid: impl Fn(IVec3) -> bool,
+        lava: impl Fn(IVec3) -> Option<u8>,
     ) -> Vec<Vec3> {
         let blocks = full(solid);
         (0..ticks)
@@ -2739,6 +2789,37 @@ mod tests {
         let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), 0.0);
         for step in moves_in_lava(&mut body, SPACE, 20, ground, water_to(GROUND as i32)) {
             assert!(step.y <= 0.0, "jumped by {}", step.y);
+        }
+    }
+
+    #[test]
+    fn flowing_lava_pushes_the_player_along_its_flow() {
+        // game-mechanics/FLUIDS.md, Lava: 0.7 blocks per second along the
+        // flow, 0.035 blocks per tick, whatever its level. The still lava is
+        // at -X, and the level grows by 2 for each block along X.
+        let flowing = |pos: IVec3| {
+            (pos.y == GROUND as i32 && (-1..=2).contains(&pos.x)).then(|| (pos.x + 1) as u8 * 2)
+        };
+        for x in [0.5, 1.5, 2.4] {
+            let mut body = Body::at(Vec3::new(x, GROUND, 0.5), 0.0);
+            for step in moves_in_lava_levels(&mut body, MoveInput::default(), 5, ground, flowing) {
+                assert_near(step, Vec3::new(0.035, 0.0, 0.0), "pushed");
+            }
+        }
+    }
+
+    #[test]
+    fn falling_lava_pushes_the_player_down() {
+        // game-mechanics/FLUIDS.md, Lava: lava that falls straight down
+        // pushes down at 0.7 blocks per second, 0.035 blocks per tick, on top
+        // of the 0.04 of the top sinking speed. The first ticks bring the
+        // player to that speed.
+        let falling = |pos: IVec3| (pos.y >= GROUND as i32).then_some(FALLING);
+        let mut body = Body::at(Vec3::new(0.5, GROUND + 30.0, 0.5), 0.0);
+        let still = MoveInput::default();
+        moves_in_lava_levels(&mut body, still, 20, ground, falling);
+        for step in moves_in_lava_levels(&mut body, still, 20, ground, falling) {
+            assert_near(step, Vec3::new(0.0, -0.075, 0.0), "pushed down");
         }
     }
 
