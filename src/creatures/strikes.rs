@@ -24,7 +24,7 @@ use super::kinds::kind;
 use super::leaping::Leaping;
 use super::sight::{is_behind_a_block, is_room_behind_a_block};
 use super::wolves::{AttacksPlayer, Fight, Foe};
-use super::{Creature, is_hostile};
+use super::{Creature, Number, is_hostile};
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::push_back::pushed_back;
 use crate::modes::GameMode;
@@ -78,6 +78,7 @@ pub(super) fn reaches(
 /// What striking reads and changes of a creature.
 type Striker = (
     Entity,
+    &'static Number,
     &'static Creature,
     &'static CreatureBody,
     Option<&'static Hunt>,
@@ -119,7 +120,9 @@ pub(super) fn strike<W: CreatureWorld>(
     let mode = mode.as_deref().copied().unwrap_or_default();
     let difficulty = difficulty_of(open.as_deref());
     let collision = |pos: IVec3| world.collision(pos);
-    for (entity, creature, body, hunt, fight, striking, leaping) in &mut creatures {
+    // Whose hit lands first counts: the next is held off for a moment.
+    let creatures = creatures.iter_mut().sort::<&Number>();
+    for (entity, _, creature, body, hunt, fight, striking, leaping) in creatures {
         let Some(strike) = kind(creature.kind).and_then(|kind| kind.strikes) else {
             continue;
         };
@@ -264,6 +267,45 @@ mod tests {
             .query_filtered::<(&mut Body, &mut Health), Without<Creature>>();
         let (mut body, mut health) = players.iter_mut(app.world_mut()).next()?;
         Some(act(&mut body, &mut health))
+    }
+
+    /// Has no meaning but to make the engine keep a creature elsewhere.
+    #[derive(Component)]
+    struct KeptElsewhere;
+
+    #[test]
+    fn of_two_hits_in_a_tick_that_of_the_lower_number_lands_whoever_is_kept_first() {
+        // Issue #1253; game-mechanics/TOOLS-AND-WEAPONS.md, Short protection:
+        // the second is held off, so the player is pushed away from the first.
+        for elsewhere in [0, 1] {
+            let mut app = app_in_the_meadow();
+            app.world_mut().resource_mut::<OpenWorld>().difficulty = Difficulty::Easy;
+            let player = Body::at(START, 0.0);
+            app.world_mut().spawn((player, Health::of(1000.0)));
+            // Both look at the player, the first from the west, the other from the east.
+            let both = [-0.6, 0.6].map(|x| {
+                let feet = START + Vec3::new(x, 0.0, 0.8);
+                put(&mut app, &GLOOMER, feet)
+            });
+            app.world_mut()
+                .entity_mut(both[elsewhere])
+                .insert(KeptElsewhere);
+            let mut pushed = 0.0;
+            for _ in 0..60 {
+                app.update();
+                let x = with_player(&mut app, |body, health| (body.feet.x, health.points));
+                if let Some((x, points)) = x
+                    && points < 1000.0
+                {
+                    pushed = x - START.x;
+                    break;
+                }
+            }
+            assert!(
+                pushed > 0.1,
+                "pushed by {pushed}, kept elsewhere: {elsewhere}"
+            );
+        }
     }
 
     /// The ticks of `ticks` in which a strike was heard, and those in which

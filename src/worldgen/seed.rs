@@ -52,6 +52,14 @@ impl WorldSeed {
         let place = u64::from(x as u32) | (u64::from(z as u32) << 32);
         SeedStream::new(mix(stream_key(self.0, name) ^ mix(place)))
     }
+
+    /// The random stream with this name for one thing that has the number
+    /// `number`, at the time `time`. It depends only on the seed, the name and
+    /// these two.
+    pub fn stream_for(self, name: &str, number: u64, time: u64) -> SeedStream {
+        let whose = mix(stream_key(self.0, name) ^ mix(number));
+        SeedStream::new(mix(whose ^ mix(time)))
+    }
 }
 
 /// The operating system could not give a random seed.
@@ -234,6 +242,21 @@ mod tests {
             at("trees", 3, -5),
             first_numbers(WorldSeed::chosen(8).stream_at("trees", 3, -5), 4)
         );
+    }
+
+    #[test]
+    fn a_stream_for_a_thing_depends_on_its_number_and_the_time() {
+        let seed = WorldSeed::chosen(7);
+        let of = |name: &str, number, time| first_numbers(seed.stream_for(name, number, time), 4);
+        assert_eq!(of("birds", 3, 5), of("birds", 3, 5));
+        assert_ne!(
+            of("birds", 3, 5),
+            of("birds", 5, 3),
+            "number and time apart"
+        );
+        assert_ne!(of("birds", 3, 5), of("birds", 4, 5));
+        assert_ne!(of("birds", 3, 5), of("birds", 3, 6));
+        assert_ne!(of("birds", 3, 5), of("drops", 3, 5));
     }
 
     #[test]

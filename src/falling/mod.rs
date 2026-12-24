@@ -29,6 +29,7 @@ use crate::blocks::kinds::torch;
 use crate::combat::burning::PlayerBurns;
 use crate::faces::FACES;
 use crate::items::stack::ItemStack;
+use crate::player::PlayerSuffers;
 
 /// Gravity on a falling block, in blocks per tick squared
 /// (`game-mechanics/FALLING-BLOCKS.md`, Fall speed).
@@ -327,7 +328,12 @@ impl<W: FallingWorld + Resource<Mutability = Mutable>> Plugin for FallingPlugin<
             .add_message::<FallEnded>()
             .add_systems(
                 FixedUpdate,
-                (fall::<W>, hurt::hurt_player::<W>.after(PlayerBurns))
+                (
+                    fall::<W>,
+                    hurt::hurt_player::<W>
+                        .after(PlayerBurns)
+                        .in_set(PlayerSuffers),
+                )
                     .chain()
                     .run_if(playing),
             )

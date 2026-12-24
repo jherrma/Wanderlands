@@ -23,7 +23,7 @@ use super::ground::CreatureWorld;
 use super::health::{Dying, Vitals};
 use super::kinds::{CreatureKind, Flier, Form, all, kind};
 use super::spawning::{Spawning, spawning};
-use super::{Asleep, Creature, CreatureBundle, creature};
+use super::{Asleep, Creature, CreatureBundle, Number, creature};
 use crate::blocks::breaking::{LAVA_ID, WATER_ID};
 use crate::blocks::kinds::leaves;
 use crate::combat::damage::Health;
@@ -218,6 +218,7 @@ fn next_seat<W: CreatureWorld>(
 /// What a tick of a bird reads and changes.
 type Flying = (
     Entity,
+    &'static Number,
     &'static Creature,
     &'static mut CreatureBody,
     &'static mut Stride,
@@ -231,18 +232,18 @@ pub(super) fn live_as_birds<W: CreatureWorld>(
     mut commands: Commands,
     world: Res<W>,
     time: Option<Res<PlayTime>>,
-    draws: Option<ResMut<CreatureDraws>>,
+    draws: Option<Res<CreatureDraws>>,
     players: Query<(&Body, Option<&Health>)>,
     mut birds: Query<Flying, Without<Dying>>,
 ) {
-    let Some(mut draws) = draws else { return };
-    let draws = &mut draws.birds;
+    let Some(draws) = draws else { return };
     let tick = time.map_or(0, |time| time.time_of_day());
     let players = places_of(&players);
-    for (entity, creature, mut body, mut stride, vitals, bird, asleep) in &mut birds {
+    for (entity, &number, creature, mut body, mut stride, vitals, bird, asleep) in &mut birds {
         let Some((kind, flier)) = kind(creature.kind).and_then(|it| Some((it, it.flies?))) else {
             continue;
         };
+        let draws = &mut draws.of_its_own("creatures/flying", number);
         let time = time_for(flier, tick);
         if asleep {
             // Nobody sees it fly off.

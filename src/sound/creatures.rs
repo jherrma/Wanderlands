@@ -20,7 +20,7 @@ use crate::creatures::ground::CreatureWorld;
 use crate::creatures::health::Living;
 use crate::creatures::hunting::Hunt;
 use crate::creatures::kinds::{all, kind};
-use crate::creatures::{self, Asleep, Creature, move_bodies};
+use crate::creatures::{self, Asleep, Creature, Number, move_bodies};
 use crate::ids::{BASE_NAMESPACE, parse_id};
 
 /// What a creature does that makes a sound of its kind.
@@ -157,12 +157,12 @@ impl<W: CreatureWorld> Plugin for CreatureSoundsPlugin<W> {
 /// Every creature that is awake and not dying makes its sound at random, as often as its kind
 /// says; a bird only as it sits.
 fn calls(
-    draws: Option<ResMut<CreatureDraws>>,
-    creatures: Query<(&Creature, &CreatureBody, Option<&Bird>), Living>,
+    draws: Option<Res<CreatureDraws>>,
+    creatures: Query<(&Number, &Creature, &CreatureBody, Option<&Bird>), Living>,
     mut sounds: MessageWriter<CreatureSound>,
 ) {
-    let Some(mut draws) = draws else { return };
-    for (creature, body, bird) in &creatures {
+    let Some(draws) = draws else { return };
+    for (&number, creature, body, bird) in &creatures {
         // A bird is no bird yet in the tick in which it comes.
         let silent = match bird {
             Some(bird) => !bird.sits(),
@@ -172,7 +172,10 @@ fn calls(
         let Some(calls) = calls.filter(|_| !silent) else {
             continue;
         };
-        if draws.calls.one_in(calls.every) {
+        if draws
+            .of_its_own("creatures/calls", number)
+            .one_in(calls.every)
+        {
             sounds.write(CreatureSound {
                 kind: creature.kind,
                 event: CreatureEvent::Call,
@@ -184,14 +187,15 @@ fn calls(
 
 /// Every creature that hunts and whose kind chitters does so at random besides.
 fn chitters(
-    draws: Option<ResMut<CreatureDraws>>,
-    hunters: Query<(&Creature, &CreatureBody), (Living, With<Hunt>)>,
+    draws: Option<Res<CreatureDraws>>,
+    hunters: Query<(&Number, &Creature, &CreatureBody), (Living, With<Hunt>)>,
     mut sounds: MessageWriter<CreatureSound>,
 ) {
-    let Some(mut draws) = draws else { return };
-    for (creature, body) in &hunters {
+    let Some(draws) = draws else { return };
+    for (&number, creature, body) in &hunters {
         let chitters = kind(creature.kind).and_then(|kind| kind.chitters);
-        if chitters.is_some_and(|every| draws.calls.one_in(every)) {
+        let mut draws = draws.of_its_own("creatures/chitters", number);
+        if chitters.is_some_and(|every| draws.one_in(every)) {
             sounds.write(CreatureSound {
                 kind: creature.kind,
                 event: CreatureEvent::Chitter,

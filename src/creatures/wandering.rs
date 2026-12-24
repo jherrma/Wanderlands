@@ -11,7 +11,6 @@
 use bevy::math::ops;
 use bevy::prelude::*;
 
-use super::Creature;
 use super::body::CreatureBody;
 use super::draws::{CreatureDraws, Draws};
 use super::fleeing::Flight;
@@ -22,6 +21,7 @@ use super::kinds::{CreatureKind, kind};
 use super::steps::Squares;
 use super::ways::{Goal, Progress, Way};
 use super::wolves::{Fight, Tamed};
+use super::{Creature, Number};
 use crate::tick::TICKS_PER_SECOND;
 
 /// The least and the most ticks between two walks: 2 to 8 seconds.
@@ -86,6 +86,7 @@ fn somewhere<W: CreatureWorld>(
 /// What wandering reads and changes of a creature.
 type Idle = (
     Entity,
+    &'static Number,
     &'static Creature,
     &'static CreatureBody,
     &'static Home,
@@ -99,15 +100,13 @@ type Idle = (
 pub(super) fn wander<W: CreatureWorld>(
     mut commands: Commands,
     world: Res<W>,
-    draws: Option<ResMut<CreatureDraws>>,
+    draws: Option<Res<CreatureDraws>>,
     mut creatures: Query<Idle, Living>,
 ) {
-    let Some(mut draws) = draws else { return };
-    let draws = &mut draws.wandering;
+    let Some(draws) = draws else { return };
     let squares = Squares::of(&*world);
-    for (entity, creature, body, &home, wandering, way, (hunts, flees, fights, tamed)) in
-        &mut creatures
-    {
+    for (entity, &number, creature, body, &home, wandering, way, busy) in &mut creatures {
+        let (hunts, flees, fights, tamed) = busy;
         let Some(kind) = kind(creature.kind) else {
             continue;
         };
@@ -127,6 +126,7 @@ pub(super) fn wander<W: CreatureWorld>(
             }
             continue;
         }
+        let draws = &mut draws.of_its_own("creatures/wandering", number);
         let Some(mut wandering) = wandering else {
             commands.entity(entity).insert(Wandering::stands(draws));
             continue;
@@ -240,6 +240,39 @@ pub(super) mod tests {
             }
         }
         runs
+    }
+
+    #[test]
+    fn where_a_creature_wanders_does_not_change_with_the_others() {
+        // Issue #1253.
+        let (mut alone, cow) = app_with(&COW, 5);
+        let by_itself = watch(&mut alone, cow, 1500);
+        let (mut app, cow) = app_with(&COW, 5);
+        for x in [-24.0, 20.0, 26.0] {
+            put(&mut app, &COW, START + Vec3::X * x);
+        }
+        let hurt = put(&mut app, &WOLF, START + Vec3::Z * 25.0);
+        let mut among_others = watch(&mut app, cow, 700);
+        // One of them goes as well.
+        app.world_mut().despawn(hurt);
+        among_others.extend(watch(&mut app, cow, 800).into_iter().skip(1));
+        assert!(by_itself.last() != by_itself.first(), "it walked");
+        assert_eq!(by_itself, among_others);
+    }
+
+    #[test]
+    fn creatures_wander_each_in_a_way_of_its_own() {
+        // Issue #1253: what a creature does follows from its own number.
+        let (mut app, first) = app_with(&COW, 5);
+        let second = put(&mut app, &COW, START + Vec3::X * 20.0);
+        let (mut one, mut other) = (Vec::new(), Vec::new());
+        for _ in 0..600 {
+            app.update();
+            one.push(feet(&app, first) - START);
+            other.push(feet(&app, second) - START - Vec3::X * 20.0);
+        }
+        let apart = one.iter().zip(&other).any(|(a, b)| a.distance(*b) > 1.0);
+        assert!(apart, "the two went the same way");
     }
 
     #[test]

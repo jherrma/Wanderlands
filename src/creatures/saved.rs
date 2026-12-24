@@ -18,13 +18,14 @@ use super::body::CreatureBody;
 use super::health::Vitals;
 use super::kinds::kind;
 use super::wandering::Home;
-use super::{Creature, creature};
+use super::{Creature, Number, creature};
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::save::{SavedCreature, SavedCreatures};
 
 /// What a save keeps of a creature.
 type Kept = (
+    &'static Number,
     &'static Creature,
     &'static CreatureBody,
     &'static Health,
@@ -42,18 +43,19 @@ pub struct CreaturesToSave<'w, 's> {
 }
 
 impl CreaturesToSave<'_, '_> {
-    /// Every creature that is alive, and the land that had its creatures. A
-    /// dying one is not saved.
+    /// Every creature that is alive, in the order of their numbers, and the land
+    /// that had its creatures. A dying one is not saved.
     pub fn snapshot(&self) -> SavedCreatures {
         let mut saved = self.apart.as_deref().cloned().unwrap_or_default();
         let living = self
             .living
             .iter()
-            .filter(|(_, _, health, ..)| !health.is_gone());
+            .sort::<&Number>()
+            .filter(|(_, _, _, health, ..)| !health.is_gone());
         saved
             .creatures
             .extend(
-                living.map(|(creature, body, health, burning, home)| SavedCreature {
+                living.map(|(_, creature, body, health, burning, home)| SavedCreature {
                     kind: creature.kind.to_owned(),
                     young: creature.young,
                     feet: body.feet,
@@ -171,6 +173,39 @@ mod tests {
             app.update();
         }
         assert_eq!(creatures(&mut app), before);
+    }
+
+    #[test]
+    fn creatures_keep_their_order_after_a_save_and_a_load() {
+        // Issue #1253.
+        let mut app = app_in(Meadow::default(), Difficulty::Peaceful);
+        let places = [3.0, 1.0, 4.0, 2.0].map(|x| Vec3::new(x + 40.5, 65.0, 0.5));
+        for feet in places {
+            crate::creatures::tests::put(&mut app, &COW, feet);
+        }
+        // One is kept elsewhere by the engine, as when it does something.
+        let mut cows = app.world_mut().query::<(Entity, &CreatureBody)>();
+        let first = cows.iter(app.world()).find(|(_, it)| it.feet == places[0]);
+        let first = first.map_or(Entity::PLACEHOLDER, |(entity, _)| entity);
+        app.world_mut()
+            .entity_mut(first)
+            .insert(crate::creatures::Asleep);
+        let ours = |saved: &SavedCreatures| -> Vec<Vec3> {
+            let feet = saved.creatures.iter().map(|creature| creature.feet);
+            feet.filter(|feet| places.contains(feet)).collect()
+        };
+        let saved_once = saved(&mut app);
+        assert_eq!(ours(&saved_once), places);
+        let mut app = opened(Meadow::default(), saved_once);
+        let mut numbers = app.world_mut().query::<(&Number, &Home)>();
+        let mut numbers: Vec<_> = numbers.iter(app.world()).collect();
+        numbers.sort_by_key(|(number, _)| **number);
+        let homes: Vec<Vec2> = numbers.iter().map(|(_, home)| home.0).collect();
+        let homes: Vec<Vec2> = homes
+            .into_iter()
+            .filter(|home| places.iter().any(|place| place.xz() == *home))
+            .collect();
+        assert_eq!(homes, places.map(|place| place.xz()));
     }
 
     #[test]

@@ -20,7 +20,6 @@
 
 use bevy::prelude::*;
 
-use super::Creature;
 use super::body::{Climb, CreatureBody, Steering, squares_in};
 use super::ground::CreatureWorld;
 use super::health::Living;
@@ -29,6 +28,7 @@ use super::kinds::kind;
 use super::leaping::Leaping;
 use super::search::{Found, search};
 use super::steps::{Mover, Squares, column_of, is_climb, is_same};
+use super::{Creature, Number};
 use crate::tick::TICKS_PER_SECOND;
 
 /// How many places the searches of one tick may go on from together; the last
@@ -346,6 +346,7 @@ impl Wall {
 /// What finding ways reads and changes of a creature.
 type Walking = (
     Entity,
+    &'static Number,
     &'static Creature,
     &'static CreatureBody,
     &'static Goal,
@@ -379,8 +380,8 @@ fn moves(creature: &Creature, body: &CreatureBody, hunts: bool) -> (Mover, Optio
 /// theirs.
 pub(super) fn find_ways<W: CreatureWorld>(world: Res<W>, mut creatures: Query<Walking, OnFoot>) {
     let squares = Squares::of(&*world);
-    let mut searching: Vec<(u32, Entity)> = Vec::new();
-    for (entity, creature, body, goal, mut way, mut steering, hunts) in &mut creatures {
+    let mut searching: Vec<(u32, Number, Entity)> = Vec::new();
+    for (entity, &number, creature, body, goal, mut way, mut steering, hunts) in &mut creatures {
         let (mover, climbs) = moves(creature, body, hunts);
         let swims = mover.swims;
         // One that is there beside a wall climbs on until it can stand.
@@ -418,21 +419,22 @@ pub(super) fn find_ways<W: CreatureWorld>(world: Res<W>, mut creatures: Query<Wa
                     way.drop_way();
                 }
                 if way.wants_search(goal) {
-                    searching.push((way.waited, entity));
+                    searching.push((way.waited, number, entity));
                 }
             }
             way.follow((goal.speed, climbs), body, mover, &squares)
         };
         steering.set_if_neq(to);
     }
-    // The longest waiting first; of equal ones in the order of the world.
-    searching.sort_by_key(|&(waited, _)| std::cmp::Reverse(waited));
+    // The longest waiting first; of equal ones in the order of their numbers.
+    searching.sort_by_key(|&(waited, number, _)| (std::cmp::Reverse(waited), number));
     let mut looked_at = 0;
-    for (_, entity) in searching {
+    for (_, _, entity) in searching {
         if looked_at >= PLACES_IN_A_TICK {
             break;
         }
-        let Ok((_, creature, body, goal, mut way, mut steering, hunts)) = creatures.get_mut(entity)
+        let Ok((_, _, creature, body, goal, mut way, mut steering, hunts)) =
+            creatures.get_mut(entity)
         else {
             continue;
         };

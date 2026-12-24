@@ -5,9 +5,13 @@
 //! (`specification/MOBS.md`, Where and when creatures appear), so they have a
 //! seed of their own, taken once when the player enters the world. Every
 //! draw comes from a named stream of it (`AGENTS.md` rule 27).
+//!
+//! What a creature does by chance comes from a stream of its own in each tick
+//! ([`CreatureDraws::of_its_own`]), so that no other creature changes it.
 
 use bevy::prelude::*;
 
+use super::Number;
 use crate::worldgen::{SeedStream, WorldSeed};
 
 /// A stream of draws.
@@ -61,40 +65,44 @@ impl Draws {
 }
 
 /// The seed of the creatures of the world the player is in, and the streams
-/// that go on from tick to tick.
+/// that go on from tick to tick, which are those of the world as a whole.
 #[derive(Resource, Debug, Clone)]
 pub struct CreatureDraws {
     pub seed: WorldSeed,
+    /// The ticks creatures have lived in this stay.
+    tick: u64,
     /// For friendly creatures and wolves that appear as time passes.
     pub(super) over_time: Draws,
     /// For hostile creatures that appear.
     pub(super) hostile: Draws,
-    /// For hostile creatures that vanish and fade.
-    pub(super) vanishing: Draws,
-    /// For the birds.
+    /// For the day birds that appear.
     pub(super) birds: Draws,
     /// For the owls that appear.
     pub(super) owls: Draws,
-    /// For creatures that wander.
-    pub(super) wandering: Draws,
-    /// For what creatures leave when they die.
-    pub(super) drops: Draws,
-    /// For the sounds creatures make now and then.
-    pub(crate) calls: Draws,
 }
 
 impl CreatureDraws {
     pub fn of(seed: WorldSeed) -> Self {
         Self {
             seed,
+            tick: 0,
             over_time: Draws::named(seed, "creatures/over_time"),
             hostile: Draws::named(seed, "creatures/hostile"),
-            vanishing: Draws::named(seed, "creatures/vanishing"),
             birds: Draws::named(seed, "creatures/birds"),
             owls: Draws::named(seed, "creatures/owls"),
-            wandering: Draws::named(seed, "creatures/wandering"),
-            drops: Draws::named(seed, "creatures/drops"),
-            calls: Draws::named(seed, "creatures/calls"),
         }
+    }
+
+    /// The draws of the creature `number` in this tick for the purpose `name`.
+    /// They follow from the seed, the number and the tick alone.
+    pub(crate) fn of_its_own(&self, name: &str, number: Number) -> Draws {
+        Draws(self.seed.stream_for(name, number.value(), self.tick))
+    }
+}
+
+/// The next tick of the creatures begins: they draw anew.
+pub(super) fn next_tick(draws: Option<ResMut<CreatureDraws>>) {
+    if let Some(mut draws) = draws {
+        draws.tick = draws.tick.wrapping_add(1);
     }
 }

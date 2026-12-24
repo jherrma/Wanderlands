@@ -60,6 +60,8 @@ pub mod wolves;
 
 use std::marker::PhantomData;
 
+use bevy::ecs::lifecycle::HookContext;
+use bevy::ecs::world::DeferredWorld;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
@@ -67,7 +69,7 @@ use crate::combat::burning::{Burning, Touching};
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::inventory::drops::tick_items;
 use crate::player::fall::{Fall, fall_damage};
-use crate::player::move_player;
+use crate::player::{PlayerMoves, PlayerSuffers, move_player};
 use crate::scripting::creatures::MurklingScript;
 use crate::sound::creatures::CreatureSound;
 use crate::worldgen::WorldSeed;
@@ -82,8 +84,39 @@ use idle::Poise;
 use kinds::{CreatureKind, Nature, kind};
 use wandering::Home;
 
+/// The number of a creature, its own for as long as it is in the world: it
+/// gets the next one when it comes into it, those of a save in the order they
+/// were saved in. Where creatures act on the same thing in a tick, they do so
+/// in the order of their numbers, not in that in which the engine keeps them,
+/// which changes with whatever they do.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+#[component(on_add = take_number)]
+pub struct Number(u64);
+
+impl Number {
+    pub fn value(self) -> u64 {
+        self.0
+    }
+}
+
+/// The number the next creature gets.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct NextNumber(u64);
+
+fn take_number(mut world: DeferredWorld, context: HookContext) {
+    let Some(mut next) = world.get_resource_mut::<NextNumber>() else {
+        return;
+    };
+    let number = Number(next.0);
+    next.0 += 1;
+    if let Some(mut its) = world.get_mut::<Number>(context.entity) {
+        *its = number;
+    }
+}
+
 /// A creature, of the kind with this full id.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[require(Number)]
 pub struct Creature {
     pub kind: &'static str,
     /// Whether it is young.
@@ -142,7 +175,8 @@ pub struct CreaturesPlugin;
 
 impl Plugin for CreaturesPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<CreatureSound>()
+        app.init_resource::<NextNumber>()
+            .add_message::<CreatureSound>()
             .add_systems(FixedUpdate, (live, remove_dead).chain().run_if(playing));
     }
 }
@@ -169,8 +203,10 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
             .add_message::<crate::sound::play::PlayerSound>()
             .add_systems(
                 FixedUpdate,
+                // After the players have moved: creatures decide by where they
+                // are now.
                 (
-                    wake_and_sleep::<W>,
+                    (draws::next_tick, wake_and_sleep::<W>).chain(),
                     vanishing::vanish::<W>,
                     fighting_back::fight_back::<W>,
                     hunting::hunt::<W>,
@@ -202,6 +238,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     summon::summon::<W>,
                 )
                     .chain()
+                    .after(PlayerMoves)
                     .run_if(playing)
                     .run_if(resource_exists::<W>),
             )
@@ -209,17 +246,19 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                 FixedUpdate,
                 apart::keep_apart::<W>
                     .after(move_bodies::<W>)
-                    .after(crate::player::PlayerMoves)
+                    .after(PlayerMoves)
                     .run_if(playing)
                     .run_if(resource_exists::<W>),
             )
             // Once everybody stands where the tick leaves them, and before the
-            // creatures killed in it die.
+            // creatures killed in it die. What hurts the player besides comes
+            // first, here and with arrows and blasts.
             .add_systems(
                 FixedUpdate,
                 (strikes::strike::<W>, strikes::bite_creatures::<W>)
                     .chain()
                     .after(apart::keep_apart::<W>)
+                    .after(PlayerSuffers)
                     .before(live)
                     .run_if(playing)
                     .run_if(resource_exists::<W>),
@@ -242,6 +281,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                 (arrows::move_arrows::<W>, arrows::pick_up_arrows)
                     .chain()
                     .after(move_player::<W>)
+                    .after(PlayerSuffers)
                     .after(tick_items::<W>)
                     .after(strikes::bite_creatures::<W>)
                     .before(live)
@@ -270,10 +310,15 @@ fn start_draws(mut commands: Commands, chosen: Option<Res<CreatureDraws>>) {
     }
 }
 
-/// Forgets the seed and which land had its creatures: they end with the
-/// player's stay in the world.
-fn forget_draws(mut commands: Commands, mut appearing: ResMut<Appearing>) {
+/// Forgets the seed, the numbers given and which land had its creatures: they
+/// end with the player's stay in the world.
+fn forget_draws(
+    mut commands: Commands,
+    mut appearing: ResMut<Appearing>,
+    mut numbers: ResMut<NextNumber>,
+) {
     commands.remove_resource::<CreatureDraws>();
+    *numbers = NextNumber::default();
     *appearing = Appearing::default();
 }
 
