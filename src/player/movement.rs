@@ -1095,7 +1095,7 @@ mod tests {
     use std::f32::consts::FRAC_PI_2;
 
     use super::*;
-    use crate::blocks::kinds::bed::{BED, Direction, place};
+    use crate::blocks::kinds::bed::{BED, place};
     use crate::blocks::kinds::chest::CHEST_ID;
     use crate::blocks::kinds::fence::{COLLISION_HEIGHT as FENCE_HEIGHT, GateState};
     use crate::blocks::kinds::stairs::Facing;
@@ -2146,21 +2146,17 @@ mod tests {
 
     #[test]
     fn the_player_cannot_walk_through_or_step_over_a_bed() {
-        // A bed lying east-west, two squares from the player.
+        // A bed lying east, away from the player, two squares off.
         let free = |pos: IVec3| !ground(pos);
-        let squares = match place(
-            IVec3::new(3, GROUND as i32, 0),
-            Direction::East,
-            free,
-            ground,
-        ) {
+        let squares = match place(IVec3::new(3, GROUND as i32, 0), -FRAC_PI_2, free, ground) {
             Ok(squares) => squares,
             Err(refused) => {
                 assert_eq!(Err(refused), Ok(()), "the bed can be placed");
                 return;
             }
         };
-        let solid = |pos: IVec3| ground(pos) || (BED.solid && squares.contains(&pos));
+        let solid =
+            |pos: IVec3| ground(pos) || (BED.solid && squares.iter().any(|(at, _)| *at == pos));
         let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), -FRAC_PI_2);
         let forward = MoveInput {
             forward: true,

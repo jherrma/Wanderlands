@@ -40,25 +40,27 @@
 //! however long it is held, and one that eats places nothing.
 //!
 //! A right click on a usable block uses it instead, in every game mode, and
-//! places nothing, whatever is in hand (`specification/CONTROLS.md`). Of the
-//! usable blocks, the workbench, the furnace, the chest and the wooden door are
-//! written yet: the first three each open their screen, and the place of the
-//! used block is kept for the screen ([`UsedBlock`]; for a chest [`UsedChest`]);
-//! a chest under a solid full
-//! block stays shut (`specification/BLOCKS.md`, Chest); a door opens or closes,
-//! both its halves and the other door of a double door with it.
+//! places nothing, whatever is in hand (`specification/CONTROLS.md`). Using a
+//! bed does nothing yet (issues #50, #190). The workbench, the furnace and the
+//! chest each open their screen, and the place of the used block is kept for
+//! the screen ([`UsedBlock`]; for a chest [`UsedChest`]); a chest under a solid
+//! full block stays shut (`specification/BLOCKS.md`, Chest); a door opens or
+//! closes, both its halves and the other door of a double door with it.
 //!
 //! A wooden door is placed on a solid block and fills the place clicked and
 //! the place above it, both of which must be free of blocks, the player and
 //! creatures; it faces the player, and a door placed alone has its hinge on
 //! the side of the face the player aims at (`specification/BLOCKS.md`,
-//! Wooden door).
+//! Wooden door). A bed fills the place clicked and the next one further away
+//! from the player, where both are as free and both stand on a solid block
+//! (Bed).
 
 use bevy::math::ops;
 use bevy::prelude::*;
 
 use crate::app_state::{InGameOverlay, UsedBlock};
 use crate::blocks::breaking;
+use crate::blocks::kinds::bed::BED;
 use crate::blocks::kinds::chest::{self, ChestPlaces, UsedChest};
 use crate::blocks::kinds::crops::{self, Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::door;
@@ -66,7 +68,7 @@ use crate::blocks::kinds::plants::{Plant, placing_replaces};
 use crate::blocks::kinds::snow;
 use crate::blocks::kinds::torch::{self, Mount};
 use crate::blocks::kinds::wood::{LogAxis, WoodKind};
-use crate::blocks::kinds::{furnace, workbench};
+use crate::blocks::kinds::{bed, furnace, workbench};
 use crate::blocks::state::{BlockStates, FACING, ORIENTATION};
 use crate::crafting::recipes::BONEMEAL_ID;
 use crate::creatures::body::{CreatureBody, CreatureBox};
@@ -239,6 +241,25 @@ fn farm<G: BlockEditor>(
         .then(|| (above, crop.id().to_owned(), true))
 }
 
+/// Whether the square `pos` can take a half of a door or of a bed the player
+/// with `body` places: free of blocks, of the player and of `others`, the boxes
+/// of the creatures.
+fn is_free<G: BlockEditor>(world: &G, body: &Body, others: &[CreatureBox], pos: IVec3) -> bool {
+    world.holds(pos)
+        && world
+            .block_id(pos)
+            .is_none_or(|here| here == breaking::WATER_ID || placing_replaces(here))
+        && !fills_part_of(body_box(body), pos)
+        && others.iter().all(|&area| !fills_part_of(area, pos))
+}
+
+/// Whether the block at `pos` is a solid one a door or a bed stands on. A door
+/// is not: only its thin panel is solid (`game-mechanics/BLOCKS.md`, Blocks:
+/// properties).
+fn is_ground<G: BlockEditor>(world: &G, pos: IVec3) -> bool {
+    world.collision(pos) != Collision::Passable && world.block_id(pos) != Some(door::ID)
+}
+
 /// Places a wooden door with its lower half at `target` for the player with
 /// `body`, as [`door::place`] says, where both its squares are free of
 /// blocks, of the player and of `others`, the boxes of the creatures, and a
@@ -252,17 +273,8 @@ fn place_door<G: BlockEditor>(
     target: IVec3,
     pointed: IVec3,
 ) -> bool {
-    let free = |pos: IVec3| {
-        world.holds(pos)
-            && world
-                .block_id(pos)
-                .is_none_or(|here| here == breaking::WATER_ID || placing_replaces(here))
-            && !fills_part_of(body_box(body), pos)
-            && others.iter().all(|&area| !fills_part_of(area, pos))
-    };
-    let solid = |pos: IVec3| {
-        world.collision(pos) != Collision::Passable && world.block_id(pos) != Some(door::ID)
-    };
+    let free = |pos| is_free(world, body, others, pos);
+    let solid = |pos| is_ground(world, pos);
     let aimed = aimed_half(body, pointed);
     let Ok(placed) = door::place(&*world, target, body.yaw, aimed, free, solid) else {
         return false;
@@ -280,6 +292,26 @@ fn place_door<G: BlockEditor>(
         }
     }
     true
+}
+
+/// Places a bed with its near square at `target` for the player with `body`,
+/// as [`bed::place`] says, where both its squares are free of blocks, of the
+/// player and of `others`, the boxes of the creatures, and both stand on a
+/// solid block. Returns whether it was placed.
+fn place_bed<G: BlockEditor>(
+    world: &mut G,
+    body: &Body,
+    others: &[CreatureBox],
+    target: IVec3,
+) -> bool {
+    let free = |pos| is_free(world, body, others, pos);
+    let solid = |pos| is_ground(world, pos);
+    let Ok(placed) = bed::place(target, body.yaw, free, solid) else {
+        return false;
+    };
+    placed
+        .into_iter()
+        .all(|(pos, bed)| world.put_block_with_states(pos, BED.id, &bed.states()))
 }
 
 /// A door the player opened or closed: where the block used is, and whether
@@ -364,6 +396,11 @@ pub(super) fn place_pointed<G: BlockEditor>(
         }
         return;
     }
+    // A bed is usable, so nothing is placed on it. What using it does comes
+    // with the spawn point (issue #50) and sleeping (issue #190).
+    if world.block_id(block) == Some(BED.id) {
+        return;
+    }
     let Some(mut inventory) = inventory else {
         return;
     };
@@ -428,8 +465,13 @@ pub(super) fn place_pointed<G: BlockEditor>(
     let Some(target) = place_target(body, block, gives_way, others.iter().copied()) else {
         return;
     };
-    if block_id == door::ID {
-        if place_door(&mut *world, body, &others, target, block) {
+    if block_id == door::ID || block_id == BED.id {
+        let done = if block_id == door::ID {
+            place_door(&mut *world, body, &others, target, block)
+        } else {
+            place_bed(&mut *world, body, &others, target)
+        };
+        if done {
             placed.write(BlockPlaced {
                 pos: target,
                 id: block_id,

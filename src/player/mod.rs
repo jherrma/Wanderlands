@@ -3718,4 +3718,141 @@ mod tests {
         assert_eq!(block(&app, DOOR + IVec3::Y), None);
         assert_eq!(doors_dropped(&app), 1);
     }
+
+    const BED_ITEM: &str = "wanderlands:item:bed";
+
+    /// The square before the player in the bed tests; the player looks at it
+    /// from the west.
+    const BED_NEAR: IVec3 = BEFORE_AHEAD;
+    /// The other square of the bed standing in [`bed_yard`], north of it.
+    const BED_FAR: IVec3 = IVec3::new(2, 66, -1);
+
+    /// A yard with a bed that lies north on two dirt blocks.
+    fn bed_yard() -> Yard {
+        use crate::blocks::kinds::bed::{BED, Bed, Half};
+        let facing = crate::blocks::kinds::stairs::Facing::North;
+        let mut yard = Yard::default();
+        for (pos, half) in [(BED_NEAR, Half::Near), (BED_FAR, Half::Far)] {
+            yard.set(pos - IVec3::Y, Some("wanderlands:block:dirt"));
+            yard.set(pos, Some(BED.id));
+            yard.states.insert(pos, Bed { facing, half }.states());
+        }
+        yard
+    }
+
+    fn is_bed(app: &App, pos: IVec3) -> bool {
+        block(app, pos).as_deref() == Some(crate::blocks::kinds::bed::BED.id)
+    }
+
+    #[test]
+    fn a_placed_bed_goes_away_from_the_player_and_uses_up_one() {
+        // specification/BLOCKS.md, Bed: from the square the player points at
+        // to the next one further away. The player looks east at the ground.
+        let (near, far) = (IVec3::new(2, 65, 0), IVec3::new(3, 65, 0));
+        let mut app = app_in_the_yard(GameMode::Survival, Yard::default());
+        holding(&mut app, &[(0, ItemStack::new(BED_ITEM, 1))], 0);
+        look_at(&mut app, near - IVec3::Y);
+        right_click(&mut app);
+        let yard = app.world().resource::<Yard>();
+        let states = [near, far].map(|pos| {
+            let bed = crate::blocks::kinds::bed::bed_at(yard, pos);
+            bed.map(|bed| (bed.facing.normal(), bed.half.state_value()))
+        });
+        assert_eq!(
+            states,
+            [Some((IVec3::X, "near")), Some((IVec3::X, "far"))],
+            "it lies east"
+        );
+        assert_eq!(hotbar_slot(&app, 0), None, "one bed used up");
+    }
+
+    #[test]
+    fn a_bed_without_room_or_ground_for_its_far_square_stays_in_the_hand() {
+        // specification/BLOCKS.md, Bed: both squares are free and both stand
+        // on a solid block.
+        let (near, far) = (IVec3::new(2, 65, 0), IVec3::new(3, 65, 0));
+        let taken = yard_with(far, "wanderlands:block:dirt");
+        let mut hole = Yard::default();
+        hole.set(far - IVec3::Y, None);
+        for (why, yard) in [("taken", taken), ("hole", hole)] {
+            let mut app = app_in_the_yard(GameMode::Survival, yard);
+            holding(&mut app, &[(0, ItemStack::new(BED_ITEM, 1))], 0);
+            look_at(&mut app, near - IVec3::Y);
+            right_click(&mut app);
+            assert!(!is_bed(&app, near) && !is_bed(&app, far), "{why}");
+            let held = Some(ItemStack::new(BED_ITEM, 1));
+            assert_eq!(hotbar_slot(&app, 0), held, "{why}");
+        }
+    }
+
+    #[test]
+    fn a_right_click_on_a_bed_places_nothing() {
+        // specification/CONTROLS.md: a right click on a usable block uses it;
+        // game-mechanics/BLOCKS.md, Blocks: properties: the bed is usable.
+        let mut app = app_in_the_yard(GameMode::Survival, bed_yard());
+        let dirt = ItemStack::of_block("wanderlands:block:dirt", 1);
+        holding(&mut app, &[(0, dirt.clone())], 0);
+        look_at(&mut app, BED_NEAR);
+        right_click(&mut app);
+        assert_eq!(hotbar_slot(&app, 0), Some(dirt));
+        assert_eq!(block(&app, BED_NEAR - IVec3::X), None);
+    }
+
+    #[test]
+    fn breaking_either_square_of_a_bed_removes_it_whole_and_drops_one_bed() {
+        // specification/BLOCKS.md, Bed.
+        for pointed in [BED_NEAR, BED_FAR] {
+            let mut app = app_in_the_yard(GameMode::Creative, bed_yard());
+            look_at(&mut app, pointed);
+            hold_left(&mut app, 1);
+            assert_eq!(block(&app, BED_NEAR), None, "{pointed}");
+            assert_eq!(block(&app, BED_FAR), None, "{pointed}");
+            let dropped = app.world().resource::<Yard>().dropped.clone();
+            assert_eq!(dropped, [(pointed, ItemStack::new(BED_ITEM, 1))]);
+        }
+    }
+
+    #[test]
+    fn the_break_of_a_bed_goes_on_from_one_square_to_the_other() {
+        // specification/BLOCKS.md, Bed: it is broken as one block.
+        // game-mechanics/BREAKING-TIMES.md: a bed takes 0.3 seconds by hand.
+        let mut app = app_in_the_yard(GameMode::Survival, bed_yard());
+        look_at(&mut app, BED_NEAR);
+        let start = app.world().resource::<Seen>().ticks;
+        hold_left(&mut app, ticks_of(300) / 2);
+        look_at(&mut app, BED_FAR);
+        let left = start + ticks_of(300) - 1 - app.world().resource::<Seen>().ticks;
+        hold_left(&mut app, left);
+        assert!(is_bed(&app, BED_FAR), "one tick is left");
+        hold_left(&mut app, 1);
+        assert_eq!(block(&app, BED_FAR), None);
+        assert_eq!(block(&app, BED_NEAR), None);
+    }
+
+    #[test]
+    fn a_torch_on_the_other_square_of_a_broken_bed_breaks_too() {
+        // specification/BLOCKS.md, Torch: none is left hanging in the air.
+        let mut yard = bed_yard();
+        let torch = BED_FAR - IVec3::Z;
+        yard.set(torch, Some(TORCH));
+        let north = BlockStates::new().with(crate::blocks::state::FACING, "north");
+        yard.states.insert(torch, north.unwrap_or_default());
+        let mut app = app_in_the_yard(GameMode::Creative, yard);
+        look_at(&mut app, BED_NEAR);
+        hold_left(&mut app, 1);
+        assert_eq!(block(&app, torch), None);
+        let dropped = &app.world().resource::<Yard>().dropped;
+        assert!(dropped.contains(&(torch, ItemStack::of_block(TORCH, 1))));
+    }
+
+    #[test]
+    fn a_bed_stays_when_the_block_under_it_is_broken() {
+        // specification/BLOCKS.md, Bed: it stays where it is, as a workbench
+        // does.
+        let mut app = app_in_the_yard(GameMode::Creative, bed_yard());
+        look_at(&mut app, BED_NEAR - IVec3::Y);
+        hold_left(&mut app, 1);
+        assert_eq!(block(&app, BED_NEAR - IVec3::Y), None, "the dirt is broken");
+        assert!(is_bed(&app, BED_NEAR) && is_bed(&app, BED_FAR));
+    }
 }

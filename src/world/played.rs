@@ -12,6 +12,7 @@ use crate::blocks::breaking::{LAVA_ID, WATER_ID, block_face_texture};
 use crate::blocks::crop_growth::CropWorld;
 use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::air::AIR_ID;
+use crate::blocks::kinds::bed;
 use crate::blocks::kinds::chest::{self, Joined};
 use crate::blocks::kinds::crops::{self, Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::door::{self, Door, Half};
@@ -514,6 +515,11 @@ impl DrawnWorld for MadeWorld {
     /// states of the block.
     fn door(&self, pos: IVec3) -> Option<Door> {
         door::door_at(self, pos)
+    }
+
+    /// The near and the far square of a bed are states of the block.
+    fn other_half_of_bed(&self, pos: IVec3) -> Option<IVec3> {
+        bed::other_half(self, pos)
     }
 
     /// A fence follows the blocks beside it, stairs their facing, a gate

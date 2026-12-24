@@ -12,7 +12,8 @@
 //! player points at another block or lets go of the button
 //! (`game-mechanics/BREAKING-TIMES.md`, Break progress: Stopping, Coming
 //! back). The two halves of a door are broken as one, so it goes on from one
-//! to the other (Break progress: Wooden door). While a block is being broken,
+//! to the other (Break progress: Wooden door), and so are the two squares of a
+//! bed (`specification/BLOCKS.md`, Bed). While a block is being broken,
 //! the progress gives the crack stage it shows (Break progress: Stages,
 //! Timing), which the render area draws.
 
@@ -20,10 +21,10 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 
-use crate::blocks::kinds::chest;
 use crate::blocks::kinds::door::{self, Half};
 use crate::blocks::kinds::plants::Plant;
 use crate::blocks::kinds::torch;
+use crate::blocks::kinds::{bed, chest};
 use crate::blocks::state::BlockStates;
 use crate::blocks::{breaking, times};
 use crate::controls::{Action, Controls};
@@ -157,8 +158,8 @@ pub(crate) fn break_pointed<G: BlockEditor>(
         Some(block) => further_logs(&*world, block, tool, ducking),
         None => Vec::new(),
     };
-    if let Some(half) = block.filter(|_| id.as_deref() == Some(door::ID))
-        && let Some(other) = door::other_half(&*world, half, &world.block_states(half))
+    if let Some(half) = block
+        && let Some(other) = other_half(&*world, half)
     {
         progress.go_on(other, half);
     }
@@ -195,10 +196,11 @@ pub(crate) fn break_pointed<G: BlockEditor>(
 /// (`game-mechanics/BLOCKS.md`, Blocks: plants), every torch set on it
 /// (Blocks: shapes) and a door standing on it (`specification/BLOCKS.md`,
 /// Wooden door). Each gives its drop, as if the player had broken it, so no
-/// torch is left hanging in the air. A broken door takes its other half
-/// with it, which gives nothing: the door gives one door. Returns every
-/// block broken, the block at `pos` first; none when it was not taken away.
-/// `now` is the ticks of play so far, for a drop that goes by chance.
+/// torch is left hanging in the air. A broken door or bed takes its other half
+/// with it, which gives nothing: the door gives one door, the bed one bed. What
+/// needs that other half breaks too. Returns every block broken, the block at
+/// `pos` first; none when it was not taken away. `now` is the ticks of play so
+/// far, for a drop that goes by chance.
 pub(crate) fn break_with_attached<G: BlockEditor>(
     world: &mut G,
     pos: IVec3,
@@ -206,18 +208,36 @@ pub(crate) fn break_with_attached<G: BlockEditor>(
     tool: Option<Tool>,
     now: u64,
 ) -> Vec<BlockBroken> {
+    let places = places_of(world, pos);
     let Some(done) = break_whole(world, pos, id, tool, now) else {
         return Vec::new();
     };
     let mut broken = vec![done];
-    for place in attached_to(world, pos) {
-        if let Some(id) = world.block_id(place).map(str::to_owned)
-            && let Some(done) = break_whole(world, place, id, tool, now)
-        {
-            broken.push(done);
+    for from in places {
+        for place in attached_to(world, from) {
+            if let Some(id) = world.block_id(place).map(str::to_owned)
+                && let Some(done) = break_whole(world, place, id, tool, now)
+            {
+                broken.push(done);
+            }
         }
     }
     broken
+}
+
+/// The place of the other half of the door or the bed at `pos`, which goes
+/// when this one does.
+fn other_half<G: BlockEditor>(world: &G, pos: IVec3) -> Option<IVec3> {
+    if world.block_id(pos) == Some(door::ID) {
+        return door::other_half(world, pos, &world.block_states(pos));
+    }
+    bed::other_half(world, pos)
+}
+
+/// Every place that is empty once [`take_whole`] took the block at `pos` away:
+/// its own, and that of the other half of a door or a bed.
+pub(crate) fn places_of<G: BlockEditor>(world: &G, pos: IVec3) -> Vec<IVec3> {
+    std::iter::once(pos).chain(other_half(world, pos)).collect()
 }
 
 /// The places of the blocks that need the block at `pos`: the plant on top of
@@ -259,7 +279,7 @@ pub(crate) fn break_whole<G: BlockEditor>(
     tool: Option<Tool>,
     now: u64,
 ) -> Option<BlockBroken> {
-    let states = take_whole(world, pos, &id)?;
+    let states = take_whole(world, pos)?;
     let drops = breaking::drop_stacks(&id, &states, tool, drop_roll(pos, now));
     for stack in &drops {
         world.drop_item(pos, stack.clone());
@@ -267,26 +287,21 @@ pub(crate) fn break_whole<G: BlockEditor>(
     Some(BlockBroken { pos, id, drops })
 }
 
-/// Takes the block `id` at `pos` away and leaves nothing of it; a door's other
-/// half goes with it, and the other half of a large chest stays as a single
-/// one (`specification/BLOCKS.md`, Chest). Returns the states it had, `None`
-/// if nothing was taken away.
-pub(crate) fn take_whole<G: BlockEditor>(
-    world: &mut G,
-    pos: IVec3,
-    id: &str,
-) -> Option<BlockStates> {
+/// Takes the block at `pos` away and leaves nothing of it; the other half of a
+/// door or a bed goes with it, and the other half of a large chest stays as a
+/// single one (`specification/BLOCKS.md`, Chest). Returns the states it had,
+/// `None` if nothing was taken away.
+pub(crate) fn take_whole<G: BlockEditor>(world: &mut G, pos: IVec3) -> Option<BlockStates> {
     let states = world.block_states(pos);
     let other_chest = chest::other_half(world, pos);
+    let other_half = other_half(world, pos);
     if !world.remove_block(pos) {
         return None;
     }
     if let Some(other) = other_chest {
         chest::make_single(world, other);
     }
-    if id == door::ID
-        && let Some(other) = door::other_half(world, pos, &states)
-    {
+    if let Some(other) = other_half {
         world.remove_block(other);
     }
     Some(states)

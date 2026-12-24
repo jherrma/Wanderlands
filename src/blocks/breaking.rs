@@ -246,8 +246,8 @@ pub fn is_placeable(id: &str) -> bool {
         Family::Snow | Family::SnowBlock => true,
         Family::Torch => torch::PLACEABLE,
         Family::Door => true,
-        Family::Bed
-        | Family::Leaves
+        Family::Bed => bed::BED.placeable,
+        Family::Leaves
         | Family::WoodenStairs
         | Family::StoneStairs
         | Family::Cloud

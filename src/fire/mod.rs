@@ -21,7 +21,7 @@ use crate::blocks::open_screen::BlockScreen;
 use crate::blocks::state::{AGE, BlockStates};
 use crate::faces::FACES;
 use crate::messages::MessageLog;
-use crate::player::breaking::{break_attached_to, take_whole};
+use crate::player::breaking::{break_attached_to, places_of, take_whole};
 use crate::player::ground::{BlockEditor, Collision};
 use crate::save::load::ChunkStore;
 use crate::scripting::ScriptError;
@@ -178,10 +178,10 @@ pub fn tick(
         };
         fires.waits.insert(pos.into(), wait);
         // A fire just seen waits first. Nothing is known of a chunk that is
-        // not loaded, and burning a block down changes blocks up to 2 away,
+        // not loaded, and burning a block down changes blocks up to 3 away,
         // so a fire that near to one waits for it. A chunk is wider than
         // that, so the four corners stand for all the places between.
-        let mut corners = [(-2, -2), (-2, 2), (2, -2), (2, 2)].into_iter();
+        let mut corners = [(-3, -3), (-3, 3), (3, -3), (3, 3)].into_iter();
         if left.is_none()
             || !corners.all(|(x, z)| world.holds(pos + IVec3::new(x, 0, z)))
             || script.burns(world.chunks_to_player(pos))? != Some(true)
@@ -273,14 +273,19 @@ fn burn_down(
         let Some(Flammable { burn, .. }) = flammable(&id) else {
             continue;
         };
-        if script.burns_down(burn, draw())? != Some(true) || take_whole(world, place, &id).is_none()
-        {
+        if script.burns_down(burn, draw())? != Some(true) {
+            continue;
+        }
+        let emptied = places_of(world, place);
+        if take_whole(world, place).is_none() {
             continue;
         }
         if let Some(store) = store.as_deref_mut() {
             drop_what_it_held(world, store, place, &id);
         }
-        break_attached_to(world, place, now);
+        for emptied in emptied {
+            break_attached_to(world, emptied, now);
+        }
         done.changed = true;
         done.burnt.push(place);
     }
@@ -347,7 +352,7 @@ mod tests {
 
     use super::*;
     use crate::app_state::{InGameOverlay, UsedBlock};
-    use crate::blocks::kinds::bed::BED;
+    use crate::blocks::kinds::bed::{BED, Bed, Half};
     use crate::blocks::kinds::bedrock::BEDROCK;
     use crate::blocks::kinds::chest::CHEST_ID;
     use crate::blocks::kinds::door;
@@ -356,7 +361,7 @@ mod tests {
     use crate::blocks::kinds::leaves;
     use crate::blocks::kinds::obsidian::OBSIDIAN_ID;
     use crate::blocks::kinds::sapling::SAPLING_ID;
-    use crate::blocks::kinds::stairs::Stairs;
+    use crate::blocks::kinds::stairs::{Facing, Stairs};
     use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
     use crate::blocks::kinds::torch;
     use crate::blocks::kinds::workbench::WORKBENCH_ID;
@@ -539,9 +544,9 @@ mod tests {
     #[test]
     fn a_fire_near_land_that_is_not_loaded_waits_for_it() {
         // A block that burns down takes with it what is attached to it or is its
-        // other half, up to 2 blocks from the fire. The loaded land ends 32
-        // blocks from the corner.
-        let fire = IVec3::new(30, 0, 5);
+        // other half, up to 3 blocks from the fire: a torch on the far square of
+        // a bed. The loaded land ends 32 blocks from the corner.
+        let fire = IVec3::new(29, 0, 5);
         let mut hearth = Hearth::with(&[fire], 0);
         hearth.put(fire + IVec3::X, "wanderlands:block:high_grass");
         hearth.run(10 * LONGEST_WAIT);
@@ -668,6 +673,36 @@ mod tests {
         let expected = expected.map(|(id, count)| (id.to_owned(), count));
         assert_eq!(hearth.lying(), BTreeMap::from(expected));
         assert_eq!(hearth.id(fire), Some(FIRE_ID), "the fire burns on");
+    }
+
+    #[test]
+    fn a_burnt_bed_is_gone_whole_and_the_torch_on_its_other_square_drops() {
+        // specification/FIRE.md: a block fire consumes leaves an empty place
+        // and no drop. BLOCKS.md, Bed: it is one block of two squares; Torch:
+        // none is left hanging.
+        let fire = IVec3::new(5, 0, 5);
+        let mut hearth = Hearth::with(&[fire], 0);
+        let [near, far, torch] = [1, 2, 3].map(|x| fire + IVec3::X * x);
+        let facing = Facing::East;
+        let bed = |half| (BED.id, Bed { facing, half }.states());
+        let east = BlockStates::new()
+            .with("facing", "east")
+            .unwrap_or_default();
+        for (place, (id, states)) in [
+            (near, bed(Half::Near)),
+            (far, bed(Half::Far)),
+            (torch, (torch::ID, east)),
+        ] {
+            let pos = hearth.corner + place;
+            let put = hearth.world.set_block_with_states(pos, id, &states);
+            assert_eq!(put, Ok(()));
+        }
+        hearth.burn_beside(fire);
+        for place in [near, far, torch] {
+            assert_eq!(hearth.id(place), None, "at {place}");
+        }
+        let expected = ("wanderlands:item:torch".to_owned(), 1);
+        assert_eq!(hearth.lying(), BTreeMap::from([expected]));
     }
 
     #[test]

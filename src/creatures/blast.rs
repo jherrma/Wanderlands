@@ -39,7 +39,7 @@ use crate::combat::push_back::pushed_by;
 use crate::day_night::PlayTime;
 use crate::inventory::drops::tick_items;
 use crate::modes::GameMode;
-use crate::player::breaking::{break_attached_to, break_whole, take_whole};
+use crate::player::breaking::{break_attached_to, break_whole, places_of, take_whole};
 use crate::player::ground::BlockEditor;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::{PlayerSuffers, move_player};
@@ -135,16 +135,18 @@ fn destroy_blocks<W: BlockEditor>(
     let mut places: Vec<IVec3> = places_around(centre, by.destroys)
         .filter(|&pos| world.block_id(pos).is_some_and(|id| !survives_blast(id)))
         .collect();
-    // Those that leave something first, so that a door that is only partly in
-    // the middle leaves its item.
+    // Those that leave something first, so that a door or a bed that is only
+    // partly in the middle leaves its item.
     places.sort_by_key(|&pos| leaves_nothing(blast, pos));
+    let mut emptied = Vec::new();
     for &pos in &places {
-        // The other half of a door is gone already.
+        // The other half of a door or a bed is gone already.
         let Some(id) = world.block_id(pos).map(str::to_owned) else {
             continue;
         };
+        emptied.extend(places_of(world, pos));
         if leaves_nothing(blast, pos) {
-            take_whole(world, pos, &id);
+            take_whole(world, pos);
         } else {
             break_whole(world, pos, id.clone(), Some(right_tool(&id)), now);
         }
@@ -152,7 +154,7 @@ fn destroy_blocks<W: BlockEditor>(
             drop_what_it_held(world, store, pos, &id);
         }
     }
-    for &pos in &places {
+    for pos in emptied {
         break_attached_to(world, pos, now);
     }
     places
