@@ -157,10 +157,12 @@ pub fn tick(
         };
         fires.waits.insert(pos.into(), wait);
         // A fire just seen waits first. Nothing is known of a chunk that is
-        // not loaded, so a fire beside one waits for it.
-        let mut sides = FACES.iter().filter(|side| side.y == 0);
+        // not loaded, and burning a block down changes blocks up to 2 away,
+        // so a fire that near to one waits for it. A chunk is wider than
+        // that, so the four corners stand for all the places between.
+        let mut corners = [(-2, -2), (-2, 2), (2, -2), (2, 2)].into_iter();
         if left.is_none()
-            || !sides.all(|&side| world.holds(pos + side))
+            || !corners.all(|(x, z)| world.holds(pos + IVec3::new(x, 0, z)))
             || script.burns(world.chunks_to_player(pos))? != Some(true)
         {
             continue;
