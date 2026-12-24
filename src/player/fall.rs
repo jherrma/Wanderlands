@@ -28,8 +28,9 @@ pub fn fall_damage(fallen: f32) -> f32 {
     (fallen - SAFE_FALL).floor().max(0.0)
 }
 
-/// How high a fall began: the highest level the player's feet reached since
-/// the player last landed, flew or was in water.
+/// The level a fall counts from: the highest level the player's feet reached
+/// since the player last landed, flew or was in water, brought nearer to the
+/// feet by each tick in lava.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct Fall {
     top: f32,
