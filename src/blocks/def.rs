@@ -24,6 +24,9 @@ pub struct BlockDef {
     pub falls: bool,
     /// The full id of the item it drops, one of it, whatever breaks it.
     pub drop: &'static str,
+    /// What it now and then drops instead, for a kind that does, as gravel
+    /// gives a flint.
+    pub rare_drop: Option<RareDrop>,
     /// The tool class that breaks it faster than the hand.
     pub faster_with: ToolClass,
     /// Its hardness, which gives its breaking times (`blocks::times`).
@@ -34,6 +37,15 @@ pub struct BlockDef {
     pub texture: Option<&'static str>,
     /// The textures of its sides and bottom, for a kind whose faces differ.
     pub faces: Option<SideAndBottom>,
+}
+
+/// One item that a block now and then drops instead of its ordinary drop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RareDrop {
+    /// The full id of the item.
+    pub item: &'static str,
+    /// Of this many blocks broken, one gives it on average; at least 1.
+    pub one_in: u32,
 }
 
 /// The textures of the sides and the bottom of a block whose top shows
@@ -74,11 +86,19 @@ pub fn break_time(def: &BlockDef, tool: Option<Tool>, mode: GameMode) -> Duratio
         .break_time(Some(def.faster_with), true, tool, mode)
 }
 
-/// What breaking `def` gives: the item's full id and the count. Dirt and the
+/// What breaking `def` ordinarily gives: the item's full id and the count. Dirt and the
 /// grass block give their drop to the hand and to every tool.
 pub fn drops(def: &BlockDef, tool: Option<Tool>) -> (&'static str, u32) {
     let _ = tool;
     (def.drop, 1)
+}
+
+/// The item breaking `def` gives instead of [`drops`] for the 64 random bits
+/// `roll`, if they give it.
+pub fn rare_drop(def: &BlockDef, roll: u64) -> Option<&'static str> {
+    let rare = def.rare_drop?;
+    roll.is_multiple_of(u64::from(rare.one_in.max(1)))
+        .then_some(rare.item)
 }
 
 /// The id of the grass block (`game-mechanics/BLOCKS.md`, Ids).

@@ -31,7 +31,8 @@
 //! Bonemeal in hand is used on the pointed block and places nothing
 //! ([`super::bonemeal`]).
 //!
-//! A bucket in hand is filled or poured out ([`super::buckets`]).
+//! A bucket in hand is filled or poured out ([`super::buckets`]), and the
+//! lighter starts a fire ([`super::lighter`]).
 //!
 //! Holding the button places and uses again and again ([`super::using`]), but
 //! a usable block and a bucket are used once for each press. A right click that uses a block
@@ -74,11 +75,13 @@ use crate::ids::block_of_item;
 use crate::inventory::Inventory;
 use crate::items::buckets::Bucket;
 use crate::items::stack::ItemStack;
-use crate::items::tools::Tool;
+use crate::items::tools::{Tool, ToolClass};
 use crate::light::open_sky_level;
 use crate::modes::GameMode;
+use crate::player::breaking::drop_roll;
 use crate::player::eating::Eating;
 use crate::player::ground::{BlockEditor, Collision};
+use crate::player::lighter::Lighter;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::pointing::{Pointed, PointedAt, entered_face, entry_point, eye_and_view};
 use crate::player::using::Using;
@@ -313,6 +316,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
     mut placed: MessageWriter<BlockPlaced>,
     mut doors: MessageWriter<DoorUsed>,
     mut wear: ToolWear,
+    mut lighter: Lighter,
     mut commands: Commands,
 ) {
     if !using.now() {
@@ -376,11 +380,17 @@ pub(super) fn place_pointed<G: BlockEditor>(
     }
     if held.id == BONEMEAL_ID {
         let ticks = time.map_or(0, |time| time.ticks);
-        if bonemeal::use_bonemeal(&mut *world, block, bonemeal::roll(block, ticks)) {
+        if bonemeal::use_bonemeal(&mut *world, block, drop_roll(block, ticks)) {
             using.note_used_block();
             if mode != GameMode::Creative {
                 inventory.take_selected(false);
             }
+        }
+        return;
+    }
+    if Tool::from_id(&held.id).is_some_and(|tool| tool.class == ToolClass::Lighter) {
+        if lighter.light(&mut *world, body, block) {
+            wear.wear(&mut inventory, mode, 1);
         }
         return;
     }

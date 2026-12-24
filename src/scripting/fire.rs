@@ -1,6 +1,6 @@
-//! The script that says how a fire spreads, burns and goes out, `data/scripts/core/fire.lua`
-//! (`AGENTS.md` rule 62). The game asks it at each try of a fire and carries out what it answers
-//! (`crate::fire`).
+//! The script that says where the lighter starts a fire and how a fire spreads, burns and goes out,
+//! `data/scripts/core/fire.lua` (`AGENTS.md` rule 62). The game asks it when the lighter is used
+//! and at each try of a fire, and carries out what it answers (`crate::fire`).
 //!
 //! It is asked in a game tick, so it works with the basic operations alone, as the tick does.
 
@@ -45,6 +45,20 @@ impl Default for FireScript {
 }
 
 impl FireScript {
+    /// Whether the lighter starts a fire in the empty place beside the block it is used on:
+    /// `on_fire` tells whether that block is a fire, `carried` whether the block beneath the place
+    /// is solid, `fed` whether a flammable block shares a face with the place. `None` once the
+    /// script failed, whose error is given once.
+    pub fn lights(
+        &mut self,
+        on_fire: bool,
+        carried: bool,
+        fed: bool,
+    ) -> Result<Option<bool>, ScriptError> {
+        self.0
+            .ask(|script| script.call("lights", (on_fire, carried, fed)))
+    }
+
     /// The ticks until a fire tries next, at least 1, for the random number `draw`, from 0 up to
     /// 1. `None` once the script failed, whose error is given once.
     pub fn wait(&mut self, draw: f64) -> Result<Option<u32>, ScriptError> {

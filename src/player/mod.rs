@@ -18,6 +18,7 @@ pub mod hitting;
 mod hold;
 pub mod hunger;
 pub mod input;
+pub mod lighter;
 pub mod movement;
 pub mod placing;
 pub mod pointing;
@@ -1864,8 +1865,8 @@ mod tests {
     }
 
     /// A place where the drop roll of `breaking` gives a sapling to leaves
-    /// broken with the scissors.
-    const SAPLING_PLACE: IVec3 = IVec3::new(2, 66, 1);
+    /// broken with the scissors before any play time has passed.
+    const SAPLING_PLACE: IVec3 = IVec3::new(1, 66, -2);
 
     /// Turns the player to look at the middle of the block at `pos`, from
     /// the eyes of the player standing at the start of `Yard`.

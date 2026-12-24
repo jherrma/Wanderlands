@@ -40,11 +40,13 @@ mod tests {
     }
 
     #[test]
-    fn the_scissors_and_an_item_that_is_no_tool_deal_the_hands_damage() {
+    fn the_scissors_the_lighter_and_an_item_that_is_no_tool_deal_the_hands_damage() {
         // game-mechanics/TOOLS-AND-WEAPONS.md, Hitting creatures: 1 HP
-        // for the scissors and for any other item.
+        // for the scissors and for any other item; specification/ITEMS.md,
+        // Lighter: it works like the hand.
         for id in [
             crate::crafting::recipes::SCISSORS_ID,
+            crate::crafting::recipes::LIGHTER_ID,
             "wanderlands:block:dirt",
         ] {
             assert_eq!(hit_damage(Some(id)), 1.0, "{id}");

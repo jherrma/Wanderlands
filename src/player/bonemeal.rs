@@ -11,21 +11,13 @@ use bevy::math::IVec3;
 use crate::blocks::kinds::crops::{self, Crop, GROWN_STAGE};
 use crate::blocks::kinds::sapling::{SAPLING_ID, TreeSite, grow_tree, is_replaceable_id};
 use crate::blocks::tree_type::{TreeType, tree_of};
-use crate::player::breaking::drop_roll;
 use crate::player::ground::BlockEditor;
 use crate::worldgen::features::trees::{Part, grown_states, sapling_tree};
-use crate::worldgen::seed::mix;
 
 /// The fewest and the most growth stages one bonemeal moves a crop on
 /// (`game-mechanics/CROPS.md`, Crops).
 const LEAST_STAGES: u8 = 2;
 const MOST_STAGES: u8 = 5;
-
-/// The random bits for bonemeal used on `pos` after `ticks` ticks of play:
-/// the same place gives other bits at another time.
-pub(super) fn roll(pos: IVec3, ticks: u64) -> u64 {
-    mix(drop_roll(pos) ^ ticks)
-}
 
 /// Uses one bonemeal on the block at `pos`, with the random bits `roll`.
 /// Returns whether it worked, so that it is used up.
@@ -123,6 +115,7 @@ mod tests {
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::blocks::kinds::wood::WoodKind;
     use crate::blocks::state::{BlockStates, ORIENTATION, TREE_TYPE, tree_states};
+    use crate::player::breaking::drop_roll;
     use crate::world::streaming::MadeWorld;
     use crate::worldgen::WorldSeed;
 
@@ -204,7 +197,7 @@ mod tests {
         // the button is held and uses come every fourth tick.
         let place = IVec3::new(3, 66, 0);
         let jumps: BTreeSet<u8> = (0..64)
-            .map(|use_| stage_after(0, roll(place, use_ * 4)))
+            .map(|use_| stage_after(0, drop_roll(place, use_ * 4)))
             .collect();
         assert_eq!(jumps, BTreeSet::from([2, 3, 4, 5]));
     }

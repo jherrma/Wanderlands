@@ -401,6 +401,15 @@ ITEMS["fishing_rod"] = [
     Rect(21.5, 22, 5, 3, cloth.light, 1),
     Rect(8, 19, 4, 4, grey.dark, 1),
 ]
+ITEMS["lighter"] = [  # a bent piece of steel, a flint and the spark between them
+    line("9 6 5 10 5 21 9 25", 4, STEEL),
+    line("9 6 17 6", 4, STEEL),
+    line("9 25 17 25", 4, STEEL),
+    line("8 6 16 6", 1.5, STEEL_LIGHT),
+    shape("17 12 24 10 29 15 27 22 20 23 15 18", "#3E434B"),
+    shape("19 13 23 12 25 15 20 17", "#6B727D"),
+    shape("12 12 14 15 12 18 10 15", "#F2B01D"),
+]
 ITEMS["arrow"] = [
     line("8 24 23 9", 2.5, HANDLE),
     shape("28 4 26 13 19 6", STEEL),
@@ -454,6 +463,12 @@ ITEMS["diamond"] = [
 ITEMS["coal"] = [
     shape("6 14 14 6 24 8 27 18 20 27 9 25", M["coal"].base),
     shape("12 12 17 10 16 15", M["coal"].light),
+]
+ITEMS["flint"] = [  # a dark stone chipped to a sharp edge
+    shape("7 22 10 11 18 4 25 9 26 19 19 28 11 27", "#3E434B"),
+    shape("10 12 18 5 19 14 12 20", "#6B727D"),
+    shape("19 14 25 10 25 18 20 21", "#565D67"),
+    shape("12 20 19 14 20 21 16 26", "#2B2F35"),
 ]
 ITEMS["charcoal"] = [  # a burnt piece of wood, its end lit
     shape("5 20 18 5 27 13 14 28", "#44362D"),

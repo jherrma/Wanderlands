@@ -36,6 +36,7 @@ use crate::blocks::furnace_work::drop_what_it_held;
 use crate::blocks::open_screen::BlockScreen;
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::push_back::pushed_by;
+use crate::day_night::PlayTime;
 use crate::inventory::drops::tick_items;
 use crate::modes::GameMode;
 use crate::player::breaking::{break_attached_to, break_whole, take_whole};
@@ -122,11 +123,13 @@ fn is_destroyed((centre, by): (IVec3, &Blaster), point: Vec3) -> bool {
 }
 
 /// Destroys the blocks around the centre of `blast`, and breaks what was attached to them,
-/// which gives its drop as ever. Returns the places blocks were taken from.
+/// which gives its drop as ever; `now` is the ticks of play so far. Returns the places blocks
+/// were taken from.
 fn destroy_blocks<W: BlockEditor>(
     world: &mut W,
     mut store: Option<&mut ChunkStore>,
     blast: (IVec3, &Blaster),
+    now: u64,
 ) -> Vec<IVec3> {
     let (centre, by) = blast;
     let mut places: Vec<IVec3> = places_around(centre, by.destroys)
@@ -143,14 +146,14 @@ fn destroy_blocks<W: BlockEditor>(
         if leaves_nothing(blast, pos) {
             take_whole(world, pos, &id);
         } else {
-            break_whole(world, pos, id.clone(), Some(right_tool(&id)));
+            break_whole(world, pos, id.clone(), Some(right_tool(&id)), now);
         }
         if let Some(store) = store.as_deref_mut() {
             drop_what_it_held(world, store, pos, &id);
         }
     }
     for &pos in &places {
-        break_attached_to(world, pos);
+        break_attached_to(world, pos, now);
     }
     places
 }
@@ -199,7 +202,9 @@ fn blast<W: CreatureWorld + BlockEditor>(
     mut creatures: Query<(Entity, &mut CreatureBody, &mut Health), (With<Creature>, Living)>,
     mut hurts: MessageWriter<HurtBy>,
     mut screen: BlockScreen,
+    time: Option<Res<PlayTime>>,
 ) {
+    let now = time.map_or(0, |time| time.ticks);
     let mode = mode.as_deref().copied().unwrap_or_default();
     let difficulty = difficulty_of(open.as_deref());
     for Blast { at, by } in blasts.read() {
@@ -216,7 +221,7 @@ fn blast<W: CreatureWorld + BlockEditor>(
                 commands.entity(entity).try_despawn();
             }
         }
-        let gone = destroy_blocks(&mut *world, store.as_deref_mut(), (centre, by));
+        let gone = destroy_blocks(&mut *world, store.as_deref_mut(), (centre, by), now);
         screen.close_if_gone(&gone);
         let collision = |pos: IVec3| world.collision(pos);
         for (mut body, mut health) in &mut players {
