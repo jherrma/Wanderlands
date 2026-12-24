@@ -269,6 +269,10 @@ type Shot = (With<Creature>, Without<Body>, Living);
 /// at or a block if one is in its way, whichever comes first, or stays where it came to rest. It is
 /// gone where the world is not loaded, and lava and fire destroy one that lies
 /// in them as they do any item on the ground.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system takes each resource it reads as its own argument"
+)]
 pub(crate) fn move_arrows<W: CreatureWorld>(
     mut commands: Commands,
     world: Res<W>,
