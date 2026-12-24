@@ -536,6 +536,42 @@ mod tests {
     }
 
     #[test]
+    fn a_place_catches_by_the_readiest_block_beside_it_its_height_and_the_fires_age() {
+        // game-mechanics/FIRE.md, Fire. High grass has the spread value 60 and
+        // a log 5. For a new fire (60 + 40) / 30 reaches 3 of the numbers from 0
+        // to 100, and (5 + 40) / 30 only 1; two blocks up the numbers go to 200.
+        // For the oldest fire (60 + 40) / 45 reaches only 2.
+        let three_of_a_hundred = || 0.03;
+        let fire = IVec3::new(5, 0, 5);
+        let caught = |age: u8| {
+            let mut hearth = Hearth::with(&[fire], age);
+            for y in -1..=4 {
+                hearth.put(fire + IVec3::new(1, y, 0), "wanderlands:block:log");
+                hearth.put(fire + IVec3::new(0, y, 1), "wanderlands:block:high_grass");
+            }
+            let pos = hearth.corner + fire;
+            let spread = spread(
+                &mut hearth.world,
+                &mut hearth.script,
+                (pos, age),
+                three_of_a_hundred,
+                &mut hearth.done,
+            );
+            assert_eq!(spread, Ok(()));
+            hearth.burning()
+        };
+        // Beside the grass, or between it and a log, and not two blocks up.
+        let beside = (-1..=1).flat_map(|y| [-1, 1].map(|x| fire + IVec3::new(x, y, 1)));
+        let expected: BTreeSet<_> = [fire, fire + IVec3::Y]
+            .into_iter()
+            .chain(beside)
+            .map(<(i32, i32, i32)>::from)
+            .collect();
+        assert_eq!(caught(0), expected);
+        assert_eq!(caught(OLDEST), BTreeSet::from([fire.into()]));
+    }
+
+    #[test]
     fn a_wooden_wall_beside_a_fire_burns_down_and_the_fire_goes_out() {
         // specification/FIRE.md: fire spreads step by step, and a block it
         // consumes leaves an empty place and no drop.
