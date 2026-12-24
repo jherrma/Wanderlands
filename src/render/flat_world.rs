@@ -1566,10 +1566,11 @@ fn only_relit(old: &Drawn, shown: &impl DrawnWorld, chunk: IVec2) -> bool {
         && old.block_stamp == shown.chunk_block_stamp(chunk)
 }
 
-/// Has the drawn chunks around `chunk` drawn whole again from the next
+/// Has the chunks around `chunk` drawn whole again from the next
 /// frame on (on other cores where the world gives copies, issue #839),
 /// with their light worked out anew: a change in `chunk` changed the light
-/// there, and the same light may reach them (issue #219). The brightest light
+/// there, and the same light may reach them (issue #219), also those that
+/// are worked out to be drawn for the first time (issue #1123). The brightest light
 /// reaches fewer blocks sideways than a chunk is wide, so it reaches no chunk
 /// beyond them.
 fn light_again_around<W: Resource>(drawn: &mut DrawnChunks<W>, chunk: IVec2) {
@@ -1583,8 +1584,8 @@ fn light_again_around<W: Resource>(drawn: &mut DrawnChunks<W>, chunk: IVec2) {
             }
             if let Some(other) = drawn.chunks.get_mut(&beside) {
                 other.relight = true;
-                draw_whole(drawn, beside);
             }
+            draw_whole(drawn, beside);
         }
     }
 }
@@ -1848,8 +1849,11 @@ fn follow_around<W: DrawnWorld>(drawn: &mut DrawnChunks<W>, shown: &W, chunk: IV
     }
 }
 
-/// Has the drawn chunk `chunk` drawn whole again from the next frame on.
+/// Has the drawn chunk `chunk` drawn whole again from the next frame on. One
+/// not drawn yet still waits to be, and only the work begun for it is dropped.
 fn draw_whole<W: Resource>(drawn: &mut DrawnChunks<W>, chunk: IVec2) {
+    // Worked out from the blocks before the change.
+    drawn.under_way.remove(&chunk);
     let Some(other) = drawn.chunks.get_mut(&chunk) else {
         return;
     };
@@ -1857,8 +1861,6 @@ fn draw_whole<W: Resource>(drawn: &mut DrawnChunks<W>, chunk: IVec2) {
     other.again = true;
     other.faces = None;
     other.surroundings = None;
-    // Worked out from the blocks before the change.
-    drawn.under_way.remove(&chunk);
     drawn.waiting = true;
     if let Some(known) = &mut drawn.shown {
         known.waiting.push(chunk);
@@ -3589,6 +3591,8 @@ pub(crate) fn drawn_corners(world: &impl DrawnWorld, pos: IVec3) -> Vec<(Option<
 mod tests {
     use std::collections::{BTreeSet, HashSet};
     use std::ops::Range;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::task::Poll;
 
     use super::*;
     use crate::blocks::kinds::chest::CHEST_ID;
@@ -4679,6 +4683,8 @@ mod tests {
         log: Vec<(u64, IVec3)>,
         /// The one chunk that keeps its faces, where only one does.
         keep: Option<IVec2>,
+        /// The one chunk that is not drawn yet, where one is not.
+        absent: Option<IVec2>,
         /// The blocks the tests set, by their places: in the floor in place of
         /// its stone, or above it.
         blocks: HashMap<IVec3, &'static str>,
@@ -4784,15 +4790,19 @@ mod tests {
             let side = self.width() / CHUNK_SIDE;
             (0..side)
                 .flat_map(|z| (0..side).map(move |x| IVec2::new(x, z)))
+                .filter(|chunk| self.absent != Some(*chunk))
                 .collect()
         }
 
-        /// Which chunks keep their faces is all that changes the drawn
-        /// chunks.
+        /// Which chunks keep their faces and which one is not drawn yet is
+        /// all that changes the drawn chunks.
         fn drawn_layout(&self) -> Option<u64> {
-            Some(self.keep.map_or(0, |keep| {
-                1 + (u64::from(keep.x as u32) << 32 | u64::from(keep.y as u32))
-            }))
+            let place = |chunk: Option<IVec2>| {
+                chunk.map_or(0, |at| {
+                    1 + u64::from(at.x as u16) + (u64::from(at.y as u16) << 8)
+                })
+            };
+            Some(place(self.keep) << 32 | place(self.absent))
         }
 
         fn latest_stamp(&self) -> Option<u64> {
@@ -5993,6 +6003,80 @@ mod tests {
         app.update();
         assert!(lit_in(&app, IVec2::ZERO), "the torch's own chunk is lit");
         assert!(lit_in(&app, across), "the chunk across the border is lit");
+    }
+
+    /// Makes `change` in the first chunk of `floor` while the faces of the
+    /// chunk beside it are worked out for the first time, from a copy of the
+    /// floor as it was before, and checks that the chunk beside it is then
+    /// lit as if drawn anew.
+    fn assert_a_change_lights_the_new_chunk_beside_it(
+        floor: Floor,
+        change: impl FnOnce(&mut Floor),
+    ) {
+        let beside = IVec2::new(1, 0);
+        let mut app = App::new();
+        app.insert_resource(Floor {
+            copies: true,
+            absent: Some(beside),
+            ..floor
+        });
+        let mut app = floor_app_in(app, FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu));
+        app.world_mut().resource_mut::<Floor>().absent = None;
+        app.update();
+        // The work goes on until after the change, however fast it is.
+        let changed = Arc::new(AtomicBool::new(false));
+        let mut drawn = app.world_mut().resource_mut::<DrawnChunks<Floor>>();
+        assert!(!drawn.chunks.contains_key(&beside), "not drawn yet");
+        let work = drawn.under_way.remove(&beside);
+        assert!(work.is_some(), "the chunk beside it is worked out");
+        if let Some(mut work) = work {
+            let seen = changed.clone();
+            let task = work.task;
+            work.task = AsyncComputeTaskPool::get().spawn(async move {
+                std::future::poll_fn(|context| {
+                    if seen.load(Ordering::Acquire) {
+                        return Poll::Ready(());
+                    }
+                    context.waker().wake_by_ref();
+                    Poll::Pending
+                })
+                .await;
+                task.await
+            });
+            drawn.under_way.insert(beside, work);
+        }
+        change(&mut app.world_mut().resource_mut::<Floor>());
+        app.update();
+        changed.store(true, Ordering::Release);
+        settle_floor(&mut app);
+        let floor = app.world().resource::<Floor>();
+        let drawn = app.world().resource::<DrawnChunks<Floor>>();
+        let kept = drawn.chunks[&beside].faces.clone().unwrap_or_default();
+        let anew = shaded_chunk_faces(floor, beside, Shading::NONE);
+        assert!(face_lights(&kept) == face_lights(&anew), "lit as it is now");
+    }
+
+    #[test]
+    fn a_torch_set_beside_a_chunk_that_just_appears_lights_it() {
+        // Issue #1123; game-mechanics/LIGHT.md, Light sources: a torch's light
+        // reaches 13 blocks, across the border of its chunk, 3 blocks away.
+        assert_a_change_lights_the_new_chunk_beside_it(Floor::default(), |floor| {
+            floor.set_torch(IVec3::new(CHUNK_SIDE - 3, 2, 6));
+        });
+    }
+
+    #[test]
+    fn a_roof_closed_beside_a_chunk_that_just_appears_darkens_it() {
+        // Issue #1123; game-mechanics/LIGHT.md, Sky light: daylight falls
+        // through a hole 3 blocks from the border into a tunnel that leads on
+        // into the chunk that appears.
+        let hole = IVec3::new(CHUNK_SIDE - 3, 2, 6);
+        let tunnel = (hole.x..CHUNK_SIDE + 3).map(|x| IVec3::new(x, 1, 6));
+        let floor = Floor {
+            removed: tunnel.chain([hole]).collect(),
+            ..default()
+        };
+        assert_a_change_lights_the_new_chunk_beside_it(floor, |floor| floor.put_back(hole));
     }
 
     #[test]
