@@ -21,7 +21,8 @@ function lights(on_fire, carried, fed)
   return not on_fire and (carried or fed)
 end
 
--- Asked at each try of lava to start fires: how many ticks until its next try?
+-- Asked when a world is entered, and again at each try of lava to start fires: how many
+-- ticks until its next try?
 function lava_wait(draw)
   return LAVA_SOONEST + math.floor(draw * (LAVA_LATEST - LAVA_SOONEST + 1))
 end
