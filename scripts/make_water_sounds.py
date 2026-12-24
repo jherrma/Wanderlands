@@ -7,8 +7,8 @@ and no sample from others goes into these sounds: each one is synthesised
 here from noise and short tones, in three parts:
 
 - a soft swish: water noise that swells in and dies away, dull for going
-  under and bright for coming out. It keeps its colour and holds nothing
-  below 350 Hz, so that it is neither a thump nor a whirl;
+  under and bright for coming out. It keeps its colour and holds next to
+  nothing below 350 Hz, so that it is neither a thump nor a whirl;
 - fine splashing: many short grains of noise;
 - a few drops: short tones, each at a fixed pitch.
 
@@ -42,7 +42,7 @@ OUT_DIR = Path("assets/sounds/water")
 # Length limits in seconds (game-mechanics/SOUND.md, Loudness and length).
 LENGTH = (0.3, 0.5)
 
-# No part of a take lies below this, in Hz.
+# Below this, in Hz, a take is faded out steeply, so that no low thump is left.
 LOWEST = 350
 
 
