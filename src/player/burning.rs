@@ -24,7 +24,7 @@ pub(super) fn burn<G: Ground>(
 /// Whether `body` touches lava and water in the world it stands in.
 pub(super) fn touching(shown: &impl Ground, body: &Body) -> Touching {
     Touching {
-        lava: in_lava(body, |pos| shown.is_lava(pos)),
+        lava: in_lava(body, |pos| shown.lava_level(pos)),
         water: in_water(body, |pos| shown.water_level(pos)),
     }
 }
@@ -42,6 +42,7 @@ mod tests {
     use crate::falling::FallingPlugin;
     use crate::falling::hurt::Buried;
     use crate::falling::tests::TestWorld;
+    use crate::fluids::water::STILL;
     use crate::player::fall::Fall;
     use crate::player::hunger::PlayerHunger;
     use crate::player::poisoning::Poisoning;
@@ -83,8 +84,8 @@ mod tests {
             (self.water)(pos)
         }
 
-        fn is_lava(&self, pos: IVec3) -> bool {
-            (self.lava)(pos)
+        fn lava_level(&self, pos: IVec3) -> Option<u8> {
+            (self.lava)(pos).then_some(STILL)
         }
 
         fn start_feet(&self) -> Vec3 {

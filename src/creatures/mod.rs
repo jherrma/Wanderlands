@@ -486,8 +486,9 @@ pub(crate) mod tests {
             self.is_water(eye.floor().as_ivec3())
         }
 
-        fn is_lava(&self, pos: IVec3) -> bool {
-            self.block_id(pos) == Some(crate::blocks::breaking::LAVA_ID)
+        fn lava_level(&self, pos: IVec3) -> Option<u8> {
+            (self.block_id(pos) == Some(crate::blocks::breaking::LAVA_ID))
+                .then_some(crate::fluids::water::STILL)
         }
 
         fn start_feet(&self) -> Vec3 {

@@ -423,7 +423,7 @@ pub(crate) fn move_player<G: Ground>(
             |pos| shown.collision(pos),
             |pos| shown.water_level(pos),
             |eye| shown.eye_in_water(eye),
-            |pos| shown.is_lava(pos),
+            |pos| shown.lava_level(pos),
         );
         if let Some(hunger) = hunger.as_deref_mut() {
             hunger.note_movement(&body, previous.0);

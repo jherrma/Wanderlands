@@ -118,8 +118,9 @@ impl Ground for MadeWorld {
             .then(|| MadeWorld::fluid_level(self, pos).unwrap_or(STILL))
     }
 
-    fn is_lava(&self, pos: IVec3) -> bool {
-        self.block_id(pos) == Some(LAVA_ID)
+    fn lava_level(&self, pos: IVec3) -> Option<u8> {
+        (self.block_id(pos) == Some(LAVA_ID))
+            .then(|| MadeWorld::fluid_level(self, pos).unwrap_or(STILL))
     }
 
     fn is_still_fluid(&self, pos: IVec3) -> bool {
@@ -720,6 +721,23 @@ mod tests {
         ] {
             assert!(world.replace(pos, Some(id), level));
             assert_eq!(world.is_lava(pos), lava, "{id} {level:?}");
+        }
+    }
+
+    // specification/FLUIDS.md, Lava and the player: flowing lava pushes the
+    // player, so the player meets it at the level it has in the world. Lava
+    // the world was made with has no level and is still.
+    #[test]
+    fn lava_reaches_the_player_at_its_level() {
+        let mut world = world();
+        let pos = world.start_feet().floor().as_ivec3() + IVec3::Y * 20;
+        for (id, level, met) in [
+            (LAVA_ID, Some(4), Some(4)),
+            (LAVA_ID, None, Some(0)),
+            (WATER_ID, Some(4), None),
+        ] {
+            assert!(world.replace(pos, Some(id), level));
+            assert_eq!(world.lava_level(pos), met, "{id} {level:?}");
         }
     }
 
