@@ -356,6 +356,13 @@ built-in sandbox and an interrupt hook that stops a script that never ends.
 - Each script has its own Lua state, a sandbox, a work budget and a memory limit. The budget and
   the limit are first guesses; no spec sets them yet (`src/scripting/`). A script that runs too
   long or asks for too much memory is stopped, and the error names the script.
+- A script gives the same result every time and on every computer (`src/scripting/steady.rs`).
+  `math.random`, `math.randomseed`, `math.noise`, `math.lerp`, `math.map`, `collectgarbage` and
+  `gcinfo` are not available, and using one is an error that names it. Sine, logarithm, power and
+  the like come from the `libm` crate, not from the system. The text of a table or a function is its
+  type, not its address. Two things are left to the author of a script: `pairs` has no fixed order
+  for a table whose keys are tables or functions, and the operator `^` is still the system's, so
+  use `math.pow` or multiply.
 - Player movement and the game tick stay in Rust. Scripts never touch them.
 
 **Definition scripts.** A script calls `item{...}`, `block{...}`, `stone{...}`, `creature{...}`,

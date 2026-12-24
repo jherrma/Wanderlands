@@ -6,6 +6,8 @@
 //! that fails, runs out of budget or asks for too much memory gives an error that names the
 //! script and says why it was stopped ([`Stop`]); it never stops the game (rule 28).
 //!
+//! A script gives the same result every time and on every computer (`steady`).
+//!
 //! A definition script runs only while it is loaded: it defines content through the functions the
 //! game gives it (`content`). A behaviour script (`creatures`) is asked during play, each time
 //! within a budget of its own ([`Script::call`]).
@@ -15,6 +17,7 @@ pub mod creature_defs;
 pub mod creatures;
 pub mod defs;
 pub mod mods;
+mod steady;
 mod vein_defs;
 
 use std::cell::Cell;
@@ -228,6 +231,7 @@ impl Script {
         // A limit of zero would be no limit at all; one byte stops the first allocation.
         lua.set_memory_limit(memory.available().max(1))
             .map_err(fail)?;
+        steady::make_steady(&lua).map_err(fail)?;
         setup(&lua).map_err(fail)?;
         let counted = Rc::clone(&work);
         lua.set_interrupt(move |_| {
