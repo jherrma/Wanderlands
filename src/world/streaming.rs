@@ -23,7 +23,7 @@
 use bevy::platform::collections::HashMap;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task};
@@ -72,6 +72,9 @@ pub struct MadeWorld {
     /// The inputs of world generation; the game spec's own unless the
     /// debug world generation tool changed them.
     tuning: Tuning,
+    /// Where a new player first stands ([`MadeWorld::start_feet`]), once it was
+    /// asked for: finding it can mean searching far.
+    start: OnceLock<Vec3>,
     /// Shared with the copies drawing makes ([`MadeWorld::copy_around`])
     /// until a new kind is added.
     registry: Arc<BlockRegistry>,
@@ -228,6 +231,7 @@ impl MadeWorld {
         Self {
             seed,
             tuning: Tuning::default(),
+            start: OnceLock::new(),
             registry: Arc::new(BlockRegistry::new()),
             blocks: BlockWorld::new(),
             chunks: HashMap::new(),
@@ -276,13 +280,15 @@ impl MadeWorld {
     /// of trees (issue #521) and of cave openings (issue #688). It does not
     /// need the chunk to be made.
     pub fn start_feet(&self) -> Vec3 {
-        let (column, land) = start_column_tuned(self.seed, self.tuning);
-        let ground = land.surface.max(land.water_level);
-        Vec3::new(
-            column.x as f32 + 0.5,
-            (ground + 1) as f32,
-            column.y as f32 + 0.5,
-        )
+        *self.start.get_or_init(|| {
+            let (column, land) = start_column_tuned(self.seed, self.tuning);
+            let ground = land.surface.max(land.water_level);
+            Vec3::new(
+                column.x as f32 + 0.5,
+                (ground + 1) as f32,
+                column.y as f32 + 0.5,
+            )
+        })
     }
 
     /// The seed the chunks are made from.
@@ -301,6 +307,7 @@ impl MadeWorld {
     /// Changes made to the world, and the items lying in it, are lost.
     pub fn retune(&mut self, tuning: Tuning) {
         self.tuning = tuning;
+        self.start = OnceLock::new();
         let made: HashSet<IVec2> = self.made_chunks().collect();
         self.follow(&HashSet::new());
         self.follow(&made);
@@ -1884,6 +1891,23 @@ mod tests {
             Some(crate::blocks::breaking::WATER_ID),
             "water up to the new sea level"
         );
+    }
+
+    // specification/MENUS.md, Debug world generation: the land follows the new
+    // values, and so does the place where a player returns from death.
+    #[test]
+    fn a_retuned_world_starts_its_player_on_the_new_land() {
+        let tuning = Tuning {
+            land_height: 6,
+            ..Tuning::default()
+        };
+        let mut world = MadeWorld::new(seed());
+        let before = world.start_feet();
+        world.retune(tuning);
+        let mut fresh = MadeWorld::new(seed());
+        fresh.tuning = tuning;
+        assert_eq!(world.start_feet(), fresh.start_feet());
+        assert_ne!(world.start_feet(), before, "the land is higher");
     }
 
     // A made chunk holds at each place the last block world generation
