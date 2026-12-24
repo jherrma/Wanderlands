@@ -2,8 +2,8 @@
 //! at a place (`AGENTS.md` rule 30). It is a message that any code, test or
 //! automation sends; nothing in the interface sends it yet, as the game has
 //! no admin commands (`specification/GAME-MODES.md`), and so no game rule
-//! that allows them either (`AGENTS.md` rule 32). Whatever will let a player
-//! send it has to check that rule first.
+//! that allows them either (`specification/MULTIPLAYER.md`, Server authority).
+//! Whatever will let a player send it has to check that rule first.
 
 use std::fmt;
 
