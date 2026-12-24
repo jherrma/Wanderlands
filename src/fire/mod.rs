@@ -2,11 +2,11 @@
 //! `game-mechanics/FIRE.md`).
 //!
 //! Every fire in a loaded chunk tries again and again, at random moments; at
-//! each try it may grow older or go out. When it tries and what comes of it is
-//! in the script `data/scripts/core/fire.lua`; this module finds out what is
+//! each try it may grow older or go out, spread to empty places near it and
+//! burn down the blocks beside it. When it tries and what comes of it is in
+//! the script `data/scripts/core/fire.lua`; this module finds out what is
 //! around the fire, draws the random numbers from the world's seed and changes
-//! the blocks. A fire waits anew when its chunk is loaded again. How fire
-//! spreads and burns blocks down (issue #225) is not written yet.
+//! the blocks. A fire waits anew when its chunk is loaded again.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
@@ -16,13 +16,18 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
 use crate::blocks::access::BlockAccess;
+use crate::blocks::furnace_work::drop_what_it_held;
+use crate::blocks::open_screen::BlockScreen;
 use crate::blocks::state::{AGE, BlockStates};
 use crate::faces::FACES;
 use crate::messages::MessageLog;
-use crate::player::ground::Collision;
+use crate::player::breaking::{break_attached_to, take_whole};
+use crate::player::ground::{BlockEditor, Collision};
+use crate::save::load::ChunkStore;
 use crate::scripting::ScriptError;
 use crate::scripting::content::active;
-use crate::scripting::fire::{BeforeTry, FireScript};
+use crate::scripting::defs::Flammable;
+use crate::scripting::fire::{BeforeTry, FireScript, Reach};
 use crate::scripting::mods::stopped_message;
 use crate::world::block_kinds::collision_in;
 use crate::worldgen::WorldSeed;
@@ -30,18 +35,28 @@ use crate::worldgen::WorldSeed;
 /// The id of fire (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const FIRE_ID: &str = "wanderlands:block:fire";
 
-/// Whether the block `id` is flammable, as the scripts define it
-/// (`specification/FIRE.md`, Which blocks burn). The tree type is a state of
-/// the wooden kinds, so one id covers every tree type.
+/// How well the block `id` burns, as the scripts define it; `None` for one
+/// that never does (`specification/FIRE.md`, Which blocks burn). The tree type
+/// is a state of the wooden kinds, so one id covers every tree type.
+fn flammable(id: &str) -> Option<Flammable> {
+    active().block_data(id)?.flammable
+}
+
+/// Whether the block `id` is flammable.
 pub fn is_flammable(id: &str) -> bool {
-    active().block_data(id).is_some_and(|data| data.flammable)
+    flammable(id).is_some()
+}
+
+/// The highest spread value of the flammable blocks next to `pos`, on its six
+/// sides; `None` without one.
+fn spread_beside(world: &(impl BlockAccess + ?Sized), pos: IVec3) -> Option<u32> {
+    let beside = FACES.iter().filter_map(|&side| world.block_id(pos + side));
+    beside.filter_map(|id| Some(flammable(id)?.spread)).max()
 }
 
 /// Whether a block next to `pos`, on one of its six sides, is flammable.
 pub fn touches_flammable(world: &(impl BlockAccess + ?Sized), pos: IVec3) -> bool {
-    FACES
-        .iter()
-        .any(|&side| world.block_id(pos + side).is_some_and(is_flammable))
+    spread_beside(world, pos).is_some()
 }
 
 /// The age of a fire that burned longest (`game-mechanics/FIRE.md`, Fire).
@@ -66,7 +81,7 @@ pub fn age_states(age: u8) -> BlockStates {
 }
 
 /// The world fire burns in. The code that holds the blocks implements it.
-pub trait FireWorld: BlockAccess {
+pub trait FireWorld: BlockEditor {
     /// The seed of the world, for the random numbers.
     fn seed(&self) -> WorldSeed;
     /// Every fire in a loaded chunk, in a fixed order.
@@ -89,15 +104,15 @@ pub struct Fires {
     ticks: u64,
 }
 
-/// Two random numbers from 0 up to 1 for the fire at `pos` at the tick `now`.
-fn draws(seed: WorldSeed, pos: IVec3, now: u64) -> [f64; 2] {
+/// Gives random numbers from 0 up to 1 for the fire at `pos` at the tick `now`.
+fn draws(seed: WorldSeed, pos: IVec3, now: u64) -> impl FnMut() -> f64 {
     // World coordinates lie within 28 bits and heights within 8, so each
     // place has a number of its own.
     let across = |along: i32| u64::from(along as u32 & 0x0FFF_FFFF);
     let place = across(pos.x) << 36 | across(pos.z) << 8 | u64::from(pos.y as u32 & 0xFF);
     let mut stream = seed.stream_for(DRAWS, place, now);
     // The 53 bits an f64 holds exactly.
-    std::array::from_fn(|_| (stream.next_u64() >> 11) as f64 / (1u64 << 53) as f64)
+    move || (stream.next_u64() >> 11) as f64 / (1u64 << 53) as f64
 }
 
 /// Whether the block at `pos` is solid enough for a fire on it to burn on.
@@ -106,35 +121,48 @@ fn carries(world: &(impl BlockAccess + ?Sized), pos: IVec3) -> bool {
     block.is_some_and(|id| collision_in(id, &world.block_states(pos)) != Collision::Passable)
 }
 
-/// One tick of every fire in `world`, as `script` says. Returns whether a
-/// block changed. The error of a script that fails is given once; every fire
-/// then burns on as it is.
+/// What fire did to the world in a tick.
+#[derive(Debug, Default)]
+pub struct Done {
+    /// Whether a block changed.
+    pub changed: bool,
+    /// The places of the blocks that burnt down.
+    pub burnt: Vec<IVec3>,
+}
+
+/// One tick of every fire in `world`, as `script` says, noted in `done`. The
+/// error of a script that fails is given once; every fire then burns on as it
+/// is.
 pub fn tick(
     world: &mut impl FireWorld,
+    mut store: Option<&mut ChunkStore>,
     fires: &mut Fires,
     script: &mut FireScript,
-) -> Result<bool, ScriptError> {
+    done: &mut Done,
+) -> Result<(), ScriptError> {
     let seed = world.seed();
     let places = world.fire_places();
     let burning: BTreeSet<(i32, i32, i32)> = places.iter().map(|&pos| pos.into()).collect();
     fires.waits.retain(|place, _| burning.contains(place));
     fires.ticks += 1;
-    let mut changed = false;
     for pos in places {
         let left = fires.waits.get(&pos.into()).copied();
         if let Some(left) = left.filter(|&left| left > 1) {
             fires.waits.insert(pos.into(), left - 1);
             continue;
         }
-        let [wait, draw] = draws(seed, pos, fires.ticks);
-        let Some(wait) = script.wait(wait)? else {
-            return Ok(changed);
+        let mut draw = draws(seed, pos, fires.ticks);
+        let Some(wait) = script.wait(draw())? else {
+            return Ok(());
         };
         fires.waits.insert(pos.into(), wait);
         // A fire just seen waits first. Nothing is known of a chunk that is
         // not loaded, so a fire beside one waits for it.
         let mut sides = FACES.iter().filter(|side| side.y == 0);
-        if left.is_none() || !sides.all(|&side| world.holds(pos + side)) {
+        if left.is_none()
+            || !sides.all(|&side| world.holds(pos + side))
+            || script.burns(world.chunks_to_player(pos))? != Some(true)
+        {
             continue;
         }
         let old = age(&world.block_states(pos));
@@ -142,16 +170,90 @@ pub fn tick(
             age: old,
             fed: touches_flammable(world, pos),
             carried: carries(world, pos - IVec3::Y),
-            apart: world.chunks_to_player(pos),
-            draw,
+            draw: draw(),
         })?;
-        changed |= match tried {
-            Some(None) => world.remove_block(pos),
-            Some(Some(age)) if age != old => world.set_age(pos, age),
-            _ => false,
-        };
+        match tried {
+            None => return Ok(()),
+            Some(None) => done.changed |= world.remove_block(pos),
+            Some(Some(age)) => {
+                if age != old {
+                    done.changed |= world.set_age(pos, age);
+                }
+                spread(world, script, (pos, age), &mut draw, done)?;
+                burn_down(world, store.as_deref_mut(), script, pos, &mut draw, done)?;
+            }
+        }
     }
-    Ok(changed)
+    Ok(())
+}
+
+/// The fire at `pos`, `age` old, spreads to the empty places it reaches that
+/// touch a flammable block, each by chance.
+fn spread(
+    world: &mut impl FireWorld,
+    script: &mut FireScript,
+    (pos, age): (IVec3, u8),
+    mut draw: impl FnMut() -> f64,
+    done: &mut Done,
+) -> Result<(), ScriptError> {
+    let Some(Reach {
+        aside,
+        below,
+        above,
+    }) = script.reach()?
+    else {
+        return Ok(());
+    };
+    for up in -below..=above {
+        for dz in -aside..=aside {
+            for dx in -aside..=aside {
+                let place = pos + IVec3::new(dx, up, dz);
+                if !world.holds(place) || world.block_id(place).is_some() {
+                    continue;
+                }
+                let Some(spread) = spread_beside(world, place) else {
+                    continue;
+                };
+                if script.catches(age, spread, up, draw())? == Some(true) {
+                    done.changed |= world.put_block(place, FIRE_ID);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Each flammable block beside the fire at `pos` burns down by chance and
+/// leaves air and no drop. What a chest held falls out, and what was attached
+/// to the block breaks, which gives its drop as ever.
+fn burn_down(
+    world: &mut impl FireWorld,
+    mut store: Option<&mut ChunkStore>,
+    script: &mut FireScript,
+    pos: IVec3,
+    mut draw: impl FnMut() -> f64,
+    done: &mut Done,
+) -> Result<(), ScriptError> {
+    for side in FACES {
+        let place = pos + side;
+        let Some(id) = world.block_id(place).map(str::to_owned) else {
+            continue;
+        };
+        let Some(Flammable { burn, .. }) = flammable(&id) else {
+            continue;
+        };
+        if script.burns_down(burn, draw())? != Some(true) || take_whole(world, place, &id).is_none()
+        {
+            continue;
+        }
+        if let Some(store) = store.as_deref_mut() {
+            drop_what_it_held(world, store, place, &id);
+        }
+        break_attached_to(world, place);
+        done.changed = true;
+        done.burnt.push(place);
+    }
+    Ok(())
 }
 
 /// Fire in the world `W`. The world area adds it for the world it shows.
@@ -172,22 +274,32 @@ impl<W: FireWorld + Resource<Mutability = Mutable>> Plugin for FirePlugin<W> {
     }
 }
 
-/// One tick of fire. The world counts as changed only when a fire grew older
-/// or went out, so it is not drawn again on every tick.
+/// One tick of fire. The world counts as changed only when a block did, so it
+/// is not drawn again on every tick.
 fn burn<W: FireWorld + Resource<Mutability = Mutable>>(
     mut world: ResMut<W>,
+    mut store: Option<ResMut<ChunkStore>>,
     mut fires: ResMut<Fires>,
     mut script: NonSendMut<FireScript>,
+    mut screen: BlockScreen,
     messages: Option<ResMut<MessageLog>>,
 ) {
-    match tick(world.bypass_change_detection(), &mut fires, &mut script) {
-        Ok(true) => world.set_changed(),
-        Ok(false) => {}
-        Err(error) => {
-            error!("{error}");
-            if let Some(mut messages) = messages {
-                messages.post(stopped_message(&error));
-            }
+    let mut done = Done::default();
+    let ran = tick(
+        world.bypass_change_detection(),
+        store.as_deref_mut(),
+        &mut fires,
+        &mut script,
+        &mut done,
+    );
+    if done.changed {
+        world.set_changed();
+    }
+    screen.close_if_gone(&done.burnt);
+    if let Err(error) = ran {
+        error!("{error}");
+        if let Some(mut messages) = messages {
+            messages.post(stopped_message(&error));
         }
     }
 }
@@ -199,10 +311,15 @@ fn forget(mut fires: ResMut<Fires>) {
 
 #[cfg(test)]
 mod tests {
+    use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
+
     use super::*;
+    use crate::app_state::{InGameOverlay, UsedBlock};
     use crate::blocks::kinds::bed::BED;
     use crate::blocks::kinds::bedrock::BEDROCK;
     use crate::blocks::kinds::chest::CHEST_ID;
+    use crate::blocks::kinds::door;
     use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
     use crate::blocks::kinds::furnace::FURNACE_ID;
     use crate::blocks::kinds::leaves;
@@ -210,7 +327,11 @@ mod tests {
     use crate::blocks::kinds::sapling::SAPLING_ID;
     use crate::blocks::kinds::stairs::Stairs;
     use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
+    use crate::blocks::kinds::torch;
     use crate::blocks::kinds::workbench::WORKBENCH_ID;
+    use crate::inventory::drops::ItemWorld;
+    use crate::items::stack::ItemStack;
+    use crate::tick::{TICK, TICKS_PER_SECOND};
     use crate::world::block_world::BlockWorld;
     use crate::world::streaming::MadeWorld;
 
@@ -224,8 +345,10 @@ mod tests {
     struct Hearth {
         world: MadeWorld,
         corner: IVec3,
+        store: ChunkStore,
         fires: Fires,
         script: FireScript,
+        done: Done,
     }
 
     impl Hearth {
@@ -244,8 +367,10 @@ mod tests {
             Hearth {
                 world,
                 corner,
+                store: ChunkStore::default(),
                 fires: Fires::default(),
                 script: FireScript::default(),
+                done: Done::default(),
             }
         }
 
@@ -259,7 +384,13 @@ mod tests {
 
         fn run(&mut self, ticks: u32) {
             for _ in 0..ticks {
-                let ran = tick(&mut self.world, &mut self.fires, &mut self.script);
+                let ran = tick(
+                    &mut self.world,
+                    Some(&mut self.store),
+                    &mut self.fires,
+                    &mut self.script,
+                    &mut self.done,
+                );
                 assert!(ran.is_ok(), "{ran:?}");
             }
         }
@@ -270,6 +401,38 @@ mod tests {
             places
                 .map(|pos| age(self.world.block_states(pos)))
                 .collect()
+        }
+
+        fn id(&self, place: IVec3) -> Option<&str> {
+            self.world.block_id(self.corner + place)
+        }
+
+        /// The places of the fires that burn, by coordinates.
+        fn burning(&self) -> BTreeSet<(i32, i32, i32)> {
+            let places = self.world.fire_places().into_iter();
+            places.map(|pos| (pos - self.corner).into()).collect()
+        }
+
+        /// Burns down every flammable block beside a fire at `place`.
+        fn burn_beside(&mut self, place: IVec3) {
+            let burnt = burn_down(
+                &mut self.world,
+                Some(&mut self.store),
+                &mut self.script,
+                self.corner + place,
+                || 0.0,
+                &mut self.done,
+            );
+            assert_eq!(burnt, Ok(()));
+        }
+
+        /// What lies in the world, by item, with how many of each.
+        fn lying(&self) -> BTreeMap<String, u32> {
+            let mut lying = BTreeMap::new();
+            for item in self.world.lying_items() {
+                *lying.entry(item.stack.id.clone()).or_default() += item.stack.count;
+            }
+            lying
         }
 
         /// Moves the player so many chunks away.
@@ -309,31 +472,169 @@ mod tests {
         let (log, floor) = (fire + IVec3::X, fire - IVec3::Y);
         for gone in [log, floor] {
             let mut hearth = Hearth::with(&[fire], 0);
+            // Another log takes the place of one that burnt down.
+            for _ in 0..3000 {
+                hearth.put(log, "wanderlands:block:log");
+                hearth.run(1);
+            }
             hearth.put(log, "wanderlands:block:log");
-            hearth.run(3000);
-            assert_eq!(hearth.ages(), [OLDEST], "it burns on beside the log");
+            let pos = hearth.corner + fire;
+            let burnt_for = age(hearth.world.block_states(pos));
+            assert_eq!(hearth.id(fire), Some(FIRE_ID), "it burns on beside a log");
+            assert_eq!(burnt_for, OLDEST);
             hearth.take(gone);
             hearth.run(LONGEST_WAIT);
-            assert!(hearth.ages().is_empty(), "it is out at its next try");
+            assert_eq!(hearth.id(fire), None, "it is out at its next try");
         }
     }
 
     #[test]
     fn a_fire_stands_still_while_no_player_is_within_eight_chunks() {
         // specification/FIRE.md: fire burns only while a player is within 8
-        // chunks. This one would go out at its next try.
-        let mut hearth = Hearth::with(&[IVec3::new(5, 0, 5)], 4);
+        // chunks. This one would go out at its next try, without a floor.
+        let fire = IVec3::new(5, 0, 5);
+        let mut hearth = Hearth::with(&[fire], 4);
+        hearth.take(fire - IVec3::Y);
+        hearth.put(fire + IVec3::X, "wanderlands:block:high_grass");
         hearth.step_away(9);
         hearth.run(10 * LONGEST_WAIT);
         assert_eq!(hearth.ages(), [4], "the player is 9 chunks away");
+        assert!(hearth.done.burnt.is_empty(), "nor does it burn the grass");
         hearth.step_away(8);
         hearth.run(LONGEST_WAIT);
         assert!(hearth.ages().is_empty(), "the player is 8 chunks away");
     }
 
     #[test]
-    fn every_wooden_block_is_flammable() {
-        // specification/FIRE.md, Which blocks burn: the list of wooden blocks.
+    fn a_fire_reaches_empty_places_beside_what_burns_and_no_others() {
+        // game-mechanics/FIRE.md, Fire: 1 block to each side, diagonals
+        // included, 1 down and up to 4 up. A tower of logs stands beside the
+        // fire and one of stone across from it, both higher and deeper.
+        let fire = IVec3::new(5, 0, 5);
+        let mut hearth = Hearth::with(&[fire], 0);
+        for y in -3..=7 {
+            hearth.put(fire + IVec3::new(1, y, 0), "wanderlands:block:log");
+            hearth.put(fire + IVec3::new(-1, y, 1), STONE_ID);
+        }
+        let pos = hearth.corner + fire;
+        let spread = spread(
+            &mut hearth.world,
+            &mut hearth.script,
+            (pos, 0),
+            || 0.0,
+            &mut hearth.done,
+        );
+        assert_eq!(spread, Ok(()));
+        // The places beside the logs within reach; the floor is beneath the
+        // fire.
+        let above = (0..=4).map(|y| fire + IVec3::new(0, y, 0));
+        let round = (-1..=4).flat_map(|y| [-1, 1].map(|z| fire + IVec3::new(1, y, z)));
+        let expected: BTreeSet<_> = above.chain(round).map(<(i32, i32, i32)>::from).collect();
+        assert_eq!(hearth.burning(), expected);
+    }
+
+    #[test]
+    fn a_wooden_wall_beside_a_fire_burns_down_and_the_fire_goes_out() {
+        // specification/FIRE.md: fire spreads step by step, and a block it
+        // consumes leaves an empty place and no drop.
+        let fire = IVec3::new(5, 0, 4);
+        let mut hearth = Hearth::with(&[fire], 0);
+        let wall: Vec<IVec3> = (0..5)
+            .flat_map(|x| (0..4).map(move |y| IVec3::new(5 + x, y, 5)))
+            .collect();
+        for &place in &wall {
+            hearth.put(place, "wanderlands:block:planks");
+        }
+        hearth.run(2 * 20);
+        assert!(hearth.done.burnt.len() < 3, "not all at once");
+        hearth.run(20 * 60 * 20);
+        let left = wall.iter().filter(|&&place| hearth.id(place).is_some());
+        assert_eq!(left.count(), 0, "the wall is gone");
+        assert!(hearth.ages().is_empty(), "and so is every fire");
+        assert!(hearth.lying().is_empty(), "with no drop");
+    }
+
+    #[test]
+    fn a_burnt_chest_drops_what_it_held_and_a_burnt_door_and_torch_are_gone_whole() {
+        // specification/FIRE.md, Fire and items, and BLOCKS.md, Wooden door
+        // and Torch: the door is one, and no torch is left hanging.
+        let fire = IVec3::new(5, 0, 5);
+        let mut hearth = Hearth::with(&[fire], 0);
+        let (chest, foot, plank) = (fire + IVec3::X, fire - IVec3::X, fire + IVec3::Z);
+        hearth.put(chest, CHEST_ID);
+        let held = ItemStack::new("wanderlands:item:coal", 3);
+        if let Some(chest) = hearth.store.chest_mut(hearth.corner + chest) {
+            chest.slots[0] = Some(held);
+        }
+        for (place, half) in [(foot, "lower"), (foot + IVec3::Y, "upper")] {
+            let mut states = BlockStates::new();
+            assert!(states.set("half", half).is_ok());
+            let pos = hearth.corner + place;
+            let put = hearth.world.set_block_with_states(pos, door::ID, &states);
+            assert_eq!(put, Ok(()));
+        }
+        hearth.put(plank, "wanderlands:block:planks");
+        hearth.put(plank + IVec3::Y, torch::ID);
+        hearth.burn_beside(fire);
+        for place in [chest, foot, foot + IVec3::Y, plank, plank + IVec3::Y] {
+            assert_eq!(hearth.id(place), None, "at {place}");
+        }
+        let expected = [("wanderlands:item:coal", 3), ("wanderlands:item:torch", 1)];
+        let expected = expected.map(|(id, count)| (id.to_owned(), count));
+        assert_eq!(hearth.lying(), BTreeMap::from(expected));
+        assert_eq!(hearth.id(fire), Some(FIRE_ID), "the fire burns on");
+    }
+
+    #[test]
+    fn in_play_the_screen_of_a_burnt_workbench_closes_and_the_world_is_drawn_anew() {
+        #[derive(Resource, Default)]
+        struct Drawn(u32);
+        let fire = IVec3::new(5, 0, 5);
+        let mut hearth = Hearth::with(&[fire], 0);
+        hearth.put(fire + IVec3::X, WORKBENCH_ID);
+        let bench = hearth.corner + fire + IVec3::X;
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
+            .insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
+            .init_state::<AppState>()
+            .add_sub_state::<InGameOverlay>()
+            .insert_resource(hearth.world)
+            .insert_resource(UsedBlock(bench))
+            .init_resource::<Drawn>()
+            .add_plugins(FirePlugin::<MadeWorld>::default())
+            .add_systems(Update, |world: Res<MadeWorld>, mut drawn: ResMut<Drawn>| {
+                drawn.0 += u32::from(world.is_changed());
+            });
+        let mut next = app.world_mut().resource_mut::<NextState<AppState>>();
+        next.set(AppState::InGame);
+        app.update();
+        let mut next = app.world_mut().resource_mut::<NextState<InGameOverlay>>();
+        next.set(InGameOverlay::Workbench);
+        app.update();
+        app.world_mut().resource_mut::<Drawn>().0 = 0;
+        let stands = |app: &App| {
+            app.world()
+                .resource::<MadeWorld>()
+                .block_id(bench)
+                .is_some()
+        };
+        let mut updates = 0;
+        while stands(&app) && updates < 60 * 20 {
+            app.update();
+            updates += 1;
+        }
+        assert!(!stands(&app), "it burnt down within a minute");
+        let drawn = app.world().resource::<Drawn>().0;
+        assert!((1..updates).contains(&drawn), "{drawn} of {updates}");
+        app.update();
+        let overlay = app.world().resource::<State<InGameOverlay>>();
+        assert_eq!(*overlay.get(), InGameOverlay::None);
+    }
+
+    #[test]
+    fn every_wooden_block_and_plant_of_the_list_is_flammable() {
+        // specification/FIRE.md, Which blocks burn.
         for id in [
             "wanderlands:block:log",
             "wanderlands:block:planks",
@@ -344,10 +645,14 @@ mod tests {
             FENCE_GATE_ID,
             // specification/BLOCKS.md, Wooden door: a placed door burns like
             // a fence gate.
-            crate::blocks::kinds::door::ID,
+            door::ID,
             WORKBENCH_ID,
             CHEST_ID,
             BED.id,
+            "wanderlands:block:grass",
+            "wanderlands:block:high_grass",
+            "wanderlands:block:poppy",
+            "wanderlands:block:wheat_crop",
         ] {
             assert!(is_flammable(id), "{id} burns");
         }

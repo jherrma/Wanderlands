@@ -111,8 +111,17 @@ pub struct BlockData {
     pub light_when_lit: u8,
     /// Whether the cackler's blast leaves it whole.
     pub survives_blast: bool,
-    /// Whether it burns.
-    pub flammable: bool,
+    /// How well it burns; `None` for one that never does.
+    pub flammable: Option<Flammable>,
+}
+
+/// How well a block burns (`game-mechanics/FIRE.md`, the table of flammable blocks).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Flammable {
+    /// How readily fire spreads to it.
+    pub spread: u32,
+    /// How fast it burns down.
+    pub burn: u32,
 }
 
 pub(super) fn optional_table(table: &Table, key: &str, what: &str) -> mlua::Result<Option<Table>> {
@@ -267,8 +276,26 @@ pub(super) fn parse_block_data(table: &Table, id: &'static str) -> mlua::Result<
         light: light("light")?,
         light_when_lit: light("light_when_lit")?,
         survives_blast: optional_bool(table, "survives_blast", false)?,
-        flammable: optional_bool(table, "flammable", false)?,
+        flammable: parse_flammable(table)?,
     })
+}
+
+/// The most a block's `spread` or `burn` may be, far above that of every block of the base game.
+const MOST_FLAMMABLE: u32 = 1000;
+
+/// What the block `table` says of how well it burns.
+fn parse_flammable(table: &Table) -> mlua::Result<Option<Flammable>> {
+    let Some(flammable) = optional_table(table, "flammable", "a table")? else {
+        return Ok(None);
+    };
+    let needed = |key: &str| {
+        optional_count(&flammable, key, MOST_FLAMMABLE)?
+            .ok_or_else(|| bad(format!("a flammable block needs {key}")))
+    };
+    Ok(Some(Flammable {
+        spread: needed("spread")?,
+        burn: needed("burn")?,
+    }))
 }
 
 /// What a block or fluid whose shape and behaviour the game's code holds says.

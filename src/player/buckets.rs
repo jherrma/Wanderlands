@@ -82,10 +82,10 @@ fn fill<G: BlockEditor>(
     world.remove_block(pointed).then_some(filled)
 }
 
-/// Puts `fluid`, still, beside the block at `pointed`, where a placed block
-/// would go, if that place holds air or a flowing fluid. Returns whether it
-/// was put there. A fluid stops nobody, so it may be poured where the player
-/// stands.
+/// Puts `fluid`, still, beside the block at `pointed`, on the side the player
+/// looks at, if that place holds air or a flowing fluid. Unlike a placed block
+/// it never takes the place of a replaceable block. Returns whether it was put
+/// there. A fluid stops nobody, so it may be poured where the player stands.
 fn pour<G: BlockEditor>(world: &mut G, body: &Body, pointed: IVec3, fluid: &str) -> bool {
     let Some(target) = place_beside(body, pointed).filter(|&target| world.holds(target)) else {
         return false;
