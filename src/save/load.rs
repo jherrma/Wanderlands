@@ -835,9 +835,7 @@ mod tests {
                     .spawn(creature(kind, young, feet, i as f32 - 2.7))
                     .insert((
                         Health::of(kind.health - 1.3),
-                        Burning {
-                            left: 7 * put as u32,
-                        },
+                        Burning::saved(7 * put as u32),
                     ));
                 put += 1;
             }
@@ -1795,7 +1793,7 @@ mod tests {
         let mut app = app_with_player(&folder);
         app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
         set_state(&mut app, AppState::InGame);
-        let saved = Burning { left: 140 };
+        let saved = Burning::saved(140);
         let mut players = app.world_mut().query::<&mut Burning>();
         for mut burning in players.iter_mut(app.world_mut()) {
             *burning = saved;

@@ -107,8 +107,9 @@ mod tests {
         MoveInput, WIDTH, in_water, stands_on_something, tick, tick_in_fluids,
     };
 
-    /// A body that touches neither lava nor water.
+    /// A body that touches neither fire nor lava nor water.
     const DRY: Touching = Touching {
+        fire: false,
         lava: false,
         water: false,
     };
@@ -347,8 +348,8 @@ mod tests {
         for _ in 0..ticks {
             let landed = tick_in_fluids(body, input, &blocks, &water, |_| false, |_| None);
             let touching = Touching {
-                lava: false,
                 water: in_water(body, &water),
+                ..DRY
             };
             hurt_by_fall(
                 fall,

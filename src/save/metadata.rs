@@ -255,7 +255,7 @@ impl VitalsJson {
     /// full, health is kept between 0 and the maximum, and the hunger's, the
     /// air's, the poisoning's and the burning's numbers within what play can
     /// reach ([`PlayerHunger::within_limits`], [`PlayerAir::within_limits`],
-    /// [`Poisoning::within_limits`], [`Burning::within_limits`]).
+    /// [`Poisoning::within_limits`], [`Burning::saved`]).
     fn vitals(&self) -> Vitals {
         // `as` turns a value beyond the range of f32 into infinity.
         let health = self.health as f32;
@@ -285,7 +285,7 @@ impl VitalsJson {
                 meals: self.risky_meals,
             }
             .within_limits(),
-            burning: Burning { left: self.burning }.within_limits(),
+            burning: Burning::saved(self.burning),
         }
     }
 }
@@ -438,7 +438,7 @@ mod tests {
                 since_hit: 7,
             },
             poisoning: Poisoning { left: 60, meals: 3 },
-            burning: Burning { left: 140 },
+            burning: Burning::saved(140),
         }
     }
 

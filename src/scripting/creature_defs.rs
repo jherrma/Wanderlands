@@ -268,8 +268,12 @@ fn defender(table: &Table) -> mlua::Result<Defender> {
 }
 
 fn drop(table: &Table) -> mlua::Result<Drop> {
+    let cooked: Option<String> = table.get("cooked")?;
     Ok(Drop {
         item: valid_id(&required_string(table, "item")?, "the drop")?,
+        cooked: cooked
+            .map(|cooked| valid_id(&cooked, "the cooked drop"))
+            .transpose()?,
         chance: whole_number(table, "chance", "chance", 100, (1, 100))?,
         count: counts(table, "count", 64)?.unwrap_or((1, 1)),
     })

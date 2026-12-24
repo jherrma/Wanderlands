@@ -13,6 +13,7 @@
 //! within a budget of its own ([`Script::call`]).
 
 pub mod behaviour;
+pub mod burning;
 pub mod content;
 pub mod creature_defs;
 pub mod creatures;

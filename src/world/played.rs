@@ -123,6 +123,10 @@ impl Ground for MadeWorld {
             .then(|| MadeWorld::fluid_level(self, pos).unwrap_or(STILL))
     }
 
+    fn is_fire(&self, pos: IVec3) -> bool {
+        self.block_id(pos) == Some(FIRE_ID)
+    }
+
     fn is_still_fluid(&self, pos: IVec3) -> bool {
         self.block_id(pos).is_some_and(is_fluid)
             && MadeWorld::fluid_level(self, pos).is_none_or(|level| level == STILL)
@@ -746,6 +750,20 @@ mod tests {
         ] {
             assert!(world.replace(pos, Some(id), level));
             assert_eq!(world.is_lava(pos), lava, "{id} {level:?}");
+        }
+    }
+
+    // specification/FIRE.md, Fire, the player and creatures: fire hurts whoever
+    // stands in it, at every age.
+    #[test]
+    fn fire_of_every_age_is_fire_to_the_player() {
+        let mut world = world();
+        let pos = world.start_feet().floor().as_ivec3() + IVec3::Y * 20;
+        assert!(!world.is_fire(pos), "an empty place");
+        for age in 0..=fire::OLDEST {
+            let put = world.load_block(pos, FIRE_ID, &fire::age_states(age), None);
+            assert_eq!(put, Ok(()));
+            assert!(world.is_fire(pos), "age {age}");
         }
     }
 

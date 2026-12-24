@@ -390,9 +390,11 @@ and moves the body. In `fire.lua`, `lights` says where the lighter starts a fire
 fire waits until its next try and `burns` whether it burns at all then; `try` says how old it is from
 then on, or that it goes out; `reaches`, `catches` and `burns_down` say how far it spreads, which
 places catch fire and which blocks burn down. The engine finds out what is around the fire, changes
-the blocks, and gives the random numbers, drawn from the seed of the world. A behaviour script that
-fails is reported and not called again. A script called in a game tick uses only basic operations, as
-the tick does. Mods have no behaviour scripts yet.
+the blocks, and gives the random numbers, drawn from the seed of the world. In `burning.lua`, `tick`
+says how much fire, lava and burning hurt someone in a tick and how long they burn on. The engine
+asks it only for the player and creatures who touch fire or lava or burn, and takes the health by
+the damage rule. A behaviour script that fails is reported and not called again. A script called in a
+game tick uses only basic operations, as the tick does. Mods have no behaviour scripts yet.
 
 **Mods.** Every `.lua` file in the `mods` folder of the data folder is loaded when the game
 starts and adds items, blocks, creatures and recipes (crafting and furnace) to the base game's.

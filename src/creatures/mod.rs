@@ -65,11 +65,12 @@ use bevy::ecs::world::DeferredWorld;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
-use crate::combat::burning::{Burning, Touching};
+use crate::combat::burning::{Burning, Burns, Touching};
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::inventory::drops::tick_items;
 use crate::player::fall::{Fall, fall_damage};
 use crate::player::{PlayerMoves, PlayerSuffers, move_player};
+use crate::scripting::burning::BurningScript;
 use crate::scripting::creatures::MurklingScript;
 use crate::sound::creatures::CreatureSound;
 use crate::worldgen::WorldSeed;
@@ -194,6 +195,7 @@ impl<W> Default for CreatureLifePlugin<W> {
 impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
     fn build(&self, app: &mut App) {
         app.init_non_send::<MurklingScript>()
+            .init_non_send::<BurningScript>()
             .add_message::<summon::SummonCreature>()
             .add_message::<hunting::HurtByPlayer>()
             .add_message::<fleeing::HurtBy>()
@@ -400,20 +402,22 @@ pub(crate) fn move_bodies<W: CreatureWorld>(
     }
 }
 
-/// One tick of lava and burning for every creature
+/// One tick of fire, lava and burning for every creature
 /// ([`crate::combat::burning`]), where its body ended its move of the tick.
 /// Nothing hurts one that is dying.
 fn burn<W: CreatureWorld>(
     world: Res<W>,
+    mut burns: Burns,
     mut creatures: Query<(&CreatureBody, &mut Burning, &mut Health), Living>,
 ) {
     for (body, mut burning, mut health) in &mut creatures {
         let squares = || squares_in(body.creature_box());
         let touching = Touching {
+            fire: squares().any(|pos| world.is_fire(pos)),
             lava: squares().any(|pos| world.is_lava(pos)),
             water: squares().any(|pos| world.is_water(pos)),
         };
-        burning.tick(&mut health, Target::Creature, touching);
+        burns.tick(&mut burning, &mut health, Target::Creature, touching);
     }
 }
 
@@ -534,6 +538,10 @@ pub(crate) mod tests {
         fn lava_level(&self, pos: IVec3) -> Option<u8> {
             (self.block_id(pos) == Some(crate::blocks::breaking::LAVA_ID))
                 .then_some(crate::fluids::water::STILL)
+        }
+
+        fn is_fire(&self, pos: IVec3) -> bool {
+            self.block_id(pos) == Some(crate::fire::FIRE_ID)
         }
 
         fn start_feet(&self) -> Vec3 {
@@ -767,6 +775,44 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn every_kind_of_creature_is_hurt_in_fire_and_burns_on_after_it() {
+        // specification/FIRE.md, Fire, the player and creatures; game-
+        // mechanics/FIRE.md, Fire: damage: 1 point every 10 ticks, and from
+        // 20 ticks in it on burning, 1 point every second.
+        let everywhere: Vec<_> = (-9..=9)
+            .flat_map(|x| (-9..=9).map(move |z| (x, z)))
+            .flat_map(|(x, z)| (65..=75).map(move |y| IVec3::new(x, y, z)))
+            .collect();
+        for &kind in kinds::all() {
+            for young in [false, true] {
+                let unloaded = Meadow {
+                    loaded: 0,
+                    ..Meadow::default()
+                };
+                let mut app = app_in(unloaded, Difficulty::Medium);
+                app.world_mut().remove_resource::<CreatureDraws>();
+                app.insert_resource(Meadow::default());
+                let feet = Vec3::new(0.5, 65.0, 0.5);
+                let it = app.world_mut().spawn(creature(kind, young, feet, 0.0)).id();
+                app.world_mut().entity_mut(it).insert(Health::of(100.0));
+                let about = format!("{}, young: {young}", kind.id);
+                let mut meadow = app.world_mut().resource_mut::<Meadow>();
+                for &pos in &everywhere {
+                    meadow.put(pos, crate::fire::FIRE_ID);
+                }
+                let in_fire = losses(&mut app, it, 25);
+                assert_eq!(in_fire, [(1, 1.0), (11, 1.0), (21, 1.0)], "{about}");
+                let mut meadow = app.world_mut().resource_mut::<Meadow>();
+                for &pos in &everywhere {
+                    meadow.take(pos);
+                }
+                let after = losses(&mut app, it, 45);
+                assert_eq!(after, [(20, 1.0), (40, 1.0)], "{about}");
+            }
+        }
+    }
+
+    #[test]
     fn a_creature_whose_health_lava_takes_dies() {
         // specification/MOBS.md, Health and death. A cow has 10 points.
         let mut app = app_in_the_meadow();
@@ -806,9 +852,7 @@ pub(crate) mod tests {
         // specification/FLUIDS.md, Water and fire.
         let mut app = app_in_the_meadow();
         let cow = put(&mut app, &kinds::COW, Vec3::new(0.5, 65.0, 0.5));
-        app.world_mut()
-            .entity_mut(cow)
-            .insert(Burning { left: 250 });
+        app.world_mut().entity_mut(cow).insert(Burning::saved(250));
         fill(&mut app, Some(crate::blocks::breaking::WATER_ID));
         assert_eq!(losses(&mut app, cow, 1), []);
         fill(&mut app, None);

@@ -64,6 +64,10 @@ pub enum Source {
     /// (`specification/TOOLS-AND-WEAPONS.md`, Sources of damage;
     /// `specification/FLUIDS.md`, Lava).
     Lava,
+    /// Standing in fire, for the player and creatures
+    /// (`specification/TOOLS-AND-WEAPONS.md`, Sources of damage;
+    /// `specification/FIRE.md`, Fire, the player and creatures).
+    Fire,
     /// Burning, for the player and creatures
     /// (`specification/TOOLS-AND-WEAPONS.md`, Sources of damage;
     /// `specification/FLUIDS.md`, Lava).
@@ -148,7 +152,7 @@ mod tests {
 
     use super::*;
 
-    const SOURCES: [Source; 8] = [
+    const SOURCES: [Source; 9] = [
         Source::Hit,
         Source::LandedBlock,
         Source::Fall,
@@ -156,6 +160,7 @@ mod tests {
         Source::Drowning,
         Source::Poisoning,
         Source::Lava,
+        Source::Fire,
         Source::Burning,
     ];
 
