@@ -470,7 +470,9 @@ mod tests {
     use super::*;
     use crate::blocks::access::BlockAccess;
     use crate::blocks::kinds::chest::{self, ChestPlaces, Joined, UsedChest};
+    use crate::blocks::kinds::plants::placing_replaces;
     use crate::blocks::state::{BlockStates, ORIENTATION};
+    use crate::fire::FIRE_ID;
     use crate::items::stack::ItemStack;
     use crate::light::place::PlaceLight;
     use crate::player::ground::Collision;
@@ -1584,7 +1586,7 @@ mod tests {
         }
 
         fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
-            if self.at(pos).is_some() {
+            if !self.at(pos).is_none_or(placing_replaces) {
                 return false;
             }
             self.set(pos, Some(id));
@@ -2029,6 +2031,32 @@ mod tests {
         look_east(&mut app);
         right_click(&mut app);
         assert_eq!(block(&app, BEFORE_AHEAD).as_deref(), Some(COBBLESTONE));
+    }
+
+    #[test]
+    fn a_block_placed_at_a_replaceable_block_goes_in_its_place() {
+        // specification/BLOCKS.md, Replaceable: the block placed takes the
+        // place of the replaceable one, such as a fire or high grass.
+        for gives_way in [FIRE_ID, "wanderlands:block:high_grass"] {
+            let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, gives_way));
+            holding(&mut app, &[(0, ItemStack::of_block(COBBLESTONE, 3))], 0);
+            look_east(&mut app);
+            right_click(&mut app);
+            assert_eq!(block(&app, AHEAD).as_deref(), Some(COBBLESTONE));
+            assert_eq!(block(&app, BEFORE_AHEAD), None, "{gives_way}");
+        }
+    }
+
+    #[test]
+    fn hitting_a_fire_puts_it_out_at_once_and_it_drops_nothing() {
+        // specification/FIRE.md, How fire goes out.
+        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, FIRE_ID));
+        look_east(&mut app);
+        hold_left(&mut app, 1);
+        assert_eq!(block(&app, AHEAD), None);
+        let broken = broken(&app);
+        assert_eq!(broken.len(), 1, "one block broken");
+        assert_eq!(broken[0].drops, vec![]);
     }
 
     #[test]

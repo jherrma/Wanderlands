@@ -25,7 +25,6 @@ use crate::blocks::breaking::{LAVA_ID, WATER_ID, drop_stacks};
 use crate::blocks::kinds::plants::{is_passable_plant, placing_replaces};
 use crate::blocks::kinds::torch;
 use crate::blocks::state::BlockStates;
-use crate::fire::FIRE_ID;
 use crate::items::stack::ItemStack;
 
 use super::schedule::{Schedule, near};
@@ -141,7 +140,7 @@ fn is_still_water(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
 /// (`specification/FLUIDS.md`, Water sweeps small blocks away; Water and
 /// fire). Leaves, glass, panes, lava and every other block stop water.
 pub fn is_swept_away(id: &str) -> bool {
-    placing_replaces(id) || is_passable_plant(id) || id == torch::ID || id == FIRE_ID
+    placing_replaces(id) || is_passable_plant(id) || id == torch::ID
 }
 
 /// Whether water can flow into `pos`: a place of the world that holds air
@@ -292,6 +291,7 @@ mod tests {
     use crate::blocks::kinds::plants::WHEAT_SEEDS_ID;
     use crate::blocks::kinds::sapling::{SAPLING_ID, SAPLING_ITEM_ID};
     use crate::blocks::state::tree_states;
+    use crate::fire::FIRE_ID;
     use crate::fluids::MOST_ROUNDS;
 
     /// Wakes the water next to every changed place, until no place is left

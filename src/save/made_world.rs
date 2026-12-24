@@ -634,6 +634,51 @@ pub(crate) mod tests {
         );
     }
 
+    // specification/FIRE.md: a fire is saved with its age and burns on after
+    // the world is opened again.
+    #[test]
+    fn a_fire_keeps_its_age_and_burns_on_through_a_save_file() {
+        use crate::fire::{self, FIRE_ID};
+
+        let seed = WorldSeed::chosen(31);
+        let chunk = IVec2::new(1, 1);
+        let corner = BlockWorld::chunk_corner(chunk).unwrap_or_default();
+        let mut world = MadeWorld::new(seed);
+        world.make_chunk(chunk);
+        let at = IVec3::new(corner.x + 5, 120, corner.y + 5);
+        let burning = fire::age_states(7);
+        assert_eq!(world.set_block_with_states(at, FIRE_ID, &burning), Ok(()));
+
+        let settings = WorldSettings {
+            name: "Fire".to_owned(),
+            seed,
+            time_of_day: 0,
+            difficulty: Difficulty::Peaceful,
+            game_mode: GameMode::Survival,
+            player_chunk: chunk,
+            player: None,
+            inventory: None,
+            vitals: None,
+        };
+        let mut bytes = Vec::new();
+        let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();
+        assert!(write_world(&mut bytes, &settings, &saved, &Default::default()).is_ok());
+        let loaded = open_world(Cursor::new(&bytes[..]))
+            .ok()
+            .and_then(|mut opened| opened.load_chunk(chunk));
+        assert!(loaded.is_some(), "the save holds the chunk");
+        let mut reloaded = MadeWorld::new(seed);
+        if let Some(loaded) = loaded {
+            assert_eq!(restore_chunk(&mut reloaded, &loaded.chunk), Ok(()));
+        }
+        assert_eq!(fire::age(reloaded.block_states(at)), 7);
+        assert_eq!(
+            reloaded.fire_places(),
+            [at],
+            "it is among the fires that burn"
+        );
+    }
+
     // Issue #426, acceptance: a chunk is made and saved with levels 0 to 255
     // only (game-mechanics/WORLD.md, World height).
     #[test]

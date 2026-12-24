@@ -1,7 +1,9 @@
 //! Placing: a right click, or the left trigger, puts a block against the side of the pointed block
 //! that the player looks at, within the reach for blocks, never where the
 //! player or a creature stands (`specification/PLAYER.md`, Breaking and
-//! placing blocks; `specification/BLOCKS.md`, Placeable).
+//! placing blocks; `specification/BLOCKS.md`, Placeable). Where the pointed
+//! block is replaceable, such as high grass or a fire, the block goes in its
+//! place (`specification/BLOCKS.md`, Replaceable).
 //!
 //! The block placed is the block in hand: the item in the selected hotbar
 //! slot (`specification/ITEMS.md`), in that item's states, so planks keep
@@ -108,15 +110,18 @@ pub fn place_beside(body: &Body, pointed: IVec3) -> Option<IVec3> {
 }
 
 /// The place a block goes when the player with `body` places it against
-/// `pointed`: the place next to it ([`place_beside`]).
+/// `pointed`: the place next to it ([`place_beside`]), or its own place where
+/// the block there `gives_way` (`specification/BLOCKS.md`, Replaceable).
 /// `None` if no side is looked at, or if the player or one of `others` (the
 /// boxes of the creatures) fills part of that place.
 pub fn place_target(
     body: &Body,
     pointed: IVec3,
+    gives_way: bool,
     others: impl IntoIterator<Item = CreatureBox>,
 ) -> Option<IVec3> {
-    let target = place_beside(body, pointed)?;
+    let beside = place_beside(body, pointed)?;
+    let target = if gives_way { pointed } else { beside };
     let free = !fills_part_of(body_box(body), target)
         && others.into_iter().all(|area| !fills_part_of(area, target));
     free.then_some(target)
@@ -409,7 +414,8 @@ pub(super) fn place_pointed<G: BlockEditor>(
         return;
     }
     let others: Vec<CreatureBox> = creatures.iter().map(|c| c.creature_box()).collect();
-    let Some(target) = place_target(body, block, others.iter().copied()) else {
+    let gives_way = world.block_id(block).is_some_and(placing_replaces);
+    let Some(target) = place_target(body, block, gives_way, others.iter().copied()) else {
         return;
     };
     if block_id == door::ID {

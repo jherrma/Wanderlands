@@ -24,8 +24,7 @@ use crate::blocks::breaking::LAVA_ID;
 use crate::blocks::kinds::obsidian::OBSIDIAN_ID;
 use crate::blocks::kinds::plants::placing_replaces;
 use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
-use crate::faces::FACES;
-use crate::fire::{FIRE_ID, is_flammable};
+use crate::fire::{FIRE_ID, touches_flammable};
 
 use super::schedule::{Schedule, near};
 use super::water::{is_water, level_at};
@@ -279,11 +278,7 @@ pub fn fire_area(pos: IVec3) -> [IVec3; 9] {
 /// Whether a fire can start at `pos`: an empty place of the world that
 /// touches a flammable block (`specification/FIRE.md`, How fire starts).
 fn can_catch_fire(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
-    world.holds(pos)
-        && world.block_id(pos).is_none()
-        && FACES
-            .iter()
-            .any(|&n| world.block_id(pos + n).is_some_and(is_flammable))
+    world.holds(pos) && world.block_id(pos).is_none() && touches_flammable(world, pos)
 }
 
 /// Each lava block, still or flowing, tries to start a fire: it picks one

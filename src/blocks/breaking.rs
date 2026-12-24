@@ -67,13 +67,15 @@ pub fn break_time(id: &str, tool: Option<Tool>, mode: GameMode) -> Option<Durati
         Family::Leaves => Some(leaves::break_time(tool, mode)),
         Family::Plant(plant) => plant.break_time(tool, mode),
         Family::Torch => Some(torch::break_time(tool, mode)),
+        // Hitting a fire puts it out (`specification/FIRE.md`, How fire goes
+        // out).
+        Family::Fire => Some(Duration::ZERO),
         Family::WoodenStairs
         | Family::StoneStairs
         | Family::Bedrock
         | Family::Cloud
         | Family::Water
         | Family::Lava
-        | Family::Fire
         | Family::Air
         | Family::Other => None,
     }

@@ -35,7 +35,7 @@ use crate::blocks::kinds::crops::{Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::leaves;
 use crate::blocks::soil_water::{Soil, SoilWait, Soils};
 use crate::blocks::state::{BlockStates, NO_STATES};
-use crate::fire::is_flammable;
+use crate::fire::{FIRE_ID, is_flammable};
 use crate::fluids::SpreadingFluids;
 use crate::inventory::drops::LyingItem;
 use crate::items::stack::ItemStack;
@@ -94,6 +94,8 @@ pub struct MadeWorld {
     loaded_leaves: BTreeSet<(i32, i32, i32)>,
     /// The crops in the made chunks, as (x, y, z), for crop growth.
     crops: BTreeSet<(i32, i32, i32)>,
+    /// The fires in the made chunks, as (x, y, z), for how they burn.
+    fires: BTreeSet<(i32, i32, i32)>,
     /// The tilled dirt in the made chunks, with how far each is on its way to
     /// turning wet or dry.
     soils: Soils,
@@ -240,6 +242,7 @@ impl MadeWorld {
             leaf_touched: BTreeSet::new(),
             loaded_leaves: BTreeSet::new(),
             crops: BTreeSet::new(),
+            fires: BTreeSet::new(),
             soils: Soils::new(),
             ready: HashMap::new(),
             items: Vec::new(),
@@ -456,6 +459,11 @@ impl MadeWorld {
         } else {
             self.crops.remove(&pos.into());
         }
+        if id == FIRE_ID {
+            self.fires.insert(pos.into());
+        } else {
+            self.fires.remove(&pos.into());
+        }
         if id == TILLED_DIRT_ID {
             self.soils.entry(pos.into()).or_default();
         } else {
@@ -519,6 +527,7 @@ impl MadeWorld {
             .filter_map(|crop| self.registry.kind(crop.id()))
             .collect();
         let loaded_crops = places_of(&crop_kinds);
+        let loaded_fires = places_of(self.registry.kind(FIRE_ID).as_slice());
         let loaded_soils = places_of(self.registry.kind(TILLED_DIRT_ID).as_slice());
         let top = blocks
             .iter()
@@ -543,6 +552,9 @@ impl MadeWorld {
         self.crops
             .retain(|&pos| BlockWorld::chunk_of(IVec3::from(pos)) != chunk);
         self.crops.extend(loaded_crops);
+        self.fires
+            .retain(|&pos| BlockWorld::chunk_of(IVec3::from(pos)) != chunk);
+        self.fires.extend(loaded_fires);
         self.soils
             .retain(|&pos, _| BlockWorld::chunk_of(IVec3::from(pos)) != chunk);
         self.soils
@@ -602,7 +614,7 @@ impl MadeWorld {
     }
 
     /// Sets the chunks the players stand in.
-    fn set_focus(&mut self, focus: Vec<IVec2>) {
+    pub(crate) fn set_focus(&mut self, focus: Vec<IVec2>) {
         if self.focus != focus {
             self.focus = focus;
             self.layout += 1;
@@ -815,6 +827,11 @@ impl MadeWorld {
         self.crops.iter().copied().map(IVec3::from).collect()
     }
 
+    /// Every fire in the made chunks, in a fixed order.
+    pub fn fire_places(&self) -> Vec<IVec3> {
+        self.fires.iter().copied().map(IVec3::from).collect()
+    }
+
     /// The tilled dirt in the made chunks, for turning it wet and dry.
     pub fn soils_mut(&mut self) -> &mut Soils {
         &mut self.soils
@@ -1007,6 +1024,7 @@ impl MadeWorld {
             &mut self.leaf_touched,
             &mut self.loaded_leaves,
             &mut self.crops,
+            &mut self.fires,
         ] {
             places.retain(outside);
         }

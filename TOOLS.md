@@ -382,13 +382,15 @@ a mod says what `properties` says in its own `block` and `stone`, its tools are 
 there are, its creatures appear by the base game's numbers, and it changes nothing world generation
 makes. Where the veins lie is worked out in Rust, from the seed.
 
-**Behaviour scripts.** A behaviour script defines global functions that the game calls during
-play, each call within a work budget of its own. So far there is one, `murkling.lua` in
-`data/scripts/core/`: its `leap` says whether a murkling leaps, how high and how far up or down.
-The engine calls it only for a murkling that could leap, and does what needs the blocks: it finds
-out whether the way is clear, and moves the body. A behaviour script that fails is reported and
-not called again. A script called in a game tick uses only basic operations, as the tick does.
-Mods have no behaviour scripts yet.
+**Behaviour scripts.** A behaviour script defines global functions that the game calls during play,
+each call within a work budget of its own. They are in `data/scripts/core/`. In `murkling.lua`,
+`leap` says whether a murkling leaps, how high and how far up or down. The engine calls it only for
+a murkling that could leap, and does what needs the blocks: it finds out whether the way is clear,
+and moves the body. In `fire.lua`, `wait` says how long a fire waits until its next try, and `try`
+how old it is after it or that it goes out. The engine finds out what is around the fire, and gives
+the random numbers, drawn from the seed of the world. A behaviour script that fails is reported and
+not called again. A script called in a game tick uses only basic operations, as the tick does. Mods
+have no behaviour scripts yet.
 
 **Mods.** Every `.lua` file in the `mods` folder of the data folder is loaded when the game
 starts and adds items, blocks, creatures and recipes (crafting and furnace) to the base game's.
