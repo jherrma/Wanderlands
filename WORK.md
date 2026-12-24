@@ -271,23 +271,25 @@ Menus, settings, the HUD, inventory and crafting screens, chat, the pack screen 
 | UI-03 | Main menu, world list, new world and settings screens | implementer | UI-01, UI-02, ENG-04 | none | all but ENG | `src/ui/menus/` |
 | UI-04 | Chat and command input | implementer | UI-02, ENG-03 | none | all but ENG | `src/ui/chat/` |
 | UI-05 | Pack screen: choose packs, order them, see the problem report | implementer | UI-03, PAK-04, PAK-05 | none | all but ENG | `src/ui/packs/` |
-| UI-06 | Join screen: connect to a server by address | implementer | UI-03, NET-03 | none | all but ENG | `src/ui/join/` |
+| UI-06 | Join screen: connect to a server by address (replaced: #1239) | implementer | UI-03, NET-03 | none | all but ENG | `src/ui/join/` |
 | UI-07 | HUD: crosshair, hotbar, player stats | implementer | UI-02, INV-03, ICO-05 | game-mechanics/ | all but ENG | `src/ui/hud/` |
 | UI-08 | Inventory and crafting screens | implementer | UI-02, REC-03, ICO-06 | game-mechanics/ | all but ENG | `src/ui/inventory/` |
 
 ## 19. NET: multiplayer protocol and server authority
 
+Multiplayer, the dedicated server, local network play and admin commands are tracked in the issues #1229 to #1243, which replace the NET, SRV, LAN, ADM and UI-06 items below. The ids stay, as other items name them.
+
 The network model, messages with checked size, type and rate, joining, world and player sync, and server checks of every request (`specification/MULTIPLAYER.md`). Needs ENG-01; authority needs BLK-04, INV-03 and REC-03. Goal states: `specification/MULTIPLAYER.md`.
 
 | ID | Title | Role | Depends on | Blocked by | Parallel with | Paths |
 | --- | --- | --- | --- | --- | --- | --- |
-| NET-01 | State the network model in `## This repository` (operator approves, rule 24)| implementer | ENG-01 | none | all but ENG, SAV | `AGENTS.md` (`## This repository`) |
-| NET-02 | Messages with checked size, type and rate | implementer | NET-01, TST-02 | none | all but ENG | `src/net/protocol/`, `tests/malformed/net/` |
-| NET-03 | Connect, version check and join | implementer | NET-02 | none | all but ENG | `src/net/session/` |
-| NET-04 | Sync chunks and players; no pack data in the protocol | implementer | NET-03, WLD-05 | none | all but ENG | `src/net/sync/` |
-| NET-05 | Server checks every block, inventory and crafting request | implementer | NET-04, BLK-04, INV-03, REC-03 | game-mechanics/ | all but ENG | `src/net/authority/` |
-| NET-06 | Sync creatures | implementer | NET-04, MOB-04 | game-mechanics/ | all but ENG | `src/net/sync/mobs/` |
-| NET-07 | Test: two clients with different packs play in one world | implementer | NET-04, PAK-06 | none | all | `tests/net/` |
+| NET-01 | State the network model in `## This repository` (operator approves, rule 24) (replaced: done (`TOOLS.md`, Networking)) | implementer | ENG-01 | none | all but ENG, SAV | `AGENTS.md` (`## This repository`) |
+| NET-02 | Messages with checked size, type and rate (replaced: #1233) | implementer | NET-01, TST-02 | none | all but ENG | `src/net/protocol/`, `tests/malformed/net/` |
+| NET-03 | Connect, version check and join (replaced: #1234) | implementer | NET-02 | none | all but ENG | `src/net/session/` |
+| NET-04 | Sync chunks and players; no pack data in the protocol (replaced: #1235) | implementer | NET-03, WLD-05 | none | all but ENG | `src/net/sync/` |
+| NET-05 | Server checks every block, inventory and crafting request (replaced: #1236) | implementer | NET-04, BLK-04, INV-03, REC-03 | game-mechanics/ | all but ENG | `src/net/authority/` |
+| NET-06 | Sync creatures (replaced: #1237) | implementer | NET-04, MOB-04 | game-mechanics/ | all but ENG | `src/net/sync/mobs/` |
+| NET-07 | Test: two clients with different packs play in one world (replaced: #1235, #1238) | implementer | NET-04, PAK-06 | none | all | `tests/net/` |
 
 ## 20. SRV: dedicated server
 
@@ -295,12 +297,12 @@ The headless server build, its configuration (world name, seed, player limit, po
 
 | ID | Title | Role | Depends on | Blocked by | Parallel with | Paths |
 | --- | --- | --- | --- | --- | --- | --- |
-| SRV-01 | Headless server build: no window, no audio, no assets | implementer | ENG-02, NET-03 | none | all but ENG | `server/` |
-| SRV-02 | Server config: world name, seed, player limit, port, with checked input | implementer | SRV-01, ENG-04 | none | all but ENG | `server/config/` |
-| SRV-03 | Server data directory and world saving | implementer | SRV-01, SAV-02 | none | all but ENG | `server/data/` |
-| SRV-04 | Container image | implementer | SRV-03 | none | all | `container/` |
-| SRV-05 | Self-hosting guide: configuration, data location, ports, updating | implementer | SRV-02, SRV-03, SRV-04 | none | all | `SERVER.md` |
-| SRV-06 | Server release packages | implementer | SRV-04, ENG-05 | none | all but ENG | `scripts/release/server/` |
+| SRV-01 | Headless server build: no window, no audio, no assets (replaced: #1229, #1240) | implementer | ENG-02, NET-03 | none | all but ENG | `server/` |
+| SRV-02 | Server config: world name, seed, player limit, port, with checked input (replaced: #1240) | implementer | SRV-01, ENG-04 | none | all but ENG | `server/config/` |
+| SRV-03 | Server data directory and world saving (replaced: #1240) | implementer | SRV-01, SAV-02 | none | all but ENG | `server/data/` |
+| SRV-04 | Container image (replaced: #1240) | implementer | SRV-03 | none | all | `container/` |
+| SRV-05 | Self-hosting guide: configuration, data location, ports, updating (replaced: #1240) | implementer | SRV-02, SRV-03, SRV-04 | none | all | `SERVER.md` |
+| SRV-06 | Server release packages (replaced: #1240) | implementer | SRV-04, ENG-05 | none | all but ENG | `scripts/release/server/` |
 
 ## 21. SP: single-player
 
@@ -317,9 +319,9 @@ A single-player world opened to the local network, played as a multiplayer world
 
 | ID | Title | Role | Depends on | Blocked by | Parallel with | Paths |
 | --- | --- | --- | --- | --- | --- | --- |
-| LAN-01 | Spec: opening a world to the network, what the host and guests see (reference) | spec writer | none | none | all | `specs/open-to-lan.md` |
-| LAN-02 | Open a single-player world to the local network | implementer | LAN-01, SP-01, NET-05 | game-mechanics/ | all but ENG | `src/lan/` |
-| LAN-03 | Find worlds on the local network and list them on the join screen | implementer | LAN-02, UI-06 | game-mechanics/ | all but ENG | `src/lan/discovery/` |
+| LAN-01 | Spec: opening a world to the network, what the host and guests see (reference) (replaced: done (`specification/MULTIPLAYER.md`)) | spec writer | none | none | all | `specs/open-to-lan.md` |
+| LAN-02 | Open a single-player world to the local network (replaced: #1239) | implementer | LAN-01, SP-01, NET-05 | game-mechanics/ | all but ENG | `src/lan/` |
+| LAN-03 | Find worlds on the local network and list them on the join screen (replaced: #1239) | implementer | LAN-02, UI-06 | game-mechanics/ | all but ENG | `src/lan/discovery/` |
 
 ## 23. INV: items and inventory
 
@@ -368,7 +370,7 @@ The per-world game rule that allows or forbids admin commands, the server's perm
 
 | ID | Title | Role | Depends on | Blocked by | Parallel with | Paths |
 | --- | --- | --- | --- | --- | --- | --- |
-| ADM-01 | Game rules from game spec data, set per world and in the server config | implementer | SPC-07, SRV-02 | game-mechanics/ | all but ENG | `data/gamerules/`, `src/rules/` |
-| ADM-02 | Admin-command rule and server-side permission check; the client never decides | implementer | ADM-01, ENG-03, NET-05 | game-mechanics/ | all but ENG | `src/admin/` |
-| ADM-03 | Commands: give, teleport, time, game mode, spawn | implementer | ADM-02, INV-03, REN-04, PLR-05, MOB-03 | game-mechanics/ | all but ENG | `src/admin/commands/` |
-| ADM-04 | World difficulty: chosen with a new world, set in the server config, changed by an admin command; the server decides | implementer | ADM-02, MOB-06, SPC-08 | game-mechanics/ | all but ENG | `src/rules/difficulty/` |
+| ADM-01 | Game rules from game spec data, set per world and in the server config (replaced: #1242) | implementer | SPC-07, SRV-02 | game-mechanics/ | all but ENG | `data/gamerules/`, `src/rules/` |
+| ADM-02 | Admin-command rule and server-side permission check; the client never decides (replaced: #1242) | implementer | ADM-01, ENG-03, NET-05 | game-mechanics/ | all but ENG | `src/admin/` |
+| ADM-03 | Commands: give, teleport, time, game mode, spawn (replaced: #1242) | implementer | ADM-02, INV-03, REN-04, PLR-05, MOB-03 | game-mechanics/ | all but ENG | `src/admin/commands/` |
+| ADM-04 | World difficulty: chosen with a new world, set in the server config, changed by an admin command; the server decides (replaced: #1240, #1242) | implementer | ADM-02, MOB-06, SPC-08 | game-mechanics/ | all but ENG | `src/rules/difficulty/` |
