@@ -57,7 +57,7 @@ These are goals; the full list and every number are data in `game-mechanics/BLOC
 - **Stone.** The main block under the ground. It needs a pickaxe to give cobblestone. Broken by hand, it takes very long and gives nothing.
 - **Cobblestone.** Broken stone. Solid, placeable. It needs a pickaxe to give itself; broken by hand it gives nothing. It is the block the player builds with and crafts stone tools from. It does not occur in the world by itself.
 - **Sand.** Found on the shores of the sea and in deserts. It falls when nothing holds it up (`FALLING-BLOCKS.md`). Burned in the furnace, it becomes a glass block (`RECIPES.md`).
-- **Gravel.** Found in pockets under the ground and on sea floors. It falls when nothing holds it up (`FALLING-BLOCKS.md`).
+- **Gravel.** Found in pockets under the ground and on sea floors. It falls when nothing holds it up (`FALLING-BLOCKS.md`). Now and then, broken, it gives a flint instead of itself (`ITEMS.md`, Flint).
 - **Bedrock.** The bottom layer of the world. It cannot be broken, and it cannot be placed (`WORLD.md`).
 
 ### Ores
