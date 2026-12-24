@@ -45,6 +45,12 @@ impl Draws {
         self.below(n) == 0
     }
 
+    /// A number from 0 up to 1 but not 1, each equally likely, in the steps of
+    /// [`Draws::within`].
+    pub fn share(&mut self) -> f64 {
+        f64::from(self.below(1 << 16)) / f64::from(1 << 16)
+    }
+
     /// A number from `least` to `most`, each equally likely.
     pub fn within(&mut self, (least, most): (f32, f32)) -> f32 {
         const STEPS: u32 = 1 << 16;

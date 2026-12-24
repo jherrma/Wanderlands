@@ -637,21 +637,20 @@ fn add_unless_clashing<R>(
 /// Runs the definition script `name` within the script memory `memory` and returns what it
 /// defined.
 fn run(memory: &ScriptMemory, name: &str, source: &str) -> Result<Draft, ScriptError> {
-    use std::cell::RefCell;
-    use std::rc::Rc;
+    use std::sync::{Arc, Mutex, PoisonError};
 
-    let draft = Rc::new(RefCell::new(Draft::default()));
+    let draft = Arc::new(Mutex::new(Draft::default()));
     fn define<T>(
         lua: &Lua,
-        draft: &Rc<RefCell<Draft>>,
+        draft: &Arc<Mutex<Draft>>,
         global: &str,
-        add: impl Fn(&mut Draft, T) + 'static,
-        parse: impl Fn(&Table) -> mlua::Result<T> + 'static,
+        add: impl Fn(&mut Draft, T) + Send + 'static,
+        parse: impl Fn(&Table) -> mlua::Result<T> + Send + 'static,
     ) -> mlua::Result<()> {
-        let draft = Rc::clone(draft);
+        let draft = Arc::clone(draft);
         let function = lua.create_function(move |_, table: Table| {
             let thing = parse(&table)?;
-            let mut draft = draft.borrow_mut();
+            let mut draft = draft.lock().unwrap_or_else(PoisonError::into_inner);
             if draft.count() >= MAX_DEFINITIONS {
                 return Err(bad(format!(
                     "a script may define at most {MAX_DEFINITIONS} things"
@@ -734,7 +733,8 @@ fn run(memory: &ScriptMemory, name: &str, source: &str) -> Result<Draft, ScriptE
             parse_vein,
         )
     })?;
-    Ok(draft.take())
+    let mut draft = draft.lock().unwrap_or_else(PoisonError::into_inner);
+    Ok(std::mem::take(&mut *draft))
 }
 
 impl Content {
