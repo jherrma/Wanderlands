@@ -1566,13 +1566,12 @@ fn only_relit(old: &Drawn, shown: &impl DrawnWorld, chunk: IVec2) -> bool {
         && old.block_stamp == shown.chunk_block_stamp(chunk)
 }
 
-/// Has the chunks around `chunk` drawn whole again from the next
-/// frame on (on other cores where the world gives copies, issue #839),
-/// with their light worked out anew: a change in `chunk` changed the light
-/// there, and the same light may reach them (issue #219), also those that
-/// are worked out to be drawn for the first time (issue #1123). The brightest light
-/// reaches fewer blocks sideways than a chunk is wide, so it reaches no chunk
-/// beyond them.
+/// Has the chunks around `chunk` drawn whole again from the next frame on (on
+/// other cores where the world gives copies, issue #839), also those that are
+/// worked out to be drawn for the first time (issue #1123), with their light
+/// worked out anew: a change in `chunk` changed the light there, and the same
+/// light may reach them (issue #219). The brightest light reaches fewer blocks
+/// sideways than a chunk is wide, so it reaches no chunk beyond them.
 fn light_again_around<W: Resource>(drawn: &mut DrawnChunks<W>, chunk: IVec2) {
     for dz in -1..=1 {
         for dx in -1..=1 {
@@ -1739,9 +1738,10 @@ fn show_worked_faces<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W) {
     }
 }
 
-/// Has the drawn chunks around `chunk` drawn whole again from the next
-/// frame on (on other cores where the world gives copies, issue #839): a
-/// change in `chunk` may have opened or closed a cave they reach (issue #719).
+/// Has the chunks around `chunk` drawn whole again from the next frame on (on
+/// other cores where the world gives copies, issue #839), also those that are
+/// worked out to be drawn for the first time (issue #1123): a change in
+/// `chunk` may have opened or closed a cave they reach (issue #719).
 /// Where the changed places are known, the chunks whose caves none of them can
 /// touch are left as they are, and so are those that followed the change
 /// ([`follow_around`]).
