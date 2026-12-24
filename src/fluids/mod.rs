@@ -1,8 +1,8 @@
 //! Fluids: still and flowing water and lava, how they spread and dry up,
-//! what water sweeps away, where lava meets water, and the fires lava
-//! starts (`specification/FLUIDS.md`; `game-mechanics/FLUIDS.md`, Water,
-//! Lava). Lava hurting who touches it is in [`crate::combat::burning`];
-//! how the player moves in water and lava is in
+//! what water sweeps away and where lava meets water
+//! (`specification/FLUIDS.md`; `game-mechanics/FLUIDS.md`, Water, Lava). The
+//! fires lava starts are in [`crate::fire`]; lava hurting who touches it is in
+//! [`crate::combat::burning`]; how the player moves in water and lava is in
 //! [`crate::player::movement`].
 //!
 //! The fluids area does not know which world it works in: the world area
@@ -49,10 +49,6 @@ pub trait FluidWorld: BlockAccess {
     /// with the fluid level `level` (`None` for a block that is not a fluid).
     /// Returns whether the place is part of the world and now holds it.
     fn replace(&mut self, pos: IVec3, id: Option<&str>, level: Option<u8>) -> bool;
-    /// Every place that holds lava, still or flowing, whether it has a level
-    /// or not: lava that world generation made has none. Lava with no
-    /// flammable block near enough for a fire to start may be left out.
-    fn lava_places(&self) -> Vec<IVec3>;
     /// Whether the part of the world `pos` lies in is loaded. Fluids wait
     /// where it is not.
     fn is_loaded(&self, _pos: IVec3) -> bool {
@@ -115,7 +111,7 @@ fn is_loaded_around(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
 }
 
 /// A random number that depends only on the tick and the place, the same on
-/// every platform: for the fires lava starts and what a swept-away block drops.
+/// every platform: for what a swept-away block drops.
 fn place_draw(now: u64, pos: IVec3) -> u64 {
     let place = (u64::from(pos.x as u32) << 32 | u64::from(pos.z as u32))
         ^ u64::from(pos.y as u32).rotate_left(17);
@@ -224,9 +220,8 @@ fn notice(
 }
 
 /// One game tick of water and lava in `world`: the fluids next to changed
-/// places wake (lava meets water at once), the water and lava due this tick
-/// update, and lava tries to start fires at its interval. Returns whether a
-/// block changed.
+/// places wake (lava meets water at once), and the water and lava due this
+/// tick update. Returns whether a block changed.
 pub fn tick(
     world: &mut (impl FluidWorld + ?Sized),
     lava: &mut Lava,
@@ -241,9 +236,5 @@ pub fn tick(
     // What changed this tick wakes its fluids now, so the next block follows
     // one pace after this one.
     changed |= notice(world, lava, water, rules);
-    if lava.try_fires(world) {
-        changed = true;
-        notice(world, lava, water, rules);
-    }
     changed
 }

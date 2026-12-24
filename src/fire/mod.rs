@@ -6,7 +6,10 @@
 //! burn down the blocks beside it. When it tries and what comes of it is in
 //! the script `data/scripts/core/fire.lua`; this module finds out what is
 //! around the fire, draws the random numbers from the world's seed and changes
-//! the blocks. A fire waits anew when its chunk is loaded again.
+//! the blocks. A fire waits anew when its chunk is loaded again. Lava starts
+//! fires in [`lava`].
+
+mod lava;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
@@ -86,6 +89,10 @@ pub trait FireWorld: BlockEditor {
     fn seed(&self) -> WorldSeed;
     /// Every fire in a loaded chunk, in a fixed order.
     fn fire_places(&self) -> Vec<IVec3>;
+    /// Every place in a loaded chunk that holds lava, still or flowing, in any
+    /// order. Lava with no flammable block near enough for a fire to start may
+    /// be left out.
+    fn lava_places(&self) -> Vec<IVec3>;
     /// How many chunks away from the chunk of `pos` the nearest player is, if
     /// there is one.
     fn chunks_to_player(&self, pos: IVec3) -> Option<u32>;
@@ -96,15 +103,19 @@ pub trait FireWorld: BlockEditor {
 /// The name of the seeded stream the random numbers are drawn from.
 const DRAWS: &str = "fire";
 
-/// The ticks each fire still waits until its next try, by place.
+/// How long the fires and the lava still wait until their next try.
 #[derive(Resource, Debug, Clone, Default)]
 pub struct Fires {
+    /// The ticks each fire still waits, by place.
     waits: BTreeMap<(i32, i32, i32), u32>,
+    /// The ticks lava still waits; `None` before its first wait.
+    lava_wait: Option<u32>,
     /// The ticks run so far, so that each try draws other numbers.
     ticks: u64,
 }
 
-/// Gives random numbers from 0 up to 1 for the fire at `pos` at the tick `now`.
+/// Gives random numbers from 0 up to 1 for the fire or lava at `pos` at the
+/// tick `now`.
 fn draws(seed: WorldSeed, pos: IVec3, now: u64) -> impl FnMut() -> f64 {
     // World coordinates lie within 28 bits and heights within 8, so each
     // place has a number of its own.
@@ -151,9 +162,9 @@ pub struct Done {
     pub burnt: Vec<IVec3>,
 }
 
-/// One tick of every fire in `world`, as `script` says, noted in `done`. The
-/// error of a script that fails is given once; every fire then burns on as it
-/// is.
+/// One tick of every fire in `world` and of the lava that starts fires, as
+/// `script` says, noted in `done`. The error of a script that fails is given
+/// once; every fire then burns on as it is.
 pub fn tick(
     world: &mut impl FireWorld,
     mut store: Option<&mut ChunkStore>,
@@ -161,11 +172,12 @@ pub fn tick(
     script: &mut FireScript,
     done: &mut Done,
 ) -> Result<(), ScriptError> {
+    fires.ticks += 1;
+    lava::tick(world, fires, script, done)?;
     let seed = world.seed();
     let places = world.fire_places();
     let burning: BTreeSet<(i32, i32, i32)> = places.iter().map(|&pos| pos.into()).collect();
     fires.waits.retain(|place, _| burning.contains(place));
-    fires.ticks += 1;
     for pos in places {
         let left = fires.waits.get(&pos.into()).copied();
         if let Some(left) = left.filter(|&left| left > 1) {
@@ -373,17 +385,17 @@ mod tests {
     /// A world with fires that are `age` old at `places` of a floor of stone
     /// high above the land, counted from its corner. The player is in the
     /// floor's chunk.
-    struct Hearth {
-        world: MadeWorld,
+    pub(super) struct Hearth {
+        pub(super) world: MadeWorld,
         corner: IVec3,
         store: ChunkStore,
         fires: Fires,
-        script: FireScript,
-        done: Done,
+        pub(super) script: FireScript,
+        pub(super) done: Done,
     }
 
     impl Hearth {
-        fn with(places: &[IVec3], age: u8) -> Hearth {
+        pub(super) fn with(places: &[IVec3], age: u8) -> Hearth {
             let mut world = MadeWorld::new_world(WorldSeed::chosen(31));
             let chunk = BlockWorld::chunk_of(world.start_feet().floor().as_ivec3());
             let corner = BlockWorld::chunk_corner(chunk).unwrap_or_default();
@@ -405,15 +417,15 @@ mod tests {
             }
         }
 
-        fn put(&mut self, place: IVec3, id: &str) {
+        pub(super) fn put(&mut self, place: IVec3, id: &str) {
             assert_eq!(self.world.set_block(self.corner + place, id), Ok(()));
         }
 
-        fn take(&mut self, place: IVec3) {
+        pub(super) fn take(&mut self, place: IVec3) {
             assert!(self.world.remove_block(self.corner + place));
         }
 
-        fn run(&mut self, ticks: u32) {
+        pub(super) fn run(&mut self, ticks: u32) {
             for _ in 0..ticks {
                 let ran = tick(
                     &mut self.world,
@@ -439,7 +451,7 @@ mod tests {
         }
 
         /// The places of the fires that burn, by coordinates.
-        fn burning(&self) -> BTreeSet<(i32, i32, i32)> {
+        pub(super) fn burning(&self) -> BTreeSet<(i32, i32, i32)> {
             let places = self.world.fire_places().into_iter();
             places.map(|pos| (pos - self.corner).into()).collect()
         }

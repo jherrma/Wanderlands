@@ -365,13 +365,6 @@ impl FluidWorld for ShownWorld {
         ShownWorld::replace(self, pos, id, level)
     }
 
-    fn lava_places(&self) -> Vec<IVec3> {
-        let places = self.levels.keys().copied();
-        places
-            .filter(|&pos| ShownWorld::block_id(self, pos) == Some(LAVA_ID))
-            .collect()
-    }
-
     fn take_fluid_changes(&mut self) -> Vec<IVec3> {
         std::mem::take(&mut self.fluid_touched)
             .into_iter()

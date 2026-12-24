@@ -1,6 +1,6 @@
-//! Still lava and flowing lava: how lava spreads, dries up, meets water and
-//! starts fires (`specification/FLUIDS.md`, Lava; `game-mechanics/FLUIDS.md`,
-//! Lava; `game-mechanics/FIRE.md`, Fire: starting).
+//! Still lava and flowing lava: how lava spreads, dries up and meets water
+//! (`specification/FLUIDS.md`, Lava; `game-mechanics/FLUIDS.md`, Lava). The
+//! fires it starts are in [`crate::fire`].
 //!
 //! Every lava block has a level. Still lava is level 0; flowing lava that
 //! spreads to the side has one step more for each block it travelled, and
@@ -24,11 +24,10 @@ use crate::blocks::breaking::LAVA_ID;
 use crate::blocks::kinds::obsidian::OBSIDIAN_ID;
 use crate::blocks::kinds::plants::placing_replaces;
 use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
-use crate::fire::{FIRE_ID, touches_flammable};
 
 use super::schedule::{Schedule, near};
 use super::water::{is_water, level_at};
-use super::{FluidWorld, SIDES, is_loaded_around, place_draw};
+use super::{FluidWorld, SIDES, is_loaded_around};
 
 // Lava spreads by the rules of water (`specification/FLUIDS.md`, How lava
 // spreads), so its levels are the levels of water.
@@ -79,11 +78,6 @@ impl LavaRules {
         (next <= self.last_level()).then_some(next)
     }
 }
-
-/// How often each lava block tries to start a fire, in ticks. Placeholder:
-/// the game spec leaves it open (`game-mechanics/FIRE.md`, Fire: open
-/// numbers); one try per pace of surface lava.
-pub const FIRE_TRY_TICKS: u64 = 30;
 
 /// The lava that waits to spread, and the game tick it waits for.
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
@@ -142,13 +136,6 @@ impl Lava {
             changed |= update(world, pos, rules);
         }
         changed
-    }
-
-    /// Lets every lava block try to start a fire, when this tick is one of
-    /// its tries. Returns whether a fire started.
-    pub(super) fn try_fires(&self, world: &mut (impl FluidWorld + ?Sized)) -> bool {
-        let now = self.0.now();
-        now.is_multiple_of(FIRE_TRY_TICKS) && start_fires(world, now)
     }
 }
 
@@ -260,48 +247,6 @@ fn spread(world: &mut (impl FluidWorld + ?Sized), pos: IVec3, level: u8, rules: 
     changed
 }
 
-/// The 3 by 1 by 3 places above the lava at `pos` where it can start a
-/// fire: the place directly above it and the 8 around that one
-/// (`game-mechanics/FIRE.md`, Fire: starting).
-pub fn fire_area(pos: IVec3) -> [IVec3; 9] {
-    let mut area = [IVec3::ZERO; 9];
-    let mut i = 0;
-    for dx in -1..=1 {
-        for dz in -1..=1 {
-            area[i] = pos + IVec3::new(dx, 1, dz);
-            i += 1;
-        }
-    }
-    area
-}
-
-/// Whether a fire can start at `pos`: an empty place of the world that
-/// touches a flammable block (`specification/FIRE.md`, How fire starts).
-fn can_catch_fire(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
-    world.holds(pos) && world.block_id(pos).is_none() && touches_flammable(world, pos)
-}
-
-/// Each lava block, still or flowing, tries to start a fire: it picks one
-/// place of its fire area, which catches fire if it can. Returns whether a
-/// fire started.
-fn start_fires(world: &mut (impl FluidWorld + ?Sized), now: u64) -> bool {
-    let mut places = world.lava_places();
-    places.sort_by_key(|pos| (pos.y, pos.z, pos.x));
-    let mut started = false;
-    for pos in places {
-        if !is_lava(world, pos) {
-            continue;
-        }
-        let area = fire_area(pos);
-        let pick = (place_draw(now, pos) % area.len() as u64) as usize;
-        let place = area[pick];
-        if can_catch_fire(world, place) {
-            started |= world.replace(place, Some(FIRE_ID), None);
-        }
-    }
-    started
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeSet, HashMap};
@@ -326,9 +271,9 @@ mod tests {
     }
 
     /// One game tick of lava alone in `world`: lava next to changed places
-    /// meets water and wakes, the lava due this tick updates, and every lava
-    /// block tries to start a fire at its interval. Returns whether a block
-    /// changed. The game runs lava together with water (`crate::fluids::tick`).
+    /// meets water and wakes, and the lava due this tick updates. Returns
+    /// whether a block changed. The game runs lava together with water
+    /// (`crate::fluids::tick`).
     fn tick(world: &mut (impl FluidWorld + ?Sized), lava: &mut Lava, rules: LavaRules) -> bool {
         lava.advance();
         let mut changed = notice(world, lava, rules);
@@ -336,10 +281,6 @@ mod tests {
         // What changed this tick wakes its lava now, so the next block
         // follows one pace after this one.
         changed |= notice(world, lava, rules);
-        if lava.try_fires(world) {
-            changed = true;
-            notice(world, lava, rules);
-        }
         changed
     }
     use crate::blocks::access::BlockAccess;
@@ -349,7 +290,6 @@ mod tests {
     const GLASS: &str = "wanderlands:block:glass";
     const PANE: &str = "wanderlands:block:glass_pane";
     const GRASS: &str = "wanderlands:block:grass";
-    const LOG: &str = "wanderlands:block:log";
 
     /// The rules of the MVP's surface world.
     const RULES: LavaRules = LavaRules::SURFACE;
@@ -443,11 +383,6 @@ mod tests {
             };
             self.changed.insert(pos.into());
             true
-        }
-
-        fn lava_places(&self) -> Vec<IVec3> {
-            let lava = self.blocks.iter().filter(|(_, id)| *id == LAVA_ID);
-            lava.map(|(&pos, _)| pos).collect()
         }
 
         fn take_fluid_changes(&mut self) -> Vec<IVec3> {
@@ -763,36 +698,6 @@ mod tests {
         run(&mut world, &mut lava, SETTLE);
         assert_eq!(world.at(water), Some(STONE_ID), "the water turned to stone");
         assert_eq!(world.count(WATER_ID), 0);
-    }
-
-    #[test]
-    fn lava_starts_fire_above_it_only_next_to_a_flammable_block() {
-        // game-mechanics/FIRE.md, Fire: starting: the 3 by 1 by 3 area above
-        // lava, places that touch a flammable block.
-        let source = IVec3::new(0, 1, 0);
-        let mut world = TestWorld::floor();
-        world.made(source, LAVA_ID, Some(STILL));
-        // Stone all round the lava, so it does not spread; a log beside the
-        // corner of its fire area, at level 2.
-        for side in SIDES {
-            world.made(source + side, STONE, None);
-        }
-        let log = IVec3::new(2, 2, 1);
-        world.made(log, LOG, None);
-        let mut lava = Lava::default();
-        run(&mut world, &mut lava, 30 * 200);
-        let fires: Vec<IVec3> = world
-            .blocks
-            .iter()
-            .filter(|(_, id)| *id == FIRE_ID)
-            .map(|(pos, _)| *pos)
-            .collect();
-        assert_eq!(
-            fires,
-            vec![IVec3::new(1, 2, 1)],
-            "the one place that touches the log"
-        );
-        assert_eq!(world.at(log), Some(LOG));
     }
 
     #[test]
