@@ -152,7 +152,7 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 | Stone | cobblestone | a pickaxe of any material | pickaxe | 1.5 | 7.5, no drop |
 | Cobblestone | itself | a pickaxe of any material | pickaxe | 2 | 10, no drop |
 | Sand | itself | nothing | shovel | 0.5 | 0.75 |
-| Gravel | itself | nothing | shovel | 0.6 | 0.9 |
+| Gravel | itself, or with a chance of 1 in 10 one flint instead | nothing | shovel | 0.6 | 0.9 |
 | Bedrock | cannot be broken | | | | |
 | Coal ore | coal; the count is open | a pickaxe of any material | pickaxe | 3 | 15, no drop |
 | Copper ore | raw copper; the count is open | a pickaxe of any material | pickaxe | 3 | 15, no drop |

@@ -78,9 +78,12 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 ## Sleeping
 
-- The player can sleep in a placed bed (`BLOCKS.md`), but only at night. Lying in a bed by day does nothing.
+- The player can sleep in a placed bed (`BLOCKS.md`), but only at night. By day there is no sleep; using a bed still sets the spawn point to it (see above).
+- The player cannot sleep while a hostile creature is close to the bed (`game-mechanics/MISC.md`, Sleeping).
 - When the player sleeps at night, the screen fades to black, then fades back to colour, and it is the next day: the world's time of day has moved on past the night (`WORLD.md`). How long the fade takes is in `game-mechanics/MISC.md` (Sleeping).
-- Sleep cannot be interrupted: once the player sleeps, nothing wakes the player or stops the sleep before the fade is over.
+- Sleep cannot be interrupted: once the player sleeps, nothing wakes, hurts or stops the player before the fade is over. The fade is all the player sees.
+- The player wakes at dawn. Sleeping only moves the time of day on: crops, furnaces and everything else do not move forward as if the night had passed.
+- A player in creative mode can sleep too.
 
 ## Not in the MVP
 
