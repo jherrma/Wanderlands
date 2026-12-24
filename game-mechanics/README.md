@@ -125,7 +125,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Fence, fence gate, wooden door | [BLOCKS.md](BLOCKS.md), [RECIPES.md](RECIPES.md) |
 | Fire (heading) | [FIRE.md](FIRE.md) |
 | Fire: damage (heading) | [FIRE.md](FIRE.md) |
-| Fire: open numbers (heading) | [FIRE.md](FIRE.md) |
+| Fire: difficulty (heading) | [FIRE.md](FIRE.md) |
 | Fire: starting (heading) | [FIRE.md](FIRE.md) |
 | Fish (creature) | [CREATURES.md](CREATURES.md) |
 | Fishing (heading) | [FISHING.md](FISHING.md) |

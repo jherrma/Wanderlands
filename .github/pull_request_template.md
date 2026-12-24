@@ -14,4 +14,4 @@ implementer / spec writer (for a spec change: its sources)
 
 ## Review
 
-Needs an approving review from someone other than the author before it merges (AGENTS.md rule 59).
+Needs a review by someone else only when the operator asks for one (AGENTS.md rule 59).
