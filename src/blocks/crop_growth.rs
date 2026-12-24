@@ -30,8 +30,9 @@ use crate::blocks::soil_water::{self, SoilWorld};
 use crate::day_night::PlayTime;
 use crate::light::in_hand::TorchInHand;
 use crate::light::place::PlaceLight;
+use crate::light::world::LitWorld;
 use crate::light::{BlockLight, TORCH_LIGHT, open_sky_level};
-use crate::render::flat_world::{CHUNK_SIDE, DrawnWorld};
+use crate::world::block_world::CHUNK_WIDTH;
 use crate::worldgen::WorldSeed;
 
 /// The name of the seeded stream the waits are drawn from.
@@ -91,7 +92,7 @@ type Growing = BTreeMap<(i32, i32), Vec<(IVec3, Crop, u8)>>;
 
 /// The chunk that holds the place `pos`.
 fn chunk_of(pos: IVec3) -> (i32, i32) {
-    pos.xz().div_euclid(IVec2::splat(CHUNK_SIDE)).into()
+    pos.xz().div_euclid(IVec2::splat(CHUNK_WIDTH)).into()
 }
 
 /// The stamps of the chunk `chunk` and the eight around it.
@@ -260,7 +261,7 @@ impl<W> Default for CropGrowthPlugin<W> {
     }
 }
 
-impl<W: CropWorld + SoilWorld + DrawnWorld + Resource<Mutability = Mutable>> Plugin
+impl<W: CropWorld + SoilWorld + LitWorld + Resource<Mutability = Mutable>> Plugin
     for CropGrowthPlugin<W>
 {
     fn build(&self, app: &mut App) {
@@ -275,7 +276,7 @@ impl<W: CropWorld + SoilWorld + DrawnWorld + Resource<Mutability = Mutable>> Plu
 
 /// One tick of growth. The world counts as changed only when a crop moves
 /// on, so it is not drawn again on every tick.
-fn grow<W: CropWorld + DrawnWorld + Resource<Mutability = Mutable>>(
+fn grow<W: CropWorld + LitWorld + Resource<Mutability = Mutable>>(
     mut world: ResMut<W>,
     mut growth: ResMut<CropGrowth>,
     time: Option<Res<PlayTime>>,
@@ -527,7 +528,7 @@ mod tests {
             .insert(far, (Crop::Wheat.id().to_owned(), crops::stage_states(0)));
         field.wet(far - IVec3::Y, true);
         // The chunk of the first crop, which comes first in the order.
-        field.restless = Some(AT.xz().div_euclid(IVec2::splat(CHUNK_SIDE)));
+        field.restless = Some(AT.xz().div_euclid(IVec2::splat(CHUNK_WIDTH)));
         field.light = PlaceLight::DARK;
         let mut growth = CropGrowth::default();
         run(&mut field, &mut growth, 4);

@@ -27,6 +27,7 @@ use bevy::math::IVec3;
 
 pub mod in_hand;
 pub mod place;
+pub mod world;
 
 use crate::blocks::family::{Family, family};
 use crate::blocks::kinds::furnace;

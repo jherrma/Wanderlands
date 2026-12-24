@@ -33,17 +33,18 @@ use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::creatures::ground::CreatureWorld;
 use crate::falling::FallingWorld;
 use crate::fire::FIRE_ID;
-use crate::fluids::water::STILL;
+use crate::fluids::water::{STILL, eye_in_water};
 use crate::fluids::{FluidWorld, is_fluid};
 use crate::hud::debug_overlay::SurveyedWorld;
 use crate::inventory::drops::{ItemWorld, LyingItem};
 use crate::items::stack::ItemStack;
 use crate::light::BlockLight;
 use crate::light::place::{self, PlaceLight};
+use crate::light::world::{Cell, LitWorld};
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::pointing::Sight;
 use crate::render::clouds::CloudWorld;
-use crate::render::flat_world::{Cell, DrawnWorld, eye_in_water, face_of};
+use crate::render::flat_world::{DrawnWorld, face_of};
 use crate::worldgen::{Tuning, WorldSeed};
 
 use super::block_kinds::collision_in;
@@ -127,7 +128,7 @@ impl Ground for MadeWorld {
     }
 
     fn eye_in_water(&self, eye: Vec3) -> bool {
-        eye_in_water(self, eye)
+        eye_in_water(|at| self.water(at), eye)
     }
 
     fn start_feet(&self) -> Vec3 {
@@ -376,14 +377,9 @@ impl LeafWorld for MadeWorld {
 /// player's hands and more.
 const KEPT_FACES_RING: i64 = 2;
 
-impl DrawnWorld for MadeWorld {
+impl LitWorld for MadeWorld {
     fn is_solid(&self, pos: IVec3) -> bool {
         self.block_id(pos).is_some()
-    }
-
-    /// The made world has no square of its own; its chunks are drawn.
-    fn width(&self) -> i32 {
-        0
     }
 
     fn highest_level(&self) -> i32 {
@@ -402,6 +398,78 @@ impl DrawnWorld for MadeWorld {
         self.block_id(pos).is_some_and(is_see_through)
     }
 
+    /// A furnace gives light only while it burns, a state of the block
+    /// (`game-mechanics/LIGHT.md`, Light sources).
+    fn light_given(&self, pos: IVec3) -> u8 {
+        self.block_id(pos)
+            .map_or(0, |id| crate::light::given(id, self.block_states(pos)))
+    }
+
+    /// Snow is as high as its layers, a state of the block.
+    fn top_height(&self, pos: IVec3) -> f32 {
+        if self.block_id(pos) == Some(snow::SNOW_ID) {
+            snow::height(snow::layers(self.block_states(pos)))
+        } else {
+            1.0
+        }
+    }
+
+    fn chunk_highest(&self, chunk: IVec2) -> i32 {
+        self.chunk_top(chunk)
+    }
+
+    /// One look-up of the block in place of one for each part, which
+    /// [`LitWorld::is_solid`], [`LitWorld::block_id`] and
+    /// [`LitWorld::see_through`] would each make again.
+    fn cell(&self, pos: IVec3) -> Cell<'_> {
+        match MadeWorld::block_id(self, pos) {
+            None => Cell::default(),
+            Some(id) => Cell {
+                solid: true,
+                id: Some(id),
+                see_through: is_see_through(id),
+                level: MadeWorld::fluid_level(self, pos),
+            },
+        }
+    }
+
+    /// The blocks read a chunk at a time ([`MadeWorld::read_box`]).
+    fn each_cell<'s>(&'s self, min: IVec3, max: IVec3, mut each: impl FnMut(Cell<'s>)) {
+        // Whether the id met last can be seen through: neighbouring blocks
+        // are mostly of one kind, and the same id is the same text in
+        // memory, so its text is compared only where the kind changes
+        // (issue #722).
+        let mut last: Option<(&str, bool)> = None;
+        self.read_box(min, max, |id, level| {
+            each(match id {
+                None => Cell::default(),
+                Some(id) => {
+                    let see_through = match last {
+                        Some((known, see_through)) if std::ptr::eq(known, id) => see_through,
+                        _ => {
+                            let see_through = is_see_through(id);
+                            last = Some((id, see_through));
+                            see_through
+                        }
+                    };
+                    Cell {
+                        solid: true,
+                        id: Some(id),
+                        see_through,
+                        level,
+                    }
+                }
+            });
+        });
+    }
+}
+
+impl DrawnWorld for MadeWorld {
+    /// The made world has no square of its own; its chunks are drawn.
+    fn width(&self) -> i32 {
+        0
+    }
+
     /// A torch set on a side of a block, a state of the torch, leans towards
     /// that block.
     fn support_side(&self, pos: IVec3) -> IVec3 {
@@ -410,13 +478,6 @@ impl DrawnWorld for MadeWorld {
             .and_then(Mount::from_state_value)
             .filter(|mount| matches!(mount, Mount::Side(_)))
             .map_or(IVec3::ZERO, |mount| -mount.face())
-    }
-
-    /// A furnace gives light only while it burns, a state of the block
-    /// (`game-mechanics/LIGHT.md`, Light sources).
-    fn light_given(&self, pos: IVec3) -> u8 {
-        self.block_id(pos)
-            .map_or(0, |id| crate::light::given(id, self.block_states(pos)))
     }
 
     /// A door's panel follows its facing, its hinge and whether it is open,
@@ -429,15 +490,6 @@ impl DrawnWorld for MadeWorld {
     /// whether it is open and a chest which half of a large chest it is.
     fn block_boxes(&self, pos: IVec3) -> Vec<(Vec3, Vec3)> {
         boxes_at(self, pos)
-    }
-
-    /// Snow is as high as its layers, a state of the block.
-    fn top_height(&self, pos: IVec3) -> f32 {
-        if self.block_id(pos) == Some(snow::SNOW_ID) {
-            snow::height(snow::layers(self.block_states(pos)))
-        } else {
-            1.0
-        }
     }
 
     /// Logs, planks, wooden stairs, leaves and saplings show the texture of
@@ -575,10 +627,6 @@ impl DrawnWorld for MadeWorld {
         MadeWorld::changed_since(self, chunk, stamp)
     }
 
-    fn chunk_highest(&self, chunk: IVec2) -> i32 {
-        self.chunk_top(chunk)
-    }
-
     /// The caves under the land are many faces that no eye on the surface
     /// sees (issue #719).
     fn hides_caves(&self) -> bool {
@@ -624,51 +672,6 @@ impl DrawnWorld for MadeWorld {
     /// #750).
     fn copy_around(&self, chunk: IVec2) -> Option<Self> {
         Some(MadeWorld::copy_around(self, chunk))
-    }
-
-    /// One look-up of the block in place of one for each part, which
-    /// [`DrawnWorld::is_solid`], [`DrawnWorld::block_id`] and
-    /// [`DrawnWorld::see_through`] would each make again.
-    fn cell(&self, pos: IVec3) -> Cell<'_> {
-        match MadeWorld::block_id(self, pos) {
-            None => Cell::default(),
-            Some(id) => Cell {
-                solid: true,
-                id: Some(id),
-                see_through: is_see_through(id),
-                level: MadeWorld::fluid_level(self, pos),
-            },
-        }
-    }
-
-    /// The blocks read a chunk at a time ([`MadeWorld::read_box`]).
-    fn each_cell<'s>(&'s self, min: IVec3, max: IVec3, mut each: impl FnMut(Cell<'s>)) {
-        // Whether the id met last can be seen through: neighbouring blocks
-        // are mostly of one kind, and the same id is the same text in
-        // memory, so its text is compared only where the kind changes
-        // (issue #722).
-        let mut last: Option<(&str, bool)> = None;
-        self.read_box(min, max, |id, level| {
-            each(match id {
-                None => Cell::default(),
-                Some(id) => {
-                    let see_through = match last {
-                        Some((known, see_through)) if std::ptr::eq(known, id) => see_through,
-                        _ => {
-                            let see_through = is_see_through(id);
-                            last = Some((id, see_through));
-                            see_through
-                        }
-                    };
-                    Cell {
-                        solid: true,
-                        id: Some(id),
-                        see_through,
-                        level,
-                    }
-                }
-            });
-        });
     }
 }
 
@@ -805,8 +808,8 @@ mod tests {
         for (i, plant) in Plant::ALL.into_iter().enumerate() {
             let pos = at + IVec3::new(i as i32, 0, 0);
             assert!(world.set_block(pos, plant.id()).is_ok(), "{plant:?}");
-            assert!(DrawnWorld::see_through(&world, pos), "{plant:?}");
-            assert!(DrawnWorld::cell(&world, pos).see_through, "{plant:?}");
+            assert!(LitWorld::see_through(&world, pos), "{plant:?}");
+            assert!(LitWorld::cell(&world, pos).see_through, "{plant:?}");
             let (look, _) = DrawnWorld::face_look(&world, pos, IVec3::X);
             assert_eq!(look.as_deref(), Some(plant.texture()), "{plant:?}");
         }
@@ -828,7 +831,7 @@ mod tests {
             let (look, _) = DrawnWorld::face_look(&world, at, IVec3::X);
             assert_eq!(look.as_ref(), Some(&picture), "{sapling:?}");
             assert_eq!(Ground::shape(&world, at), Shape::Crossed(picture));
-            assert!(DrawnWorld::see_through(&world, at), "{sapling:?}");
+            assert!(LitWorld::see_through(&world, at), "{sapling:?}");
             looks.insert(DrawnWorld::look_state(&world, at));
         }
         assert_eq!(looks.len(), 4, "drawing tells the four apart");
@@ -1021,7 +1024,7 @@ mod tests {
             assert_eq!(along, Some(IVec3::Y), "{tree:?}: the bark runs up");
             let (leaf_look, _) = DrawnWorld::face_look(&world, leaf, IVec3::Y);
             assert_eq!(leaf_look.as_deref(), Some(Leaves { tree }.texture()));
-            assert!(DrawnWorld::see_through(&world, leaf), "{tree:?} leaves");
+            assert!(LitWorld::see_through(&world, leaf), "{tree:?} leaves");
             assert!(world.look_follows_states(leaves::ID));
         }
     }
@@ -1507,25 +1510,25 @@ mod tests {
         ));
         let places = (-2..=4).flat_map(|dy| (-1..=2).map(move |dx| feet + IVec3::new(dx, dy, 0)));
         for pos in places.chain([water]) {
-            let cell = DrawnWorld::cell(&world, pos);
-            let solid = DrawnWorld::is_solid(&world, pos);
+            let cell = LitWorld::cell(&world, pos);
+            let solid = LitWorld::is_solid(&world, pos);
             assert_eq!(cell.solid, solid, "drawn at {pos}");
             if solid {
-                assert_eq!(cell.id, DrawnWorld::block_id(&world, pos), "id at {pos}");
+                assert_eq!(cell.id, LitWorld::block_id(&world, pos), "id at {pos}");
                 assert_eq!(
                     cell.see_through,
-                    DrawnWorld::see_through(&world, pos),
+                    LitWorld::see_through(&world, pos),
                     "see-through at {pos}"
                 );
                 assert_eq!(
                     cell.level,
-                    DrawnWorld::fluid_level(&world, pos),
+                    LitWorld::fluid_level(&world, pos),
                     "level at {pos}"
                 );
             }
         }
         assert_eq!(
-            DrawnWorld::cell(&world, water).level,
+            LitWorld::cell(&world, water).level,
             Some(3),
             "the water keeps its level"
         );
@@ -1563,7 +1566,7 @@ mod tests {
         ));
         for (min, max) in cases {
             let mut cells = Vec::new();
-            DrawnWorld::each_cell(&world, min, max, |cell| cells.push(cell));
+            LitWorld::each_cell(&world, min, max, |cell| cells.push(cell));
             let mut places = Vec::new();
             for y in min.y..=max.y {
                 for z in min.z..=max.z {
@@ -1574,7 +1577,7 @@ mod tests {
             }
             assert_eq!(cells.len(), places.len(), "one block for each place");
             for (cell, pos) in cells.iter().zip(places) {
-                let alone = DrawnWorld::cell(&world, pos);
+                let alone = LitWorld::cell(&world, pos);
                 assert_eq!(cell.solid, alone.solid, "drawn at {pos}");
                 assert_eq!(cell.id, alone.id, "id at {pos}");
                 assert_eq!(cell.see_through, alone.see_through, "see-through at {pos}");
@@ -1582,7 +1585,7 @@ mod tests {
             }
         }
         let mut at_water = Vec::new();
-        DrawnWorld::each_cell(&world, water, water, |cell| at_water.push(cell));
+        LitWorld::each_cell(&world, water, water, |cell| at_water.push(cell));
         assert_eq!(at_water.first().and_then(|cell| cell.level), Some(3));
     }
 

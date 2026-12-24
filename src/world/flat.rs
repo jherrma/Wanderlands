@@ -18,12 +18,13 @@ use crate::blocks::def::GRASS_BLOCK_ID;
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
 use crate::blocks::shape::{Shape, shape_at};
 use crate::falling::FallingWorld;
-use crate::fluids::water::STILL;
+use crate::fluids::water::{STILL, eye_in_water};
 use crate::fluids::{FluidWorld, is_fluid};
 use crate::items::stack::ItemStack;
+use crate::light::world::LitWorld;
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::pointing::Sight;
-use crate::render::flat_world::{DrawnWorld, eye_in_water};
+use crate::render::flat_world::DrawnWorld;
 
 use super::block_kinds::collision_of;
 use super::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
@@ -300,7 +301,7 @@ impl Ground for ShownWorld {
     }
 
     fn eye_in_water(&self, eye: Vec3) -> bool {
-        eye_in_water(self, eye)
+        eye_in_water(|at| self.water(at), eye)
     }
 
     fn start_feet(&self) -> Vec3 {
@@ -378,14 +379,9 @@ impl FluidWorld for ShownWorld {
     }
 }
 
-/// The shown square is what is drawn.
-impl DrawnWorld for ShownWorld {
+impl LitWorld for ShownWorld {
     fn is_solid(&self, pos: IVec3) -> bool {
         ShownWorld::is_solid(self, pos)
-    }
-
-    fn width(&self) -> i32 {
-        self.width
     }
 
     fn highest_level(&self) -> i32 {
@@ -404,6 +400,13 @@ impl DrawnWorld for ShownWorld {
     fn see_through(&self, pos: IVec3) -> bool {
         self.is_water(pos)
             || ShownWorld::block_id(self, pos).is_some_and(|id| Plant::from_id(id).is_some())
+    }
+}
+
+/// The shown square is what is drawn.
+impl DrawnWorld for ShownWorld {
+    fn width(&self) -> i32 {
+        self.width
     }
 
     /// A chunk is drawn again after a change that touched it.

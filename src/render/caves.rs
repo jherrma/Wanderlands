@@ -359,9 +359,10 @@ mod tests {
     use super::*;
     use crate::app_state::AppState;
     use crate::assets::lookup::AssetLookup;
+    use crate::light::world::{Cell, LitWorld};
     use crate::render::flat_world::CHUNK_SIDE;
     use crate::render::flat_world::{
-        Cell, ChunkDrawBudget, FlatWorldPlugin, OutOfDepthMaterial, chunk_faces,
+        ChunkDrawBudget, FlatWorldPlugin, OutOfDepthMaterial, chunk_faces,
     };
     use crate::render::view_fog::edge_fog;
     use bevy::state::app::StatesPlugin;
@@ -387,13 +388,9 @@ mod tests {
         }
     }
 
-    impl DrawnWorld for Ground {
+    impl LitWorld for Ground {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            CHUNK_SIDE
         }
 
         fn highest_level(&self) -> i32 {
@@ -414,10 +411,6 @@ mod tests {
             self.block_id(pos) == Some("wanderlands:fluid:water")
         }
 
-        fn hides_caves(&self) -> bool {
-            true
-        }
-
         fn cell(&self, pos: IVec3) -> Cell<'_> {
             match self.block_id(pos) {
                 None => Cell::default(),
@@ -428,6 +421,16 @@ mod tests {
                     level: None,
                 },
             }
+        }
+    }
+
+    impl DrawnWorld for Ground {
+        fn width(&self) -> i32 {
+            CHUNK_SIDE
+        }
+
+        fn hides_caves(&self) -> bool {
+            true
         }
     }
 
@@ -600,13 +603,9 @@ mod tests {
     #[derive(Resource, Default)]
     struct Dug(std::collections::HashSet<IVec3>);
 
-    impl DrawnWorld for Dug {
+    impl LitWorld for Dug {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            CHUNK_SIDE
         }
 
         fn highest_level(&self) -> i32 {
@@ -616,6 +615,12 @@ mod tests {
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             let stone = (0..=5).contains(&pos.y) && !self.0.contains(&pos);
             stone.then_some("wanderlands:block:stone")
+        }
+    }
+
+    impl DrawnWorld for Dug {
+        fn width(&self) -> i32 {
+            CHUNK_SIDE
         }
 
         fn hides_caves(&self) -> bool {

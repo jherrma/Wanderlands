@@ -56,6 +56,10 @@ use super::pointer::{DropHeldStack, HeldStack};
 #[derive(Message, Debug, Clone, PartialEq, Eq)]
 pub struct DropAtFeet(pub ItemStack);
 
+/// The size of a lying item, in blocks: the edge of the small block it is
+/// drawn as, too. Placeholder: no spec gives the size of a lying item.
+pub const ITEM_SIZE: f32 = 0.25;
+
 /// The distance from the player's body within which an item is picked up,
 /// in blocks (`game-mechanics/MISC.md`, Picking up).
 pub const PICKUP_DISTANCE: f32 = 1.0;

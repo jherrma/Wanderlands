@@ -39,7 +39,10 @@ use crate::blocks::kinds::torch;
 use crate::blocks::shape;
 use crate::blocks::state::NO_STATES;
 use crate::fire::FIRE_ID;
+use crate::fluids::water;
+use crate::light::world::{Cell, LitWorld};
 use crate::settings::Settings;
+use crate::world::block_world::CHUNK_WIDTH;
 
 use super::block_light::{BlockLight, BlockMaterial, WaterLight, WaterMaterial};
 use super::box_faces::box_faces;
@@ -57,27 +60,16 @@ use super::underwater::WaterLayer;
 /// and the height that hold them, and the kind of each block. The render
 /// area does not know which world that is: the world area implements this
 /// for the world it shows.
-pub trait DrawnWorld: Resource {
-    /// Whether the block at `pos` is drawn.
-    fn is_solid(&self, pos: IVec3) -> bool;
+pub trait DrawnWorld: LitWorld + Resource {
     /// The drawn square covers columns 0 to `width - 1` in both directions.
     fn width(&self) -> i32;
-    /// The highest level that holds a block.
-    fn highest_level(&self) -> i32;
-    /// A level at or below the lowest block. By default the bottom of the
-    /// world.
-    fn lowest_level(&self) -> i32 {
-        0
-    }
-    /// Whether nothing lies below [`DrawnWorld::lowest_level`] and no eye
+    /// Whether nothing lies below [`LitWorld::lowest_level`] and no eye
     /// ever looks up from there, as below the bottom of the world: then
     /// the space below it hides the faces that point down into it, as a
     /// block would (issue #678). By default it does not.
     fn closed_below(&self) -> bool {
         false
     }
-    /// The full id of the block at `pos`; `None` for air.
-    fn block_id(&self, pos: IVec3) -> Option<&str>;
     /// The logical name of the texture `face` of the block at `pos` shows. By
     /// default the one its kind's rules name; a world that keeps a block's
     /// state, such as the tree type of a log, names the texture for that state.
@@ -92,35 +84,11 @@ pub trait DrawnWorld: Resource {
     fn face_look(&self, pos: IVec3, normal: IVec3) -> (Option<String>, Option<IVec3>) {
         (self.texture(pos, face_of(normal)), None)
     }
-    /// Whether the faces behind the block at `pos` stay visible, as behind
-    /// water and leaves. By default no block can be seen through.
-    fn see_through(&self, _pos: IVec3) -> bool {
-        false
-    }
-    /// The fluid level of the block at `pos`, if it holds a fluid with a
-    /// level: 0 for still water or lava, more for flowing. By default no
-    /// block has one.
-    fn fluid_level(&self, _pos: IVec3) -> Option<u8> {
-        None
-    }
     /// The direction from the torch at `pos` to the block it is set against,
     /// when that is a side of the block: the torch is drawn nearer to it. By
     /// default `IVec3::ZERO`: a torch stands in the middle of its square.
     fn support_side(&self, _pos: IVec3) -> IVec3 {
         IVec3::ZERO
-    }
-    /// The light level the block at `pos` gives (`game-mechanics/LIGHT.md`,
-    /// Light sources). By default the light of its kind
-    /// ([`crate::light::given`]) without states, so a furnace, whose light
-    /// follows its state, gives none.
-    fn light_given(&self, pos: IVec3) -> u8 {
-        self.block_id(pos)
-            .map_or(0, |id| crate::light::given(id, &NO_STATES))
-    }
-    /// How high the top of the block at `pos` is, in blocks, for snow,
-    /// which is as high as its layers. By default a full block high.
-    fn top_height(&self, _pos: IVec3) -> f32 {
-        1.0
     }
     /// The door at `pos`, read from its states, when the block there is a
     /// wooden door: it is drawn as its panel ([`door::Door::panel`]). By
@@ -197,11 +165,6 @@ pub trait DrawnWorld: Resource {
     fn hides_caves(&self) -> bool {
         false
     }
-    /// A level at or above the highest block of `chunk`. By default the
-    /// highest level of the whole world.
-    fn chunk_highest(&self, _chunk: IVec2) -> i32 {
-        self.highest_level()
-    }
     /// Whether the faces of `chunk` are kept once it is drawn, so that a
     /// small change draws again only the faces around it (issue #499).
     /// They are a second copy of everything the chunk shows, so a world
@@ -249,40 +212,11 @@ pub trait DrawnWorld: Resource {
     {
         None
     }
-    /// What drawing needs of the block at `pos`, all at once. By default
-    /// each part is asked of the methods above; a world can answer with one
-    /// look-up, since drawing a chunk reads every block of it (issue #492).
-    fn cell(&self, pos: IVec3) -> Cell<'_> {
-        if !self.is_solid(pos) {
-            return Cell::default();
-        }
-        Cell {
-            solid: true,
-            id: self.block_id(pos),
-            see_through: self.see_through(pos),
-            level: self.fluid_level(pos),
-        }
-    }
-    /// Gives `each` what drawing needs of every block of the box from `min`
-    /// to `max`, both included, x fastest, then z, then y: for each block
-    /// what [`DrawnWorld::cell`] tells of it. By default each block is asked
-    /// of [`DrawnWorld::cell`]; a world can read the blocks a chunk at a
-    /// time, since drawing a chunk reads every block of it and of a rim
-    /// around it.
-    fn each_cell<'s>(&'s self, min: IVec3, max: IVec3, mut each: impl FnMut(Cell<'s>)) {
-        for y in min.y..=max.y {
-            for z in min.z..=max.z {
-                for x in min.x..=max.x {
-                    each(self.cell(IVec3::new(x, y, z)));
-                }
-            }
-        }
-    }
 }
 
 /// The side of a chunk in blocks (`game-mechanics/WORLD.md`, Chunks): the
 /// world is drawn one chunk at a time.
-pub(crate) const CHUNK_SIDE: i32 = 16;
+pub(crate) const CHUNK_SIDE: i32 = CHUNK_WIDTH;
 
 /// How many chunks one frame draws beyond the ones whose blocks changed
 /// (issue #498): new chunks, nearest first, and then chunks that only
@@ -406,6 +340,7 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
                     .chain()
                     .run_if(in_state(self.state)),
             )
+            .add_observer(super::view_fog::give_the_sky)
             // The fog of play follows the chunks as they are drawn
             // (`game-mechanics/WORLD.md`, Distance fog), and closes in while
             // the eye is under water (`game-mechanics/FLUIDS.md`, View under
@@ -674,14 +609,6 @@ const FLOWING_WATER_TINT: Color = Color::srgba(0.3, 0.52, 0.86, 0.64);
 /// The tint of water that falls straight down: lighter again, so a falling
 /// column stands out (issue #197). Placeholder art.
 const FALLING_WATER_TINT: Color = Color::srgba(0.48, 0.66, 0.92, 0.58);
-
-/// The fluid level of water that falls straight down
-/// (`game-mechanics/FLUIDS.md`, Water).
-const FALLING_WATER_LEVEL: u8 = 8;
-
-/// The level of the last flowing water block on flat ground, the highest
-/// level below the falling level (`game-mechanics/FLUIDS.md`, Water).
-const LAST_FLOWING_WATER_LEVEL: u8 = 7;
 
 /// The colour of still lava, and the glow it gives, which has no texture of
 /// its own yet (issue #145). Placeholder art: no spec or asset sets the look
@@ -2432,55 +2359,15 @@ fn is_water(shown: &Snapshot<impl DrawnWorld>, pos: IVec3) -> bool {
     shown.kind(shown.block(pos).kind).water
 }
 
-/// How high the water at `pos` reaches within its block, from 0 to 1, or
-/// `None` where there is no water. Still water, falling water and water
-/// under water fill their block; flowing water is shallower the higher its
-/// level, the farther it is from its still water.
+/// How high the water at `pos` reaches within its block ([`water::height`]).
 fn water_height(shown: &Snapshot<impl DrawnWorld>, pos: IVec3) -> Option<f32> {
-    water_height_of(
+    water::height(
         |at| {
             let block = shown.block(at);
             shown.kind(block.kind).water.then_some(block.level)
         },
         pos,
     )
-}
-
-/// Whether the eye at `eye` is under water: inside a water block and below
-/// the height its water reaches there (`specification/FLUIDS.md`, The
-/// player and water). Feet in water with the eye above it are not.
-pub fn eye_in_water(shown: &impl DrawnWorld, eye: Vec3) -> bool {
-    if !eye.is_finite() {
-        return false;
-    }
-    let pos = eye.floor().as_ivec3();
-    water_height_of(
-        |at| {
-            let cell = shown.cell(at);
-            (cell.id == Some(WATER_ID)).then_some(cell.level)
-        },
-        pos,
-    )
-    .is_some_and(|height| eye.y - pos.y as f32 <= height)
-}
-
-/// [`water_height`], with the water of each block told by `water`: `None`
-/// where a block holds no water, otherwise the water's fluid level.
-pub(crate) fn water_height_of(
-    water: impl Fn(IVec3) -> Option<Option<u8>>,
-    pos: IVec3,
-) -> Option<f32> {
-    let level = water(pos)?;
-    if water(pos.saturating_add(IVec3::Y)).is_some() {
-        return Some(1.0);
-    }
-    Some(match level {
-        Some(level) if (1..=LAST_FLOWING_WATER_LEVEL).contains(&level) => {
-            f32::from(LAST_FLOWING_WATER_LEVEL + 1 - level)
-                / f32::from(LAST_FLOWING_WATER_LEVEL + 1)
-        }
-        _ => 1.0,
-    })
 }
 
 /// How high the top corner of the water block at `pos` reaches at the
@@ -2635,20 +2522,6 @@ fn chunk_faces_with(
     let zs = corner.1..corner.1.saturating_add(CHUNK_SIDE);
     let highest = shown.chunk_highest(chunk);
     faces_in(shown, xs, zs, highest, shading, sky, light)
-}
-
-/// What drawing needs of one block: whether it is drawn, its id, whether it
-/// can be seen through and its fluid level.
-#[derive(Clone, Copy, Default)]
-pub struct Cell<'a> {
-    /// Whether the block is drawn; air is not.
-    pub solid: bool,
-    /// The block's full id; `None` for air.
-    pub id: Option<&'a str>,
-    /// Whether the faces behind the block stay visible.
-    pub see_through: bool,
-    /// The block's fluid level, if it holds a fluid with a level.
-    pub level: Option<u8>,
 }
 
 /// What drawing asks of one kind of block, worked out once for each kind a
@@ -3595,7 +3468,7 @@ fn add_block_faces<W: DrawnWorld>(
     // Shading of blocks).
     let shaded = shading.faces && !info.keeps_its_look;
     let shading = if shaded { shading } else { Shading::NONE };
-    let falling = water && level == Some(FALLING_WATER_LEVEL);
+    let falling = water && level == Some(water::FALLING);
     let flowing = !falling && level.is_some_and(|level| level > 0);
     // The top corners of water, lowered to the height of the
     // water there.
@@ -3729,13 +3602,9 @@ mod tests {
     #[derive(Resource)]
     struct Pile;
 
-    impl DrawnWorld for Pile {
+    impl LitWorld for Pile {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            2
         }
 
         fn highest_level(&self) -> i32 {
@@ -3748,6 +3617,12 @@ mod tests {
                 (0, 1, 0) => Some("wanderlands:block:stone"),
                 _ => None,
             }
+        }
+    }
+
+    impl DrawnWorld for Pile {
+        fn width(&self) -> i32 {
+            2
         }
     }
 
@@ -3793,13 +3668,9 @@ mod tests {
     #[derive(Resource)]
     struct Pond;
 
-    impl DrawnWorld for Pond {
+    impl LitWorld for Pond {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            2
         }
 
         fn highest_level(&self) -> i32 {
@@ -3816,6 +3687,12 @@ mod tests {
 
         fn see_through(&self, pos: IVec3) -> bool {
             self.block_id(pos) == Some(WATER_ID)
+        }
+    }
+
+    impl DrawnWorld for Pond {
+        fn width(&self) -> i32 {
+            2
         }
     }
 
@@ -3849,13 +3726,9 @@ mod tests {
     #[derive(Resource)]
     struct Hedge;
 
-    impl DrawnWorld for Hedge {
+    impl LitWorld for Hedge {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            4
         }
 
         fn highest_level(&self) -> i32 {
@@ -3872,6 +3745,12 @@ mod tests {
 
         fn see_through(&self, pos: IVec3) -> bool {
             self.block_id(pos) == Some(leaves::ID)
+        }
+    }
+
+    impl DrawnWorld for Hedge {
+        fn width(&self) -> i32 {
+            4
         }
     }
 
@@ -4004,13 +3883,9 @@ mod tests {
         }
     }
 
-    impl DrawnWorld for Crown {
+    impl LitWorld for Crown {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            8
         }
 
         fn highest_level(&self) -> i32 {
@@ -4023,6 +3898,12 @@ mod tests {
 
         fn see_through(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
+        }
+    }
+
+    impl DrawnWorld for Crown {
+        fn width(&self) -> i32 {
+            8
         }
     }
 
@@ -4166,7 +4047,7 @@ mod tests {
         let corner = chunk * CHUNK_SIDE;
         let base = IVec3::new(
             corner.x + 4,
-            DrawnWorld::chunk_highest(&world, chunk) + 3,
+            LitWorld::chunk_highest(&world, chunk) + 3,
             corner.y + 4,
         );
         for x in 0..5 {
@@ -4231,13 +4112,9 @@ mod tests {
     #[derive(Resource)]
     struct Tuft;
 
-    impl DrawnWorld for Tuft {
+    impl LitWorld for Tuft {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            1
         }
 
         fn highest_level(&self) -> i32 {
@@ -4246,6 +4123,12 @@ mod tests {
 
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             (pos == IVec3::ZERO).then_some("wanderlands:block:grass_block")
+        }
+    }
+
+    impl DrawnWorld for Tuft {
+        fn width(&self) -> i32 {
+            1
         }
     }
 
@@ -4330,13 +4213,9 @@ mod tests {
     #[derive(Resource)]
     struct LavaRun;
 
-    impl DrawnWorld for LavaRun {
+    impl LitWorld for LavaRun {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            2
         }
 
         fn highest_level(&self) -> i32 {
@@ -4349,6 +4228,12 @@ mod tests {
 
         fn fluid_level(&self, pos: IVec3) -> Option<u8> {
             self.block_id(pos).map(|_| if pos.x == 0 { 0 } else { 2 })
+        }
+    }
+
+    impl DrawnWorld for LavaRun {
+        fn width(&self) -> i32 {
+            2
         }
     }
 
@@ -4456,13 +4341,9 @@ mod tests {
         }
     }
 
-    impl DrawnWorld for Waters {
+    impl LitWorld for Waters {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            12
         }
 
         fn highest_level(&self) -> i32 {
@@ -4482,6 +4363,12 @@ mod tests {
 
         fn fluid_level(&self, pos: IVec3) -> Option<u8> {
             self.0.get(&pos).copied().flatten()
+        }
+    }
+
+    impl DrawnWorld for Waters {
+        fn width(&self) -> i32 {
+            12
         }
     }
 
@@ -4640,7 +4527,7 @@ mod tests {
             .collect();
         world.follow(&around);
         let corner = chunk * CHUNK_SIDE;
-        let top = DrawnWorld::chunk_highest(&world, chunk);
+        let top = LitWorld::chunk_highest(&world, chunk);
         let column = |y: i32| IVec3::new(corner.x + 3, top + 2 + y, corner.y + 3);
         // A pillar of stone under the water, so it stands.
         assert!(FluidWorld::replace(
@@ -4843,13 +4730,9 @@ mod tests {
         }
     }
 
-    impl DrawnWorld for Floor {
+    impl LitWorld for Floor {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            2 * CHUNK_SIDE
         }
 
         fn highest_level(&self) -> i32 {
@@ -4881,6 +4764,12 @@ mod tests {
             } else {
                 1.0
             }
+        }
+    }
+
+    impl DrawnWorld for Floor {
+        fn width(&self) -> i32 {
+            2 * CHUNK_SIDE
         }
 
         fn chunk_stamp(&self, chunk: IVec2) -> u64 {
@@ -5092,13 +4981,9 @@ mod tests {
         }
     }
 
-    impl DrawnWorld for Fields {
+    impl LitWorld for Fields {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            0
         }
 
         fn highest_level(&self) -> i32 {
@@ -5109,6 +4994,12 @@ mod tests {
             let chunk = IVec2::new(pos.x, pos.z).div_euclid(IVec2::splat(CHUNK_SIDE));
             ((0..=2).contains(&pos.y) && self.chunks.contains(&chunk))
                 .then_some("wanderlands:block:stone")
+        }
+    }
+
+    impl DrawnWorld for Fields {
+        fn width(&self) -> i32 {
+            0
         }
 
         fn drawn_chunks(&self) -> Vec<IVec2> {
@@ -6225,7 +6116,7 @@ mod tests {
         let corner = chunk * CHUNK_SIDE;
         let top = (-1..=0)
             .flat_map(|dx| (-1..=0).map(move |dz| IVec2::new(dx, dz)))
-            .map(|d| DrawnWorld::chunk_highest(&world, chunk + d))
+            .map(|d| LitWorld::chunk_highest(&world, chunk + d))
             .max()
             .unwrap_or(HIGHEST_TEST_LEVEL);
         let source = IVec3::new(corner.x, top + 2, corner.y);
@@ -6281,17 +6172,13 @@ mod tests {
     #[derive(Resource)]
     struct PlaceByPlace(crate::world::streaming::MadeWorld);
 
-    impl DrawnWorld for PlaceByPlace {
+    impl LitWorld for PlaceByPlace {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.0.block_id(pos).is_some()
         }
 
-        fn width(&self) -> i32 {
-            0
-        }
-
         fn highest_level(&self) -> i32 {
-            DrawnWorld::highest_level(&self.0)
+            LitWorld::highest_level(&self.0)
         }
 
         fn block_id(&self, pos: IVec3) -> Option<&str> {
@@ -6299,11 +6186,7 @@ mod tests {
         }
 
         fn see_through(&self, pos: IVec3) -> bool {
-            DrawnWorld::see_through(&self.0, pos)
-        }
-
-        fn face_look(&self, pos: IVec3, normal: IVec3) -> (Option<String>, Option<IVec3>) {
-            DrawnWorld::face_look(&self.0, pos, normal)
+            LitWorld::see_through(&self.0, pos)
         }
 
         fn fluid_level(&self, pos: IVec3) -> Option<u8> {
@@ -6312,6 +6195,16 @@ mod tests {
 
         fn chunk_highest(&self, chunk: IVec2) -> i32 {
             self.0.chunk_top(chunk)
+        }
+    }
+
+    impl DrawnWorld for PlaceByPlace {
+        fn width(&self) -> i32 {
+            0
+        }
+
+        fn face_look(&self, pos: IVec3, normal: IVec3) -> (Option<String>, Option<IVec3>) {
+            DrawnWorld::face_look(&self.0, pos, normal)
         }
 
         fn closed_below(&self) -> bool {
@@ -6453,7 +6346,7 @@ mod tests {
         }
         for dy in 2..5 {
             let pos = IVec3::new(edge + 1, feet.y + dy, feet.z);
-            let level = Some(FALLING_WATER_LEVEL);
+            let level = Some(water::FALLING);
             assert!(FluidWorld::replace(&mut world, pos, Some(WATER_ID), level));
         }
         let quick = chunk_faces(&world, chunk);
@@ -6501,13 +6394,9 @@ mod tests {
     #[derive(Resource)]
     struct Yard;
 
-    impl DrawnWorld for Yard {
+    impl LitWorld for Yard {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            CHUNK_SIDE
         }
 
         fn highest_level(&self) -> i32 {
@@ -6524,6 +6413,12 @@ mod tests {
 
         fn see_through(&self, pos: IVec3) -> bool {
             self.block_id(pos) == Some(WATER_ID)
+        }
+    }
+
+    impl DrawnWorld for Yard {
+        fn width(&self) -> i32 {
+            CHUNK_SIDE
         }
     }
 
@@ -6685,13 +6580,9 @@ mod tests {
     #[derive(Resource)]
     struct Meadow;
 
-    impl DrawnWorld for Meadow {
+    impl LitWorld for Meadow {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            CHUNK_SIDE
         }
 
         fn highest_level(&self) -> i32 {
@@ -6704,6 +6595,12 @@ mod tests {
                 (0..=7, 0, 0..=7) => Some(GRASS_BLOCK_ID),
                 _ => None,
             }
+        }
+    }
+
+    impl DrawnWorld for Meadow {
+        fn width(&self) -> i32 {
+            CHUNK_SIDE
         }
     }
 
@@ -6760,13 +6657,9 @@ mod tests {
 
     const POPPY: &str = "wanderlands:block:poppy";
 
-    impl DrawnWorld for Bloom {
+    impl LitWorld for Bloom {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            4
         }
 
         fn highest_level(&self) -> i32 {
@@ -6784,6 +6677,12 @@ mod tests {
 
         fn see_through(&self, pos: IVec3) -> bool {
             self.block_id(pos) == Some(POPPY)
+        }
+    }
+
+    impl DrawnWorld for Bloom {
+        fn width(&self) -> i32 {
+            4
         }
     }
 
@@ -6830,16 +6729,15 @@ mod tests {
         // other's top as bright as with no poppy at all.
         #[derive(Resource)]
         struct Field(bool);
-        impl DrawnWorld for Field {
+        impl LitWorld for Field {
             fn is_solid(&self, pos: IVec3) -> bool {
                 self.block_id(pos).is_some()
             }
-            fn width(&self) -> i32 {
-                4
-            }
+
             fn highest_level(&self) -> i32 {
                 1
             }
+
             fn block_id(&self, pos: IVec3) -> Option<&str> {
                 match (pos.x, pos.y, pos.z) {
                     (1..=2, 0, 1) => Some("wanderlands:block:dirt"),
@@ -6847,8 +6745,15 @@ mod tests {
                     _ => None,
                 }
             }
+
             fn see_through(&self, pos: IVec3) -> bool {
                 self.block_id(pos) == Some(POPPY)
+            }
+        }
+
+        impl DrawnWorld for Field {
+            fn width(&self) -> i32 {
+                4
             }
         }
         let top_colours = |world: &Field| {
@@ -6877,13 +6782,9 @@ mod tests {
     #[derive(Resource)]
     struct Lamp(IVec3);
 
-    impl DrawnWorld for Lamp {
+    impl LitWorld for Lamp {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            4
         }
 
         fn highest_level(&self) -> i32 {
@@ -6900,6 +6801,12 @@ mod tests {
 
         fn see_through(&self, pos: IVec3) -> bool {
             self.block_id(pos) == Some(torch::ID)
+        }
+    }
+
+    impl DrawnWorld for Lamp {
+        fn width(&self) -> i32 {
+            4
         }
 
         fn support_side(&self, _pos: IVec3) -> IVec3 {
@@ -6979,13 +6886,9 @@ mod tests {
         }
     }
 
-    impl DrawnWorld for Grove {
+    impl LitWorld for Grove {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            Self::SIDE
         }
 
         fn highest_level(&self) -> i32 {
@@ -7003,6 +6906,12 @@ mod tests {
 
         fn see_through(&self, pos: IVec3) -> bool {
             self.block_id(pos) == Some(leaves::ID)
+        }
+    }
+
+    impl DrawnWorld for Grove {
+        fn width(&self) -> i32 {
+            Self::SIDE
         }
 
         fn face_look(&self, pos: IVec3, normal: IVec3) -> (Option<String>, Option<IVec3>) {

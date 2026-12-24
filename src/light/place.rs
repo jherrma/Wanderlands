@@ -4,12 +4,13 @@
 
 use bevy::prelude::*;
 
+use super::world::LitWorld;
 use super::{
     BRIGHTEST, BlockLight, Gives, LightPlace, TORCH_LIGHT, dimming, gives, lets_light_through,
     light_level, sky_level,
 };
 use crate::blocks::kinds::snow::SNOW_ID;
-use crate::render::flat_world::{CHUNK_SIDE, DrawnWorld};
+use crate::world::block_world::CHUNK_WIDTH;
 
 /// How many blocks from a place light can come from: the reach of the
 /// brightest light.
@@ -39,20 +40,20 @@ impl PlaceLight {
     /// The light at `pos` of `world`. Chunks that are not made count as air,
     /// and below the world's lowest level it is dark. `None` where the box
     /// around the place would leave the range of block coordinates.
-    pub fn of(world: &impl DrawnWorld, pos: IVec3) -> Option<Self> {
+    pub fn of(world: &impl LitWorld, pos: IVec3) -> Option<Self> {
         Self::of_all(world, &[pos])?.first().copied()
     }
 
     /// The light at each of `places`, as [`PlaceLight::of`] gives it, worked
     /// out in one box around them all: for places close together.
-    pub fn of_all(world: &impl DrawnWorld, places: &[IVec3]) -> Option<Vec<Self>> {
+    pub fn of_all(world: &impl LitWorld, places: &[IVec3]) -> Option<Vec<Self>> {
         let Some(low) = places.iter().copied().reduce(IVec3::min) else {
             return Some(Vec::new());
         };
         let high = places.iter().copied().fold(low, IVec3::max);
         let min = low.checked_sub(IVec3::splat(REACH))?;
         let max = high.checked_add(IVec3::splat(REACH))?;
-        let [first, last] = [min, max].map(|at| at.xz().div_euclid(IVec2::splat(CHUNK_SIDE)));
+        let [first, last] = [min, max].map(|at| at.xz().div_euclid(IVec2::splat(CHUNK_WIDTH)));
         // Above the highest block around lies only air, open to the sky.
         let top = (first.y..=last.y)
             .flat_map(|z| (first.x..=last.x).map(move |x| IVec2::new(x, z)))
@@ -91,7 +92,7 @@ impl PlaceLight {
 /// light of the blocks there and of the sky. `None` where the box around the
 /// place would leave the range of block coordinates, and below the world's
 /// lowest level.
-pub fn light_of_torch(world: &impl DrawnWorld, place: IVec3) -> Option<BlockLight> {
+pub fn light_of_torch(world: &impl LitWorld, place: IVec3) -> Option<BlockLight> {
     let min = place.checked_sub(IVec3::splat(REACH))?;
     let min = min.with_y(min.y.max(world.lowest_level()));
     let max = place.checked_add(IVec3::splat(REACH))?;
@@ -109,7 +110,7 @@ pub fn light_of_torch(world: &impl DrawnWorld, place: IVec3) -> Option<BlockLigh
 /// The place whose light a player whose feet are at `feet` stands in: the
 /// block the feet are in, or the one above it where light neither passes nor
 /// comes from there, as in stairs.
-pub fn standing_place(world: &impl DrawnWorld, feet: Vec3) -> IVec3 {
+pub fn standing_place(world: &impl LitWorld, feet: Vec3) -> IVec3 {
     let block = feet.floor().as_ivec3();
     let place = block_at(world, block);
     if place.passes || place.gives > 0 {
@@ -121,7 +122,7 @@ pub fn standing_place(world: &impl DrawnWorld, feet: Vec3) -> IVec3 {
 
 /// What working out light needs of every block of the box of `world` from
 /// `min` to `max`, both included, x fastest, then z, then y.
-pub fn read_places(world: &impl DrawnWorld, min: IVec3, max: IVec3) -> Vec<LightPlace> {
+pub fn read_places(world: &impl LitWorld, min: IVec3, max: IVec3) -> Vec<LightPlace> {
     let size = max - min + IVec3::ONE;
     let (sx, sz) = (size.x as usize, size.z as usize);
     let mut places = Vec::new();
@@ -175,7 +176,7 @@ pub fn read_places(world: &impl DrawnWorld, min: IVec3, max: IVec3) -> Vec<Light
 }
 
 /// What working out light needs of the block at `pos` of `world`.
-pub fn block_at(world: &impl DrawnWorld, pos: IVec3) -> LightPlace {
+pub fn block_at(world: &impl LitWorld, pos: IVec3) -> LightPlace {
     let read = read_places(world, pos, pos);
     read.first().copied().unwrap_or(LightPlace::AIR)
 }

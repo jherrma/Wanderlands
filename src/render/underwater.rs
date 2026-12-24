@@ -11,8 +11,9 @@
 
 use bevy::prelude::*;
 
-use super::flat_world::{DrawnWorld, eye_in_water};
+use super::flat_world::DrawnWorld;
 use super::view_fog::EdgeFog;
+use crate::fluids::water::eye_in_water;
 
 /// The colour of the fog under water: a dark blue
 /// (`game-mechanics/FLUIDS.md`, View under water). Every biome has this
@@ -94,7 +95,7 @@ pub(super) fn follow_the_eye<W: DrawnWorld>(
     for (transform, mut immersion) in &mut cameras {
         let under = shown
             .as_deref()
-            .is_some_and(|shown| eye_in_water(shown, transform.translation));
+            .is_some_and(|shown| eye_in_water(|at| shown.water(at), transform.translation));
         let next = Immersion {
             under,
             ticks: if under { immersion.ticks } else { 0 },
@@ -140,6 +141,7 @@ mod tests {
     use crate::app_state::AppState;
     use crate::assets::lookup::AssetLookup;
     use crate::blocks::breaking::WATER_ID;
+    use crate::light::world::LitWorld;
     use crate::render::flat_world::{ChunkDrawBudget, FlatWorldPlugin};
     use crate::render::view_fog::edge_fog;
 
@@ -156,13 +158,9 @@ mod tests {
     #[derive(Resource, Default)]
     struct Pool;
 
-    impl DrawnWorld for Pool {
+    impl LitWorld for Pool {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            POOL_SIDE
         }
 
         fn highest_level(&self) -> i32 {
@@ -184,6 +182,12 @@ mod tests {
 
         fn fluid_level(&self, pos: IVec3) -> Option<u8> {
             (self.block_id(pos) == Some(WATER_ID)).then_some(0)
+        }
+    }
+
+    impl DrawnWorld for Pool {
+        fn width(&self) -> i32 {
+            POOL_SIDE
         }
     }
 
@@ -371,20 +375,26 @@ mod tests {
 
     #[test]
     fn the_eye_is_under_water_below_the_surface_only() {
-        assert!(eye_in_water(&Pool, UNDER));
+        assert!(eye_in_water(|at| Pool.water(at), UNDER));
         assert!(eye_in_water(
-            &Pool,
+            |at| Pool.water(at),
             Vec3::new(MIDDLE, SURFACE - 0.01, MIDDLE)
         ));
         assert!(
-            !eye_in_water(&Pool, Vec3::new(MIDDLE, SURFACE + 0.01, MIDDLE)),
+            !eye_in_water(
+                |at| Pool.water(at),
+                Vec3::new(MIDDLE, SURFACE + 0.01, MIDDLE)
+            ),
             "just above the surface"
         );
-        assert!(!eye_in_water(&Pool, ABOVE), "standing at the surface");
         assert!(
-            !eye_in_water(&Pool, Vec3::new(-0.5, 2.5, MIDDLE)),
+            !eye_in_water(|at| Pool.water(at), ABOVE),
+            "standing at the surface"
+        );
+        assert!(
+            !eye_in_water(|at| Pool.water(at), Vec3::new(-0.5, 2.5, MIDDLE)),
             "beside the pool"
         );
-        assert!(!eye_in_water(&Pool, Vec3::NAN), "no place");
+        assert!(!eye_in_water(|at| Pool.water(at), Vec3::NAN), "no place");
     }
 }
