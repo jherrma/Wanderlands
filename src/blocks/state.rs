@@ -44,6 +44,8 @@ pub const HINGE: &str = "hinge";
 pub const JOINED: &str = "joined";
 /// The name of the layers state of snow.
 pub const LAYERS: &str = "layers";
+/// The state that says how old a fire is, `0` to `15`.
+pub const AGE: &str = "age";
 
 /// The longest name or value of a state, in characters.
 pub const MAX_PART_LEN: usize = 64;

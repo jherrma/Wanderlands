@@ -26,7 +26,7 @@ pub trait BlockAccess {
     fn remove_block(&mut self, pos: IVec3) -> bool;
     /// Puts the block `id` at `pos` if the place is part of the world and
     /// free: air, or in a world with water and plants also water or a
-    /// replaceable plant, which the block takes the place of. Returns
+    /// replaceable block, which the block takes the place of. Returns
     /// whether it was put there.
     fn put_block(&mut self, pos: IVec3, id: &str) -> bool;
     /// Leaves `stack` lying in the world at `pos`: the drop of a block that

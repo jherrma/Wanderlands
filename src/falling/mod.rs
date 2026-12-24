@@ -663,8 +663,10 @@ pub(crate) mod tests {
             (IVec3::new(0, 2, 0), "wanderlands:block:grass"),
             (IVec3::new(0, 3, 0), STONE),
             (IVec3::new(0, 4, 0), SAND),
+            (IVec3::new(0, 6, 0), crate::fire::FIRE_ID),
         ]);
         assert!(lets_fall(&world, IVec3::new(0, 5, 0)), "air");
+        assert!(lets_fall(&world, IVec3::new(0, 6, 0)), "fire");
         assert!(lets_fall(&world, IVec3::new(0, 1, 0)), "water");
         assert!(
             lets_fall(&world, IVec3::new(0, 2, 0)),

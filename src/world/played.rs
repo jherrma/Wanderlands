@@ -32,7 +32,7 @@ use crate::blocks::state::{FACING, ORIENTATION, TREE_TYPE};
 use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::creatures::ground::CreatureWorld;
 use crate::falling::FallingWorld;
-use crate::fire::FIRE_ID;
+use crate::fire::{self, FIRE_ID, FireWorld};
 use crate::fluids::water::{STILL, eye_in_water};
 use crate::fluids::{FluidWorld, is_fluid};
 use crate::hud::debug_overlay::SurveyedWorld;
@@ -59,9 +59,9 @@ impl MadeWorld {
     }
 
     /// Puts the block `id` at a place of a made chunk that holds air, water
-    /// or a replaceable plant; the block takes the place of the water
-    /// (`specification/FLUIDS.md`, The player and water) or of the plant
-    /// (`game-mechanics/BLOCKS.md`, Blocks: plants). Returns whether it was
+    /// or a replaceable block; the block takes the place of the water
+    /// (`specification/FLUIDS.md`, The player and water) or of the
+    /// replaceable block ([`placing_replaces`]). Returns whether it was
     /// put there.
     fn put_into_space(&mut self, pos: IVec3, id: &str) -> bool {
         self.put_into_space_with_states(pos, id, &BlockStates::new())
@@ -323,6 +323,31 @@ impl CropWorld for MadeWorld {
 
     fn light_of_torch(&self, place: IVec3) -> Option<BlockLight> {
         place::light_of_torch(self, place, place::REACH).map(|torch| torch.light)
+    }
+}
+
+/// Fire burns in the made world.
+impl FireWorld for MadeWorld {
+    fn seed(&self) -> WorldSeed {
+        MadeWorld::seed(self)
+    }
+
+    fn fire_places(&self) -> Vec<IVec3> {
+        MadeWorld::fire_places(self)
+    }
+
+    fn chunks_to_player(&self, pos: IVec3) -> Option<u32> {
+        let chunk = BlockWorld::chunk_of(pos);
+        let players = self.focus().iter();
+        players
+            .map(|&player| player.chebyshev_distance(chunk))
+            .min()
+    }
+
+    /// The block stays what it is, so neither falling nor the fluids wake.
+    fn set_age(&mut self, pos: IVec3, age: u8) -> bool {
+        self.load_block(pos, FIRE_ID, &fire::age_states(age), None)
+            .is_ok()
     }
 }
 
