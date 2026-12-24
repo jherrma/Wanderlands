@@ -46,7 +46,7 @@ use breaking::{BlockBroken, BreakProgress};
 use cursor::{hold_cursor, hold_cursor_again, release_cursor};
 use ground::{BlockEditor, Ground};
 use input::{DOUBLE_PRESS_TICKS, FLY_DOUBLE_PRESS_TICKS, KeyPresses, move_input};
-use movement::{Body, tick_in_water};
+use movement::{Body, tick_in_fluids};
 use view::{
     MouseCounts, PointerHeld, PreviousFeet, camera_transform, follow_field_of_view, look_around,
     look_with_stick, place_camera,
@@ -428,18 +428,19 @@ pub(crate) fn move_player<G: Ground>(
             ..held
         };
         previous.0 = body.feet;
-        let landed = tick_in_water(
+        let landed = tick_in_fluids(
             &mut body,
             input,
             |pos| shown.collision(pos),
             |pos| shown.water_level(pos),
             |eye| shown.eye_in_water(eye),
+            |pos| shown.is_lava(pos),
         );
         if let Some(hunger) = hunger.as_deref_mut() {
             hunger.note_movement(&body, previous.0);
         }
-        let wet = movement::in_water(&body, |pos| shown.water_level(pos));
-        let fallen = fall::hurt_by_fall(&mut fall, &mut health, *mode, &body, landed, wet);
+        let touching = burning::touching(&*shown, &body);
+        let fallen = fall::hurt_by_fall(&mut fall, &mut health, *mode, &body, landed, touching);
         // Landing comes before the walk of the tick, so the player fell onto
         // what was under them before it.
         let landed_on = landed

@@ -17,11 +17,15 @@ pub(super) fn burn<G: Ground>(
     mut players: Query<(&Body, &mut Burning, &mut Health)>,
 ) {
     for (body, mut burning, mut health) in &mut players {
-        let touching = Touching {
-            lava: in_lava(body, |pos| shown.is_lava(pos)),
-            water: in_water(body, |pos| shown.water_level(pos)),
-        };
-        burning.tick(&mut health, Target::Player(*mode), touching);
+        burning.tick(&mut health, Target::Player(*mode), touching(&*shown, body));
+    }
+}
+
+/// Whether `body` touches lava and water in the world it stands in.
+pub(super) fn touching(shown: &impl Ground, body: &Body) -> Touching {
+    Touching {
+        lava: in_lava(body, |pos| shown.is_lava(pos)),
+        water: in_water(body, |pos| shown.water_level(pos)),
     }
 }
 
@@ -38,6 +42,7 @@ mod tests {
     use crate::falling::FallingPlugin;
     use crate::falling::hurt::Buried;
     use crate::falling::tests::TestWorld;
+    use crate::player::fall::Fall;
     use crate::player::hunger::PlayerHunger;
     use crate::player::poisoning::Poisoning;
     use crate::player::{GroundPlugin, PlayerPlugin};
@@ -170,6 +175,44 @@ mod tests {
         let lost = losses(&mut app, at_the_feet, nowhere, 50);
         let hits = [(1, 4.0), (11, 4.0), (21, 4.0), (31, 4.0), (41, 4.0)];
         assert_eq!(lost, hits);
+    }
+
+    #[test]
+    fn lava_slows_the_player_and_takes_most_of_a_long_fall() {
+        // game-mechanics/FLUIDS.md, Lava: half the walking speed to the
+        // sides, and each tick in lava halves the fall distance. A fall of 20
+        // blocks onto stone does 17 points; lava one block deep hurts by
+        // itself 4 points in the first half second.
+        let lost_in_fall = |lava: fn(IVec3) -> bool| {
+            let mut app = app_in_survival();
+            app.world_mut().resource_mut::<Pools>().lava = lava;
+            let mut players = app.world_mut().query::<(&mut Body, &mut Fall)>();
+            for (mut body, mut fall) in players.iter_mut(app.world_mut()) {
+                body.feet.y = 85.0;
+                *fall = Fall::at(85.0);
+            }
+            while health_of(&mut app) == HEALTH {
+                app.update();
+            }
+            HEALTH - health_of(&mut app)
+        };
+        assert_eq!(lost_in_fall(nowhere), 17.0, "onto stone");
+        let into_lava = lost_in_fall(at_the_feet);
+        assert!(into_lava < 17.0 / 2.0, "{into_lava} points into lava");
+
+        let mut app = app_in_survival();
+        app.world_mut().resource_mut::<Pools>().lava = at_the_feet;
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyW);
+        let mut bodies = app.world_mut().query::<&Body>();
+        let mut feet = |app: &mut App| bodies.single(app.world()).map(|body| body.feet);
+        let start = feet(&mut app).unwrap_or_default();
+        for _ in 0..20 {
+            app.update();
+        }
+        let walked = (feet(&mut app).unwrap_or_default() - start).length();
+        assert!((walked - 4.317 / 2.0).abs() < 0.01, "{walked} blocks");
     }
 
     #[test]
