@@ -11,7 +11,7 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
 use super::ground::CreatureWorld;
-use super::steps::{Mover, Squares, column_of, is_climb};
+use super::steps::{Mover, Squares, column_of, is_climb, is_deep};
 
 /// The most places one search goes on from. No rule of the game: it reaches
 /// some 16 blocks around in the open, as far as any creature sees, and much
@@ -23,9 +23,10 @@ pub const MOST_PLACES: usize = 1024;
 const STRAIGHT: u32 = 10;
 const ACROSS: u32 = 14;
 const UP_OR_DOWN: u32 = 5;
-/// What climbing one block up or down a wall costs: a murkling gets 2.4 blocks
-/// along the ground in that time (`game-mechanics/CREATURES.md`, Hostile
-/// creatures: speeds and sight).
+/// What climbing one block up a wall costs: a murkling gets 2.4 blocks along the
+/// ground in that time (`game-mechanics/CREATURES.md`, Hostile creatures: speeds
+/// and sight). A block of a drop that hurts costs as much. That is no rule of the
+/// game: it lets a murkling take a short way around instead.
 const CLIMB: u32 = 24;
 /// The most one climb costs. No rule of the game: the search looks at every
 /// place that costs less first, so with this a wall of any height is climbed
@@ -147,7 +148,7 @@ pub fn search<W: CreatureWorld>(
             let Some(next) = squares.next(mover, place, by) else {
                 continue;
             };
-            let level = if is_climb(place, next) {
+            let level = if is_climb(place, next) || is_deep(place, next) {
                 climb_cost((next.y - place.y).abs())
             } else if next.y == place.y {
                 0

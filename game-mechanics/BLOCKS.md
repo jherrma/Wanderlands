@@ -56,7 +56,7 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The descriptor of each i
 | Water | `wanderlands:fluid:water` | level (see [Water](FLUIDS.md)) | operator |
 | Lava | `wanderlands:fluid:lava` | level (see [Lava](FLUIDS.md)) | operator |
 | Obsidian | `wanderlands:block:obsidian` | none | operator |
-| Fire | `wanderlands:block:fire` | open: whether how long it has burned is a state | open |
+| Fire | `wanderlands:block:fire` | its age, 0 to 15 ([Fire](FIRE.md)) | reference |
 | Workbench | `wanderlands:block:workbench` | none | open |
 | Furnace | `wanderlands:block:furnace` | facing: `north`, `south`, `east`, `west`; lit: yes or no | state: operator; id open |
 | Chest | `wanderlands:block:chest` | facing: `north`, `south`, `east`, `west`; joined: `none`, `left` or `right` | operator |

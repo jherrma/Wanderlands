@@ -7,16 +7,16 @@ How fire starts, spreads, burns and goes out, flammability, and fire damage. Par
 `specification/FIRE.md`, `specification/FLUIDS.md` (Lava and fire). Times are in seconds; for the tick see [Breaking times](BREAKING-TIMES.md), Time. Fire gives light 15 ([Light sources](LIGHT.md)).
 
 Spreading and going out:
-- Fire tries to spread, burn and age once every 1.5 to 2 seconds, at a random moment within that range. Status: template, to confirm.
-- How long fire has burned is counted as its age, in steps from 0 to 15. Status: reference. At each try the age grows by one step with a chance of 1 in 3. Status: template, to confirm.
-- Fire spreads only to flammable blocks: in the MVP, every wooden block, grass, high grass and flowers (see the table below). Status: operator.
-- At each try, each flammable block that shares a face with the fire burns away with a chance of its burn value in 200, leaving air. Status: operator. On average a block next to fire lasts about 3 seconds for grass and flowers, 6 for leaves, 17 for planks and 70 for logs.
-- Fire reaches empty places 1 block to each side (diagonals included), 1 block down and up to 4 blocks up. Status: template, to confirm.
-- The spread chance for an empty place: the highest spread value among the flammable blocks next to that place, plus 40, divided by the fire's age plus 30. Difficulty plays no part: the chance is the same on every level (`specification/FIRE.md`). Status: operator. The place catches fire when a random whole number from 0 up to a base is at most that chance. The base is 100 within 1 block, and 200, 300 or 400 for places 2, 3 or 4 blocks up. Status: template, to confirm.
+- Fire tries to spread, burn and age once every 1.5 to 2 seconds, at a random moment within that range. Status: reference.
+- How long fire has burned is counted as its age, in steps from 0 to 15. Status: reference. At each try the age grows by one step with a chance of 1 in 3. Status: reference.
+- Fire spreads only to flammable blocks: in the MVP, every wooden block, grass, high grass, flowers and crops (see the table below). Status: operator.
+- At each try, each flammable block that shares a face with the fire burns away with a chance of its burn value in 200, leaving air. Status: operator. On average a block next to fire lasts about 3 seconds for grass, flowers and crops, 6 for leaves, 17 for planks and 70 for logs.
+- Fire reaches empty places 1 block to each side (diagonals included), 1 block down and up to 4 blocks up. Status: reference.
+- The spread chance for an empty place: the highest spread value among the flammable blocks next to that place, plus 40, divided by the fire's age plus 30. Difficulty plays no part: the chance is the same on every level (`specification/FIRE.md`). Status: operator. The place catches fire when a random whole number from 0 up to a base is at most that chance. The base is 100 within 1 block, and 200, 300 or 400 for places 2, 3 or 4 blocks up. Status: reference.
 - Fire whose age is above 3 goes out at its next tick (its next try) when no flammable block is next to it, or when the block beneath it has no solid top surface. Fire with no solid top surface beneath it goes out even when a flammable block is next to it. So fire never floats, as `specification/FIRE.md` says; the reference rule and that rule agree. Status: reference.
 - Water puts fire out (`specification/FLUIDS.md`, Water and fire). Status: reference.
 - An item lying in the world that fire reaches burns and is destroyed, as in lava ([Lava](FLUIDS.md)). Status: operator.
-- Rain puts fire out too. Rain is not in the MVP; once it is, rain on fire, or on a place beside it, puts it out at each try with a chance of 20 percent plus 3 percent for each step of its age. Status: reference that rain puts fire out; the chance: template, to confirm.
+- Rain puts fire out too. Rain is not in the MVP; once it is, rain on fire, or on a place beside it, puts it out at each try with a chance of 20 percent plus 3 percent for each step of its age. Status: reference that rain puts fire out; the chance: reference.
 
 Flammability of each flammable block kind: the spread value says how readily fire spreads to it, the burn value how fast it burns down. Both are relative: a higher value is faster.
 
@@ -33,7 +33,7 @@ Flammability of each flammable block kind: the spread value says how readily fir
 | Bed | 30 | 60 | operator |
 | Leaves (every tree type) | 30 | 60 | operator |
 | Saplings (every tree type) | 60 | 100 | open, starting value |
-| Grass, high grass, flowers | 60 | 100 | operator |
+| Grass, high grass, flowers, crops | 60 | 100 | operator |
 
 ## Fire: starting
 
