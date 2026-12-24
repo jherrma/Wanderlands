@@ -7,8 +7,7 @@
 //! middle of a column at the level of its feet.
 //!
 //! A creature that climbs (`specification/MOBS.md`, Climbing) also gets straight
-//! up the side of a wall onto its top, and down one that is too high to walk
-//! off.
+//! up the side of a wall onto its top, and jumps down from any height.
 
 use std::cell::RefCell;
 
@@ -26,7 +25,8 @@ use crate::player::movement::CONTACT;
 /// The highest drop a creature walks off, in blocks (`game-mechanics/
 /// CREATURES.md`, Friendly creatures and wolves, Moving). The game spec says
 /// so of friendly creatures; it says nothing of the others, which keep to it
-/// too, as a longer fall hurts.
+/// too, as a longer fall hurts. Only one that climbs jumps down farther
+/// (`specification/MOBS.md`, Climbing).
 pub const DEEPEST_DROP: f32 = 3.0;
 
 /// How near to the side of its square a block has to come to be a wall for a
@@ -45,10 +45,15 @@ pub struct Mover {
 }
 
 /// Whether a creature gets from the place `from` to the place `to` beside it by
-/// climbing: a jump or a drop does not take it there.
+/// climbing: a jump does not take it there.
 pub fn is_climb(from: Vec3, to: Vec3) -> bool {
-    let rise = to.y - from.y;
-    rise > HIGHEST_STEP + CONTACT || rise < -DEEPEST_DROP - CONTACT
+    to.y - from.y > HIGHEST_STEP + CONTACT
+}
+
+/// Whether the way from the place `from` to the place `to` beside it is a drop
+/// that only a creature that climbs jumps down.
+pub fn is_deep(from: Vec3, to: Vec3) -> bool {
+    from.y - to.y > DEEPEST_DROP + CONTACT
 }
 
 /// Whether two places are the same, but for a rounding.
@@ -121,20 +126,30 @@ impl<'w, W: CreatureWorld> Squares<'w, W> {
         squares_in(area).any(|pos| self.at(pos).1 == Within::Water)
     }
 
+    /// What stops a body in the square at `pos`; a block where it is not loaded.
+    pub fn collision(&self, pos: IVec3) -> Collision {
+        self.at(pos).0
+    }
+
+    /// Whether `area` is dry and free of lava and fire.
+    pub fn is_harmless(&self, area: CreatureBox) -> bool {
+        squares_in(area).all(|pos| self.at(pos).1 == Within::Nothing)
+    }
+
     /// The level on which a body `width` wide stands in the middle of
     /// `column` when it comes from the level `from`: that of the highest block
     /// no more than a step above it. `None` where that is too deep a drop, or
     /// a fence or a closed fence gate, which nothing stands on.
     fn floor(&self, column: IVec2, width: f32, from: f32) -> Option<f32> {
-        self.top(column, width, from)
+        self.top(column, width, from, from - DEEPEST_DROP)
             .and_then(|(top, fence)| (!fence).then_some(top))
     }
 
     /// [`Self::floor`] with the fences and the closed fence gates, and whether
-    /// it is one of them.
-    fn top(&self, column: IVec2, width: f32, from: f32) -> Option<(f32, bool)> {
+    /// it is one of them, down to the level `deepest`.
+    fn top(&self, column: IVec2, width: f32, from: f32, deepest: f32) -> Option<(f32, bool)> {
         let highest = from + HIGHEST_STEP + CONTACT;
-        let deepest = from - DEEPEST_DROP - CONTACT;
+        let deepest = deepest - CONTACT;
         let (low, high) = (0.5 - width / 2.0, 0.5 + width / 2.0);
         let mut floor: Option<(f32, bool)> = None;
         for y in (deepest.floor() as i32 - 1..=highest.floor() as i32).rev() {
@@ -157,15 +172,26 @@ impl<'w, W: CreatureWorld> Squares<'w, W> {
     }
 
     /// The place in the column beside that of the place `from`, `by` columns
-    /// along x and z, that `mover` gets to: by a step ([`Self::step`]), or up or
-    /// down a wall if it climbs.
+    /// along x and z (each -1, 0 or 1), that `mover` gets to: by a step
+    /// ([`Self::step`]), or up a wall or down from any height if it climbs. It
+    /// comes down on a fence too, which it climbs over. `None` where there is
+    /// none.
     pub fn next(&self, mover: Mover, from: Vec3, by: IVec2) -> Option<Vec3> {
-        let step = self.step(mover.form, mover.swims, from, by);
-        if step.is_some() || !mover.climbs || (by.x != 0 && by.y != 0) {
-            return step;
+        let Mover {
+            form,
+            swims,
+            climbs,
+        } = mover;
+        if !climbs || swims {
+            return self.step(form, swims, from, by);
         }
-        self.climb_up(mover.form, from, by)
-            .or_else(|| self.climb_down(mover.form, from, by))
+        let lowest = self.world.lowest() as f32;
+        self.top(column_of(from) + by, form.width, from.y, lowest)
+            .and_then(|(floor, _)| self.walk(form, from, by, floor))
+            .or_else(|| {
+                let straight = by.x == 0 || by.y == 0;
+                straight.then(|| self.climb_up(form, from, by)).flatten()
+            })
     }
 
     /// The place on top of the wall in the column `by` columns beside that of
@@ -216,44 +242,33 @@ impl<'w, W: CreatureWorld> Squares<'w, W> {
         None
     }
 
-    /// The place at the foot of the wall under `from`, in the column `by` columns
-    /// beside it, which a creature of the sizes `form` that climbs gets down to:
-    /// from there it can climb back up.
-    fn climb_down(&self, form: Form, from: Vec3, by: IVec2) -> Option<Vec3> {
-        let column = column_of(from) + by;
-        let foot = (self.world.lowest()..=from.y.floor() as i32)
-            .rev()
-            .find_map(|y| {
-                let boxes = self.at(IVec3::new(column.x, y, column.y)).0.boxes();
-                boxes.map(|(_, most)| y as f32 + most.y).reduce(f32::max)
-            })
-            .filter(|&foot| foot < from.y)?;
-        let to = Vec3::new(from.x + by.x as f32, foot, from.z + by.y as f32);
-        self.climb_up(form, to, -by)
-            .is_some_and(|top| is_same(top, from))
-            .then_some(to)
-    }
-
     /// The place in the column beside that of the place `from`, `by` columns
     /// along x and z (each -1, 0 or 1), that a creature of the sizes `form`
     /// can walk to; for one that `swims`, swim to at its level. `None` where
     /// there is none.
     pub fn step(&self, form: Form, swims: bool, from: Vec3, by: IVec2) -> Option<Vec3> {
-        let to = from + Vec3::new(by.x as f32, 0.0, by.y as f32);
+        if swims {
+            let to = from + Vec3::new(by.x as f32, 0.0, by.y as f32);
+            let area = around(body_box(form, from), body_box(form, to));
+            let water = squares_in(area).all(|pos| self.at(pos).1 == Within::Water);
+            return (water && has_room(area, |pos| self.at(pos).0)).then_some(to);
+        }
+        let floor = self.floor(column_of(from) + by, form.width, from.y)?;
+        self.walk(form, from, by, floor)
+    }
+
+    /// The place on the level `floor` in the column `by` columns beside that of
+    /// `from`, if nothing is in the way of a creature of the sizes `form` that
+    /// walks there and jumps up or falls down to it.
+    fn walk(&self, form: Form, from: Vec3, by: IVec2, floor: f32) -> Option<Vec3> {
+        if by.x != 0 && by.y != 0 && floor != from.y {
+            return None;
+        }
+        let to = Vec3::new(from.x + by.x as f32, floor, from.z + by.y as f32);
         let across = |level: f32| {
             let (from, to) = (from.with_y(level), to.with_y(level));
             around(body_box(form, from), body_box(form, to))
         };
-        if swims {
-            let area = across(from.y);
-            let water = squares_in(area).all(|pos| self.at(pos).1 == Within::Water);
-            return (water && has_room(area, |pos| self.at(pos).0)).then_some(to);
-        }
-        let floor = self.floor(column_of(to), form.width, from.y)?;
-        if by.x != 0 && by.y != 0 && floor != from.y {
-            return None;
-        }
-        let to = to.with_y(floor);
         let wet = self.is_in_water(body_box(form, from));
         // Up where it stands, across, and down where it goes.
         let top = from.y.max(floor);
@@ -284,7 +299,7 @@ impl<'w, W: CreatureWorld> Squares<'w, W> {
             .flat_map(|z| (low.x..high.x).map(move |x| IVec2::new(x, z)))
             .filter_map(|column| {
                 // One that climbed onto a fence stands there.
-                let (floor, _) = self.top(column, form.width, feet.y)?;
+                let (floor, _) = self.top(column, form.width, feet.y, feet.y - DEEPEST_DROP)?;
                 let holds = (floor - feet.y).abs() < 0.01;
                 holds.then(|| middle(column).with_y(floor))
             })

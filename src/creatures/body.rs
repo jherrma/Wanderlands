@@ -160,8 +160,7 @@ pub struct Steering {
 /// One tick of climbing a wall (`specification/MOBS.md`, Climbing).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Climb {
-    /// How far up it goes in this tick, in blocks; down where it is negative,
-    /// and 0 as it gets over the top.
+    /// How far up it goes in this tick, in blocks; 0 as it gets over the top.
     pub rise: f32,
     /// The direction of the wall across the ground, which it faces.
     pub wall: Vec2,
@@ -293,7 +292,7 @@ impl CreatureBody {
         }
     }
 
-    /// One tick of climbing as `steering` says: it goes up or down, then across,
+    /// One tick of climbing as `steering` says: it goes up, then across,
     /// as far as blocks let it, and faces the wall.
     fn climb(&mut self, climb: Climb, steering: Steering, collision: impl Fn(IVec3) -> Collision) {
         self.vertical_speed = 0.0;

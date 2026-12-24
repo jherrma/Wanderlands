@@ -6,10 +6,12 @@
 //! that fails, runs out of budget or asks for too much memory gives an error that names the
 //! script and says why it was stopped ([`Stop`]); it never stops the game (rule 28).
 //!
-//! A script runs only while it is loaded: it defines content through the functions the game
-//! gives it (`content`); the game calls nothing in it afterwards.
+//! A definition script runs only while it is loaded: it defines content through the functions the
+//! game gives it (`content`). A behaviour script (`creatures`) is asked during play, each time
+//! within a budget of its own ([`Script::call`]).
 
 pub mod content;
+pub mod creatures;
 pub mod mods;
 
 use std::cell::Cell;
@@ -18,9 +20,9 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
-use mlua::{Lua, LuaOptions, StdLib, VmState};
+use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, LuaOptions, StdLib, VmState};
 
-/// How much work one load of a script may do, counted in the checks the Luau
+/// How much work one load of a script, or one call of it, may do, counted in the checks the Luau
 /// interpreter makes at function calls and at the end of every loop pass. There is no
 /// specification for this number yet; it is a first guess for the spike.
 pub const WORK_BUDGET: u32 = 100_000;
@@ -157,8 +159,12 @@ pub fn bytes(count: u64) -> usize {
 
 /// One loaded script with its own Lua state, so that it cannot see or change another script.
 pub struct Script {
-    /// The script's state, kept for as long as the script is loaded; what it uses is `held`.
-    _state: Lua,
+    name: String,
+    /// The script's state, kept for as long as the script is loaded; what it used once it was
+    /// loaded is `held`.
+    state: Lua,
+    /// The work its load or its last call has done.
+    work: Rc<Cell<u32>>,
     memory: ScriptMemory,
     held: usize,
 }
@@ -170,6 +176,24 @@ impl Drop for Script {
 }
 
 impl Script {
+    /// Calls the script's global function `function` with `args`, within the work budget.
+    pub fn call<R: FromLuaMulti>(
+        &self,
+        function: &str,
+        args: impl IntoLuaMulti,
+    ) -> Result<R, ScriptError> {
+        self.work.set(0);
+        let function: mlua::Result<Function> = self.state.globals().get(function);
+        function
+            .and_then(|function| function.call(args))
+            .map_err(|error| ScriptError::from_lua(&self.name, &error, self.work.get()))
+    }
+
+    /// An error of this script that the game found in what it gave.
+    fn error(&self, message: &str) -> ScriptError {
+        ScriptError::new(&self.name, message)
+    }
+
     /// Loads `source` as the script `name`, within the game's script memory. The top level of
     /// the script runs once, within the work budget.
     pub fn load(name: &str, source: &str) -> Result<Script, ScriptError> {
@@ -218,7 +242,9 @@ impl Script {
         let held = lua.used_memory();
         memory.hold(held);
         Ok(Script {
-            _state: lua,
+            name: name.to_owned(),
+            state: lua,
+            work: Rc::clone(&work),
             memory: memory.clone(),
             held,
         })
