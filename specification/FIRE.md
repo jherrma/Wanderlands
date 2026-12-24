@@ -23,14 +23,16 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
   - the workbench;
   - the chest;
   - the bed.
-- Blocks that are not on this list do not burn. Stone, cobblestone, ores, dirt, sand, gravel, bedrock, the furnace, stone stairs, the glass block, the glass pane and obsidian never burn. Lava does not set glass alight.
+- Grass, high grass and flowers are flammable too.
+- Blocks that are not on this list do not burn. Torches do not burn. Stone, cobblestone, ores, dirt, sand, gravel, bedrock, the furnace, stone stairs, the glass block, the glass pane and obsidian never burn. Lava does not set glass alight.
 - Each flammable block kind has its own flammability: how readily fire spreads to it, and how fast it burns down. The values are in `game-mechanics/FIRE.md` (Fire).
-- A flammable block next to fire burns. After some time it is consumed: it burns down and is gone.
+- A flammable block next to fire burns. After some time it is consumed: it burns down and is gone, leaving an empty place and no drop.
 
 ## How fire starts
 
 - Lava starts fires. An empty place near lava, still or flowing, that touches a flammable block can catch fire (`FLUIDS.md`). How near the lava must be is in `game-mechanics/FIRE.md` (Fire: starting).
 - Fire that is burning starts new fire as it spreads (see below).
+- The player lights fire with the lighter (`ITEMS.md`): used on a block, it starts fire in the empty place there, on top of a solid block or on the side of a flammable block. Fire can sit on a glass block.
 
 ## How fire spreads
 
@@ -43,14 +45,16 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
 ## How fire goes out
 
 - Fire that has no flammable block next to it goes out after a short time.
+- Fire goes out when the player hits it, or places a block in its place. No block keeps fire burning for ever.
 - Fire goes out when water reaches its place (`FLUIDS.md`).
 - Fire goes out when rain falls on it. Rain is not in the MVP (`proposals/WEATHER.md`).
 - Fire goes out when it has no solid block beneath it. This holds also for fire on the side of a flammable block: with no solid block beneath it, it still goes out. Fire never floats. How soon it goes out is in `game-mechanics/FIRE.md` (Fire).
 
 ## Fire, the player and creatures
 
-- Fire hurts the player and creatures that stand in it, by the damage rule (`TOOLS-AND-WEAPONS.md`), and sets them burning.
+- Fire hurts the player and creatures that stand in it, by the damage rule (`TOOLS-AND-WEAPONS.md`), and sets them burning when they stay in it for a moment; a very brief touch only hurts.
 - A player or creature that is burning goes on taking damage for a short time after it leaves the fire.
+- A creature that dies while burning drops its meat cooked.
 - Water puts out burning: a player or creature that is burning stops burning when it enters water (`FLUIDS.md`).
 - Lava hurts the player and creatures in it, and sets them burning for longer than fire does (`FLUIDS.md`, Lava).
 - How much fire hurts, and how long burning lasts, are in `game-mechanics/FIRE.md` (Fire); for lava, in `game-mechanics/FLUIDS.md` (Lava).
@@ -63,14 +67,7 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
 
 ## Open questions
 
-- Is there a tool or item with which the player lights fire?
 - Does lightning start fires? Lightning is not in the MVP.
-- Is there a block on which fire burns for ever without going out?
-- Can the player put fire out by hitting it, or by placing a block in its place?
-- Does a block that burns down drop anything, and does it leave air or new fire behind?
-- Do grass, high grass, flowers and crops burn? Does the torch burn?
-- Does a player who touches fire only briefly start burning at once, or only after a moment? Does burning last longer the longer the player stays in the fire?
 - Does rain stop a player or creature from burning? (Rain is not in the MVP.)
-- Can fire sit on top of a glass block, which is solid but not flammable?
-- Does a creature that dies while burning drop cooked meat?
+- Do crops burn?
 - Resolved: fire spreads and burns out only while a player is within 8 chunks of it, as in the reference game. Beyond that it stops updating, but it still hurts creatures standing in it.

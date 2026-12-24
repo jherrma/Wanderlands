@@ -78,6 +78,9 @@ Open numbers, not yet decided (`specification/BLOCKS.md`):
 ## Sleeping
 
 - The sleep fade takes 10 seconds from start to finish: from the moment the screen starts to fade to black to the moment it is back in colour (`specification/PLAYER.md`). Not a power of two, because the operator chose it.
+- The player can sleep from sunset (tick 12,000) to sunrise (tick 23,000) ([Sky light and time of day](LIGHT.md#sky-light-and-time-of-day)). Status: operator.
+- The player wakes at the first tick of the next day (06:00). A new world starts at that time too. Status: operator.
+- No sleep while a hostile creature is within 3 blocks of the bed. Status: operator.
 
 ## Window
 

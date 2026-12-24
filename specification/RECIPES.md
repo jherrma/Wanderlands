@@ -88,6 +88,10 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 
 - Scissors from iron ingots, made in the inventory grid (`ITEMS.md`). The arrangement and how many ingots it takes are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
+### Lighter
+
+- Lighter from one iron ingot and one flint, in any arrangement, made in the inventory grid (`ITEMS.md`).
+
 ### Fishing rod
 
 - Fishing rod from sticks and string, made at the workbench (`ITEMS.md`). The arrangement and how many sticks and string it takes are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).

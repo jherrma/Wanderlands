@@ -109,4 +109,5 @@ Uses of every tool and sword, by material (`specification/ITEMS.md`, Basic tools
 - The uses are not powers of two, because they keep the reference game's values.
 - A tool that hits a creature and a sword that breaks a block each wear by one use. Status: operator.
 - The iron scissors last 238 uses. Status: operator [wiki].
+- The lighter lasts 64 uses. Status: operator.
 - The fishing rod does not wear out (`specification/ITEMS.md`).

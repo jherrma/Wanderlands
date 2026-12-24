@@ -99,8 +99,10 @@ Day and night are part of the MVP.
 - Light in the open world follows the time of day: bright sunlight by day, dim moonlight by night (`BLOCKS.md`). In the open it is as bright as by day until sunset, gets dark at dusk, stays dark through the night and gets bright again at dawn. The times are data in `game-mechanics/LIGHT.md` (Sky light and time of day).
 - In play, the sunlight falls from where the sun stands: from low in the east in the morning, from high above, a little to the south, at noon, and from low in the west in the evening. It is strongest at noon and weakens towards sunrise and sunset. By night the dim light of the moon falls from the side of the sky opposite the sun. The path and the strengths are data in `game-mechanics/LIGHT.md` (Sunlight and shadows).
 - With the shadows setting above Off, blocks cast shadows from that light, and the shadows move with it (`MENUS.md`, Settings). The shadows are steady and calm to look at: as the sun or the moon moves, and as the player walks or looks around, their edges glide or stay still and never jump, flicker or crawl. This holds also for the many small patches of light and shade under leaves. The light of the moon is dim enough that hostile creatures appear in the open at night, where the light level falls low enough (`MOBS.md`).
-- Sleeping in a bed is possible only at night, and skips to the next day (`PLAYER.md`). By day, a bed gives no sleep.
-- How long a day lasts is data in `game-mechanics/README.md`.
+- Sleeping in a bed is possible only at night, and skips to the dawn of the next day (`PLAYER.md`). By day, a bed gives no sleep.
+- A new world starts in the morning.
+- While the in-game menu is open, the time of day stands still.
+- How long a day lasts, when the night is and at what time a new world starts are data in `game-mechanics/`.
 
 ## Sky and clouds
 
