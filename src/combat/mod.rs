@@ -5,62 +5,27 @@ pub mod burning;
 pub mod damage;
 pub mod push_back;
 
-use crate::items::tools::{Material, Tool, ToolClass};
+use crate::scripting::content::active;
 
 /// The damage of a hit by the bare hand, in health points.
 pub const HAND_DAMAGE: f32 = 1.0;
 
-/// The damage of a hit with the scissors or with an item that is no tool: the
-/// hand's (`game-mechanics/TOOLS-AND-WEAPONS.md`, Hitting creatures).
-pub const OTHER_ITEM_DAMAGE: f32 = HAND_DAMAGE;
-
 /// The damage of one hit, in health points, with the item `held` in hand:
-/// `None` is the bare hand, a tool or sword deals the damage of its kind and
-/// material, and any other item, the scissors included, deals the hand's
-/// damage.
+/// `None` is the bare hand. A tool or sword deals the damage of its kind and
+/// material, as the scripts define it, and an item that says nothing of it the
+/// hand's.
 pub fn hit_damage(held: Option<&str>) -> f32 {
-    match held {
-        None => HAND_DAMAGE,
-        Some(id) => Tool::from_id(id).map_or(OTHER_ITEM_DAMAGE, tool_damage),
-    }
-}
-
-/// The damage of one hit with `tool`, in health points.
-fn tool_damage(Tool { class, material }: Tool) -> f32 {
-    match class {
-        ToolClass::Sword => match material {
-            Material::Wood | Material::Gold => 4.0,
-            Material::Stone | Material::Copper => 5.0,
-            Material::Iron => 6.0,
-            Material::Diamond => 7.0,
-        },
-        ToolClass::Axe => match material {
-            Material::Wood | Material::Gold => 7.0,
-            Material::Stone | Material::Copper | Material::Iron | Material::Diamond => 9.0,
-        },
-        ToolClass::Pickaxe => match material {
-            Material::Wood | Material::Gold => 2.0,
-            Material::Stone | Material::Copper => 3.0,
-            Material::Iron => 4.0,
-            Material::Diamond => 5.0,
-        },
-        ToolClass::Shovel => match material {
-            Material::Wood | Material::Gold => 2.5,
-            Material::Stone | Material::Copper => 3.5,
-            Material::Iron => 4.5,
-            Material::Diamond => 5.5,
-        },
-        ToolClass::Hoe => HAND_DAMAGE,
-        ToolClass::Scissors => OTHER_ITEM_DAMAGE,
-    }
+    held.and_then(|id| active().damage(id))
+        .unwrap_or(HAND_DAMAGE)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::items::tools::{Material, Tool, ToolClass};
 
     fn damage(class: ToolClass, material: Material) -> f32 {
-        tool_damage(Tool { class, material })
+        hit_damage(Tool { class, material }.id())
     }
 
     #[test]

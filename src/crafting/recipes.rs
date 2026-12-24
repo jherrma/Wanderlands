@@ -23,16 +23,16 @@
     reason = "the workbench screen does not call the recipes yet"
 )]
 
-use crate::blocks::kinds::stone::{COBBLESTONE_ITEM_ID, STONE_ITEM_ID};
 use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::WoodKind;
 use crate::scripting::content::{Content, active};
 
-use crate::blocks::kinds::crops::WHEAT_ID;
 use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::blocks::tree_type::TreeType;
 use crate::items::stack::ItemStack;
 
+#[cfg(test)]
+use crate::blocks::kinds::{crops::WHEAT_ID, stone::COBBLESTONE_ITEM_ID};
 // Only the tests name these ids and the tool types; the recipes are in scripts.
 /// The items of the furnace, the workbench and the glass block.
 #[cfg(test)]
@@ -368,31 +368,6 @@ impl Recipe {
 /// takes, for every other kind.
 fn recipe_id(id: &str) -> &'static str {
     active().takes(id).unwrap_or("")
-}
-
-/// The ids of the item kinds the code defines with a tree-type state: the log, planks, wooden
-/// stairs, leaves and the sapling (`game-mechanics/BLOCKS.md`, Ids). A script's item has one when
-/// its definition says so.
-pub fn code_tree_ids() -> [&'static str; 5] {
-    [
-        WoodKind::Log.item_id(),
-        WoodKind::Planks.item_id(),
-        WOODEN_STAIRS_ID,
-        crate::blocks::kinds::leaves::ITEM_ID,
-        crate::blocks::kinds::sapling::SAPLING_ITEM_ID,
-    ]
-}
-
-/// The ids of items that the code defines itself, outside the scripts' definitions, and that a
-/// recipe takes or makes (stone, wheat, the wood kinds). A script may use them.
-pub fn code_ids() -> Vec<&'static str> {
-    vec![
-        COBBLESTONE_ITEM_ID,
-        STONE_ITEM_ID,
-        WHEAT_ID,
-        WoodKind::Log.item_id(),
-        WoodKind::Planks.item_id(),
-    ]
 }
 
 /// The full ids of the item kinds the recipes make; planks and wooden

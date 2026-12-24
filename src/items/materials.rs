@@ -11,9 +11,6 @@ pub const SNOWBALL_ID: &str = "wanderlands:item:snowball";
 /// The id of the arrow. The player has no bow, so it has no use yet.
 pub const ARROW_ID: &str = "wanderlands:item:arrow";
 
-/// Every material of this module.
-pub const MATERIALS: &[&str] = &[STRING_ID, SNOWBALL_ID, ARROW_ID];
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -23,7 +20,7 @@ mod tests {
     fn none_of_them_burns_as_fuel() {
         // specification/ITEMS.md, Snowball: not a fuel;
         // game-mechanics/FURNACE.md, Fuel names neither string nor the arrow.
-        for id in MATERIALS {
+        for id in [STRING_ID, SNOWBALL_ID, ARROW_ID] {
             assert_eq!(burn_ticks(id), None, "{id}");
         }
     }

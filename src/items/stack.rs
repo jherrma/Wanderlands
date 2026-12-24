@@ -1,7 +1,7 @@
 //! A stack of items.
 
 use crate::blocks::state::BlockStates;
-use crate::items::tools::Tool;
+use crate::items::tools::uses_of;
 
 /// A number of items of one kind, by the kind's full id, and the states of
 /// the kind, such as the tree type of planks (`specification/ITEMS.md`, What
@@ -50,7 +50,7 @@ impl ItemStack {
     /// The share of its uses a worn tool or sword has left, from 0 to 1;
     /// `None` for one that is not worn and for every other item.
     pub fn uses_left(&self) -> Option<f32> {
-        let uses = Tool::from_id(&self.id)?.uses();
+        let uses = uses_of(&self.id)?;
         (self.wear > 0).then(|| uses.saturating_sub(self.wear) as f32 / uses as f32)
     }
 

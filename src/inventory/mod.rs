@@ -41,7 +41,7 @@ use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
 use crate::controls::{Action, Controls};
 use crate::crafting::grid::CraftingGrid;
 use crate::items::stack::ItemStack;
-use crate::items::tools::Tool;
+use crate::items::tools::{Tool, uses_of};
 use crate::modes::GameMode;
 
 use pointer::{DropHeldStack, HeldStack};
@@ -301,14 +301,15 @@ impl Inventory {
     /// stays in hand and the others go to other slots. An empty hand and an
     /// item that is no tool stay as they are.
     pub fn wear_selected(&mut self, uses: u32) -> Worn {
-        let Some(tool) = self.tool_in_hand().filter(|_| uses > 0) else {
+        let lasts = self.item_in_hand().and_then(|held| uses_of(&held.id));
+        let Some(lasts) = lasts.filter(|_| uses > 0) else {
             return Worn::default();
         };
         let Some(mut used) = self.take_selected(false) else {
             return Worn::default();
         };
         used.wear = used.wear.saturating_add(uses);
-        if used.wear >= tool.uses() {
+        if used.wear >= lasts {
             return Worn {
                 broke: Some(used),
                 left_over: None,

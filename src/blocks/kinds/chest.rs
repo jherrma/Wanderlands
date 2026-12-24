@@ -64,7 +64,6 @@ pub const CHEST: BlockDef = BlockDef {
     solid: true,
     opaque: true,
     placeable: true,
-    light: 0,
     falls: false,
     // Itself, to the hand and every tool; an axe is only faster
     // (game-mechanics/BLOCKS.md, Blocks: drops and tools).

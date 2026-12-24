@@ -12,6 +12,7 @@
 
 pub mod content;
 pub mod creatures;
+pub mod defs;
 pub mod mods;
 
 use std::cell::Cell;

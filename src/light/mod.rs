@@ -30,23 +30,14 @@ pub mod place;
 pub mod world;
 
 use crate::blocks::family::{Family, family};
-use crate::blocks::kinds::furnace;
+use crate::blocks::kinds::{furnace, torch};
 use crate::blocks::state::BlockStates;
 use crate::day_night::DAY_LENGTH_TICKS;
 use crate::faces::FACES;
+use crate::scripting::content::active;
 
 /// The brightest light level (`game-mechanics/LIGHT.md`, Light).
 pub const BRIGHTEST: u8 = 15;
-
-/// The light level a torch gives (`game-mechanics/LIGHT.md`, Light sources).
-pub const TORCH_LIGHT: u8 = 14;
-
-/// The light level lava gives, still and flowing
-/// (`game-mechanics/LIGHT.md`, Light sources).
-pub const LAVA_LIGHT: u8 = 15;
-
-/// The light level fire gives (`game-mechanics/LIGHT.md`, Light sources).
-pub const FIRE_LIGHT: u8 = 15;
 
 /// How many more levels light drops passing through a wooden door than
 /// through air (`game-mechanics/LIGHT.md`, Light).
@@ -103,9 +94,9 @@ pub enum Gives {
     Nothing,
     /// This light level, whatever its state.
     Always(u8),
-    /// The light level of its state: the furnace, which gives light only
-    /// while it burns.
-    ByState,
+    /// This light level while its state `lit` is yes, as the furnace while it
+    /// burns, and none otherwise.
+    WhileLit(u8),
 }
 
 /// What light a block of the kind `id` gives. The torch, the furnace while
@@ -113,14 +104,17 @@ pub enum Gives {
 /// (`specification/BLOCKS.md`, Light); a kind a feature pack defines gives
 /// the light its definition names.
 pub fn gives(id: &str) -> Gives {
-    match family(id) {
-        Family::Torch => Gives::Always(TORCH_LIGHT),
-        Family::Lava => Gives::Always(LAVA_LIGHT),
-        Family::Fire => Gives::Always(FIRE_LIGHT),
-        Family::Furnace => Gives::ByState,
-        Family::Table(block) if block.light > 0 => Gives::Always(block.light.min(BRIGHTEST)),
+    match active().block_data(id) {
+        Some(data) if data.light_when_lit > 0 => Gives::WhileLit(data.light_when_lit),
+        Some(data) if data.light > 0 => Gives::Always(data.light),
         _ => Gives::Nothing,
     }
+}
+
+/// The light level a torch gives, placed or in the player's hand
+/// (`game-mechanics/LIGHT.md`, Light sources).
+pub fn torch_light() -> u8 {
+    given(torch::ID, &BlockStates::new())
 }
 
 /// The light level a block of the kind `id` in the states `states` gives.
@@ -128,8 +122,8 @@ pub fn given(id: &str, states: &BlockStates) -> u8 {
     match gives(id) {
         Gives::Nothing => 0,
         Gives::Always(level) => level,
-        Gives::ByState if id == furnace::FURNACE_ID => furnace::light_of(states),
-        Gives::ByState => 0,
+        Gives::WhileLit(level) if furnace::is_lit(states) => level,
+        Gives::WhileLit(_) => 0,
     }
 }
 

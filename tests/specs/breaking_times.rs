@@ -8,6 +8,7 @@
 
 use std::time::Duration;
 
+use wanderlands::blocks::breaking;
 use wanderlands::blocks::def::{self, BlockDef};
 use wanderlands::blocks::kinds::chest::CHEST;
 use wanderlands::blocks::kinds::fence::{self, FENCE, FENCE_GATE};
@@ -15,7 +16,7 @@ use wanderlands::blocks::kinds::leaves::Leaves;
 use wanderlands::blocks::kinds::stairs::Stairs;
 use wanderlands::blocks::kinds::stone::{self, StoneDef};
 use wanderlands::blocks::kinds::wood::{WoodBlock, WoodKind};
-use wanderlands::blocks::kinds::workbench::WORKBENCH;
+use wanderlands::blocks::kinds::workbench::WORKBENCH_ID;
 use wanderlands::blocks::kinds::{bed, door, furnace};
 use wanderlands::blocks::tree_type::TreeType;
 use wanderlands::items::tools::{Material, Tool, ToolClass};
@@ -155,7 +156,7 @@ fn logs_planks_and_wooden_stairs_break_in_the_times_of_their_row() {
 #[test]
 fn the_workbench_breaks_in_the_times_of_its_row() {
     check("workbench", Some(ToolClass::Axe), WORKBENCH_ROW, |tool| {
-        def::break_time(&WORKBENCH, tool, SURVIVAL)
+        breaking::break_time(WORKBENCH_ID, tool, SURVIVAL).unwrap_or_default()
     });
 }
 

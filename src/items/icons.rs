@@ -1,110 +1,21 @@
 //! The picture an item shows in a slot (`specification/ITEMS.md`, What an
-//! item is; `specification/INTERFACE.md`, Icons). Every item of the base
-//! game shows an icon of its own, named `namespace:item/name`; an item with
-//! a tree type has one for each, named `namespace:item/<tree>_name`. A block
-//! of a mod, which brings no icon, shows the side texture of its block. An
-//! item with neither shows its name instead.
+//! item is; `specification/INTERFACE.md`, Icons): the one its definition names
+//! (`data/scripts/core/items.lua`), one for each tree type for an item that has
+//! one. An item whose definition names none, as that of a mod may, shows the
+//! side texture of its block, and one with neither shows its name instead.
 
 use crate::blocks::breaking::item_face_texture;
 use crate::blocks::def::Face;
-use crate::blocks::kinds::crops::WHEAT_ID;
-use crate::blocks::kinds::plants::WHEAT_SEEDS_ID;
-use crate::blocks::kinds::sapling::SAPLING_ITEM_ID;
 use crate::blocks::state::BlockStates;
-use crate::blocks::tree_type::tree_of;
-use crate::crafting::recipes::{
-    BED_ID, BONE_ID, BONEMEAL_ID, CHARCOAL_ID, COAL_ID, COPPER_INGOT_ID, DIAMOND_ID,
-    FISHING_ROD_ID, GLASS_PANE_ID, GOLD_INGOT_ID, IRON_INGOT_ID, STICK_ID, STONE_STAIRS_ID,
-    TORCH_ID, WOODEN_STAIRS_ID, WOOL_ID,
-};
-use crate::food;
-use crate::items::buckets::Bucket;
-use crate::items::materials;
-use crate::items::tools::Tool;
-
-/// The id of the furnace item.
-const FURNACE_ITEM_ID: &str = "wanderlands:item:furnace";
-/// The id of the fence item.
-const FENCE_ITEM_ID: &str = "wanderlands:item:fence";
-/// The id of the fence gate item.
-const FENCE_GATE_ITEM_ID: &str = "wanderlands:item:fence_gate";
-
-/// The item kinds, other than the tools, that show a texture of their own,
-/// named after the kind: `wanderlands:item:iron_ingot` shows
-/// `wanderlands:item/iron_ingot`. Every tool, every food and every material of
-/// [`materials`] shows one too.
-const OWN_PICTURES: &[&str] = &[
-    FURNACE_ITEM_ID,
-    STICK_ID,
-    WOOL_ID,
-    STONE_STAIRS_ID,
-    BED_ID,
-    IRON_INGOT_ID,
-    COPPER_INGOT_ID,
-    GOLD_INGOT_ID,
-    "wanderlands:item:raw_iron",
-    "wanderlands:item:raw_copper",
-    "wanderlands:item:raw_gold",
-    DIAMOND_ID,
-    COAL_ID,
-    CHARCOAL_ID,
-    TORCH_ID,
-    BONE_ID,
-    BONEMEAL_ID,
-    FENCE_ITEM_ID,
-    FENCE_GATE_ITEM_ID,
-    crate::blocks::kinds::door::ITEM_ID,
-    GLASS_PANE_ID,
-    WHEAT_ID,
-    WHEAT_SEEDS_ID,
-];
-
-/// The items made from a block with a tree type: each shows a picture of its
-/// tree type.
-const TREE_ITEMS: &[&str] = &[
-    "wanderlands:item:log",
-    "wanderlands:item:leaves",
-    SAPLING_ITEM_ID,
-    "wanderlands:item:planks",
-    WOODEN_STAIRS_ID,
-];
+use crate::scripting::content::active;
 
 /// The logical name of the texture an item of the kind `id` in the states
 /// `states` shows in a slot, if it has one.
 pub fn icon_texture(id: &str, states: &BlockStates) -> Option<String> {
-    item_texture(id).or_else(|| block_icon(id, states))
-}
-
-/// The picture of an item that is a block. An item given no tree type is
-/// oak (`specification/BLOCKS.md`, Trees: Oak); one of a tree type the game
-/// does not know has no picture.
-fn block_icon(id: &str, states: &BlockStates) -> Option<String> {
-    let face = item_face_texture(id, states, Face::Side)?;
-    let name = crate::ids::parse_id(id)?;
-    if name.namespace != crate::ids::BASE_NAMESPACE {
-        return Some(face);
+    match active().item(id).and_then(|item| item.picture) {
+        Some(picture) => picture.of(states).map(str::to_owned),
+        None => item_face_texture(id, states, Face::Side),
     }
-    if TREE_ITEMS.contains(&id) {
-        let tree = tree_of(states)?.state_value();
-        return Some(format!(
-            "{}:item/{tree}_{}",
-            name.namespace, name.descriptor
-        ));
-    }
-    Some(format!("{}:item/{}", name.namespace, name.descriptor))
-}
-
-/// The texture of an item that shows a picture of its own, if it does.
-fn item_texture(id: &str) -> Option<String> {
-    let own = OWN_PICTURES.contains(&id)
-        || Tool::from_id(id).is_some()
-        || food::kind(id).is_some()
-        || materials::MATERIALS.contains(&id)
-        || Bucket::from_id(id).is_some()
-        || id == FISHING_ROD_ID
-        || id == food::DOUGH_ID;
-    let id = crate::ids::parse_id(id)?;
-    own.then(|| format!("{}:item/{}", id.namespace, id.descriptor))
 }
 
 #[cfg(test)]
@@ -156,8 +67,7 @@ mod tests {
     fn known_item_kinds() -> BTreeSet<&'static str> {
         let mut kinds: BTreeSet<&'static str> = recipes::output_ids().collect();
         kinds.extend(recipes::input_ids());
-        kinds.extend(food::kinds().map(|food| food.id));
-        kinds.extend(materials::MATERIALS);
+        kinds.extend(active().items().iter().map(|item| item.id));
         kinds.extend(
             crate::scripting::content::active()
                 .furnace_recipes()
@@ -241,7 +151,8 @@ mod tests {
     fn the_four_tree_types_of_an_item_show_four_pictures() {
         // specification/BLOCKS.md, Trees: each looks like its tree, so the
         // player can tell the woods apart in the inventory.
-        for &id in TREE_ITEMS {
+        for id in ["log", "leaves", "sapling", "planks", "wooden_stairs"] {
+            let id = &format!("wanderlands:item:{id}");
             let pictures: BTreeSet<_> = ["oak", "birch", "beech", "pine"]
                 .into_iter()
                 .filter_map(|tree| icon_texture(id, &tree_states(tree)))

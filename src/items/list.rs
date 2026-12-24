@@ -1,56 +1,17 @@
 //! Every item of the game, as the item list beside the inventory shows them
 //! (`specification/ITEMS.md`, The item list): blocks first, then the other
-//! items, and a kind with a tree type once for each tree type. The items of
-//! the scripts, mods included, come from the content the game runs with; the
-//! items the code defines are named here. The game spec gives no order within
-//! the blocks and within the other items; items of mods come last in each.
+//! items, and a kind with a tree type once for each tree type. Every item
+//! comes from the content the game runs with, mods included. The game spec
+//! gives no order within the blocks and within the other items: they are in
+//! the order the scripts define them, and items of mods come last in each.
 
 use std::collections::HashSet;
 
-use crate::blocks::kinds::bed::BED;
-use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
-use crate::blocks::kinds::plants::{Flower, Plant, WHEAT_SEEDS_ID};
-use crate::blocks::kinds::stairs::Stairs;
-use crate::blocks::kinds::wood::WoodKind;
-use crate::blocks::kinds::{
-    chest, crops, door, furnace, glass, leaves, sapling, snow, torch, workbench,
-};
 use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::blocks::tree_type::TreeType;
-use crate::crafting::recipes::{GLASS_PANE_ID, code_tree_ids};
-use crate::food;
-use crate::ids::{BASE_NAMESPACE, item_of_defined_block, parse_id};
+use crate::ids::{BASE_NAMESPACE, block_of_item, item_of_defined_block, parse_id};
 use crate::items::stack::ItemStack;
 use crate::scripting::content::Content;
-
-/// The blocks with an item that the code defines, outside the scripts, but for
-/// the flowers.
-const CODE_BLOCKS: [&str; 17] = [
-    snow::SNOW_ID,
-    snow::SNOW_BLOCK_ID,
-    WoodKind::Log.id(),
-    leaves::ID,
-    sapling::SAPLING_ID,
-    WoodKind::Planks.id(),
-    Stairs::WOODEN_ID,
-    Stairs::STONE_ID,
-    workbench::WORKBENCH_ID,
-    furnace::FURNACE_ID,
-    chest::CHEST_ID,
-    torch::ID,
-    BED.id,
-    door::ID,
-    FENCE_ID,
-    FENCE_GATE_ID,
-    glass::ID,
-];
-
-/// The materials that only recipes of the scripts name.
-const RAW_METALS: [&str; 3] = [
-    "wanderlands:item:raw_copper",
-    "wanderlands:item:raw_iron",
-    "wanderlands:item:raw_gold",
-];
 
 /// One of every item of the game with the content `content`.
 ///
@@ -60,26 +21,17 @@ const RAW_METALS: [&str; 3] = [
 /// (`specification/RECIPES.md`, Open questions). Grass and high grass have
 /// none: it names them nowhere as items.
 pub fn every_item(content: &Content) -> Vec<ItemStack> {
-    let flowers = Flower::ALL.map(|flower| Plant::Flower(flower).id());
+    let is_of_block =
+        |id: &str| block_of_item(id).is_some_and(|block| content.block_data(&block).is_some());
+    let (of_blocks, others): (Vec<_>, Vec<_>) =
+        (content.items().iter().map(|item| item.id)).partition(|id| is_of_block(id));
+    // A block of a mod has an item without defining one.
     let table = content.blocks().iter().filter(|block| block.placeable);
-    let stones = content.stones().iter();
-    let blocks = table
-        .map(|block| block.id)
-        .chain(
-            stones
-                .filter(|block| block.placeable != Some(false))
-                .map(|block| block.id),
-        )
-        .chain(CODE_BLOCKS)
-        .chain(flowers)
-        .map(item_of_defined_block)
-        // Its block is not in the game yet.
-        .chain([GLASS_PANE_ID]);
-    let others = RAW_METALS
-        .into_iter()
-        .chain(content.items().iter().map(|item| item.id))
-        .chain([crops::WHEAT_ID, WHEAT_SEEDS_ID])
-        .chain(food::kinds().map(|food| food.id));
+    let stones = (content.stones().iter()).filter(|block| block.placeable != Some(false));
+    let undefined = (table.map(|block| block.id))
+        .chain(stones.map(|block| block.id))
+        .map(item_of_defined_block);
+    let blocks = of_blocks.into_iter().chain(undefined);
 
     let mut seen = HashSet::new();
     let mut in_order = |ids: Vec<&'static str>| {
@@ -88,15 +40,9 @@ pub fn every_item(content: &Content) -> Vec<ItemStack> {
         ids
     };
     let mut ids = in_order(blocks.collect());
-    ids.extend(in_order(others.collect()));
+    ids.extend(in_order(others));
 
-    let has_tree = |id: &str| {
-        code_tree_ids().contains(&id)
-            || content
-                .items()
-                .iter()
-                .any(|item| item.tree_type && item.id == id)
-    };
+    let has_tree = |id: &str| content.item(id).is_some_and(|item| item.tree_type);
     ids.into_iter()
         .flat_map(|id| {
             let one = ItemStack::new(id, 1);

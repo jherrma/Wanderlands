@@ -20,7 +20,7 @@ use super::poisoning::Poisoning;
 use super::using::Using;
 use crate::app_state::{InGameOverlay, overlay_open};
 use crate::controls::{Action, Controls};
-use crate::food::{self, Hunger};
+use crate::food::food;
 use crate::inventory::Inventory;
 use crate::sound::play::PlayerSound;
 use crate::tick::TICKS_PER_SECOND;
@@ -68,10 +68,7 @@ impl Eating {
 
 /// The hunger points eating `id` gives, or `None` if it cannot be eaten.
 fn hunger_points(id: &str) -> Option<u32> {
-    match food::kind(id)?.hunger {
-        Hunger::Fills(points) => Some(points),
-        Hunger::NotEdible => None,
-    }
+    food(id).map(|food| food.hunger)
 }
 
 /// Starts eating when the player uses in this frame ([`Using`]) with food in
@@ -148,7 +145,7 @@ pub(super) fn eat(
         {
             hunger.eat(points);
             if let (Some(mut poisoning), Some(world)) = (poisoning, world.as_deref())
-                && food::kind(&eating.id).is_some_and(|food| food.can_poison)
+                && food(&eating.id).is_some_and(|food| food.can_poison)
             {
                 poisoning.risk(world.seed());
             }

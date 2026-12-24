@@ -22,24 +22,24 @@ use crate::blocks::state::{BlockStates, FACING, LIT, NO, YES};
 #[cfg(test)]
 use crate::food;
 
-use crate::blocks::kinds::chest::CHEST_ID;
-use crate::blocks::kinds::door;
-use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
-use crate::blocks::kinds::sapling::SAPLING_ID;
-use crate::blocks::kinds::stairs::{Facing, Stairs};
-use crate::blocks::kinds::wood::WoodKind;
-use crate::blocks::kinds::workbench::WORKBENCH_ID;
-use crate::blocks::times::{self, WOODEN_BLOCK_BURN_TICKS};
-use crate::crafting::recipes::{CHARCOAL_ID, COAL_ID, STICK_ID, WOOL_ID};
-use crate::ids::block_of_item;
+use crate::blocks::kinds::stairs::Facing;
+use crate::blocks::times;
 use crate::inventory::pointer::click_slot;
 use crate::items::stack::ItemStack;
-use crate::items::tools::{Material, Tool, ToolClass};
+use crate::items::tools::{Tool, ToolClass};
 use crate::modes::GameMode;
 #[cfg(test)]
 use crate::{
+    blocks::kinds::chest::CHEST_ID,
+    blocks::kinds::door,
+    blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID},
+    blocks::kinds::stairs::Stairs,
     blocks::kinds::stone::{COBBLESTONE_ID, COBBLESTONE_ITEM_ID, STONE_ID, STONE_ITEM_ID},
-    crafting::recipes::{COPPER_INGOT_ID, GOLD_INGOT_ID, IRON_INGOT_ID},
+    blocks::kinds::wood::WoodKind,
+    blocks::kinds::workbench::WORKBENCH_ID,
+    crafting::recipes::{
+        CHARCOAL_ID, COAL_ID, COPPER_INGOT_ID, GOLD_INGOT_ID, IRON_INGOT_ID, STICK_ID, WOOL_ID,
+    },
 };
 
 /// The furnace's full id (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
@@ -70,10 +70,6 @@ pub fn properties() -> Properties {
         usable: true,
     }
 }
-
-/// The light level of a burning furnace (`game-mechanics/LIGHT.md`, Light
-/// sources). A cold furnace gives 0.
-pub const BURNING_LIGHT: u8 = 13;
 
 /// How long a furnace takes to break with `tool` (`None` is the hand). The
 /// hand and every tool give the furnace back; a pickaxe is only faster
@@ -123,11 +119,6 @@ impl Furnace {
     /// Whether a fuel item is burning in it.
     pub fn burning(&self) -> bool {
         self.burn_left > 0
-    }
-
-    /// The light level it gives: 13 while it burns, 0 when it is cold.
-    pub fn light(&self) -> u8 {
-        if self.burning() { BURNING_LIGHT } else { 0 }
     }
 
     /// What breaking it gives, whatever breaks it: one furnace and every item
@@ -191,12 +182,6 @@ pub fn with_lit(states: &BlockStates, lit: bool) -> BlockStates {
     states
 }
 
-/// The light level a furnace in the states `states` gives: 13 while it is
-/// lit, 0 otherwise (`game-mechanics/LIGHT.md`, Light sources).
-pub fn light_of(states: &BlockStates) -> u8 {
-    if is_lit(states) { BURNING_LIGHT } else { 0 }
-}
-
 /// The logical name of the texture of the face of a furnace in the states
 /// `states` whose outward direction is `normal`: its front on its facing
 /// side, lit while it burns; plain stone on the other upright faces; stone
@@ -220,35 +205,10 @@ pub fn face_texture(states: &BlockStates, normal: IVec3) -> &'static str {
 /// every recipe (`game-mechanics/FURNACE.md`, Furnace: Speed).
 pub const SMELT_TICKS: u32 = 200;
 
-/// How long coal and charcoal burn (`game-mechanics/FURNACE.md`, Fuel).
-const COAL_BURN_TICKS: u32 = 1600;
-/// How long a wood tool or sword burns, worn or new.
-const WOOD_TOOL_BURN_TICKS: u32 = 200;
-/// How long a stick, a sapling or wool burns.
-const SMALL_FUEL_BURN_TICKS: u32 = 100;
-
 /// How many ticks one item of `id` burns as fuel, or `None` for an item that
-/// is not fuel (`game-mechanics/FURNACE.md`, Fuel). The fishing rod's burn
-/// time is open in the game spec, so it is not fuel yet.
+/// is not fuel (`game-mechanics/FURNACE.md`, Fuel), as the scripts define it.
 pub fn burn_ticks(id: &str) -> Option<u32> {
-    // The item of a block burns as that block does (`game-mechanics/BLOCKS.md`, Ids).
-    let block = block_of_item(id).unwrap_or_default();
-    match block.as_str() {
-        SAPLING_ID => return Some(SMALL_FUEL_BURN_TICKS),
-        door::ID => return Some(door::BURN_TICKS),
-        Stairs::WOODEN_ID | FENCE_ID | FENCE_GATE_ID | WORKBENCH_ID | CHEST_ID => {
-            return Some(WOODEN_BLOCK_BURN_TICKS);
-        }
-        _ if WoodKind::from_id(&block).is_some() => return Some(WOODEN_BLOCK_BURN_TICKS),
-        _ => {}
-    }
-    match id {
-        COAL_ID | CHARCOAL_ID => Some(COAL_BURN_TICKS),
-        STICK_ID | WOOL_ID => Some(SMALL_FUEL_BURN_TICKS),
-        _ => Tool::from_id(id)
-            .filter(|tool| tool.material == Material::Wood)
-            .map(|_| WOOD_TOOL_BURN_TICKS),
-    }
+    crate::scripting::content::active().item(id)?.fuel
 }
 
 /// A furnace recipe: one item of any of `input` gives one `output` (`specification/RECIPES.md`,
@@ -922,10 +882,9 @@ mod tests {
     #[test]
     fn a_burning_furnace_gives_light_13_and_a_cold_one_none() {
         // game-mechanics/LIGHT.md, Light sources.
-        let mut furnace = Furnace::default();
-        assert_eq!(furnace.light(), 0, "a cold furnace gives no light");
-        furnace.burn_left = 1;
-        assert_eq!(furnace.light(), 13, "a burning furnace gives light 13");
+        let light = |lit| crate::light::given(FURNACE_ID, &with_lit(&placed_states(0.0), lit));
+        assert_eq!(light(false), 0, "a cold furnace gives no light");
+        assert_eq!(light(true), 13, "a burning furnace gives light 13");
     }
 
     #[test]

@@ -1,44 +1,27 @@
 //! The name of an item as the player sees it (`specification/ITEMS.md`, What
 //! an item is; the names are in `FEATURE-NAMES.md`). Most names are the
-//! descriptor of the item's id in plain writing, items of a mod included; the
-//! ones that differ are listed here.
+//! descriptor of the item's id in plain writing; an item whose name differs says
+//! so in its definition (`data/scripts/core/items.lua`).
 
-use crate::blocks::kinds::sapling::SAPLING_ITEM_ID;
-use crate::blocks::tree_type::{TreeType, tree_of};
-use crate::crafting::recipes::WOODEN_STAIRS_ID;
 use crate::ids::parse_id;
-use crate::items::buckets::{IRON_LAVA_BUCKET_ID, IRON_WATER_BUCKET_ID, WOOD_WATER_BUCKET_ID};
 use crate::items::stack::ItemStack;
-
-/// What an item with a tree type is called after its tree.
-fn tree_part(id: &str, tree: TreeType) -> Option<&'static str> {
-    Some(match id {
-        "wanderlands:item:log" => "log",
-        "wanderlands:item:planks" => "planks",
-        "wanderlands:item:leaves" if tree == TreeType::Pine => "needles",
-        "wanderlands:item:leaves" => "leaves",
-        SAPLING_ITEM_ID => "sapling",
-        WOODEN_STAIRS_ID => "stairs",
-        _ => return None,
-    })
-}
+use crate::scripting::content::active;
 
 /// The name of the items of `stack`, with a capital first letter.
 pub fn item_name(stack: &ItemStack) -> String {
-    let named_for_its_tree = tree_of(&stack.states).and_then(|tree| {
-        let part = tree_part(&stack.id, tree)?;
-        Some(format!("{} {part}", tree.state_value()))
-    });
-    let name = named_for_its_tree.unwrap_or_else(|| match stack.id.as_str() {
-        "wanderlands:item:glass" => "glass block".to_owned(),
-        WOOD_WATER_BUCKET_ID => "wood bucket of water".to_owned(),
-        IRON_WATER_BUCKET_ID => "iron bucket of water".to_owned(),
-        IRON_LAVA_BUCKET_ID => "iron bucket of lava".to_owned(),
-        // An id that breaks the id rules is shown as it is.
-        id => parse_id(id)
-            .map_or(id, |id| id.descriptor)
-            .replace('_', " "),
-    });
+    let named = active()
+        .item(&stack.id)
+        .and_then(|item| item.name?.of(&stack.states));
+    let name = named.map_or_else(
+        || {
+            // An id that breaks the id rules is shown as it is.
+            let id = stack.id.as_str();
+            parse_id(id)
+                .map_or(id, |id| id.descriptor)
+                .replace('_', " ")
+        },
+        str::to_owned,
+    );
     let mut letters = name.chars();
     letters.next().map_or_else(String::new, |first| {
         first.to_uppercase().chain(letters).collect()
@@ -49,6 +32,7 @@ pub fn item_name(stack: &ItemStack) -> String {
 mod tests {
     use super::*;
     use crate::blocks::state::tree_states;
+    use crate::items::buckets::{IRON_LAVA_BUCKET_ID, IRON_WATER_BUCKET_ID, WOOD_WATER_BUCKET_ID};
 
     #[test]
     fn an_item_has_its_recorded_name() {
