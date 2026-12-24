@@ -4,22 +4,20 @@ out, finished with SoundCraft.
 
 Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). No recording
 and no sample from others goes into these sounds: each one is synthesised
-here from noise and from the ringing of air bubbles, the way real water
-makes its sound:
+here from noise and short tones, in three parts:
 
-- going under: the water closes over the ears (a rush of noise that turns
-  dull and low as it closes), then a few bubbles rise past;
-- coming out: the water runs off the ears (a dull rush that opens and turns
-  bright), then a few drops fall back into the water.
-
-A bubble in water rings like a small bell that dies at once, and its tone
-climbs as it nears the surface: a short sine that rises in pitch.
+- a soft swish: water noise that swells in and dies away, dull for going
+  under and bright for coming out. It keeps its colour and holds nothing
+  below 350 Hz, so that it is neither a thump nor a whirl;
+- fine splashing: many short grains of noise;
+- a few drops: short tones, each at a fixed pitch.
 
 The number of variants, one each, and the length limits come from
 game-mechanics/SOUND.md (Loudness and length, "Eyes go under" and "Eyes come
-out"). Each is drawn from a random generator seeded with the sound's name,
-so the same script always makes the same sounds, and is levelled as the
-block sounds are; the game sets the relative loudness.
+out"). Each is drawn from a random generator seeded with a fixed name, that
+of the take chosen by ear, so the same script always makes the same sounds.
+Each is levelled as the block sounds are; the game sets the relative
+loudness.
 
 The helpers are those of make_block_sounds.py. The takes are written as
 24 bit, 44.1 kHz mono WAV files to a temporary folder, and SoundCraft
@@ -44,70 +42,70 @@ OUT_DIR = Path("assets/sounds/water")
 # Length limits in seconds (game-mechanics/SOUND.md, Loudness and length).
 LENGTH = (0.3, 0.5)
 
-
-def rush(n, rng, cutoff, loud):
-    """Water rushing: noise whose upper edge follows `cutoff` (Hz for each
-    sample) and whose loudness follows `loud`. The moving edge is a fade
-    between a few fixed ones."""
-    noise = rng.standard_normal(n)
-    edges = np.geomspace(200, 6400, 11)
-    layers = np.array([b.lowpass(noise, edge) for edge in edges])
-    # Every layer at the same loudness, so that the rush does not grow
-    # quiet only for turning dull.
-    layers /= np.sqrt(np.mean(layers**2, axis=1, keepdims=True))
-    place = np.interp(np.log(cutoff), np.log(edges), np.arange(len(edges)))
-    low = np.minimum(place.astype(int), len(edges) - 2)
-    share = place - low
-    at = np.arange(n)
-    return ((1 - share) * layers[low, at] + share * layers[low + 1, at]) * loud
+# No part of a take lies below this, in Hz.
+LOWEST = 350
 
 
-def bubble(n, rng, start, tone, tau, amp):
-    """One bubble or drop: a sine that climbs from `tone` and dies away."""
+def swell(n):
+    """The loudness of the swish: it rises softly over 50 ms, with no knock at
+    the start, and dies away."""
+    t = b.seconds(n)
+    rise = 0.5 - 0.5 * np.cos(np.pi * np.clip(t / 0.05, 0, 1))
+    return rise * np.exp(-np.clip(t - 0.07, 0, None) / 0.08)
+
+
+def swish(n, rng, lo, hi):
+    """Water noise between `lo` and `hi` Hz whose loudness ripples a little."""
+    ripple = b.lowpass(rng.standard_normal(n), 18)
+    ripple = 1 + 0.35 * ripple / np.max(np.abs(ripple))
+    return b.norm(b.band(rng.standard_normal(n), lo, hi)) * swell(n) * ripple
+
+
+def splashing(n, rng, lo, hi):
+    """Fine splashing: short grains of noise between `lo` and `hi` Hz."""
+    return b.norm(b.noise_grains(n, rng, 26, 0.03, 0.3, lo, hi, grain_ms=(4.0, 14.0)))
+
+
+def drops(n, rng, lo, hi):
+    """Five drops: tones between `lo` and `hi` Hz that die at once. The pitch
+    of a drop stays the same: tones that slide sound like a whirl."""
     x = np.zeros(n)
-    first = int(start * b.SR)
-    t = b.seconds(n - first)
-    freq = tone * (1.0 + rng.uniform(5, 9) * t)
-    phase = 2 * np.pi * np.cumsum(freq) / b.SR
-    x[first:] = amp * np.sin(phase) * np.exp(-t / tau) * b.attack(n - first, 2.0)
+    for _ in range(5):
+        first = int((0.08 + 0.26 * rng.random() ** 1.3) * b.SR)
+        t = b.seconds(n - first)
+        tone = np.exp(rng.uniform(np.log(lo), np.log(hi)))
+        loud = rng.uniform(0.4, 1.0) * np.exp(-t / 0.011) * b.attack(n - first, 1.5)
+        x[first:] += loud * np.sin(2 * np.pi * tone * t)
     return x
 
 
-def under(rng, n):
-    """The raw take of the eyes going under."""
-    t = b.seconds(n)
-    cutoff = 220 + 2600 * np.exp(-t / 0.045)
-    loud = b.attack(n, 12.0) * np.exp(-t / 0.11)
-    x = 0.32 * rush(n, rng, cutoff, loud)
-    x += b.thump(n, rng, 85, 0.06, amp=0.5)
-    for start in (0.09, 0.15, 0.19, 0.27):
-        x += bubble(n, rng, start + rng.uniform(-0.01, 0.01), rng.uniform(260, 520), 0.03, rng.uniform(0.12, 0.22))
-    return b.norm(x)
+def take(rng, n, water, tones, splash_amp, drop_amp):
+    """The raw take of one sound: its swish in the band `water`, its drops in
+    the band `tones` (both Hz)."""
+    lo, hi = water
+    x = swish(n, rng, lo, hi)
+    x += splash_amp * splashing(n, rng, lo * 1.3, hi * 1.5)
+    x += drop_amp * drops(n, rng, *tones)
+    return b.norm(b.highpass(b.highpass(x, LOWEST), LOWEST))
 
 
-def out(rng, n):
-    """The raw take of the eyes coming back out."""
-    t = b.seconds(n)
-    cutoff = 300 + 4200 * (1 - np.exp(-t / 0.07))
-    loud = (1 - np.exp(-t / 0.03)) * np.exp(-t / 0.085)
-    x = 0.45 * rush(n, rng, cutoff, loud)
-    for start in (0.17, 0.24, 0.31):
-        x += bubble(n, rng, start + rng.uniform(-0.015, 0.015), rng.uniform(700, 1300), 0.016, rng.uniform(0.08, 0.14))
-    return b.norm(x)
-
-
-# Name and maker of each sound, one variant each.
-SOUNDS = [("eyes_under", under), ("eyes_out", out)]
+# Name of each sound, one variant each, the name its random generator is
+# seeded with, and what `take` needs: the band of the swish, the band of the
+# drops, the loudness of the splashing and of the drops.
+SOUNDS = [
+    ("eyes_under", "C_under", (450, 1500), (500, 900), 0.25, 0.35),
+    ("eyes_out", "C_out", (900, 4000), (1000, 1900), 0.3, 0.3),
+]
 
 
 def main():
     cli = b.soundcraft()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
-        for sound, take in SOUNDS:
+        for sound, seed, *parts in SOUNDS:
             name = f"{sound}_1"
             n = int(b.SR * (LENGTH[1] + 0.3))
-            x = b.finish(take(b.rng_for(name), n), LENGTH)
+            x = b.finish(take(b.rng_for(seed), n, *parts), LENGTH)
             raw = Path(tmp) / f"{name}.wav"
             b.write_wav24(raw, x)
             path = OUT_DIR / f"{name}.wav"
