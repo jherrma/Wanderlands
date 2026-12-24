@@ -127,7 +127,7 @@ fn day_birds_of_all_kinds_appear_at_dawn_in_the_trees_around_a_player() {
         watch(&mut app, Entity::PLACEHOLDER, 400);
         kinds.extend(birds(&mut app).iter().map(|(kind, _)| *kind));
     }
-    let all = [SPARROW, ROBIN, BLACKBIRD, BLUE_TIT].map(|kind| kind.id);
+    let all = [&SPARROW, &ROBIN, &BLACKBIRD, &BLUE_TIT].map(|kind| kind.id);
     assert_eq!(kinds, all.into_iter().collect());
 }
 

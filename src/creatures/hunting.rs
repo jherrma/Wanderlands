@@ -25,7 +25,7 @@ use super::body::{CreatureBody, Steering, yaw_along};
 use super::cackling::Laughing;
 use super::ground::CreatureWorld;
 use super::health::Living;
-use super::kinds::{ARCHER, Hunter, kind};
+use super::kinds::{Hunter, kind};
 use super::leaping::Leaping;
 use super::shooting::{Mark, aim};
 use super::sight::sees;
@@ -114,7 +114,8 @@ pub(super) fn hunt<W: CreatureWorld>(
         .collect();
     let squares = Squares::of(&*world);
     for (entity, creature, body, hunt, way) in &mut creatures {
-        let Some(hunter) = kind(creature.kind).and_then(|kind| kind.hunts) else {
+        let Some((kind, hunter)) = kind(creature.kind).and_then(|kind| Some((kind, kind.hunts?)))
+        else {
             continue;
         };
         if ignored {
@@ -133,9 +134,11 @@ pub(super) fn hunt<W: CreatureWorld>(
         if let Some(player) = seen {
             // One in the air is followed on the ground below.
             let place = squares.ground_under(player.feet, WIDTH);
-            let aim = (creature.kind == ARCHER.id)
-                .then(|| aim(body, Mark::Player(player), |pos| world.collision(pos)))
-                .flatten();
+            let aim = kind.shoots.as_ref().and_then(|shooter| {
+                aim((body, shooter), Mark::Player(player), |pos| {
+                    world.collision(pos)
+                })
+            });
             let next = Hunt {
                 last_seen: place.unwrap_or(player.feet),
                 sees: true,
@@ -244,9 +247,7 @@ mod tests {
     use crate::blocks::kinds::fence::FENCE;
     use crate::blocks::kinds::glass;
     use crate::blocks::kinds::stone::STONE_ID;
-    use crate::creatures::kinds::{
-        ARCHER, CACKLER, COW, CreatureKind, GLOOMER, KINDS, Nature, WOLF,
-    };
+    use crate::creatures::kinds::{ARCHER, CACKLER, COW, CreatureKind, GLOOMER, Nature, WOLF, all};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
     use crate::save::OpenWorld;
@@ -307,7 +308,7 @@ mod tests {
     fn every_hostile_kind_follows_a_player_it_sees_and_no_other_kind_does() {
         // The cackler and the archer stop farther away: each has tests of its
         // own.
-        let walkers = KINDS
+        let walkers = all()
             .iter()
             .filter(|kind| !kind.swims && kind.flies.is_none())
             .filter(|kind| ![CACKLER.id, ARCHER.id].contains(&kind.id));

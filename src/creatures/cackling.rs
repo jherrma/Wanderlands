@@ -14,21 +14,13 @@ use super::blast::Blast;
 use super::body::CreatureBody;
 use super::health::Living;
 use super::hunting::Hunt;
-use super::kinds::CACKLER;
+use super::kinds::kind;
 use super::ways::Goal;
 use super::wolves::AttacksPlayer;
 use crate::combat::damage::Health;
 use crate::modes::GameMode;
 use crate::player::movement::Body;
 use crate::sound::creatures::{CreatureEvent, CreatureSound};
-use crate::tick::TICKS_PER_SECOND;
-
-/// A player this near makes it laugh, in blocks.
-const NEAR: f32 = 3.0;
-/// With no player this near it calms down, in blocks.
-const FAR: f32 = 7.0;
-/// How long it laughs: 1.5 seconds.
-const LAUGH_TICKS: u32 = 3 * TICKS_PER_SECOND as u32 / 2;
 
 /// A cackler that laughs. It neither walks nor hunts meanwhile.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -65,15 +57,16 @@ pub(super) fn cackle(
         .map(|(body, _)| body.feet)
         .collect();
     for (entity, creature, body, health, hunt, laughing) in &mut creatures {
-        if creature.kind != CACKLER.id || health.is_gone() {
+        let blaster = kind(creature.kind).and_then(|kind| kind.blasts.as_ref());
+        let Some(blaster) = blaster.filter(|_| !health.is_gone()) else {
             continue;
-        }
+        };
         let is_within = |far: f32| {
             let mut apart = players.iter().map(|feet| feet.distance_squared(body.feet));
             apart.any(|apart| apart <= far * far)
         };
         let Some(mut laughing) = laughing else {
-            if hunt.is_some_and(Hunt::sees) && is_within(NEAR) {
+            if hunt.is_some_and(Hunt::sees) && is_within(blaster.near) {
                 commands
                     .entity(entity)
                     .insert(Laughing::default())
@@ -88,11 +81,12 @@ pub(super) fn cackle(
             continue;
         };
         laughing.ticks += 1;
-        if !is_within(FAR) {
+        if !is_within(blaster.far) {
             commands.entity(entity).remove::<Laughing>();
-        } else if laughing.ticks >= LAUGH_TICKS {
+        } else if laughing.ticks >= blaster.laughs {
             blasts.write(Blast {
                 at: body.feet + Vec3::Y * body.form.height / 2.0,
+                by: *blaster,
             });
             commands.entity(entity).despawn();
         }
@@ -102,7 +96,7 @@ pub(super) fn cackle(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::creatures::kinds::{CreatureKind, GLOOMER};
+    use crate::creatures::kinds::{CACKLER, CreatureKind, GLOOMER};
     use crate::creatures::tests::{app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
     use crate::save::OpenWorld;

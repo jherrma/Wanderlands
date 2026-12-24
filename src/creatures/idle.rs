@@ -1,7 +1,8 @@
 //! What a creature that stands does with its head: it grazes, roots about or
 //! pecks, and looks about (`specification/MOBS.md`, The MVP creatures,
 //! Wandering and fleeing). As its gait ([`super::gait`]), this is part of its
-//! look alone; no spec gives numbers for it.
+//! look alone; no spec gives numbers for it. How each kind does it is in its
+//! definition (`data/scripts/core/creatures.lua`).
 
 use std::f32::consts::TAU;
 
@@ -11,7 +12,7 @@ use bevy::prelude::*;
 use super::Asleep;
 use super::birds::Bird;
 use super::health::Dying;
-use super::kinds::{self, CreatureKind};
+use super::kinds::CreatureKind;
 use super::wandering::Wandering;
 
 /// What a creature does with its head now.
@@ -26,52 +27,18 @@ pub enum Doing {
 
 /// How a kind moves its head as it stands.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Habit {
-    kind: &'static str,
+pub struct Habit {
     /// The part of the model that turns.
-    part: &'static str,
+    pub part: &'static str,
     /// How far down it turns to feed, in radians; 0 for one that does not.
-    down: f32,
+    pub down: f32,
     /// The share of that by which it comes up between two bites, and the ticks
     /// from bite to bite.
-    up: f32,
-    bite: u32,
+    pub up: f32,
+    pub bite: u32,
     /// How far it looks to each side, in radians.
-    aside: f32,
+    pub aside: f32,
 }
-
-const fn habit(
-    kind: &'static str,
-    part: &'static str,
-    (down, up, bite): (f32, f32, u32),
-    aside: f32,
-) -> Habit {
-    Habit {
-        kind,
-        part,
-        down,
-        up,
-        bite,
-        aside,
-    }
-}
-
-const HABITS: [Habit; 11] = [
-    habit(kinds::COW.id, "head", (0.9, 0.12, 24), 0.6),
-    habit(kinds::PIG.id, "head", (0.4, 0.5, 12), 0.5),
-    habit(kinds::SHEEP.id, "head", (1.0, 0.15, 16), 0.6),
-    // It pecks: its head comes all the way up each time.
-    habit(kinds::CHICKEN.id, "head", (1.3, 1.0, 14), 0.8),
-    habit(kinds::HORSE.id, "neck", (1.1, 0.08, 26), 0.4),
-    habit(kinds::FISH.id, "body", (0.0, 0.0, 1), 0.3),
-    // The birds look about as they sit.
-    habit(kinds::SPARROW.id, "head", (0.0, 0.0, 1), 1.0),
-    habit(kinds::ROBIN.id, "head", (0.0, 0.0, 1), 0.8),
-    habit(kinds::BLACKBIRD.id, "head", (0.0, 0.0, 1), 0.7),
-    habit(kinds::BLUE_TIT.id, "head", (0.0, 0.0, 1), 1.1),
-    // It turns its head almost to its back.
-    habit(kinds::OWL.id, "head", (0.0, 0.0, 1), 2.6),
-];
 
 /// For how many ticks a creature that stands feeds, and then looks about: every
 /// time it stands, it does some of both.
@@ -87,7 +54,7 @@ const AT_REST: f32 = 0.005;
 /// How a creature that stands holds its head.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct Poise {
-    habit: Option<&'static Habit>,
+    habit: Option<Habit>,
     /// The ticks it has stood in all; where it stopped it goes on.
     stood: u32,
     /// How far the head is turned up and to the left, before the last tick and
@@ -99,7 +66,7 @@ impl Poise {
     /// That of a creature of `kind` that holds its head still.
     pub fn of(kind: &CreatureKind) -> Self {
         Self {
-            habit: HABITS.iter().find(|habit| habit.kind == kind.id),
+            habit: kind.habit,
             stood: 0,
             turned: (Vec2::ZERO, Vec2::ZERO),
         }
@@ -173,14 +140,14 @@ mod tests {
     use super::*;
     use crate::assets::lookup::AssetLookup;
     use crate::creatures::hunting::HurtByPlayer;
-    use crate::creatures::kinds::{COW, FISH, KINDS, Nature};
+    use crate::creatures::kinds::{COW, FISH, Nature, all};
     use crate::creatures::wandering::tests::{START, app_with, watch};
 
     #[test]
     fn every_friendly_kind_grazes_and_looks_about_with_a_part_its_models_have() {
         // specification/MOBS.md, The MVP creatures; a fish has no grass.
         let lookup = AssetLookup::default();
-        for kind in KINDS.iter().filter(|kind| kind.nature == Nature::Friendly) {
+        for kind in all().iter().filter(|kind| kind.nature == Nature::Friendly) {
             let part = Poise::of(kind).part();
             assert!(part.is_some(), "{}", kind.id);
             for form in [Some(kind.grown), kind.young].into_iter().flatten() {
@@ -198,7 +165,7 @@ mod tests {
                 poise.turned(1.0) * Vec3::NEG_Z
             };
             let fed = after(|_| Doing::Grazing(0));
-            assert_eq!(fed.y < -0.3, *kind != FISH, "{}: {fed}", kind.id);
+            assert_eq!(fed.y < -0.3, kind.id != FISH.id, "{}: {fed}", kind.id);
             let left = after(|_| Doing::LookingAbout(0.25));
             let right = after(|_| Doing::LookingAbout(0.75));
             assert!(left.x < -0.2 && right.x > 0.2, "{}", kind.id);

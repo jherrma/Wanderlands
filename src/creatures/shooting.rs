@@ -1,10 +1,10 @@
-//! The archer shoots at the player from a distance (`specification/MOBS.md`,
-//! Attacking, Arrows; `game-mechanics/CREATURES.md`, The archer's shot, Arrows),
-//! and by the same rules at a creature it fights back against
-//! ([`super::fighting_back`]). One that has a clear line of flight stands, draws its bow
-//! and lets the arrow go. It aims at where its target is as the arrow leaves,
-//! high enough to make up for the fall. If it loses its line while it draws, it
-//! lowers the bow and starts over once it has one again.
+//! Creatures that shoot, as the archer does, shoot at the player from a distance
+//! (`specification/MOBS.md`, Attacking, Arrows; `game-mechanics/CREATURES.md`,
+//! The archer's shot, Arrows), and by the same rules at a creature they fight
+//! back against ([`super::fighting_back`]). One that has a clear line of flight
+//! stands, draws its bow and lets the arrow go. It aims at where its target is
+//! as the arrow leaves, high enough to make up for the fall. If it loses its
+//! line while it draws, it lowers the bow and starts over once it has one again.
 //!
 //! What an arrow does after it left the bow is in [`super::arrows`]. Not here
 //! yet: the sound of an arrow that hits.
@@ -16,7 +16,7 @@ use super::arrows::{Flight, arrow, body_box, creature_met, first_block};
 use super::body::CreatureBody;
 use super::health::Living;
 use super::hunting::Hunt;
-use super::kinds::ARCHER;
+use super::kinds::{Shooter, kind};
 use super::wolves::{AttacksPlayer, Fight, Foe};
 use crate::combat::damage::Health;
 use crate::player::ground::Collision;
@@ -25,20 +25,6 @@ use crate::player::pointing::entry_distance;
 use crate::sound::creatures::{CreatureEvent, CreatureSound};
 use crate::tick::TICKS_PER_SECOND;
 
-/// How long it draws before the arrow leaves: 1 second.
-pub const DRAW_TICKS: u32 = TICKS_PER_SECOND as u32;
-/// From the start of one draw to the start of the next: 2 seconds
-/// (`game-mechanics/CREATURES.md`, Hostile creatures: damage).
-const EVERY: u32 = 2 * TICKS_PER_SECOND as u32;
-/// How its arrows fly: at 32 blocks per second, falling at 10 blocks per second
-/// per second.
-const FLIGHT: Flight = Flight {
-    speed: 32.0 / TICKS_PER_SECOND as f32,
-    drop: 10.0 / (TICKS_PER_SECOND * TICKS_PER_SECOND) as f32,
-};
-/// How high above its feet the arrow leaves, in blocks: at the shoulders of its
-/// model. No rule of the game.
-const BOW_HEIGHT: f32 = 1.27;
 /// No arrow is aimed at anything that it takes longer to reach than this, in
 /// ticks. No rule of the game: it ends the look along a way.
 const LONGEST_FLIGHT: u32 = 2 * TICKS_PER_SECOND as u32;
@@ -65,7 +51,7 @@ impl Shooting {
 }
 
 /// The direction in which an arrow leaves `from` to come to `target`.
-fn towards(from: Vec3, target: Vec3) -> Option<Vec3> {
+fn towards(from: Vec3, target: Vec3, flight: Flight) -> Option<Vec3> {
     let mut direction = None;
     // How far it falls depends on how long it flies, and that on how high it is
     // aimed; a few rounds settle it.
@@ -73,15 +59,15 @@ fn towards(from: Vec3, target: Vec3) -> Option<Vec3> {
     for _ in 0..6 {
         let way = target + Vec3::Y * fall - from;
         direction = way.try_normalize();
-        let ticks = way.length() / FLIGHT.speed;
-        fall = FLIGHT.drop * ticks * (ticks - 1.0).max(0.0) / 2.0;
+        let ticks = way.length() / flight.speed;
+        fall = flight.drop * ticks * (ticks - 1.0).max(0.0) / 2.0;
     }
     direction
 }
 
-/// Where the arrow of the creature of `body` leaves.
-fn bow_of(body: &CreatureBody) -> Vec3 {
-    body.feet + Vec3::Y * BOW_HEIGHT
+/// Where the arrow of the creature of `body` leaves, which shoots as `shooter`.
+fn bow_of(body: &CreatureBody, shooter: &Shooter) -> Vec3 {
+    body.feet + Vec3::Y * shooter.height
 }
 
 /// What an archer shoots at.
@@ -114,30 +100,29 @@ impl Mark<'_> {
     }
 }
 
-/// The direction in which the creature of `body` has to shoot to hit `mark`:
-/// in the middle or, where a block is in the way of that, in the head. `None`
-/// where it has no clear line of flight.
+/// The direction in which the creature of `body`, which shoots as `shooter`,
+/// has to shoot to hit `mark`: in the middle or, where a block is in the way of
+/// that, in the head. `None` where it has no clear line of flight.
 pub(super) fn aim(
-    body: &CreatureBody,
+    (body, shooter): (&CreatureBody, &Shooter),
     mark: Mark,
     collision: impl Fn(IVec3) -> Collision,
 ) -> Option<Vec3> {
-    let from = bow_of(body);
+    let from = bow_of(body, shooter);
     mark.places()
         .into_iter()
-        .filter_map(|place| towards(from, place))
-        .find(|&direction| arrives(from, direction, mark, &collision))
+        .filter_map(|place| towards(from, place, shooter.flight))
+        .find(|&direction| arrives((from, direction, shooter.flight), mark, &collision))
 }
 
-/// Whether an arrow that leaves `from` along `direction` comes to `mark`
+/// Whether an arrow that leaves `from` along `direction` and flies as `flight` comes to `mark`
 /// before it comes to a block.
 fn arrives(
-    from: Vec3,
-    direction: Vec3,
+    (from, direction, flight): (Vec3, Vec3, Flight),
     mark: Mark,
     collision: impl Fn(IVec3) -> Collision,
 ) -> bool {
-    let (mut place, mut velocity) = (from, direction * FLIGHT.speed);
+    let (mut place, mut velocity) = (from, direction * flight.speed);
     for _ in 0..LONGEST_FLIGHT {
         let block = first_block(place, velocity, &collision).map_or(1.0, |(share, _)| share);
         if mark
@@ -150,7 +135,7 @@ fn arrives(
             return false;
         }
         place += velocity;
-        velocity.y -= FLIGHT.drop;
+        velocity.y -= flight.drop;
     }
     false
 }
@@ -174,9 +159,11 @@ pub(super) fn shoot(
     mut sounds: MessageWriter<CreatureSound>,
 ) {
     for (entity, creature, body, health, hunt, fight, shooting) in &mut creatures {
-        if creature.kind != ARCHER.id || health.is_gone() {
+        let shooter = kind(creature.kind).and_then(|kind| kind.shoots.as_ref());
+        let Some(shooter) = shooter.filter(|_| !health.is_gone()) else {
             continue;
-        }
+        };
+        let bow = bow_of(body, shooter);
         let aim = match fight {
             Some(fight) => fight.aim(),
             None => hunt.and_then(Hunt::aim),
@@ -191,18 +178,21 @@ pub(super) fn shoot(
         });
         match (ticks, aim) {
             // It rests between two shots.
-            (Some(ticks), _) if (DRAW_TICKS + 1..EVERY).contains(&ticks) => {}
-            (Some(1..DRAW_TICKS), Some(_)) => {}
-            (Some(DRAW_TICKS), Some(direction)) => {
-                let shot = arrow(bow_of(body), direction, FLIGHT);
-                commands.spawn_batch(shot.map(|(arrow, end)| match foe {
-                    Some(foe) => (arrow.aimed_at(foe, entity), end),
-                    None => (arrow, end),
+            (Some(ticks), _) if (shooter.draws + 1..shooter.every).contains(&ticks) => {}
+            (Some(ticks), Some(_)) if (1..shooter.draws).contains(&ticks) => {}
+            (Some(ticks), Some(direction)) if ticks == shooter.draws => {
+                let shot = arrow(bow, direction, shooter.flight);
+                commands.spawn_batch(shot.map(|(arrow, end)| {
+                    let arrow = arrow.dealing(shooter.damages);
+                    match foe {
+                        Some(foe) => (arrow.aimed_at(foe, entity), end),
+                        None => (arrow, end),
+                    }
                 }));
                 sounds.write(CreatureSound {
                     kind: creature.kind,
                     event: CreatureEvent::Shoot,
-                    at: bow_of(body),
+                    at: bow,
                 });
             }
             (_, Some(_)) => {
@@ -224,7 +214,7 @@ mod tests {
     use super::*;
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::creatures::arrows::Arrow;
-    use crate::creatures::kinds::{CreatureKind, GLOOMER};
+    use crate::creatures::kinds::{ARCHER, CreatureKind, GLOOMER};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
@@ -313,14 +303,19 @@ mod tests {
     #[test]
     fn an_arrow_flies_to_where_it_is_aimed_at_despite_its_fall() {
         // game-mechanics/CREATURES.md, Arrows. Against the flight tick by tick.
+        let shooter = ARCHER.shoots;
+        assert!(shooter.is_some(), "the archer shoots");
+        let Some(Shooter { flight, .. }) = shooter else {
+            return;
+        };
         for target in [
             Vec3::new(3.0, 0.0, 1.0),
             Vec3::new(-9.0, 4.0, 2.0),
             Vec3::new(2.0, -6.0, 13.0),
             Vec3::new(0.0, 1.0, -16.0),
         ] {
-            let direction = towards(Vec3::ZERO, target).unwrap_or(Vec3::NAN);
-            let (mut place, mut velocity) = (Vec3::ZERO, direction * FLIGHT.speed);
+            let direction = towards(Vec3::ZERO, target, flight).unwrap_or(Vec3::NAN);
+            let (mut place, mut velocity) = (Vec3::ZERO, direction * flight.speed);
             let mut nearest = f32::INFINITY;
             for _ in 0..30 {
                 for part in 0..=100 {
@@ -328,7 +323,7 @@ mod tests {
                     nearest = nearest.min(there.distance(target));
                 }
                 place += velocity;
-                velocity.y -= FLIGHT.drop;
+                velocity.y -= flight.drop;
             }
             assert!(nearest < 0.05, "{nearest} blocks past {target}");
         }

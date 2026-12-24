@@ -16,10 +16,6 @@ use crate::light::place::PlaceLight;
 use crate::player::ground::Collision;
 use crate::worldgen::terrain::SAND_ID;
 
-/// The brightest light level in which a hostile creature appears
-/// (`game-mechanics/CREATURES.md`, Creatures: appearing and vanishing).
-pub const DARK_ENOUGH: u8 = 7;
-
 /// The middle of the bottom of the square `pos`.
 fn on_the_floor_of(pos: IVec3) -> Vec3 {
     pos.as_vec3() + Vec3::new(0.5, 0.0, 0.5)
@@ -140,9 +136,9 @@ pub fn on_full_ground(
 
 /// Whether a hostile creature may appear in a place lit by `light` while the
 /// open sky has the level `open_sky`: no light from blocks reaches it, and it
-/// is no brighter than [`DARK_ENOUGH`].
-pub fn is_dark(light: PlaceLight, open_sky: u8) -> bool {
-    light.blocks == 0 && light.level(open_sky) <= DARK_ENOUGH
+/// is no brighter than `dark_enough`.
+pub fn is_dark(light: PlaceLight, open_sky: u8, dark_enough: u8) -> bool {
+    light.blocks == 0 && light.level(open_sky) <= dark_enough
 }
 
 /// Whether there is nothing but air between the creature of `body` and the
@@ -161,6 +157,7 @@ mod tests {
     use crate::blocks::breaking::{LAVA_ID, WATER_ID};
     use crate::blocks::kinds::{fence, glass, leaves};
     use crate::creatures::kinds::{COW, FISH, GLOOMER, MURKLING};
+    use crate::creatures::spawning::of_the_base_game;
     use crate::creatures::tests::Meadow;
     use crate::worldgen::WorldSeed;
 
@@ -268,11 +265,17 @@ mod tests {
     fn a_place_is_dark_enough_without_light_from_blocks_and_at_level_7_or_less() {
         // game-mechanics/CREATURES.md, Creatures: appearing and vanishing.
         let light = |sky_by_day, blocks| PlaceLight { sky_by_day, blocks };
-        assert!(is_dark(light(7, 0), 15));
-        assert!(!is_dark(light(8, 0), 15));
-        assert!(!is_dark(light(0, 1), 15), "the faintest light of a torch");
+        let is_dark_there = |light: PlaceLight, open_sky: u8| {
+            is_dark(light, open_sky, of_the_base_game().dark_enough)
+        };
+        assert!(is_dark_there(light(7, 0), 15));
+        assert!(!is_dark_there(light(8, 0), 15));
         assert!(
-            is_dark(light(15, 0), crate::light::NIGHT_SKY_LEVEL),
+            !is_dark_there(light(0, 1), 15),
+            "the faintest light of a torch"
+        );
+        assert!(
+            is_dark_there(light(15, 0), crate::light::NIGHT_SKY_LEVEL),
             "night"
         );
     }

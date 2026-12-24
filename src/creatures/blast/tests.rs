@@ -15,6 +15,7 @@ use crate::creatures::arrows::{Flight, arrow, move_arrows};
 use crate::creatures::creature;
 use crate::creatures::fleeing::HurtBy;
 use crate::creatures::kinds::{COW, WOLF};
+use crate::difficulty::Difficulty;
 use crate::falling::FallingPlugin;
 use crate::fluids::{FluidWorld, FluidsPlugin};
 use crate::inventory::drops::ItemWorld;
@@ -97,7 +98,7 @@ fn put(app: &mut App, pos: IVec3, id: &str) {
 }
 
 fn set_off(app: &mut App) {
-    app.world_mut().write_message(Blast { at: middle() });
+    app.world_mut().write_message(Blast::of_a_cackler(middle()));
     app.update();
 }
 
@@ -306,9 +307,9 @@ fn a_blast_hurts_creatures_as_much_as_the_player_and_pushes_them() {
     // More health than the blast takes, to see how much that is.
     let health = 100.0;
     let mut app = app();
-    let creatures = [(COW, 2.0), (WOLF, 4.0), (COW, 9.0)].map(|(kind, distance)| {
+    let creatures = [(&COW, 2.0), (&WOLF, 4.0), (&COW, 9.0)].map(|(kind, distance)| {
         let feet = middle() + Vec3::Z * distance;
-        let mut spawned = app.world_mut().spawn(creature(&kind, false, feet, 0.0));
+        let mut spawned = app.world_mut().spawn(creature(kind, false, feet, 0.0));
         (spawned.insert(Health::of(health)).id(), feet)
     });
     set_off(&mut app);

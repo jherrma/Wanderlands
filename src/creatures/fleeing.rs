@@ -168,7 +168,7 @@ pub(super) fn flee<W: CreatureWorld>(
 mod tests {
     use super::*;
     use crate::blocks::kinds::stone::STONE_ID;
-    use crate::creatures::kinds::{COW, CreatureKind, GLOOMER, KINDS, WOLF};
+    use crate::creatures::kinds::{COW, CreatureKind, GLOOMER, WOLF, all};
     use crate::creatures::tests::Meadow;
     use crate::creatures::wandering::tests::{START, app_with, watch};
     use crate::difficulty::Difficulty;
@@ -178,7 +178,7 @@ mod tests {
     /// The friendly kinds with how fast they wander and flee
     /// (`game-mechanics/CREATURES.md`, Friendly creatures and wolves, Moving).
     fn friendly() -> impl Iterator<Item = (&'static CreatureKind, f32, f32)> {
-        KINDS.iter().filter_map(|kind| {
+        all().iter().copied().filter_map(|kind| {
             let (wanders, flees) = match kind.id.rsplit(':').next()? {
                 "cow" | "sheep" | "chicken" => (1.0, 3.0),
                 "pig" => (1.0, 3.5),

@@ -5,3 +5,4 @@
 mod block_materials;
 mod block_textures;
 mod breaking_times;
+mod mod_creatures;

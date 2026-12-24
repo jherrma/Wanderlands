@@ -1,4 +1,4 @@
-//! The content scripts define: items, the block table and crafting recipes (issue 777, a spike).
+//! The content scripts define: items, blocks, creatures and recipes (issue 777, a spike).
 //!
 //! A definition script calls functions the game gives it, such as `item{...}`, `block{...}` and
 //! `recipe{...}`. They only record what the script defines; the script cannot reach anything else
@@ -16,6 +16,7 @@ use std::sync::{OnceLock, PoisonError, RwLock};
 
 use mlua::{Lua, Table, Value};
 
+use super::creature_defs::{parse_creature, parse_spawning};
 use super::defs::{
     BlockData, ItemDef, ToolMaterialDef, parse_block_data, parse_item, parse_properties,
     parse_tool_material,
@@ -29,6 +30,8 @@ use crate::blocks::state::TREE_TYPE;
 use crate::blocks::times::Hardness;
 use crate::blocks::tree_type::TreeType;
 use crate::crafting::recipes::{Key, Loose, Out, Recipe};
+use crate::creatures::kinds::CreatureKind;
+use crate::creatures::spawning::Spawning;
 use crate::ids::{BASE_NAMESPACE, IdKind, intern, is_id_of, item_of_defined_block};
 use crate::inventory::STACK_LIMIT;
 use crate::items::tools::{Material, Tool, ToolClass};
@@ -62,6 +65,10 @@ pub struct Content {
     furnace: Vec<FurnaceRecipe>,
     /// Every item id a recipe takes, to look up the items of a grid.
     taken: HashSet<&'static str>,
+    creatures: Vec<&'static CreatureKind>,
+    creature_by_id: HashMap<&'static str, &'static CreatureKind>,
+    /// The numbers by which creatures appear and vanish.
+    spawning: Option<Spawning>,
 }
 
 /// One name and source of a definition script.
@@ -78,6 +85,8 @@ struct Draft {
     properties: Vec<BlockData>,
     recipes: Vec<Recipe>,
     furnace: Vec<FurnaceRecipe>,
+    creatures: Vec<CreatureKind>,
+    spawning: Vec<Spawning>,
 }
 
 impl Draft {
@@ -89,6 +98,8 @@ impl Draft {
             + self.properties.len()
             + self.recipes.len()
             + self.furnace.len()
+            + self.creatures.len()
+            + self.spawning.len()
     }
 }
 
@@ -155,7 +166,7 @@ pub(super) fn whole_number(
 /// `id` kept for as long as the program runs, if it is a valid id of the kind `kind`
 /// (`game-mechanics/BLOCKS.md`, Ids). An id of another kind or of the earlier form
 /// `namespace:name` is an error that names it.
-fn valid_id_of(id: &str, kind: IdKind, what: &str) -> mlua::Result<&'static str> {
+pub(super) fn valid_id_of(id: &str, kind: IdKind, what: &str) -> mlua::Result<&'static str> {
     if is_id_of(id, kind) {
         Ok(intern(id))
     } else {
@@ -694,6 +705,20 @@ fn run(memory: &ScriptMemory, name: &str, source: &str) -> Result<Draft, ScriptE
             "furnace",
             |d, recipe| d.furnace.push(recipe),
             parse_furnace,
+        )?;
+        define(
+            lua,
+            &draft,
+            "creature",
+            |d, creature| d.creatures.push(creature),
+            parse_creature,
+        )?;
+        define(
+            lua,
+            &draft,
+            "spawning",
+            |d, spawning| d.spawning.push(spawning),
+            parse_spawning,
         )
     })?;
     Ok(draft.take())
@@ -764,7 +789,8 @@ impl Content {
             .map(|item| item.id)
             .chain(draft.blocks.iter().map(|(block, _)| block.id))
             .chain(draft.stones.iter().map(|(stone, _)| stone.id))
-            .chain(draft.properties.iter().map(|data| data.id));
+            .chain(draft.properties.iter().map(|data| data.id))
+            .chain(draft.creatures.iter().map(|creature| creature.id));
         let mut defined = HashSet::new();
         for id in new_ids {
             if !defined.insert(id) || known.contains(id) {
@@ -830,6 +856,23 @@ impl Content {
                 .find(|item| item.id == id)
                 .and_then(|item| item.emptied)
         };
+        for creature in &draft.creatures {
+            if let Some(drop) = creature
+                .drops
+                .iter()
+                .find(|drop| !known.contains(drop.item))
+            {
+                return Err(format!(
+                    "`{}` drops `{}`, which is not a known item",
+                    creature.id, drop.item
+                ));
+            }
+        }
+        for spawning in draft.spawning {
+            if added.spawning.replace(spawning).is_some() {
+                return Err("how creatures appear is already defined".to_owned());
+            }
+        }
         for recipe in &draft.recipes {
             for input in recipe.loose.iter().filter(|input| input.leaves) {
                 if let Some(id) = input.ids.iter().find(|id| emptied(id).is_none()) {
@@ -904,6 +947,11 @@ impl Content {
         for (stone, _) in draft.stones {
             added.stones.push(Box::leak(Box::new(stone)));
         }
+        for creature in draft.creatures {
+            let creature: &'static CreatureKind = Box::leak(Box::new(creature));
+            added.creatures.push(creature);
+            added.creature_by_id.insert(creature.id, creature);
+        }
         added
             .recipes
             .retain(|recipe| recipe.id.is_none_or(|id| !replaced.contains(id)));
@@ -951,6 +999,7 @@ impl Content {
         items
             .chain(of_blocks)
             .chain(self.block_data.keys().copied())
+            .chain(self.creature_by_id.keys().copied())
             .collect()
     }
 
@@ -977,6 +1026,21 @@ impl Content {
     /// Every block of the table, in the order the scripts defined them.
     pub fn blocks(&self) -> &[&'static BlockDef] {
         &self.blocks
+    }
+
+    /// The creature kind `id`, if a script defines it.
+    pub fn creature(&self, id: &str) -> Option<&'static CreatureKind> {
+        self.creature_by_id.get(id).copied()
+    }
+
+    /// Every creature kind, in the order the scripts define them.
+    pub fn creatures(&self) -> &[&'static CreatureKind] {
+        &self.creatures
+    }
+
+    /// The numbers by which creatures appear and vanish, if a script gives them.
+    pub fn spawning(&self) -> Option<&Spawning> {
+        self.spawning.as_ref()
     }
 
     /// Every item the scripts define.
@@ -1548,6 +1612,28 @@ mod tests {
             r#"properties { id = "gem:block:b", sound = "stone" }"#,
             r#"properties { id = "wanderlands:block:torch", light = 3 }"#,
             r#"tool_material { name = "wood", speed = 1000, uses = 1000 }"#,
+            r#"creature { id = "gem:creature:x" }"#,
+            r#"creature { id = "gem:item:x", nature = "hostile", health = 1, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
+            r#"creature { id = "wanderlands:creature:cow", nature = "friendly", health = 1, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
+            r#"creature { id = "gem:creature:x", nature = "grumpy", health = 1, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
+            r#"creature { id = "gem:creature:x", nature = "hostile", health = 0 / 0, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
+            r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, grown = { model = "m", width = 1.5, height = 1, hit = { 1, 1, 1 } } }"#,
+            r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, grown = { model = "m", width = 0.5, height = 1, hit = { 1 } } }"#,
+            r#"creature { id = "gem:creature:x", nature = "friendly", health = 1, home = { "moon" }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
+            r#"creature { id = "gem:creature:x", nature = "friendly", health = 1, hunts = { speed = 1, sees = 1 }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
+            r#"creature { id = "gem:creature:x", nature = "bird", health = 1, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
+            r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, strikes = { damage = { easy = 1 }, every = 20 }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
+            r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, strikes = { damage = 1, every = 1 }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
+            r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, drops = { { item = "gem:item:nothing" } }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
+            r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, drops = { { item = "wanderlands:item:bone", count = { 3, 1 } } }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
+            r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, gait = { stride = 0, motions = {} }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
+            r#"spawning { too_near = 1 }"#,
+            r#"local each = { easy = 1, medium = 1, hard = 1 }
+               spawning { too_near = 24, around = 128, dark_enough = 7, chunks_for_a_group = 1,
+                          young_one_in = 1, new_group_every = 1, enough_friendly = 1,
+                          most_hostile = each, hostile_one_in = each, alone_beyond = 1,
+                          alone_for = 1, vanishes_one_in = 1, waits_in_daylight = 1, fades_for = 1,
+                          birds_appear = { 1, 2 }, day_birds = 1, owl_one_in = 1 }"#,
             r#"item { id = "gem:item:full", emptied = "wanderlands:item:iron_bucket" }"#,
             r#"recipe { loose = { { item = "wanderlands:item:stick", leaves = "emptied" } }, output = "wanderlands:item:wool" }"#,
             r#"recipe { loose = { { item = "wanderlands:item:stick", count = 10 } }, output = "wanderlands:item:wool" }"#,
@@ -1561,6 +1647,11 @@ mod tests {
         for source in cases {
             let (content, errors) = with_mod(source);
             assert_eq!(errors.len(), 1, "`{source}` must be an error");
+            assert_eq!(
+                content.creatures().len(),
+                core().creatures().len(),
+                "`{source}`"
+            );
             assert_eq!(
                 content.recipes().len(),
                 core().recipes().len(),

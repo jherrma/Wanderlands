@@ -24,10 +24,10 @@ use super::body::{CreatureBody, CreatureBox};
 use super::fleeing::HurtBy;
 use super::ground::CreatureWorld;
 use super::health::Living;
+use super::kinds::Damages;
 use crate::app_state::AppState;
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::push_back::pushed_back;
-use crate::difficulty::Difficulty;
 use crate::inventory::Inventory;
 use crate::inventory::drops::{LyingItem, PICKUP_DISTANCE, distance_to_body, push_out};
 use crate::inventory::floating::fall_or_float;
@@ -49,18 +49,6 @@ pub const RESTING_TICKS: u32 = 2400;
 /// blocks, so that rounding never puts it into the block.
 const CLEAR: f32 = 1.0 / 32.0;
 
-/// The health points an arrow takes from the player or the creature it hits
-/// (`game-mechanics/CREATURES.md`, Hostile creatures: damage). On peaceful
-/// nothing hostile hurts the player.
-pub fn arrow_damage(difficulty: Difficulty) -> f32 {
-    match difficulty {
-        Difficulty::Peaceful => 0.0,
-        Difficulty::Easy => 2.0,
-        Difficulty::Medium => 3.0,
-        Difficulty::Hard => 4.0,
-    }
-}
-
 /// How an arrow flies, which its shooter decides.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Flight {
@@ -81,6 +69,9 @@ pub struct Arrow {
     /// The unit vector it points along.
     pub direction: Vec3,
     state: State,
+    /// The health points it takes from the player or the creature it hits; none
+    /// unless its shooter says so ([`Arrow::dealing`]).
+    damages: Damages,
     /// The creature it was shot at, if not at the player, and the one that shot.
     aimed_at: Option<(Entity, Entity)>,
     /// The ticks since it came to rest, once it has.
@@ -120,6 +111,7 @@ pub fn arrow(
             velocity,
             drop: flight.drop,
         },
+        damages: Damages([0.0; 4]),
         aimed_at: None,
         rested: None,
     };
@@ -127,6 +119,12 @@ pub fn arrow(
 }
 
 impl Arrow {
+    /// The same arrow, which takes the health points `damages`
+    /// (`game-mechanics/CREATURES.md`, Hostile creatures: damage).
+    pub(super) fn dealing(self, damages: Damages) -> Self {
+        Self { damages, ..self }
+    }
+
     /// The same arrow, shot by the creature `by` at the creature `creature`.
     pub(super) fn aimed_at(self, creature: Entity, by: Entity) -> Self {
         Self {
@@ -284,7 +282,7 @@ pub(crate) fn move_arrows<W: CreatureWorld>(
     mut hurts: MessageWriter<HurtBy>,
 ) {
     let mode = mode.as_deref().copied().unwrap_or_default();
-    let amount = arrow_damage(difficulty_of(open.as_deref()));
+    let difficulty = difficulty_of(open.as_deref());
     let collision = |pos: IVec3| world.collision(pos);
     for (entity, mut arrow) in &mut arrows {
         arrow.before = arrow.place;
@@ -308,7 +306,7 @@ pub(crate) fn move_arrows<W: CreatureWorld>(
             });
             let damage = Damage {
                 source: Source::Hit,
-                amount,
+                amount: arrow.damages.on(difficulty),
             };
             if let Some((share, creature, by, mut body, mut health)) = foe {
                 if health.take(Target::Creature, damage) {
@@ -390,7 +388,9 @@ pub(crate) fn pick_up_arrows(
 mod tests {
     use super::*;
     use crate::blocks::def::GRASS_BLOCK_ID;
+    use crate::creatures::kinds::ARCHER;
     use crate::creatures::tests::{Meadow, app_in_the_meadow};
+    use crate::difficulty::Difficulty;
     use crate::inventory::STACK_LIMIT;
     use crate::player::health::{MAX_HEALTH, full_health};
 
@@ -432,7 +432,10 @@ mod tests {
     }
 
     fn shoot(app: &mut App, flight: Flight) {
-        let shot = arrow(START, Vec3::X, flight);
+        let damages = ARCHER.shoots.map(|shooter| shooter.damages);
+        let shot = arrow(START, Vec3::X, flight)
+            .zip(damages)
+            .map(|((arrow, end), damages)| (arrow.dealing(damages), end));
         assert!(shot.is_some(), "it can fly");
         app.world_mut().spawn_batch(shot);
     }

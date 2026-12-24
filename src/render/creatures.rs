@@ -254,8 +254,8 @@ pub(super) fn dress_creatures(
                 let motions: Vec<_> = moves.filter(|it| it.part == name.as_str()).collect();
                 let poised = poise.part() == Some(name.as_str());
                 let mut blows = stride.blow().iter();
-                let blow = blows.find(|(part, _)| *part == name.as_str());
-                let blow = blow.map_or(0.0, |(_, by)| *by);
+                let blow = blows.find(|blow| blow.part == name.as_str());
+                let blow = blow.map_or(0.0, |blow| blow.by);
                 let mut pulls = stride.draw().iter();
                 let pull = pulls.find(|pull| pull.part == name.as_str()).copied();
                 if poised || !motions.is_empty() || blow != 0.0 || pull.is_some() {
@@ -619,7 +619,7 @@ mod tests {
         // specification/MOBS.md, Health and death: it shows it at once, by
         // sight. Young ones too.
         let mut app = app();
-        for kind in crate::creatures::kinds::KINDS {
+        for kind in crate::creatures::kinds::all() {
             for young in [false, true] {
                 let cow = creature(kind, young, Vec3::ZERO, 0.0);
                 let cow = app.world_mut().spawn(cow).id();
@@ -801,7 +801,7 @@ mod tests {
         // game-mechanics/CREATURES.md, Creatures: hit boxes: the box takes in
         // the body as it is seen. The sizes are given to a hundredth.
         let lookup = AssetLookup::default();
-        for kind in crate::creatures::kinds::KINDS {
+        for kind in crate::creatures::kinds::all() {
             let flying = kind.flies.map(|flier| flier.flying);
             for form in [Some(kind.grown), kind.young, flying].into_iter().flatten() {
                 let model = lookup.model(form.model);

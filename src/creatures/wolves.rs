@@ -27,26 +27,12 @@ use super::body::{CreatureBody, Steering};
 use super::ground::CreatureWorld;
 use super::health::{Living, Vitals};
 use super::hunting::{HurtByPlayer, near_enough, towards};
-use super::kinds::WOLF;
+use super::kinds::kind;
 use super::steps::Squares;
 use super::strikes::reaches;
 use super::ways::Goal;
 use crate::combat::damage::Health;
 use crate::player::movement::Body;
-use crate::tick::TICKS_PER_SECOND;
-
-/// How fast a wolf hunts, in blocks per second.
-const SPEED: f32 = 5.5;
-/// A wild wolf calms down when the player is farther away than this, in blocks,
-/// and a tamed one gives up on a creature farther than this from its player.
-const LETS_GO: f32 = 16.0;
-/// A wild wolf calms down this long after it was last hurt: 32 seconds.
-const ANGRY_TICKS: u32 = 32 * TICKS_PER_SECOND as u32;
-/// A tamed wolf gives up on a creature it has not reached for this long: 32
-/// seconds.
-const UNREACHED_TICKS: u32 = 32 * TICKS_PER_SECOND as u32;
-/// The maximum health of a tamed wolf.
-const TAMED_HEALTH: f32 = 40.0;
 
 /// A wolf that has been tamed. It belongs to the player.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -61,16 +47,20 @@ pub struct Tamed {
 /// Its health grows by as much as its maximum does. No spec says what becomes
 /// of the health of a hurt wolf; so one that was not hurt has all of it.
 pub fn tame(mut wolf: EntityWorldMut) {
-    let is_wolf = |creature: &Creature| creature.kind == WOLF.id;
-    if !wolf.get::<Creature>().is_some_and(is_wolf)
-        || wolf.contains::<Tamed>()
+    let kind = wolf
+        .get::<Creature>()
+        .and_then(|creature| kind(creature.kind));
+    let Some(defender) = kind.and_then(|kind| kind.defends) else {
+        return;
+    };
+    if wolf.contains::<Tamed>()
         || wolf.contains::<Fight>()
         || wolf.get::<Health>().is_none_or(Health::is_gone)
     {
         return;
     }
     if let Ok((mut vitals, mut health)) = wolf.get_components_mut::<(&mut Vitals, &mut Health)>() {
-        vitals.raise_most(TAMED_HEALTH, &mut health);
+        vitals.raise_most(defender.tamed_health, &mut health);
     }
     wolf.insert(Tamed::default());
 }
@@ -176,9 +166,9 @@ pub(super) fn fight<W: CreatureWorld>(
     foes.extend(attacks.read().map(|attack| attack.creature));
     let squares = Squares::of(&*world);
     for (entity, creature, body, tamed, fight) in &wolves {
-        if creature.kind != WOLF.id {
+        let Some(defender) = kind(creature.kind).and_then(|kind| kind.defends) else {
             continue;
-        }
+        };
         let before = fight.map(|fight| &fight.against);
         let next = match tamed {
             Some(tamed) if tamed.sits => None,
@@ -189,10 +179,10 @@ pub(super) fn fight<W: CreatureWorld>(
                     apart(a).total_cmp(&apart(b))
                 });
                 let near = |foe: &&CreatureBody| {
-                    owner.is_none_or(|owner| owner.distance(foe.feet) <= LETS_GO)
+                    owner.is_none_or(|owner| owner.distance(foe.feet) <= defender.lets_go)
                 };
                 let prey = |foe| creatures.get(foe).ok().filter(near);
-                joined(before, &foes, prey, |foe| {
+                joined((before, defender.unreached), &foes, prey, |foe| {
                     reaches(body, foe, |pos| world.collision(pos))
                 })
             }
@@ -203,14 +193,14 @@ pub(super) fn fight<W: CreatureWorld>(
                     _ => None,
                 };
                 since
-                    .filter(|since| *since < ANGRY_TICKS)
+                    .filter(|since| *since < defender.angry)
                     .and_then(|since| {
                         // A dead player waits on the death screen.
                         let player = players
                             .iter()
                             .filter(|(_, health)| !health.is_some_and(Health::is_gone))
                             .map(|(player, _)| player)
-                            .filter(|player| player.feet.distance(body.feet) <= LETS_GO)
+                            .filter(|player| player.feet.distance(body.feet) <= defender.lets_go)
                             .min_by(|a, b| {
                                 let apart = |player: &Body| player.feet.distance(body.feet);
                                 apart(a).total_cmp(&apart(b))
@@ -229,7 +219,7 @@ pub(super) fn fight<W: CreatureWorld>(
         let place = squares.ground_under(foe.feet, foe.width);
         let goal = Goal {
             place: place.unwrap_or(foe.feet),
-            speed: SPEED,
+            speed: defender.speed,
             within: near_enough(body, &foe),
         };
         let face = towards(body.feet, foe.feet);
@@ -244,9 +234,9 @@ pub(super) fn fight<W: CreatureWorld>(
 
 /// Whom a tamed wolf fights after `before` and the creatures `new`, and the room
 /// of the first of them: those that `prey` finds, in the order in which they
-/// came. It gives up on the first one if it does not reach it for too long.
+/// came. It gives up on the first one if it does not reach it for `gives_up_after` ticks.
 fn joined<'a>(
-    before: Option<&Against>,
+    (before, gives_up_after): (Option<&Against>, u32),
     new: &[Entity],
     prey: impl Fn(Entity) -> Option<&'a CreatureBody>,
     reaches: impl Fn(&CreatureBody) -> bool,
@@ -256,7 +246,7 @@ fn joined<'a>(
         _ => (Vec::new(), 0),
     };
     let mut last = foes.first().copied();
-    if unreached >= UNREACHED_TICKS {
+    if unreached >= gives_up_after {
         foes.retain(|&foe| Some(foe) != last);
         last = None;
     }
@@ -293,7 +283,7 @@ mod tests {
     use super::*;
     use crate::blocks::kinds::fence::FENCE;
     use crate::creatures::fleeing::Flight;
-    use crate::creatures::kinds::{CACKLER, COW, CreatureKind, GLOOMER, HORSE};
+    use crate::creatures::kinds::{CACKLER, COW, CreatureKind, GLOOMER, HORSE, WOLF};
     use crate::creatures::strikes::Striking;
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
@@ -499,7 +489,7 @@ mod tests {
             let case = format!("{}, sits {sits}: {bites:?}", kind.id);
             assert_eq!(bites.is_empty(), sits, "{case}");
             let hurt = points(&app, player) < MUCH;
-            assert_eq!(hurt, kind == &GLOOMER, "it attacks: {case}");
+            assert_eq!(hurt, kind.id == GLOOMER.id, "it attacks: {case}");
         }
     }
 
