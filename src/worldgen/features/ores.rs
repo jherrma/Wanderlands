@@ -257,8 +257,9 @@ mod tests {
     type Row = (&'static str, (i32, i32), (usize, usize));
 
     /// The rows of the MVP of the tables in `game-mechanics/WORLD.md`, Ore.
-    const TABLE: [Row; 8] = [
+    const TABLE: [Row; 9] = [
         ("wanderlands:block:coal_ore", (0, 192), (3, 8)),
+        ("wanderlands:block:coal_ore", (0, 96), (3, 8)),
         ("wanderlands:block:copper_ore", (0, 112), (3, 5)),
         ("wanderlands:block:iron_ore", (0, 72), (3, 8)),
         ("wanderlands:block:iron_ore", (80, 192), (3, 8)),
@@ -451,7 +452,7 @@ mod tests {
             }
         }
         // 256 chunks; the average tries of the table, in the order of TABLE.
-        let average = [1.5, 1.5, 1.5, 1.5, 0.25, 0.15, 7.0, 14.0];
+        let average = [1.5, 1.5, 1.5, 1.5, 1.5, 0.25, 0.15, 7.0, 14.0];
         for ((row, average), starts) in TABLE.iter().zip(average).zip(&starts) {
             let expected = average * chunks.len() as f64;
             // At most four standard deviations of a yes or no in each chunk.
@@ -467,8 +468,12 @@ mod tests {
             let count = starts[at].iter().filter(|y| middle.contains(y)).count();
             count as f64 / starts[at].len() as f64
         };
-        let (coal, iron) = (in_the_middle(0), in_the_middle(2));
+        let (coal, lower_coal, iron) = (in_the_middle(0), in_the_middle(1), in_the_middle(3));
         assert!((0.65..0.85).contains(&coal), "coal, a triangle: {coal}");
+        assert!(
+            (0.4..0.6).contains(&lower_coal),
+            "lower coal, uniform: {lower_coal}"
+        );
         assert!((0.4..0.6).contains(&iron), "iron, uniform: {iron}");
     }
 
