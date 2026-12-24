@@ -122,6 +122,7 @@ Pinned versions: each is set in one file. Rust: `rust-toolchain.toml`; edition a
 Layout:
 - `specification/`: goal states; what its files hold is in `specification/SPECIFICATION.md`.
 - `game-mechanics/`: the game spec (gameplay data); index and dictionary `game-mechanics/README.md`.
+- `PROTOCOL.md`: how a game and a server talk.
 - `FEATURE-NAMES.md` (names), `ATTRIBUTION.md`, `LICENSE`, `WORK.md` (ranked work, lanes, dependencies), `TOOLS.md` (asset tools; tool project files in `assets-src/`).
 - `src/`: the client, a Cargo project at the repository root; the entry point only starts the game. The server and other crates come with later `WORK.md` items.
 - `assets/`: finished files the game loads. `data/`: gameplay data from the game spec (not `assets/`, because asset packs never change gameplay).

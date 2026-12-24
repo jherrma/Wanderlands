@@ -11,12 +11,31 @@ This file states how the main menu and the other menus look and behave, as goal 
   - first, the **Continue** button, which continues the last played world. Under it, the name of that world and the time it was last played, which is when the player last left it;
   - when no world has been played yet, or the last played world was deleted, **Continue** is replaced by the **New world** button, and no world line is shown;
   - below that, the **Saved worlds** button, which opens the world list, where the player browses the saved worlds;
+  - then the **Multiplayer** button, which opens the Multiplayer screen (see Multiplayer);
   - then the **Settings** button, which opens the settings (see Settings);
   - last, the **Quit** button.
 - The version number sits in a corner of the screen, small and quiet.
 - The main action of a screen is its primary button. How it and the selected button look: `INTERFACE.md`, Controls and their states. Hovering and pressing a button give visible feedback (`INTERFACE.md`, Controls and their states).
 - The player can move through the buttons with the keyboard as well as with the mouse.
 - The player can use every menu with a controller alone (`CONTROLS.md`). The left stick and the d-pad move the selection from one button or field to the next, the confirm button, the bottom face button, presses the selected button, and the cancel button, the right face button, closes the menu or goes back one step, as the key that closes a submenu does. The selected button always shows which one a confirm will press.
+
+## Multiplayer
+
+- The main menu has a **Multiplayer** button below **Saved worlds**.
+- The Multiplayer screen lists the open worlds found on the local network. The list fills and changes by itself while the screen is open, and says so when it finds none.
+- Under it, the player can enter a server's address and join it. The game remembers servers the player joined, and the player can remove them.
+- The player's username is shown on this screen and can be changed there.
+- The whole screen works with a controller, with the on-screen keyboard for text.
+
+### The username setting
+
+- A section **Player** holds the username. It shows that none is set when there is none.
+
+### The in-game menu with other players
+
+- In single player: **Open to network** is added below **Difficulty**. It opens a small screen with the optional password.
+- For a host: it becomes **Players**, which lists the players and offers to close the world to the network.
+- For a guest: **Save** and **Difficulty** are not shown, and **Save and Quit** is **Leave**.
 
 ## Submenus
 

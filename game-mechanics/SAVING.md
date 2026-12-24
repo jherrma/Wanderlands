@@ -46,7 +46,7 @@ The game keeps everything of the player's under one folder, the data folder (`sp
 - A debug build never reads or writes the release data folder unless the setting below points it there, so a world with an unfinished save format never reaches the player's worlds. Status: operator.
 - A debug build offers a setting that makes it use the release data folder of its platform instead of `dev-data/`, so it can open the same worlds, settings and key bindings as a release build. Status: operator.
 - Every version of the game uses the same data folder. A save carries its own `last_saved_with` and `save_format` (Save versions), so no folder is made per game version. Status: operator.
-- The dedicated server (`proposals/SERVER.md`) follows the same rules as the client: the same data folders, the same override and the same world ids. Status: operator.
+- The dedicated server (`specification/SERVER.md`) follows the same rules as the client: the same data folders, the same override and the same world ids. Status: operator.
 
 Inside the data folder:
 

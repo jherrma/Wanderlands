@@ -5,7 +5,7 @@ This file states the game modes and what each one changes for the player. It is 
 ## Modes
 
 - The game has two modes: survival and creative.
-- Each world has a game mode, chosen when the world is created (`WORLD.md`). A player who plays in that world plays in that mode.
+- Each world has a game mode, chosen when the world is created (`WORLD.md`). A player who plays in that world plays in that mode. A mode belongs to a player and starts as the world's mode.
 - Changing the mode of an existing world or player later needs admin commands, which are not in the MVP (`proposals/ADMIN-COMMANDS.md`). Until they are, see the open questions below.
 
 ## Survival

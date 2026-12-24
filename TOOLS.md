@@ -332,6 +332,10 @@ python3 -m venv .venv
 
 The game is built with Bevy, in Rust. The Bevy version is pinned in `Cargo.toml` (`AGENTS.md` rule 25).
 
+## Networking
+
+The game and the server speak our own protocol, written down in `PROTOCOL.md`, over QUIC (the `bevy_quinnet` crate). A trial at the start of the work confirms size limits, certificates and the three platforms. A world played alone runs in one process and opens no port. Open worlds are found on the local network by DNS-SD over multicast DNS. The server, not the game, is the client of a sign-in service (`openidconnect` and `oauth2` crates).
+
 ## Asset lookup
 
 The lookup is in `src/assets/`: code asks for every asset by its logical name, `namespace:kind/name` (for example `wanderlands:block/grass_block`, `wanderlands:sound/block/stone_step_1`, `wanderlands:font/latin`), never by file. Only the lookup's tables of built-in assets (textures, fonts, sounds) name files in `assets/`, so a new asset file gets a line there; `tests/no_built_in_asset_paths.rs` enforces this. A broken asset is reported by name and the next source is asked; a missing one never crashes (placeholder texture, silent sound, the engine's built-in font kept), and logs a warning that names it. The interface font takes the place of the engine's built-in font; a font of another script is accepted. Text gets its look from `interface_text`. Font files need their licence and attribution (`TOOLS.md`, Fonts; `tests/fonts_ship_with_their_licence.rs`). What counts as a broken sound or font is in the doc comments of `src/assets/` and `src/text/`.

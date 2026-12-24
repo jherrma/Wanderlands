@@ -85,6 +85,6 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 - The player wakes at dawn. Sleeping only moves the time of day on: crops, furnaces and everything else do not move forward as if the night had passed.
 - A player in creative mode can sleep too.
 
-## Not in the MVP
+## Other players
 
-Other players are in `proposals/` (`proposals/MULTIPLAYER.md`).
+With several players, each has their own health, hunger, inventory and spawn point (`MULTIPLAYER.md`).
