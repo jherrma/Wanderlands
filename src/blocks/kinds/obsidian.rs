@@ -31,12 +31,13 @@ mod tests {
         Material::Gold,
         Material::Diamond,
     ];
-    const NOT_PICKAXES: [ToolClass; 5] = [
+    const NOT_PICKAXES: [ToolClass; 6] = [
         ToolClass::Axe,
         ToolClass::Shovel,
         ToolClass::Hoe,
         ToolClass::Sword,
         ToolClass::Scissors,
+        ToolClass::Lighter,
     ];
 
     fn pickaxe(material: Material) -> Option<Tool> {

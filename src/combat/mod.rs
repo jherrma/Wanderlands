@@ -161,6 +161,7 @@ mod tests {
             ToolClass::Hoe,
             ToolClass::Sword,
             ToolClass::Scissors,
+            ToolClass::Lighter,
         ];
         for class in classes {
             for material in Material::ALL {

@@ -305,13 +305,14 @@ mod tests {
         Material::Gold,
         Material::Diamond,
     ];
-    const CLASSES: [ToolClass; 6] = [
+    const CLASSES: [ToolClass; 7] = [
         ToolClass::Pickaxe,
         ToolClass::Axe,
         ToolClass::Shovel,
         ToolClass::Hoe,
         ToolClass::Sword,
         ToolClass::Scissors,
+        ToolClass::Lighter,
     ];
 
     /// A small world of fences and other blocks; every other square is air.

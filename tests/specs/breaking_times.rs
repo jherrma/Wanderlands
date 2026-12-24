@@ -32,13 +32,14 @@ const MATERIALS: [Material; 6] = [
     Material::Diamond,
 ];
 
-const CLASSES: [ToolClass; 6] = [
+const CLASSES: [ToolClass; 7] = [
     ToolClass::Pickaxe,
     ToolClass::Axe,
     ToolClass::Shovel,
     ToolClass::Hoe,
     ToolClass::Sword,
     ToolClass::Scissors,
+    ToolClass::Lighter,
 ];
 
 /// One row of the table: the hand time and the time with the faster tool of

@@ -1,8 +1,8 @@
 //! Wear: a use of a tool or sword in hand wears it, and a worn out one breaks
 //! and is gone, which the player hears and sees
 //! (`specification/TOOLS-AND-WEAPONS.md`, Wear). Each action that is such a
-//! use calls [`ToolWear::wear`]: breaking a block, tilling and hitting a
-//! creature.
+//! use calls [`ToolWear::wear`]: breaking a block, tilling, starting a
+//! fire with the lighter and hitting a creature.
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;

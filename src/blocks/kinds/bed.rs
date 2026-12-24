@@ -272,6 +272,7 @@ mod tests {
             ToolClass::Hoe,
             ToolClass::Sword,
             ToolClass::Scissors,
+            ToolClass::Lighter,
         ] {
             let tool = Some(Tool {
                 class,

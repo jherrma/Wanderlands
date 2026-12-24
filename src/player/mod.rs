@@ -2772,6 +2772,29 @@ mod tests {
     }
 
     #[test]
+    fn gravel_broken_at_other_times_gives_other_drops() {
+        // game-mechanics/BLOCKS.md, Blocks: drops and tools: a flint now and then,
+        // at random.
+        let mut app = app_in_the_yard(GameMode::Creative, Yard::default());
+        look_east(&mut app);
+        for ticks in 0..64 {
+            app.insert_resource(crate::day_night::PlayTime { start: 0, ticks });
+            app.world_mut()
+                .resource_mut::<Yard>()
+                .set(AHEAD, Some("wanderlands:block:gravel"));
+            app.update();
+            hold_left(&mut app, 1);
+            release_left(&mut app);
+            app.update();
+        }
+        let dropped = &app.world().resource::<Yard>().dropped;
+        assert_eq!(dropped.len(), 64, "each gravel is broken");
+        let kinds: std::collections::BTreeSet<&str> =
+            dropped.iter().map(|(_, stack)| stack.id.as_str()).collect();
+        assert_eq!(kinds.len(), 2, "always {kinds:?}");
+    }
+
+    #[test]
     fn bonemeal_on_a_sapling_grows_a_tree_at_once_and_one_is_used_up() {
         // specification/ITEMS.md, Bonemeal; issue #167.
         let mut yard = yard_with(AHEAD, "wanderlands:block:sapling");

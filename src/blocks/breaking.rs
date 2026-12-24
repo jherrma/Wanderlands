@@ -578,6 +578,7 @@ mod tests {
             ToolClass::Hoe,
             ToolClass::Sword,
             ToolClass::Scissors,
+            ToolClass::Lighter,
         ]
         .into_iter()
         .map(|class| {

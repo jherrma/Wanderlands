@@ -2,7 +2,8 @@
 //! `data/scripts/core/fire.lua` (`AGENTS.md` rule 62). The game asks it when the lighter is used
 //! and at each try of a fire, and carries out what it answers (`crate::fire`).
 //!
-//! It is asked in a game tick, so it works with the basic operations alone, as the tick does.
+//! Apart from `lights`, it is asked in a game tick, so it works with the basic operations alone, as
+//! the tick does.
 
 use super::ScriptError;
 use super::behaviour::Behaviour;
