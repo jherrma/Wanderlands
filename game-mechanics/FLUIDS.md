@@ -76,7 +76,7 @@ Movement:
 - Up and down, the player in lava moves at about 80 percent of the speeds in water ([Player: swimming](PLAYER.md)), not of falling through air. Status: operator.
 - Sinking in lava without swimming up: the downward speed grows per tick as in water ([Player: swimming](PLAYER.md)). Status: operator.
 - Top sinking speed in lava, whether by itself or after a fall: 0.8 blocks per second. Status: operator.
-- Swimming up (holding space in lava): a steady rise of 0.64 blocks per second. Space in lava never jumps; it only swims up. Status: operator.
+- Swimming up (holding space in lava): a steady rise of 0.64 blocks per second. Space in lava never jumps; it only swims up. At the surface the player stays afloat with the eyes out of the lava for as long as space is held. Status: operator.
 - Sinking faster (holding control in lava): a steady descent of 0.64 blocks per second added to the player's sinking at that moment. Status: operator.
 - The player cannot run in lava. Status: reference.
 - Each tick in lava halves the fall distance that counts for fall damage ([Player: falls, air and drowning](PLAYER.md)). Status: reference.

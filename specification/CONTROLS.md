@@ -17,7 +17,7 @@ This file states the controls of the player and the block highlight, as goals. T
 - The player cannot step up a one-block rise by walking; the player must jump. The exception is stairs, wooden and stone, which the player can walk up without jumping (`BLOCKS.md`). At the edge of water or lava, a player at the surface who holds space while moving against a block one step above that fluid climbs out onto it.
 - Holding shift keeps the player from walking off an edge.
 - The player cannot jump over a fence, or over a closed fence gate: their collision is too high (`BLOCKS.md`).
-- Control makes the player duck (crouch), except while flying, when it makes the player sink, and while in a boat or on a horse, when it gets the player off.
+- Control makes the player duck (crouch), except in water and in lava and while flying, when it makes the player sink, and while in a boat or on a horse, when it gets the player off.
 - The same input gives the same movement on every platform (`PLATFORMS.md`, `PLAYER.md`).
 
 ## Breaking, placing, hitting and using
