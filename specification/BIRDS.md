@@ -10,7 +10,7 @@ This file states the small wild birds that live in the trees: what the player se
 
 ## When they come and go
 
-- Day birds appear at dawn, in the crowns of trees near a player, and leave at dusk.
+- Day birds appear at dawn, in the crowns of trees near a player, and leave at dusk. A new world has its day birds from the start.
 - At dusk there is a slight chance that an owl appears in a tree near a player. It leaves at dawn.
 - Where there are no trees, no birds appear.
 - Birds are saved with the world (`WORLD.md`).

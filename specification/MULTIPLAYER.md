@@ -75,6 +75,7 @@ origin: reference (playing alone, opening a world, servers); original (sign-in p
 - When the server refuses an action, the world and the inventory show the server's state again. Items are never doubled or lost by it.
 - When two players want the same item or place, one gets it, and both see the same result.
 - Players see each other's figure, movement, held item, and signs of being hurt and dying.
+- Players pass through each other.
 - Several players can use one chest or furnace at once, and each sees the others' changes.
 - The world works around every player as it does around one: land is made, creatures appear and furnaces burn within the simulation distance of each.
 - The view distance a player gets is the smaller of their own setting and the server's limit.
@@ -109,4 +110,4 @@ Not part of the MVP.
 
 ## Open questions
 
-- Do players push each other, or pass through?
+- None open.

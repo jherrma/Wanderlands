@@ -59,7 +59,7 @@ The game may share gameplay ideas with the reference game. Its code, art, sound,
 28. Non-test code MUST NOT crash or panic on bad input from a save file, the network, a mod or a config file. Errors are returned and handled, and input-derived sizes and indices are checked.
 29. Player-facing text, settings labels and key names SHOULD go through translation keys with English as the fallback. A missing translation shows English and MUST NOT fail a test.
 30. Every action a player can take SHOULD also be reachable as a command in the command registry, so UI, chat commands, tests and automation call the same code.
-62. Game logic (what blocks, items, creatures and the world do: their rules, numbers and behaviour) MUST be implemented in Lua scripts. It MAY be implemented in Rust only in an edge case where there is no practical way around it, and the pull request says why. Player movement and the game tick stay in Rust (`TOOLS.md`, Scripting).
+62. Game logic (what blocks, items, creatures and the world do: their rules, numbers and behaviour) MUST be implemented in Lua scripts. Always try Lua first. Fall back to Rust only where there is no practical way around it, and say why in the pull request. Player movement and the game tick stay in Rust (`TOOLS.md`, Scripting). Core engine mechanics are not game logic and are written in Rust: for example networking and multiplayer, rendering, saving, pathfinding and collision.
 
 ## Untrusted input and personal data
 

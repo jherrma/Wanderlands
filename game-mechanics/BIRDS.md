@@ -17,6 +17,7 @@ Size is the largest length or height of a sitting bird. Operator: every bird is 
 ## Appearing and leaving
 
 - At each dawn, in the trees 16 to 64 blocks from a player, day birds appear one after another until 8 are within 64 blocks of that player. Each of the four kinds is equally likely.
+- A new world starts with its day birds: they appear as at dawn.
 - At each dusk, with a chance of 1 in 4 for each player, one owl appears in a tree 16 to 64 blocks away, if none is within 64 blocks.
 - A bird appears on top of leaves with the air above free.
 - Day birds leave at dusk and owls at dawn: each flies off at a random moment within that time and vanishes once it is 32 blocks from every player.
