@@ -442,14 +442,6 @@ impl ColourScheme {
             ColourScheme::Dark => "Dark",
         }
     }
-
-    /// The scheme on the other side of the switch.
-    pub fn other(self) -> Self {
-        match self {
-            ColourScheme::Light => ColourScheme::Dark,
-            ColourScheme::Dark => ColourScheme::Light,
-        }
-    }
 }
 
 /// The colour scheme a settings file holds; a value that is no scheme starts
