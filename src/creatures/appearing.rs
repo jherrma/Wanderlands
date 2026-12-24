@@ -19,8 +19,9 @@ use bevy::prelude::*;
 use super::body::{CreatureBody, CreatureBox};
 use super::draws::{CreatureDraws, Draws};
 use super::ground::CreatureWorld;
-use super::kinds::{CreatureKind, KINDS, Nature, kind};
+use super::kinds::{CreatureKind, Nature, all, kind};
 use super::places::{in_the_sea, is_dark, on_full_ground, on_the_land};
+use super::spawning::{Spawning, spawning};
 use super::{Creature, creature};
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
@@ -31,26 +32,6 @@ use crate::tick::TICKS_PER_SECOND;
 use crate::world::block_world::CHUNK_WIDTH;
 use crate::worldgen::terrain::Terrain;
 use crate::worldgen::{Biome, Tuning, WorldSeed};
-
-/// One chunk in this many gets a group when it is first made.
-const CHUNKS_FOR_A_GROUP: u32 = 8;
-/// The least and the most creatures of a group on the land, and of fish.
-const GROUP: (u32, u32) = (2, 4);
-const FISH_GROUP: (u32, u32) = (2, 8);
-/// One in this many friendly creatures that appear in the wild is young.
-const YOUNG_ONE_IN: u32 = 16;
-/// The ticks after which a new group may appear near a player: 4 minutes.
-const NEW_GROUP_TICKS: u32 = 4 * 60 * TICKS_PER_SECOND as u32;
-/// With this many friendly creatures around a player no new group appears.
-const ENOUGH_FRIENDLY: usize = 16;
-/// Creatures appear farther than this from every player.
-const TOO_NEAR: f32 = 24.0;
-// The light of a torch in the player's hand counts as that of a placed one
-// (`specification/PLAYER.md`, Light in hand), but no light reaches as far as
-// creatures appear, so it is not asked for here.
-const _: () = assert!(TOO_NEAR > crate::light::BRIGHTEST as f32);
-/// Around a player means within this many blocks of them.
-pub(super) const AROUND: f32 = 128.0;
 
 /// How many newly made chunks one tick looks at, so that entering a world
 /// holds up no frame. No rule of the game: every chunk gets its turn.
@@ -64,28 +45,12 @@ const CHUNKS_TRIED: u32 = 64;
 /// that is due. No rule of the game either.
 const HOSTILE_COLUMNS_TRIED: u32 = 64;
 
-/// The most hostile creatures around a player on `difficulty`
-/// (`game-mechanics/CREATURES.md`, Hostile creatures: spawn limits).
-pub fn most_hostile(difficulty: Difficulty) -> usize {
-    match difficulty {
-        Difficulty::Peaceful => 0,
-        Difficulty::Easy => 8,
-        Difficulty::Medium => 16,
-        Difficulty::Hard => 32,
-    }
-}
-
 /// Whether a hostile creature falls due for a player in this tick on
 /// `difficulty`. The chance of a second is spread over its ticks, so that one
 /// comes at any moment.
-fn falls_due(difficulty: Difficulty, draws: &mut Draws) -> bool {
-    let one_in_each_second = match difficulty {
-        Difficulty::Peaceful => return false,
-        Difficulty::Easy => 12,
-        Difficulty::Medium => 10,
-        Difficulty::Hard => 8,
-    };
-    draws.one_in(one_in_each_second * TICKS_PER_SECOND as u32)
+fn falls_due(rules: &Spawning, difficulty: Difficulty, draws: &mut Draws) -> bool {
+    let one_in_each_second = difficulty.of(rules.hostile_one_in);
+    one_in_each_second > 0 && draws.one_in(one_in_each_second * TICKS_PER_SECOND as u32)
 }
 
 /// The difficulty of the world the player is in; that of a world made
@@ -161,7 +126,7 @@ type Newcomer = (&'static CreatureKind, bool, CreatureBody);
 /// `others`, and that `allowed` lets through.
 /// Fewer than drawn, or none, where the chunk has too few such places.
 pub fn group_in(
-    world: &impl CreatureWorld,
+    (world, rules): (&impl CreatureWorld, &Spawning),
     biome: impl Fn(IVec2) -> Biome,
     chunk: IVec2,
     draws: &mut Draws,
@@ -169,17 +134,18 @@ pub fn group_in(
     allowed: impl Fn(Vec3) -> bool,
 ) -> Vec<Newcomer> {
     let home = biome(column_in(chunk, draws));
-    let suited: Vec<&'static CreatureKind> = KINDS
+    let suited: Vec<&'static CreatureKind> = all()
         .iter()
+        .copied()
         .filter(|kind| kind.home.contains(&home))
         .collect();
     let Some(kind) = draws.pick(&suited) else {
         return Vec::new();
     };
-    let count = draws.between(if kind.swims { FISH_GROUP } else { GROUP });
+    let count = draws.between(kind.group);
     let mut group: Vec<Newcomer> = Vec::new();
     for _ in 0..count {
-        let young = kind.nature == Nature::Friendly && draws.one_in(YOUNG_ONE_IN);
+        let young = kind.nature == Nature::Friendly && draws.one_in(rules.young_one_in);
         let form = kind.form(young);
         for _ in 0..COLUMNS_TRIED {
             let column = column_in(chunk, draws);
@@ -214,16 +180,16 @@ fn spawn(commands: &mut Commands, (kind, young, body): Newcomer) {
     commands.spawn(creature(kind, young, body.feet, body.yaw));
 }
 
-/// Whether `place` is farther than [`TOO_NEAR`] from every player.
-fn far_from_all(place: Vec3, players: &[Vec3]) -> bool {
+/// Whether `place` is farther from every player than creatures appear.
+fn far_from_all(rules: &Spawning, place: Vec3, players: &[Vec3]) -> bool {
     players
         .iter()
-        .all(|player| player.distance_squared(place) > TOO_NEAR * TOO_NEAR)
+        .all(|player| player.distance_squared(place) > rules.too_near * rules.too_near)
 }
 
 /// Whether `place` is around the player at `player`.
-fn around(player: Vec3, place: Vec3) -> bool {
-    player.distance_squared(place) <= AROUND * AROUND
+fn around(rules: &Spawning, player: Vec3, place: Vec3) -> bool {
+    player.distance_squared(place) <= rules.around * rules.around
 }
 
 /// Friendly creatures and wolves appear: on each chunk made for the first
@@ -241,7 +207,9 @@ pub(super) fn groups_appear<W: CreatureWorld>(
     players: Query<&Body>,
     creatures: Query<(Entity, &Creature, &CreatureBody)>,
 ) {
-    let Some(mut draws) = draws else { return };
+    let (Some(mut draws), Some(rules)) = (draws, spawning()) else {
+        return;
+    };
     let land = world.land();
     if appearing.land.is_some_and(|known| known != land) {
         for (creature, ..) in &creatures {
@@ -266,15 +234,15 @@ pub(super) fn groups_appear<W: CreatureWorld>(
     for chunk in new {
         appearing.settled.insert(chunk);
         let mut draws = Draws::at(draws.seed, "creatures/new_land", chunk);
-        if draws.one_in(CHUNKS_FOR_A_GROUP) {
-            for newcomer in group_in(&*world, biome, chunk, &mut draws, &taken, |_| true) {
+        if draws.one_in(rules.chunks_for_a_group) {
+            for newcomer in group_in((&*world, rules), biome, chunk, &mut draws, &taken, |_| true) {
                 spawn(&mut commands, newcomer);
             }
         }
     }
 
     appearing.waited += 1;
-    if appearing.waited >= NEW_GROUP_TICKS {
+    if appearing.waited >= rules.new_group_every {
         appearing.waited = 0;
         appearing.tries = CHUNKS_TRIED;
     }
@@ -287,16 +255,16 @@ pub(super) fn groups_appear<W: CreatureWorld>(
     let few_near = |player: Vec3| {
         let friendly = creatures.iter().filter(|(_, creature, body)| {
             kind(creature.kind).is_some_and(|kind| kind.nature == Nature::Friendly)
-                && around(player, body.feet)
+                && around(rules, player, body.feet)
         });
-        friendly.count() < ENOUGH_FRIENDLY
+        friendly.count() < rules.enough_friendly as usize
     };
     let lonely: Vec<Vec3> = players.iter().copied().filter(|&at| few_near(at)).collect();
     let (Some(player), Some(chunk)) = (draws.pick(&lonely), draws.pick(&chunks)) else {
         return;
     };
-    let group = group_in(&*world, biome, chunk, draws, &taken, |place| {
-        far_from_all(place, &players) && around(player, place)
+    let group = group_in((&*world, rules), biome, chunk, draws, &taken, |place| {
+        far_from_all(rules, place, &players) && around(rules, player, place)
     });
     if !group.is_empty() {
         appearing.tries = 0;
@@ -324,9 +292,11 @@ pub(super) fn hostile_appear<W: CreatureWorld>(
     players: Query<(Entity, &Body)>,
     creatures: Query<(&Creature, &CreatureBody)>,
 ) {
-    let Some(mut draws) = draws else { return };
+    let (Some(mut draws), Some(rules)) = (draws, spawning()) else {
+        return;
+    };
     let difficulty = difficulty_of(open.as_deref());
-    let most = most_hostile(difficulty);
+    let most = difficulty.of(rules.most_hostile) as usize;
     if most == 0 {
         appearing.hostile_due.clear();
         return;
@@ -341,17 +311,22 @@ pub(super) fn hostile_appear<W: CreatureWorld>(
         .filter(|(creature, _)| super::is_hostile(creature))
         .map(|(_, body)| body.feet)
         .collect();
-    let kinds: Vec<&'static CreatureKind> = KINDS
+    let kinds: Vec<&'static CreatureKind> = all()
         .iter()
+        .copied()
         .filter(|kind| kind.nature == Nature::Hostile)
         .collect();
     let mut chunks = None;
     for (seeker, &player) in seekers.into_iter().zip(&players) {
         let full = |hostile: &[Vec3], player: Vec3| {
-            hostile.iter().filter(|&&at| around(player, at)).count() >= most
+            hostile
+                .iter()
+                .filter(|&&at| around(rules, player, at))
+                .count()
+                >= most
         };
         let draws = &mut draws.hostile;
-        let falls_due = falls_due(difficulty, draws);
+        let falls_due = falls_due(rules, difficulty, draws);
         if full(&hostile, player) {
             appearing.hostile_due.remove(&seeker);
             continue;
@@ -376,17 +351,23 @@ pub(super) fn hostile_appear<W: CreatureWorld>(
             continue;
         };
         let place = body.feet;
-        let allowed = around(player, place)
-            && far_from_all(place, &players)
+        let allowed = around(rules, player, place)
+            && far_from_all(rules, place, &players)
             && is_apart(
                 &body,
                 creatures.iter().map(|(_, other)| other.hit_box().around()),
             )
             && !players
                 .iter()
-                .any(|&other| around(other, place) && full(&hostile, other));
+                .any(|&other| around(rules, other, place) && full(&hostile, other));
         // The light last: it takes the longest to work out.
-        if allowed && is_dark(world.light_at(place.floor().as_ivec3()), open_sky) {
+        if allowed
+            && is_dark(
+                world.light_at(place.floor().as_ivec3()),
+                open_sky,
+                rules.dark_enough,
+            )
+        {
             appearing.hostile_due.remove(&seeker);
             hostile.push(place);
             spawn(&mut commands, (kind, false, body));
@@ -401,6 +382,7 @@ mod tests {
     use super::*;
     use crate::blocks::access::BlockAccess;
     use crate::creatures::kinds::{COW, GLOOMER};
+    use crate::creatures::spawning::of_the_base_game;
     use crate::creatures::tests::{Meadow, app_in, creatures, put};
     use crate::creatures::wandering::Home;
     use crate::light::place::PlaceLight;
@@ -411,7 +393,16 @@ mod tests {
         let world = Meadow::default();
         let mut draws = Draws::named(WorldSeed::chosen(3), "test");
         (0..150)
-            .map(|_| group_in(&world, |_| biome, IVec2::ZERO, &mut draws, &[], |_| true))
+            .map(|_| {
+                group_in(
+                    (&world, of_the_base_game()),
+                    |_| biome,
+                    IVec2::ZERO,
+                    &mut draws,
+                    &[],
+                    |_| true,
+                )
+            })
             .collect()
     }
 
@@ -524,7 +515,7 @@ mod tests {
             app.world_mut().despawn(creature);
         }
         let player = put_player(&mut app);
-        app.world_mut().resource_mut::<Appearing>().waited = NEW_GROUP_TICKS - 1;
+        app.world_mut().resource_mut::<Appearing>().waited = of_the_base_game().new_group_every - 1;
         (app, player)
     }
 
@@ -537,7 +528,8 @@ mod tests {
         let first = places(&mut app).len();
         assert!((1..=4).contains(&first), "{first} came");
         for _ in 0..8 {
-            app.world_mut().resource_mut::<Appearing>().waited = NEW_GROUP_TICKS - 1;
+            app.world_mut().resource_mut::<Appearing>().waited =
+                of_the_base_game().new_group_every - 1;
             wait(&mut app, CHUNKS_TRIED);
         }
         // Where each came, as they wander afterwards.
@@ -621,7 +613,9 @@ mod tests {
             let mut draws = Draws::named(WorldSeed::chosen(5), "test/chance");
             let seconds = 20_000;
             let ticks = 0..seconds * TICKS_PER_SECOND as u32;
-            let due = ticks.filter(|_| falls_due(difficulty, &mut draws)).count();
+            let due = ticks
+                .filter(|_| falls_due(of_the_base_game(), difficulty, &mut draws))
+                .count();
             let found = f64::from(seconds) / due as f64;
             assert!(
                 (found - one_in).abs() < 0.6,
@@ -690,7 +684,16 @@ mod tests {
         let mut draws = Draws::named(WorldSeed::chosen(3), "test");
         let biome = |column| biome_at(world.land(), column);
         let group = (0..20)
-            .map(|_| group_in(&world, biome, chunks[0], &mut draws, &[], |_| true))
+            .map(|_| {
+                group_in(
+                    (&world, of_the_base_game()),
+                    biome,
+                    chunks[0],
+                    &mut draws,
+                    &[],
+                    |_| true,
+                )
+            })
             .find(|group| !group.is_empty())
             .unwrap_or_default();
         assert!(!group.is_empty(), "the start lies in the plains");
@@ -702,8 +705,15 @@ mod tests {
                 "on {ground:?}"
             );
             let light = world.light_at(at);
-            assert!(is_dark(light, open_sky_level(18_000)), "by night");
-            assert!(!is_dark(light, open_sky_level(6_000)), "at noon");
+            let dark_enough = of_the_base_game().dark_enough;
+            assert!(
+                is_dark(light, open_sky_level(18_000), dark_enough),
+                "by night"
+            );
+            assert!(
+                !is_dark(light, open_sky_level(6_000), dark_enough),
+                "at noon"
+            );
         }
     }
 }

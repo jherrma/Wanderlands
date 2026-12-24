@@ -6,30 +6,19 @@
 
 use bevy::prelude::*;
 
-use super::appearing::{AROUND, difficulty_of};
+use super::appearing::difficulty_of;
 use super::body::{CreatureBody, squares_in};
 use super::draws::CreatureDraws;
 use super::ground::CreatureWorld;
 use super::health::Dying;
-use super::places::{DARK_ENOUGH, is_in_the_open};
+use super::places::is_in_the_open;
+use super::spawning::spawning;
 use super::{Asleep, Creature, is_hostile};
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
 use crate::light::open_sky_level;
 use crate::player::movement::Body;
 use crate::save::OpenWorld;
-use crate::tick::TICKS_PER_SECOND;
-
-/// A creature with a player within this many blocks is not left alone.
-const NEAR: f32 = 32.0;
-/// The ticks after which a creature left alone may vanish: 30 seconds.
-const ALONE_TICKS: u32 = 30 * TICKS_PER_SECOND as u32;
-/// It then vanishes with a chance of one in this many at every tick.
-const VANISHES_ONE_IN: u32 = 800;
-/// The longest a creature in daylight waits before it fades: 16 seconds.
-const LONGEST_WAIT: u32 = 16 * TICKS_PER_SECOND as u32;
-/// How long the fade takes: 2 seconds.
-const FADE_TICKS: u32 = 2 * TICKS_PER_SECOND as u32;
 
 /// How long a hostile creature has had no player near, in ticks.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -42,6 +31,8 @@ pub struct Fading {
     wait: u32,
     /// The ticks it has faded.
     faded: u32,
+    /// How long the fade takes, in ticks.
+    fades_for: u32,
 }
 
 impl Fading {
@@ -50,13 +41,14 @@ impl Fading {
     pub(crate) fn half_gone() -> Self {
         Self {
             wait: 0,
-            faded: FADE_TICKS / 2,
+            faded: 20,
+            fades_for: 40,
         }
     }
 
     /// How much of it still shows: 1 before it fades, 0 when it is gone.
     pub fn shows(&self) -> f32 {
-        1.0 - self.faded.min(FADE_TICKS) as f32 / FADE_TICKS as f32
+        1.0 - self.faded.min(self.fades_for) as f32 / self.fades_for as f32
     }
 }
 
@@ -96,7 +88,9 @@ pub(super) fn vanish<W: CreatureWorld>(
     players: Query<&Body>,
     mut creatures: Query<Vanishing, Without<Dying>>,
 ) {
-    let Some(mut draws) = draws else { return };
+    let (Some(mut draws), Some(rules)) = (draws, spawning()) else {
+        return;
+    };
     let draws = &mut draws.vanishing;
     let players: Vec<Vec3> = players.iter().map(|body| body.feet).collect();
     if players.is_empty() {
@@ -104,7 +98,7 @@ pub(super) fn vanish<W: CreatureWorld>(
     }
     // It is day while the open is too bright for hostile creatures to
     // appear.
-    let day = open_sky_level(time.map_or(0, |time| time.time_of_day())) > DARK_ENOUGH;
+    let day = open_sky_level(time.map_or(0, |time| time.time_of_day())) > rules.dark_enough;
     for (entity, creature, body, alone, fading, asleep) in &mut creatures {
         if !is_hostile(creature) {
             continue;
@@ -115,19 +109,19 @@ pub(super) fn vanish<W: CreatureWorld>(
             .fold(f32::INFINITY, f32::min);
         let left = match alone {
             Some(mut alone) => {
-                alone.0 = if nearest <= NEAR * NEAR {
+                alone.0 = if nearest <= rules.alone_beyond * rules.alone_beyond {
                     0
                 } else {
                     alone.0.saturating_add(1)
                 };
-                alone.0 > ALONE_TICKS && draws.one_in(VANISHES_ONE_IN)
+                alone.0 > rules.alone_for && draws.one_in(rules.vanishes_one_in)
             }
             None => {
                 commands.entity(entity).insert(LeftAlone::default());
                 false
             }
         };
-        if left || nearest > AROUND * AROUND {
+        if left || nearest > rules.around * rules.around {
             commands.entity(entity).despawn();
             continue;
         }
@@ -140,8 +134,9 @@ pub(super) fn vanish<W: CreatureWorld>(
         match fading {
             None if fades => {
                 commands.entity(entity).insert(Fading {
-                    wait: draws.between((0, LONGEST_WAIT)),
+                    wait: draws.between((0, rules.waits_in_daylight)),
                     faded: 0,
+                    fades_for: rules.fades_for,
                 });
             }
             Some(_) if !fades => {
@@ -150,7 +145,7 @@ pub(super) fn vanish<W: CreatureWorld>(
             Some(mut fading) if fading.wait > 0 => fading.wait -= 1,
             Some(mut fading) => {
                 fading.faded += 1;
-                if fading.faded >= FADE_TICKS {
+                if fading.faded >= fading.fades_for {
                     commands.entity(entity).despawn();
                 }
             }

@@ -183,14 +183,14 @@ pub(super) fn strike<W: CreatureWorld>(
             bites.write(Bite {
                 creature,
                 by: entity,
-                amount: strike.damage(difficulty),
+                amount: strike.damages.on(difficulty),
                 from: body.feet,
                 yaw: body.yaw,
             });
         } else if let Some((_, mut player, mut health)) = in_reach {
             let damage = Damage {
                 source: Source::Hit,
-                amount: strike.damage(difficulty),
+                amount: strike.damages.on(difficulty),
             };
             if health.take(Target::Player(mode), damage) {
                 let size = (WIDTH, player.height());

@@ -17,4 +17,15 @@ impl Difficulty {
         Difficulty::Medium,
         Difficulty::Hard,
     ];
+
+    /// The one of `values`, one for each level from easiest to hardest, for this level.
+    pub fn of<T>(self, values: [T; 4]) -> T {
+        let [peaceful, easy, medium, hard] = values;
+        match self {
+            Difficulty::Peaceful => peaceful,
+            Difficulty::Easy => easy,
+            Difficulty::Medium => medium,
+            Difficulty::Hard => hard,
+        }
+    }
 }

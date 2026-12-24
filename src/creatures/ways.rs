@@ -477,7 +477,7 @@ mod tests {
     use crate::creatures::draws::Draws;
     use crate::creatures::health::Vitals;
     use crate::creatures::hunting::HurtByPlayer;
-    use crate::creatures::kinds::{COW, CreatureKind, FISH, GLOOMER, KINDS, MURKLING};
+    use crate::creatures::kinds::{COW, CreatureKind, FISH, GLOOMER, MURKLING, all};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
     use crate::player::ground::Ground;
@@ -723,7 +723,7 @@ mod tests {
     fn only_creatures_lower_than_a_block_take_a_gap_one_block_high() {
         // The sizes are those of game-mechanics/CREATURES.md, Creatures:
         // sizes.
-        for kind in KINDS
+        for kind in all()
             .iter()
             .filter(|kind| !kind.swims && kind.flies.is_none())
         {
@@ -1098,8 +1098,9 @@ mod tests {
                     meadow(&mut app).put(IVec3::new(at.x, 65, at.y), FENCE.id);
                 }
             }
-            let walkers: Vec<&CreatureKind> = KINDS
+            let walkers: Vec<&CreatureKind> = all()
                 .iter()
+                .copied()
                 .filter(|kind| !kind.swims && kind.flies.is_none())
                 .collect();
             let kind = draws.pick(&walkers).unwrap_or(&COW);

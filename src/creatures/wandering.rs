@@ -171,7 +171,7 @@ pub(super) mod tests {
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::creatures::appearing::Appearing;
     use crate::creatures::body::Steering;
-    use crate::creatures::kinds::{COW, CreatureKind, FISH, GLOOMER, KINDS, Nature, WOLF};
+    use crate::creatures::kinds::{COW, CreatureKind, FISH, GLOOMER, Nature, WOLF, all};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::creatures::wolves::tame;
     use crate::difficulty::Difficulty;
@@ -252,7 +252,7 @@ pub(super) mod tests {
             ("murkling", 1.5),
             ("cackler", 1.5),
         ];
-        let hostile = KINDS.iter().filter(|kind| kind.nature == Nature::Hostile);
+        let hostile = all().iter().filter(|kind| kind.nature == Nature::Hostile);
         for (seed, kind) in hostile.enumerate() {
             let speed = speeds.iter().find(|(name, _)| kind.id.ends_with(name));
             let speed = speed.map_or(0.0, |(_, speed)| speed / TICKS_PER_SECOND as f32);

@@ -10,72 +10,21 @@
 
 use bevy::prelude::*;
 
+use super::Creature;
 use super::body::CreatureBody;
 use super::draws::{CreatureDraws, Draws};
 use super::ground::CreatureWorld;
 use super::health::Dying;
-use super::{Creature, kinds};
-use crate::crafting::recipes::{BONE_ID, WOOL_ID};
-use crate::food::{FISH_ID, RAW_BEEF_ID, RAW_CHICKEN_ID, RAW_MUTTON_ID, RAW_PORK_ID};
-use crate::items::materials::STRING_ID;
+use super::kinds::kind;
 use crate::items::stack::ItemStack;
-
-/// One line of what a kind drops, rolled on its own.
-struct Drop {
-    item: &'static str,
-    /// How likely it is, in percent.
-    chance: u32,
-    /// The least and the most of it, each count between them equally likely.
-    count: (u32, u32),
-}
-
-const fn some(item: &'static str, chance: u32, count: (u32, u32)) -> Drop {
-    Drop {
-        item,
-        chance,
-        count,
-    }
-}
-
-const fn always(item: &'static str, count: (u32, u32)) -> Drop {
-    some(item, 100, count)
-}
-
-/// What a grown creature of the kind with this full id drops.
-fn drops_of(kind: &str) -> &'static [Drop] {
-    const COW: &[Drop] = &[always(RAW_BEEF_ID, (1, 2))];
-    const PIG: &[Drop] = &[always(RAW_PORK_ID, (1, 2))];
-    const CHICKEN: &[Drop] = &[always(RAW_CHICKEN_ID, (1, 1))];
-    const SHEEP: &[Drop] = &[always(RAW_MUTTON_ID, (1, 2)), always(WOOL_ID, (1, 1))];
-    const FISH: &[Drop] = &[always(FISH_ID, (1, 1))];
-    const WOLF: &[Drop] = &[always(BONE_ID, (1, 2))];
-    const GLOOMER: &[Drop] = &[some(BONE_ID, 50, (1, 2))];
-    const MURKLING: &[Drop] = &[some(BONE_ID, 25, (1, 1))];
-    const ARCHER: &[Drop] = &[some(BONE_ID, 25, (1, 1)), some(STRING_ID, 50, (1, 2))];
-    const CACKLER: &[Drop] = &[some(BONE_ID, 50, (1, 2))];
-    [
-        (kinds::COW.id, COW),
-        (kinds::PIG.id, PIG),
-        (kinds::CHICKEN.id, CHICKEN),
-        (kinds::SHEEP.id, SHEEP),
-        (kinds::FISH.id, FISH),
-        (kinds::WOLF.id, WOLF),
-        (kinds::GLOOMER.id, GLOOMER),
-        (kinds::MURKLING.id, MURKLING),
-        (kinds::ARCHER.id, ARCHER),
-        (kinds::CACKLER.id, CACKLER),
-    ]
-    .into_iter()
-    .find_map(|(id, drops)| (id == kind).then_some(drops))
-    .unwrap_or_default()
-}
 
 /// What `creature` leaves this time.
 fn rolled(creature: &Creature, draws: &mut Draws) -> Vec<ItemStack> {
     if creature.young {
         return Vec::new();
     }
-    drops_of(creature.kind)
+    let drops = kind(creature.kind).map_or(&[][..], |kind| kind.drops);
+    drops
         .iter()
         .filter_map(|drop| {
             if draws.below(100) >= drop.chance {
@@ -108,8 +57,10 @@ pub(super) fn leave_drops<W: CreatureWorld>(
 mod tests {
     use super::*;
     use crate::combat::damage::Health;
-    use crate::creatures::creature;
+    use crate::creatures::kinds::CreatureKind;
     use crate::creatures::tests::{Meadow, app_in_the_meadow, creatures};
+    use crate::creatures::{creature, kinds};
+    use crate::food::RAW_BEEF_ID;
     use crate::inventory::drops::ItemWorld;
     use crate::worldgen::WorldSeed;
 
@@ -142,29 +93,29 @@ mod tests {
         // game-mechanics/CREATURES.md, Drops and produce, Hostile creatures:
         // drops: item, least, most, percent.
         let bone = "wanderlands:item:bone";
-        let table: [(_, &[Line]); 10] = [
-            (kinds::COW, &[("wanderlands:item:raw_beef", 1, 2, 100)]),
-            (kinds::PIG, &[("wanderlands:item:raw_pork", 1, 2, 100)]),
+        let table: [(&CreatureKind, &[Line]); 10] = [
+            (&kinds::COW, &[("wanderlands:item:raw_beef", 1, 2, 100)]),
+            (&kinds::PIG, &[("wanderlands:item:raw_pork", 1, 2, 100)]),
             (
-                kinds::CHICKEN,
+                &kinds::CHICKEN,
                 &[("wanderlands:item:raw_chicken", 1, 1, 100)],
             ),
             (
-                kinds::SHEEP,
+                &kinds::SHEEP,
                 &[
                     ("wanderlands:item:raw_mutton", 1, 2, 100),
                     ("wanderlands:item:wool", 1, 1, 100),
                 ],
             ),
-            (kinds::FISH, &[("wanderlands:item:fish", 1, 1, 100)]),
-            (kinds::WOLF, &[(bone, 1, 2, 100)]),
-            (kinds::GLOOMER, &[(bone, 1, 2, 50)]),
-            (kinds::MURKLING, &[(bone, 1, 1, 25)]),
+            (&kinds::FISH, &[("wanderlands:item:fish", 1, 1, 100)]),
+            (&kinds::WOLF, &[(bone, 1, 2, 100)]),
+            (&kinds::GLOOMER, &[(bone, 1, 2, 50)]),
+            (&kinds::MURKLING, &[(bone, 1, 1, 25)]),
             (
-                kinds::ARCHER,
+                &kinds::ARCHER,
                 &[(bone, 1, 1, 25), ("wanderlands:item:string", 1, 2, 50)],
             ),
-            (kinds::CACKLER, &[(bone, 1, 2, 50)]),
+            (&kinds::CACKLER, &[(bone, 1, 2, 50)]),
         ];
         for (kind, expected) in table {
             let seen = seen(kind.id);

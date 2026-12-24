@@ -11,6 +11,7 @@
 //! within a budget of its own ([`Script::call`]).
 
 pub mod content;
+pub mod creature_defs;
 pub mod creatures;
 pub mod defs;
 pub mod mods;

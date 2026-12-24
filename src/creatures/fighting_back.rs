@@ -20,7 +20,7 @@ use super::fleeing::HurtBy;
 use super::ground::CreatureWorld;
 use super::health::Living;
 use super::hunting::{Hunt, HurtByPlayer, near_enough, towards};
-use super::kinds::{ARCHER, kind};
+use super::kinds::kind;
 use super::shooting::{Mark, aim};
 use super::steps::Squares;
 use super::ways::Goal;
@@ -51,8 +51,7 @@ pub(super) fn fight_back<W: CreatureWorld>(
         let Some(kind) = kind(creature.kind) else {
             continue;
         };
-        let shoots = kind.id == ARCHER.id;
-        let Some(hunter) = kind.hunts.filter(|_| shoots || kind.strikes.is_some()) else {
+        let Some(hunter) = kind.hunts.filter(|_| kind.fights()) else {
             continue;
         };
         let attacked = attacks.iter().rev().find(|it| it.creature == entity);
@@ -75,9 +74,11 @@ pub(super) fn fight_back<W: CreatureWorld>(
             continue;
         };
         let room = Room::of_creature(other);
-        let aim = shoots
-            .then(|| aim(body, Mark::Creature(other), |pos| world.collision(pos)))
-            .flatten();
+        let aim = kind.shoots.as_ref().and_then(|shooter| {
+            aim((body, shooter), Mark::Creature(other), |pos| {
+                world.collision(pos)
+            })
+        });
         // One in the air is followed on the ground below.
         let place = squares.ground_under(room.feet, room.width);
         let goal = Goal {
@@ -105,7 +106,7 @@ mod tests {
     use crate::combat::damage::Health;
     use crate::creatures::arrows::Arrow;
     use crate::creatures::health::Vitals;
-    use crate::creatures::kinds::{CACKLER, COW, CreatureKind, GLOOMER, MURKLING, WOLF};
+    use crate::creatures::kinds::{ARCHER, CACKLER, COW, CreatureKind, GLOOMER, MURKLING, WOLF};
     use crate::creatures::shooting::Shooting;
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::creatures::wolves::{AttacksPlayer, Tamed, tame};

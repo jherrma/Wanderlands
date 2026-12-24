@@ -19,20 +19,9 @@ use crate::creatures::draws::CreatureDraws;
 use crate::creatures::ground::CreatureWorld;
 use crate::creatures::health::Living;
 use crate::creatures::hunting::Hunt;
-use crate::creatures::kinds::{ARCHER, CACKLER, KINDS, MURKLING, kind};
-use crate::creatures::{Asleep, Creature, move_bodies};
-use crate::tick::TICKS_PER_SECOND;
-
-/// How often a creature makes its sound now and then, on average, in seconds
-/// (`game-mechanics/SOUND.md`, Reach and timing); a sitting day bird calls as
-/// often, with a chance of 1 in 8 in each second (`game-mechanics/BIRDS.md`,
-/// Calls).
-const CALL_EVERY: f64 = 8.0;
-/// The same of a sitting owl: a chance of 1 in 16 in each second.
-const OWL_CALLS_EVERY: f64 = 16.0;
-/// How often a murkling that hunts chitters, on average, in seconds
-/// (`game-mechanics/SOUND.md`, Reach and timing).
-const CHITTER_EVERY: f64 = 1.5;
+use crate::creatures::kinds::{all, kind};
+use crate::creatures::{self, Asleep, Creature, move_bodies};
+use crate::ids::{BASE_NAMESPACE, parse_id};
 
 /// What a creature does that makes a sound of its kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -80,9 +69,10 @@ impl CreatureEvent {
     /// `game-mechanics/BIRDS.md`, Calls).
     pub fn loudness(self, kind: &str) -> f32 {
         match self {
-            CreatureEvent::Call if is_owl(kind) => -10.0,
-            CreatureEvent::Call if is_bird(kind) => -12.0,
-            CreatureEvent::Call | CreatureEvent::Chitter => -8.0,
+            CreatureEvent::Call => creatures::kinds::kind(kind)
+                .and_then(|kind| kind.calls)
+                .map_or(0.0, |calls| calls.loudness),
+            CreatureEvent::Chitter => -8.0,
             CreatureEvent::Strike | CreatureEvent::Shoot => -6.0,
             CreatureEvent::Hurt | CreatureEvent::Death | CreatureEvent::Laugh => -4.0,
         }
@@ -100,20 +90,15 @@ impl CreatureEvent {
             CreatureEvent::Shoot => "shoot",
             CreatureEvent::Chitter => "chitter",
         };
-        let kind = kind.rsplit(':').next().unwrap_or(kind);
-        format!("wanderlands:sound/creature/{kind}_{event}_{variant}")
+        let (namespace, kind) =
+            parse_id(kind).map_or((BASE_NAMESPACE, kind), |id| (id.namespace, id.descriptor));
+        format!("{namespace}:sound/creature/{kind}_{event}_{variant}")
     }
 }
 
 /// Whether the kind with the full id `id` is a bird of the trees.
 fn is_bird(id: &str) -> bool {
     kind(id).is_some_and(|kind| kind.flies.is_some())
-}
-
-/// Whether the kind with the full id `id` is a bird of the night.
-fn is_owl(id: &str) -> bool {
-    let flier = kind(id).and_then(|kind| kind.flies);
-    flier.is_some_and(|flier| flier.by_night)
 }
 
 /// A creature's sound to play where the creature is.
@@ -129,13 +114,14 @@ pub struct CreatureSound {
 impl CreatureSound {
     /// Every sound of every kind.
     pub fn all() -> impl Iterator<Item = (&'static str, CreatureEvent)> {
-        KINDS.iter().flat_map(|kind| {
+        all().iter().flat_map(|kind| {
             let makes = |event: &CreatureEvent| match event {
                 CreatureEvent::Strike => kind.strikes.is_some(),
-                CreatureEvent::Laugh => kind.id == CACKLER.id,
-                CreatureEvent::Shoot => kind.id == ARCHER.id,
-                CreatureEvent::Chitter => kind.id == MURKLING.id,
-                _ => true,
+                CreatureEvent::Laugh => kind.blasts.is_some(),
+                CreatureEvent::Shoot => kind.shoots.is_some(),
+                CreatureEvent::Chitter => kind.chitters.is_some(),
+                CreatureEvent::Call => kind.calls.is_some(),
+                CreatureEvent::Hurt | CreatureEvent::Death => true,
             };
             let events = CreatureEvent::ALL.into_iter().filter(makes);
             events.map(|event| (kind.id, event)).collect::<Vec<_>>()
@@ -168,8 +154,8 @@ impl<W: CreatureWorld> Plugin for CreatureSoundsPlugin<W> {
     }
 }
 
-/// Every creature that is awake and not dying makes its sound at random, on average once
-/// every [`CALL_EVERY`] seconds; a bird only as it sits, and an owl more seldom.
+/// Every creature that is awake and not dying makes its sound at random, as often as its kind
+/// says; a bird only as it sits.
 fn calls(
     draws: Option<ResMut<CreatureDraws>>,
     creatures: Query<(&Creature, &CreatureBody, Option<&Bird>), Living>,
@@ -182,15 +168,11 @@ fn calls(
             Some(bird) => !bird.sits(),
             None => is_bird(creature.kind),
         };
-        if silent {
+        let calls = kind(creature.kind).and_then(|kind| kind.calls);
+        let Some(calls) = calls.filter(|_| !silent) else {
             continue;
-        }
-        let every = if is_owl(creature.kind) {
-            OWL_CALLS_EVERY
-        } else {
-            CALL_EVERY
         };
-        if draws.calls.one_in((every * TICKS_PER_SECOND) as u32) {
+        if draws.calls.one_in(calls.every) {
             sounds.write(CreatureSound {
                 kind: creature.kind,
                 event: CreatureEvent::Call,
@@ -200,8 +182,7 @@ fn calls(
     }
 }
 
-/// Every murkling that hunts chitters at random besides, on average once every
-/// [`CHITTER_EVERY`] seconds.
+/// Every creature that hunts and whose kind chitters does so at random besides.
 fn chitters(
     draws: Option<ResMut<CreatureDraws>>,
     hunters: Query<(&Creature, &CreatureBody), (Living, With<Hunt>)>,
@@ -209,11 +190,8 @@ fn chitters(
 ) {
     let Some(mut draws) = draws else { return };
     for (creature, body) in &hunters {
-        if creature.kind == MURKLING.id
-            && draws
-                .calls
-                .one_in((CHITTER_EVERY * TICKS_PER_SECOND) as u32)
-        {
+        let chitters = kind(creature.kind).and_then(|kind| kind.chitters);
+        if chitters.is_some_and(|every| draws.calls.one_in(every)) {
             sounds.write(CreatureSound {
                 kind: creature.kind,
                 event: CreatureEvent::Chitter,
@@ -265,7 +243,7 @@ mod tests {
     use crate::assets::lookup::AssetLookup;
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::creatures::body::Steering;
-    use crate::creatures::kinds::{COW, FISH, GLOOMER, OWL};
+    use crate::creatures::kinds::{COW, FISH, GLOOMER, MURKLING, OWL};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
@@ -314,7 +292,7 @@ mod tests {
     fn the_calls_of_the_birds_are_as_loud_as_their_spec_says() {
         // game-mechanics/BIRDS.md, Calls.
         let call = |kind: &str| CreatureEvent::Call.loudness(kind);
-        for kind in KINDS.iter().filter(|kind| kind.flies.is_some()) {
+        for kind in all().iter().filter(|kind| kind.flies.is_some()) {
             let loudness = if kind.id == OWL.id { -10.0 } else { -12.0 };
             assert_eq!(call(kind.id), loudness, "{}", kind.id);
         }

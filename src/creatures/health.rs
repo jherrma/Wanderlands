@@ -242,7 +242,7 @@ mod tests {
     use crate::blocks::breaking::WATER_ID;
     use crate::creatures::body::Steering;
     use crate::creatures::creature;
-    use crate::creatures::kinds::{COW, FISH, GLOOMER, KINDS, WOLF};
+    use crate::creatures::kinds::{COW, FISH, GLOOMER, WOLF, all};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, creatures, put};
 
     const ON_THE_GRASS: Vec3 = Vec3::new(0.5, 65.0, 0.5);
@@ -300,7 +300,7 @@ mod tests {
             ("blackbird", 2.0),
             ("owl", 4.0),
         ];
-        assert_eq!(table.len(), KINDS.len());
+        assert_eq!(table.len(), all().len());
         for (name, points) in table {
             let kind = kind(&format!("wanderlands:creature:{name}"));
             let health = kind.map(|kind| creature(kind, false, ON_THE_GRASS, 0.0).4.points);

@@ -20,7 +20,7 @@ use super::body::{CreatureBody, CreatureBox, Steering};
 use super::ground::CreatureWorld;
 use super::health::Living;
 use super::hunting::Hunt;
-use super::kinds::MURKLING;
+use super::kinds::kind;
 use super::sight::is_room_behind_a_block;
 use super::steps::Squares;
 use super::strikes::{REACH, Striking};
@@ -88,7 +88,8 @@ pub(super) fn leap<W: CreatureWorld>(
     }
     let mut jumps = Vec::new();
     for (entity, creature, body, _, hunt, fight, striking, leaping, leapt) in &creatures {
-        if creature.kind != MURKLING.id || !body.on_ground || striking || leaping {
+        let leaps = kind(creature.kind).is_some_and(|kind| kind.leaps);
+        if !leaps || !body.on_ground || striking || leaping {
             continue;
         }
         let target = match fight.map(Fight::foe) {
@@ -209,7 +210,7 @@ mod tests {
     use crate::blocks::breaking::WATER_ID;
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::creatures::health::Vitals;
-    use crate::creatures::kinds::{CreatureKind, GLOOMER, WOLF};
+    use crate::creatures::kinds::{CreatureKind, GLOOMER, MURKLING, WOLF};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::creatures::wolves::{AttacksPlayer, tame};
     use crate::difficulty::Difficulty;

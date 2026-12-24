@@ -115,7 +115,7 @@ pub struct BlockData {
     pub flammable: bool,
 }
 
-fn optional_table(table: &Table, key: &str, what: &str) -> mlua::Result<Option<Table>> {
+pub(super) fn optional_table(table: &Table, key: &str, what: &str) -> mlua::Result<Option<Table>> {
     match table.get::<Value>(key)? {
         Value::Nil => Ok(None),
         Value::Table(table) => Ok(Some(table)),
@@ -124,7 +124,7 @@ fn optional_table(table: &Table, key: &str, what: &str) -> mlua::Result<Option<T
 }
 
 /// The whole number `key` of `table` from 1 to `most`, if it is there.
-fn optional_count(table: &Table, key: &str, most: u32) -> mlua::Result<Option<u32>> {
+pub(super) fn optional_count(table: &Table, key: &str, most: u32) -> mlua::Result<Option<u32>> {
     // 0 stands for a number that is left out, so one that is there may not be 0.
     let least = u32::from(table.contains_key(key)?);
     Ok(Some(whole_number(table, key, key, 0, (least, most))?).filter(|&count| count > 0))

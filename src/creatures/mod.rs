@@ -49,6 +49,7 @@ pub mod saved;
 mod search;
 pub mod shooting;
 mod sight;
+pub mod spawning;
 mod steps;
 pub mod strikes;
 pub mod summon;

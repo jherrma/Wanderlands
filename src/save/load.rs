@@ -813,7 +813,7 @@ mod tests {
         // specification/MOBS.md, Rules: the kind, the place, the way it faces,
         // the health, whether it is young and how long it still burns; a dying
         // creature is not saved.
-        use crate::creatures::kinds::{COW, KINDS};
+        use crate::creatures::kinds::{COW, all};
         use crate::creatures::{Creature, CreatureLifePlugin, CreaturesPlugin, creature};
         use bevy::time::TimeUpdateStrategy;
 
@@ -823,7 +823,7 @@ mod tests {
             .add_plugins((CreaturesPlugin, CreatureLifePlugin::<MadeWorld>::default()));
         enter_new_world(&mut app, IVec2::ZERO);
         let mut put = 0;
-        for (i, kind) in KINDS.iter().enumerate() {
+        for (i, kind) in all().iter().enumerate() {
             for young in [false, true] {
                 if young && kind.young.is_none() {
                     continue;
@@ -1313,9 +1313,8 @@ mod tests {
         for pos in places() {
             set_block(&mut app, pos, STONE);
         }
-        app.world_mut().write_message(Blast {
-            at: Vec3::new(0.5, 150.5, 8.5),
-        });
+        app.world_mut()
+            .write_message(Blast::of_a_cackler(Vec3::new(0.5, 150.5, 8.5)));
         app.update();
         let stone = |app: &App| -> Vec<bool> {
             let here = places().map(|pos| block(app, pos).is_some());
