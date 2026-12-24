@@ -12,9 +12,8 @@
 //! no turn wait for the next one, the longest waiting first.
 //!
 //! A murkling that hunts also climbs walls on its way (`specification/MOBS.md`,
-//! Climbing): straight up and over the top, and down on the other side where
-//! the drop is too high to walk off. The specs do not say how it gets down
-//! (issue #1178).
+//! Climbing): straight up and over the top. Where its way leads down, it jumps
+//! from any height, and the fall may hurt or kill it.
 //!
 //! Not here yet: a creature that is in the water by accident does not make for
 //! the shore (issue #239).
@@ -27,6 +26,7 @@ use super::ground::CreatureWorld;
 use super::health::Living;
 use super::hunting::Hunt;
 use super::kinds::kind;
+use super::leaping::Leaping;
 use super::search::{Found, search};
 use super::steps::{Mover, Squares, column_of, is_climb, is_same};
 use crate::tick::TICKS_PER_SECOND;
@@ -241,9 +241,7 @@ impl Way {
             to = after;
             apart = (to - body.feet).xz();
         }
-        // Down at the foot of a wall it walks again.
-        let is_down = |from: Vec3| to.y < from.y && body.feet.y - to.y < AT;
-        let climb = before.filter(|&from| is_climb(from, to) && !is_down(from));
+        let climb = before.filter(|&from| is_climb(from, to));
         let steering = match (climb, climbs) {
             (Some(from), Some(climbs)) => {
                 let wall = Wall { from, to };
@@ -296,7 +294,7 @@ fn walk_to(apart: Vec2, speed: f32) -> Steering {
     Steering::walk(apart, speed.min(apart.length() * TICKS_PER_SECOND as f32))
 }
 
-/// The climb from one place of a way to the next.
+/// The climb from one place of a way up to the next.
 struct Wall {
     from: Vec3,
     to: Vec3,
@@ -304,9 +302,8 @@ struct Wall {
 
 impl Wall {
     /// One tick of climbing it with `body`, which walks and climbs at these
-    /// speeds in blocks per second. Up it goes beside the wall and then across
-    /// onto its top; down it goes across, over the edge, and then beside the wall
-    /// to its foot. `None` where nothing holds it any more.
+    /// speeds in blocks per second: up beside the wall and then across onto its
+    /// top. `None` where nothing holds it any more.
     fn climb<W: CreatureWorld>(
         &self,
         (speed, climbs): (f32, f32),
@@ -315,35 +312,29 @@ impl Wall {
     ) -> Option<Steering> {
         let &Self { from, to } = self;
         let (feet, form) = (body.feet, body.form);
-        let up = to.y > from.y;
-        let (foot, top) = if up { (from, to) } else { (to, from) };
-        let into = column_of(top) - column_of(foot);
+        let into = column_of(to) - column_of(from);
         let wall = into.as_vec2();
         // Beside the wall the body touches it.
-        let beside = foot.xz() + wall * (1.0 - form.width) / 2.0;
+        let beside = from.xz() + wall * (1.0 - form.width) / 2.0;
         let off = feet.xz() - beside;
         let aside = off.perp_dot(wall).abs();
-        let rises = feet.y < top.y - AT;
+        let rises = feet.y < to.y - AT;
         let over = off.dot(wall);
         let holds = aside <= LOSES_HOLD && over >= -LOSES_HOLD && (!rises || over <= LOSES_HOLD);
         // What is left of the wall from here up still leads to its top.
         let leads_up = || {
-            let here = foot.with_y(feet.y);
+            let here = from.with_y(feet.y);
             let end = squares.climb_up(form, here, into);
-            end.is_some_and(|end| is_same(end, top))
+            end.is_some_and(|end| is_same(end, to))
         };
         if !holds || (rises && !leads_up()) {
             return None;
         }
-        let in_a_tick = climbs / TICKS_PER_SECOND as f32;
-        let (across, rise) = if up && rises {
-            (-off, in_a_tick.min(top.y - feet.y))
-        } else if up {
-            (to.xz() - feet.xz(), 0.0)
-        } else if rises || off.length() <= AT {
-            (-off, -in_a_tick.min(feet.y - foot.y))
+        let (across, rise) = if rises {
+            let in_a_tick = climbs / TICKS_PER_SECOND as f32;
+            (-off, in_a_tick.min(to.y - feet.y))
         } else {
-            (-off, 0.0)
+            (to.xz() - feet.xz(), 0.0)
         };
         Some(Steering {
             climb: Some(Climb { rise, wall }),
@@ -362,6 +353,10 @@ type Walking = (
     &'static mut Steering,
     Has<Hunt>,
 );
+
+/// The creatures that find their way: not one in the air on a leap, which does
+/// not steer.
+type OnFoot = (Living, Without<Leaping>);
 
 /// How a creature moves, and how fast it climbs, in blocks per second: only one
 /// that hunts does, and only of a kind that can.
@@ -382,7 +377,7 @@ fn moves(creature: &Creature, body: &CreatureBody, hunts: bool) -> (Mover, Optio
 /// One tick of every creature that has a goal: those that need a way search
 /// for one, as far as the tick's allowance goes, and all of them go on along
 /// theirs.
-pub(super) fn find_ways<W: CreatureWorld>(world: Res<W>, mut creatures: Query<Walking, Living>) {
+pub(super) fn find_ways<W: CreatureWorld>(world: Res<W>, mut creatures: Query<Walking, OnFoot>) {
     let squares = Squares::of(&*world);
     let mut searching: Vec<(u32, Entity)> = Vec::new();
     for (entity, creature, body, goal, mut way, mut steering, hunts) in &mut creatures {
@@ -459,7 +454,7 @@ pub(super) fn find_ways<W: CreatureWorld>(world: Res<W>, mut creatures: Query<Wa
 }
 
 /// A creature that had a goal and has none now.
-type Aimless = (With<Way>, Without<Goal>);
+type Aimless = (With<Way>, Without<Goal>, Without<Leaping>);
 
 /// A creature whose goal was taken away rests.
 pub(super) fn rest(mut commands: Commands, mut creatures: Query<(Entity, &mut Steering), Aimless>) {
@@ -480,6 +475,7 @@ mod tests {
     use crate::creatures::body::has_room;
     use crate::creatures::creature;
     use crate::creatures::draws::Draws;
+    use crate::creatures::health::Vitals;
     use crate::creatures::hunting::HurtByPlayer;
     use crate::creatures::kinds::{COW, CreatureKind, FISH, GLOOMER, KINDS, MURKLING};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
@@ -843,34 +839,50 @@ mod tests {
         }
     }
 
+    /// Gives `creature` enough health to live through many falls.
+    fn make_strong(app: &mut App, kind: &CreatureKind, creature: Entity) {
+        app.world_mut()
+            .entity_mut(creature)
+            .insert((Health::of(MUCH), Vitals::hurt_before(kind, MUCH)));
+    }
+
+    const MUCH: f32 = 1000.0;
+
     #[test]
-    fn a_hunting_murkling_climbs_over_a_wall_of_any_height_to_the_player() {
+    fn a_hunting_murkling_climbs_over_a_wall_of_any_height_and_jumps_down_to_the_player() {
         // specification/MOBS.md, Climbing; game-mechanics/CREATURES.md, Hostile
-        // creatures: speeds and sight: 2.5 blocks per second.
+        // creatures: speeds and sight: 2.5 blocks per second;
+        // game-mechanics/PLAYER.md, Player: falls, air and drowning: 1 point for
+        // each block fallen beyond 3.
         let player = on_the_ground(0, 0);
-        for (id, height) in [
-            (FENCE.id, 1),
-            (FENCE_GATE_ID, 1),
-            (STONE_ID, 2),
-            (STONE_ID, 5),
-            (STONE_ID, 24),
+        for (id, height, hurt) in [
+            (FENCE.id, 1, 0.0),
+            (FENCE_GATE_ID, 1, 0.0),
+            (STONE_ID, 2, 0.0),
+            (STONE_ID, 3, 0.0),
+            (STONE_ID, 4, 1.0),
+            (STONE_ID, 24, 21.0),
         ] {
             let mut app = meadow_app();
             pen(&mut app, 3, height, id);
             let murkling = put(&mut app, &MURKLING, on_the_ground(8, 1));
+            make_strong(&mut app, &MURKLING, murkling);
             let (there, bodies) = murkling_hunts(&mut app, murkling, player, 900);
             let case = format!("{id} {height} high: {:?}", bodies.last());
             assert!(there, "{case}");
             let highest = bodies.iter().map(|body| body.feet.y).fold(0.0, f32::max);
             assert!(highest >= 65.0 + height as f32, "over the top: {case}");
-            // It climbs all the way, up and down, at that speed.
-            let on_the_wall = |body: &&CreatureBody| body.raised.1 == 1.0;
+            // It climbs all the way up at that speed, and never down.
+            let on_the_wall = |body: &&CreatureBody| body.climbing;
             for body in bodies.iter().filter(on_the_wall) {
-                let by = (body.feet.y - body.before.y).abs();
-                assert!(by <= 2.5 / 20.0 + 1.0e-4, "{by} in a tick: {case}");
+                let by = body.feet.y - body.before.y;
+                assert!(
+                    (0.0..=2.5 / 20.0 + 1.0e-4).contains(&by),
+                    "{by} in a tick: {case}"
+                );
             }
             let climbed: f32 = (bodies.iter().filter(on_the_wall))
-                .map(|body| (body.feet.y - body.before.y).abs())
+                .map(|body| body.feet.y - body.before.y)
                 .sum();
             assert!(climbed >= height as f32 - 1.0, "{climbed} climbed: {case}");
             let world = app.world().resource::<Meadow>();
@@ -883,8 +895,21 @@ mod tests {
                 );
             }
             let health = app.world().get::<Health>(murkling).map(|it| it.points);
-            assert_eq!(health, Some(MURKLING.health), "no fall hurt it: {case}");
+            assert_eq!(health, Some(MUCH - hurt), "hurt by the fall: {case}");
         }
+    }
+
+    #[test]
+    fn a_murkling_jumps_down_from_a_height_that_kills_it() {
+        // specification/MOBS.md, Climbing, makes no exception for a deadly fall.
+        let mut app = meadow_app();
+        pen(&mut app, 1, 24, STONE_ID);
+        meadow(&mut app).put(IVec3::new(0, 88, 0), STONE_ID);
+        let murkling = put(&mut app, &MURKLING, on_the_ground(0, 0) + Vec3::Y * 24.0);
+        murkling_hunts(&mut app, murkling, on_the_ground(6, 0), 60);
+        assert_eq!(feet(&app, murkling).y, 65.0, "it is down");
+        let health = app.world().get::<Health>(murkling);
+        assert!(health.is_some_and(Health::is_gone), "{health:?}");
     }
 
     #[test]
@@ -1000,6 +1025,7 @@ mod tests {
             }
             let goal = on_the_ground(draws.below(13) as i32 - 6, draws.below(13) as i32 - 6);
             let murkling = put(&mut app, &MURKLING, on_the_ground(0, 0));
+            make_strong(&mut app, &MURKLING, murkling);
             let world = app.world().resource::<Meadow>();
             let squares = Squares::of(world);
             let Some(goal) = squares.standing_near(MURKLING.grown, false, goal) else {

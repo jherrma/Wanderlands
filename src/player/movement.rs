@@ -815,7 +815,7 @@ fn within_footing(
 /// for as many ticks `n` as `v` is at least `n g`. For each `n` this is the
 /// speed that reaches `height` in `n` rising ticks; the answer is the first
 /// that rises for exactly `n` ticks.
-const fn jump_speed(height: f32) -> f32 {
+pub(crate) const fn jump_speed(height: f32) -> f32 {
     let mut n = 1;
     while n < 1000 {
         let ticks = n as f32;
