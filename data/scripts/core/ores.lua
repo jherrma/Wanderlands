@@ -16,6 +16,7 @@ local function ore(name, about)
   vein(about)
 end
 ore("coal", { size = { 3, 8 }, tries = { 1, 2 }, levels = { 0, 192 }, spread = "triangle" })
+ore("coal", { size = { 3, 8 }, tries = { 1, 2 }, levels = { 0, 96 }, spread = "uniform" })
 ore("copper", { size = { 3, 5 }, tries = { 1, 2 }, levels = { 0, 112 }, spread = "triangle" })
 ore("iron", { size = { 3, 8 }, tries = { 1, 2 }, levels = { 0, 72 }, spread = "uniform" })
 ore("iron", { size = { 3, 8 }, tries = { 1, 2 }, levels = { 80, 192 }, spread = "uniform" })
