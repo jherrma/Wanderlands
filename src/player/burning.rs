@@ -1,29 +1,36 @@
-//! Lava and burning for the player ([`crate::combat::burning`]): what the
+//! Fire, lava and burning for the player ([`crate::combat::burning`]): what the
 //! player's body touches in the world it stands in.
 
 use bevy::prelude::*;
 
 use super::ground::Ground;
-use super::movement::{Body, in_lava, in_water};
-use crate::combat::burning::{Burning, Touching};
+use super::movement::{Body, in_fire, in_lava, in_water};
+use crate::combat::burning::{Burning, Burns, Touching};
 use crate::combat::damage::{Health, Target};
 use crate::modes::GameMode;
 
-/// One tick of lava and burning for the player, where the body ended its
+/// One tick of fire, lava and burning for the player, where the body ended its
 /// move of the tick.
 pub(super) fn burn<G: Ground>(
     shown: Res<G>,
     mode: Res<GameMode>,
+    mut burns: Burns,
     mut players: Query<(&Body, &mut Burning, &mut Health)>,
 ) {
     for (body, mut burning, mut health) in &mut players {
-        burning.tick(&mut health, Target::Player(*mode), touching(&*shown, body));
+        burns.tick(
+            &mut burning,
+            &mut health,
+            Target::Player(*mode),
+            touching(&*shown, body),
+        );
     }
 }
 
-/// Whether `body` touches lava and water in the world it stands in.
+/// Whether `body` touches fire, lava and water in the world it stands in.
 pub(super) fn touching(shown: &impl Ground, body: &Body) -> Touching {
     Touching {
+        fire: in_fire(body, |pos| shown.is_fire(pos)),
         lava: in_lava(body, |pos| shown.lava_level(pos)),
         water: in_water(body, |pos| shown.water_level(pos)),
     }
@@ -50,10 +57,11 @@ mod tests {
     use crate::save::OpenWorld;
     use crate::tick::TICK;
 
-    /// A test world: solid at level 64 and below, with lava and water where
-    /// the tests put them above it. The player stands at its middle.
+    /// A test world: solid at level 64 and below, with fire, lava and water
+    /// where the tests put them above it. The player stands at its middle.
     #[derive(Resource)]
     struct Pools {
+        fire: fn(IVec3) -> bool,
         lava: fn(IVec3) -> bool,
         water: fn(IVec3) -> bool,
     }
@@ -61,6 +69,7 @@ mod tests {
     impl Default for Pools {
         fn default() -> Self {
             Self {
+                fire: nowhere,
                 lava: nowhere,
                 water: nowhere,
             }
@@ -86,6 +95,10 @@ mod tests {
 
         fn lava_level(&self, pos: IVec3) -> Option<u8> {
             (self.lava)(pos).then_some(STILL)
+        }
+
+        fn is_fire(&self, pos: IVec3) -> bool {
+            (self.fire)(pos)
         }
 
         fn start_feet(&self) -> Vec3 {
@@ -141,15 +154,30 @@ mod tests {
         found[0]
     }
 
-    /// Runs `ticks` ticks with this lava and this water. Returns the ticks,
-    /// counted from 1, in which the player lost health, and how much.
+    /// [`losses_in`] a world with this lava and this water.
     fn losses(
         app: &mut App,
         lava: fn(IVec3) -> bool,
         water: fn(IVec3) -> bool,
         ticks: u32,
     ) -> Vec<(u32, f32)> {
-        app.insert_resource(Pools { lava, water });
+        let pools = Pools {
+            lava,
+            water,
+            ..default()
+        };
+        losses_in(app, pools, ticks)
+    }
+
+    /// [`losses_in`] a world with this fire.
+    fn losses_by_fire(app: &mut App, fire: fn(IVec3) -> bool, ticks: u32) -> Vec<(u32, f32)> {
+        losses_in(app, Pools { fire, ..default() }, ticks)
+    }
+
+    /// Runs `ticks` ticks in `pools`. Returns the ticks, counted from 1, in
+    /// which the player lost health, and how much.
+    fn losses_in(app: &mut App, pools: Pools, ticks: u32) -> Vec<(u32, f32)> {
+        app.insert_resource(pools);
         let mut losses = Vec::new();
         for tick in 1..=ticks {
             let before = health_of(app);
@@ -166,6 +194,59 @@ mod tests {
     /// (`game-mechanics/FLUIDS.md`, Lava).
     fn burning_hits() -> Vec<(u32, f32)> {
         (1..=15).map(|second| (second * 20, 1.0)).collect()
+    }
+
+    /// The hits of burning after fire: 1 point every second, 8 times
+    /// (`game-mechanics/FIRE.md`, Fire: damage).
+    fn burning_hits_after_fire() -> Vec<(u32, f32)> {
+        (1..=8).map(|second| (second * 20, 1.0)).collect()
+    }
+
+    #[test]
+    fn fire_takes_1_point_every_10_ticks() {
+        // game-mechanics/FIRE.md, Fire: damage: 1 point every 0.5 seconds,
+        // which burning adds nothing to.
+        let mut app = app_in_survival();
+        let hits = [(1, 1.0), (11, 1.0), (21, 1.0), (31, 1.0), (41, 1.0)];
+        assert_eq!(losses_by_fire(&mut app, at_the_feet, 50), hits);
+    }
+
+    #[test]
+    fn the_player_burns_for_8_seconds_after_the_fire_however_long_they_stayed() {
+        // game-mechanics/FIRE.md, Fire: damage: 160 ticks; a second without a
+        // break is enough, and a longer stay leaves no more of it.
+        for stay in [20, 200] {
+            let mut app = app_in_survival();
+            losses_by_fire(&mut app, at_the_feet, stay);
+            let after = losses(&mut app, nowhere, nowhere, 400);
+            assert_eq!(after, burning_hits_after_fire(), "{stay} ticks in fire");
+        }
+    }
+
+    #[test]
+    fn a_brief_touch_of_fire_only_hurts() {
+        // specification/FIRE.md, Fire, the player and creatures; game-
+        // mechanics/FIRE.md, Fire: damage: burning takes 20 ticks in fire
+        // without a break.
+        let mut app = app_in_survival();
+        for _ in 0..2 {
+            let hits = losses_by_fire(&mut app, at_the_feet, 19);
+            assert_eq!(hits, [(1, 1.0), (11, 1.0)]);
+            assert_eq!(losses(&mut app, nowhere, nowhere, 1), []);
+        }
+        assert_eq!(losses(&mut app, nowhere, nowhere, 400), []);
+    }
+
+    #[test]
+    fn fire_does_not_shorten_the_burning_after_lava() {
+        // No source of truth: the spec does not say what fire does to one who
+        // burns already. The choice made here is that the longer burning goes
+        // on.
+        let mut app = app_in_survival();
+        losses(&mut app, at_the_feet, nowhere, 1);
+        losses_by_fire(&mut app, at_the_feet, 20);
+        let after = losses(&mut app, nowhere, nowhere, 400);
+        assert_eq!(after, burning_hits()[..14]);
     }
 
     #[test]
@@ -261,11 +342,20 @@ mod tests {
     }
 
     #[test]
-    fn lava_beside_water_hurts_and_leaves_no_burning() {
+    fn lava_or_fire_beside_water_hurts_and_leaves_no_burning() {
         // No source of truth: the spec does not say what happens to one who
         // touches both. The choice made here follows from its two rules:
-        // lava hurts while it is touched, and water puts burning out.
+        // lava and fire hurt while they are touched, and water puts burning
+        // out.
         let mut app = app_in_survival();
+        let pools = Pools {
+            fire: |pos| pos.y == 66,
+            water: at_the_feet,
+            ..default()
+        };
+        let lost = losses_in(&mut app, pools, 30);
+        assert_eq!(lost, [(1, 1.0), (11, 1.0), (21, 1.0)]);
+        assert_eq!(losses(&mut app, nowhere, nowhere, 400), []);
         let lost = losses(&mut app, |pos| pos.y == 66, at_the_feet, 1);
         assert_eq!(lost, [(1, 4.0)]);
         assert_eq!(losses(&mut app, nowhere, nowhere, 400), []);
@@ -334,22 +424,28 @@ mod tests {
     }
 
     #[test]
-    fn lava_and_burning_hurt_the_same_on_every_difficulty() {
-        // specification/DIFFICULTY.md: it changes no damage from burning or
-        // lava.
+    fn fire_lava_and_burning_hurt_the_same_on_every_difficulty() {
+        // specification/DIFFICULTY.md: it changes no damage from fire,
+        // burning or lava.
         for difficulty in Difficulty::ALL {
             let mut app = app_in(GameMode::Survival, difficulty);
             let in_lava = losses(&mut app, at_the_feet, nowhere, 11);
             assert_eq!(in_lava, [(1, 4.0), (11, 4.0)], "{difficulty:?}");
             let after = losses(&mut app, nowhere, nowhere, 400);
             assert_eq!(after, burning_hits(), "{difficulty:?}");
+            let in_fire = losses_by_fire(&mut app, at_the_feet, 20);
+            assert_eq!(in_fire, [(1, 1.0), (11, 1.0)], "{difficulty:?}");
+            let after = losses(&mut app, nowhere, nowhere, 400);
+            assert_eq!(after, burning_hits_after_fire(), "{difficulty:?}");
         }
     }
 
     #[test]
-    fn in_creative_mode_neither_lava_nor_burning_hurts() {
-        // specification/FLUIDS.md, Lava; specification/GAME-MODES.md.
+    fn in_creative_mode_neither_fire_nor_lava_nor_burning_hurts() {
+        // specification/FLUIDS.md, Lava; specification/FIRE.md, Fire, the
+        // player and creatures; specification/GAME-MODES.md.
         let mut app = app_in(GameMode::Creative, Difficulty::Medium);
+        assert_eq!(losses_by_fire(&mut app, at_the_feet, 50), []);
         assert_eq!(losses(&mut app, at_the_feet, nowhere, 50), []);
         assert_eq!(losses(&mut app, nowhere, nowhere, 400), []);
     }

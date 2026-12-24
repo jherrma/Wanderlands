@@ -42,6 +42,7 @@ use crate::app_state::{
 use crate::combat::burning::{Burning, PlayerBurns};
 use crate::controls::{Action, Controls};
 use crate::modes::GameMode;
+use crate::scripting::burning::BurningScript;
 use crate::tick::TICKS_PER_SECOND;
 use breaking::{BlockBroken, BreakProgress};
 use cursor::{hold_cursor, hold_cursor_again, release_cursor};
@@ -160,6 +161,7 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
     fn build(&self, app: &mut App) {
         wear::add_messages(app);
         app.init_resource::<hitting::Hitting>()
+            .init_non_send::<BurningScript>()
             .add_message::<treading::Trodden>()
             .add_message::<crate::creatures::hunting::HurtByPlayer>()
             .add_systems(OnEnter(AppState::InGame), spawn_player::<G>)
@@ -182,7 +184,7 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                 // the tick, and healing comes after breathing, so that it
                 // stops in the tick the air runs out. Breathing comes after
                 // starving, so that a drowning hit and a starving hit in one
-                // tick always land in the same order. Lava and burning read
+                // tick always land in the same order. Fire, lava and burning read
                 // where the body ended the tick too, and hurt before
                 // starving and before a landed block the player is inside
                 // ([`PlayerBurns`]), so that the lesser hit does not hold off

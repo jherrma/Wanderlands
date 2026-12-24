@@ -139,6 +139,8 @@ pub struct Defender {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Drop {
     pub item: &'static str,
+    /// What it is instead when the creature died burning, for meat.
+    pub cooked: Option<&'static str>,
     /// How likely it is, in percent.
     pub chance: u32,
     /// The least and the most of it, each count between them equally likely.

@@ -576,6 +576,12 @@ pub fn in_lava(body: &Body, lava: impl Fn(IVec3) -> Option<u8>) -> bool {
     covered(body.feet, body.height()).any(|pos| lava(pos).is_some())
 }
 
+/// Whether any part of `body` is in fire, where `fire` says whether a block is
+/// one (`specification/FIRE.md`, Fire, the player and creatures).
+pub fn in_fire(body: &Body, fire: impl Fn(IVec3) -> bool) -> bool {
+    covered(body.feet, body.height()).any(fire)
+}
+
 /// The level of the surface of the water or lava that a body `height` blocks
 /// high, with its feet at `feet`, is in: the top of the highest block of
 /// `fluid` its box covers. `None` if no part of the body is in it.

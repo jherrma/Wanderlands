@@ -12,6 +12,7 @@
 //! The definition formats are written in `data/scripts/core/`, which uses every one of them.
 
 use std::collections::{HashMap, HashSet};
+use std::iter;
 use std::sync::{OnceLock, PoisonError, RwLock};
 
 use mlua::{Lua, Table, Value};
@@ -900,11 +901,12 @@ impl Content {
             if let Some(drop) = creature
                 .drops
                 .iter()
-                .find(|drop| !known.contains(drop.item))
+                .flat_map(|drop| iter::once(drop.item).chain(drop.cooked))
+                .find(|&item| !known.contains(item))
             {
                 return Err(format!(
                     "`{}` drops `{}`, which is not a known item",
-                    creature.id, drop.item
+                    creature.id, drop
                 ));
             }
         }
@@ -1729,6 +1731,7 @@ mod tests {
             r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, strikes = { damage = { easy = 1 }, every = 20 }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
             r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, strikes = { damage = 1, every = 1 }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
             r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, drops = { { item = "gem:item:nothing" } }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
+            r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, drops = { { item = "wanderlands:item:bone", cooked = "gem:item:nothing" } }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
             r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, drops = { { item = "wanderlands:item:bone", count = { 3, 1 } } }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
             r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, gait = { stride = 0, motions = {} }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
             r#"spawning { too_near = 1 }"#,

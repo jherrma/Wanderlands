@@ -1681,6 +1681,12 @@ impl BuiltIn {
         include_str!("../../data/scripts/core/fire.lua"),
     );
 
+    /// The script of how fire, lava and burning hurt, as (name, source).
+    pub const BURNING_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/burning",
+        include_str!("../../data/scripts/core/burning.lua"),
+    );
+
     /// The base game's content scripts, as (name, source), in the order they are run.
     pub fn scripts() -> &'static [(&'static str, &'static str)] {
         BUILT_IN_SCRIPTS

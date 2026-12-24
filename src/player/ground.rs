@@ -110,6 +110,12 @@ pub trait Ground: Resource {
     fn lava_level(&self, _pos: IVec3) -> Option<u8> {
         None
     }
+    /// Whether the block at `pos` is fire, which hurts whoever stands in it
+    /// (`specification/FIRE.md`, Fire, the player and creatures). A world
+    /// that knows no fire has none, which is the default.
+    fn is_fire(&self, _pos: IVec3) -> bool {
+        false
+    }
     /// Whether the block at `pos` is still water or still lava, which an empty
     /// bucket points at and is filled from (`specification/FLUIDS.md`,
     /// Buckets). A world that knows no lava has still water only.
