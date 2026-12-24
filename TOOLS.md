@@ -172,7 +172,8 @@ to 22.
   `python3 scripts/make_chest_sounds.py`, and those
   of creatures (`assets/sounds/creatures/<kind>_<event>_<n>.wav`) from
   `python3 scripts/make_creature_sounds.py [kind ...]`, for the birds from
-  `python3 scripts/make_bird_sounds.py [bird ...]`.
+  `python3 scripts/make_bird_sounds.py [bird ...]`. What they all do to write a finished take as a file is
+  in `scripts/export_sounds.py`.
 - **Limits:** pre-alpha. Recordings we import MUST be made by us (or allowed licence, recorded).
 
 ## FFmpeg

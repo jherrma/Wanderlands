@@ -55,13 +55,12 @@ from the repository root, for all kinds or for those named:
     python3 scripts/make_creature_sounds.py [kind ...]
 """
 
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 import make_block_sounds as b
 import numpy as np
+from export_sounds import export
 from scipy import signal
 
 OUT_DIR = Path("assets/sounds/creatures")
@@ -433,24 +432,20 @@ def take(kind, event, rng):
     return cry(kind, rng, dying)
 
 
+def takes(kinds):
+    for kind in kinds:
+        events = EVENTS | ({"strike": STRIKE} if kind in STRIKES else {}) | ({"laugh": LAUGH} if kind == "cackler" else {}) | ({"shoot": SHOOT} if kind == "archer" else {}) | ({"chitter": CHITTER} if kind == "murkling" else {})
+        for event, (variants, length) in events.items():
+            for i in range(1, variants + 1):
+                name = f"{kind}_{event}_{i}"
+                yield name, b.finish(b.norm(take(kind, event, b.rng_for(name))), length)
+
+
 def main(names):
     unknown = [k for k in names if k not in KINDS]
     if unknown:
         sys.exit(f"unknown creature: {', '.join(unknown)}; known: {', '.join(KINDS)}")
-    cli = b.soundcraft()
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as tmp:
-        for kind in names or KINDS:
-            events = EVENTS | ({"strike": STRIKE} if kind in STRIKES else {}) | ({"laugh": LAUGH} if kind == "cackler" else {}) | ({"shoot": SHOOT} if kind == "archer" else {}) | ({"chitter": CHITTER} if kind == "murkling" else {})
-            for event, (variants, length) in events.items():
-                for i in range(1, variants + 1):
-                    name = f"{kind}_{event}_{i}"
-                    x = b.finish(b.norm(take(kind, event, b.rng_for(name))), length)
-                    raw = Path(tmp) / f"{name}.wav"
-                    b.write_wav24(raw, x)
-                    out = OUT_DIR / f"{name}.wav"
-                    subprocess.run([cli, "convert", str(raw), str(out), "--bit-depth", "16", "--dither"], check=True, stdout=subprocess.DEVNULL)
-                    print(f"{out}  {len(x) / b.SR:.3f} s")
+    export(OUT_DIR, takes(names or KINDS))
 
 
 if __name__ == "__main__":
