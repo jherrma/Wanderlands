@@ -696,13 +696,60 @@ const WHEEL_STEP: f32 = ROW_HEIGHT;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SectionRows(pub SettingsSection);
 
-/// A side of the colour scheme's switch; choosing it chooses its scheme.
+/// A side of the switch of a setting with two values; choosing it chooses its
+/// value.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SchemeSide(pub ColourScheme);
+pub enum ValueSide {
+    Scheme(ColourScheme),
+    Window(ScreenMode),
+}
 
-/// A side of the window mode's switch; choosing it chooses its mode.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WindowSide(pub ScreenMode);
+impl ValueSide {
+    /// The left and the right side of the switch in `row`; `None` for a row
+    /// without such a switch.
+    fn of_row(row: SettingsAction) -> Option<[Self; 2]> {
+        match row {
+            SettingsAction::ColourScheme => Some(ColourScheme::ALL.map(Self::Scheme)),
+            SettingsAction::WindowMode => Some(ScreenMode::ALL.map(Self::Window)),
+            _ => None,
+        }
+    }
+
+    /// The row whose switch it is on.
+    fn row(self) -> SettingsAction {
+        match self {
+            Self::Scheme(_) => SettingsAction::ColourScheme,
+            Self::Window(_) => SettingsAction::WindowMode,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Scheme(scheme) => scheme.name(),
+            Self::Window(mode) => mode.name(),
+        }
+    }
+
+    /// Whether the setting has its value.
+    fn is_chosen(self, settings: &Settings) -> bool {
+        match self {
+            Self::Scheme(scheme) => settings.colour_scheme == scheme,
+            Self::Window(mode) => settings.window_mode == mode,
+        }
+    }
+
+    /// Sets its value, and writes the settings when that changed them.
+    fn choose(self, settings: &mut ResMut<Settings>, data_folder: Option<&DataFolder>) {
+        if self.is_chosen(settings) {
+            return;
+        }
+        match self {
+            Self::Scheme(scheme) => settings.colour_scheme = scheme,
+            Self::Window(mode) => settings.window_mode = mode,
+        }
+        store_settings(data_folder, settings);
+    }
+}
 
 /// The toggle of a setting, and its knob.
 #[derive(Component)]
@@ -757,10 +804,10 @@ const THUMB_SIZE: f32 = 20.0;
 
 // The game spec gives no more sizes of this page; the others are as the
 // approved mockups draw them.
-/// The widths of the switches: of the sections, the colour scheme and the
-/// quality steps.
+/// The widths of the switches: of the sections, a setting with two values and
+/// the quality steps.
 const SECTION_SWITCH_WIDTH: f32 = 440.0;
-const SCHEME_SWITCH_WIDTH: f32 = 220.0;
+const VALUE_SWITCH_WIDTH: f32 = 220.0;
 const LADDER_SWITCH_WIDTH: f32 = 240.0;
 /// The space above and under the rows.
 const ABOVE_ROWS: f32 = 20.0;
@@ -824,8 +871,7 @@ impl Plugin for SettingsPagePlugin {
                     show_button_state::<SettingsSelection>,
                     show_focus::<SettingsSelection>,
                     show_sections,
-                    show_scheme,
-                    show_window_mode,
+                    show_values,
                     show_switches,
                     show_ladders,
                     show_sliders,
@@ -839,8 +885,7 @@ impl Plugin for SettingsPagePlugin {
             )
             .add_observer(on_settings_action)
             .add_observer(on_step_chosen)
-            .add_observer(on_scheme_chosen)
-            .add_observer(on_window_mode_chosen)
+            .add_observer(on_value_chosen)
             .add_observer(on_slider_change);
     }
 }
@@ -930,9 +975,19 @@ fn spawn_row(rows: &mut ChildSpawnerCommands, row: SettingsAction, settings: &Se
     } else if let Some(switch) = row.switch() {
         rows.spawn(switch_row(switch, settings));
     } else if row == SettingsAction::ColourScheme {
-        rows.spawn(scheme_row(settings.colour_scheme));
+        rows.spawn(value_row(
+            COLOUR_SCHEME_LABEL,
+            COLOUR_SCHEME_HINT,
+            ColourScheme::ALL.map(ValueSide::Scheme),
+            settings,
+        ));
     } else if row == SettingsAction::WindowMode {
-        rows.spawn(window_mode_row(settings.window_mode));
+        rows.spawn(value_row(
+            WINDOW_MODE_LABEL,
+            "",
+            ScreenMode::ALL.map(ValueSide::Window),
+            settings,
+        ));
     } else if row == SettingsAction::KeysAndButtons {
         rows.spawn(keys_row());
     }
@@ -1024,38 +1079,25 @@ fn section_names(open: SettingsSection) -> impl Bundle {
     )
 }
 
-/// The row of the colour scheme: its name, and a switch with the two sides
-/// Light and Dark (`specification/INTERFACE.md`, Controls and their states).
-/// The current scheme is the side on the green thumb.
-fn scheme_row(scheme: ColourScheme) -> impl Bundle {
-    let [light, dark] =
-        ColourScheme::ALL.map(|own| switch_side(SchemeSide(own), own.name(), own == scheme));
+/// The row of a setting with two values: its name, and a switch with the two
+/// `sides` (`specification/INTERFACE.md`, Controls and their states). The
+/// current value is the side on the green thumb.
+fn value_row(
+    label: &'static str,
+    hint: &'static str,
+    sides: [ValueSide; 2],
+    settings: &Settings,
+) -> impl Bundle + use<> {
+    let row = sides[0].row();
+    let [left, right] = sides.map(|side| switch_side(side, side.name(), side.is_chosen(settings)));
     (
-        setting_row(SettingsAction::ColourScheme, side_by_side(ROW_HEIGHT)),
+        setting_row(row, side_by_side(ROW_HEIGHT)),
         children![
-            setting_name(COLOUR_SCHEME_LABEL, COLOUR_SCHEME_HINT, ()),
+            setting_name(label, hint, ()),
             (
-                switch_track(SCHEME_SWITCH_WIDTH, ROW_SWITCH_HEIGHT),
-                FocusShown(SettingsAction::ColourScheme),
-                children![light, dark],
-            ),
-        ],
-    )
-}
-
-/// The row of the window mode: its name, and a switch with the two sides
-/// Window and Full screen. The current mode is the side on the green thumb.
-fn window_mode_row(mode: ScreenMode) -> impl Bundle {
-    let [window, full] =
-        ScreenMode::ALL.map(|own| switch_side(WindowSide(own), own.name(), own == mode));
-    (
-        setting_row(SettingsAction::WindowMode, side_by_side(ROW_HEIGHT)),
-        children![
-            setting_name(WINDOW_MODE_LABEL, "", ()),
-            (
-                switch_track(SCHEME_SWITCH_WIDTH, ROW_SWITCH_HEIGHT),
-                FocusShown(SettingsAction::WindowMode),
-                children![window, full],
+                switch_track(VALUE_SWITCH_WIDTH, ROW_SWITCH_HEIGHT),
+                FocusShown(row),
+                children![left, right],
             ),
         ],
     )
@@ -1476,30 +1518,6 @@ fn set_slider(
     }
 }
 
-/// Sets the colour scheme, and writes the settings when that changed them.
-fn choose_scheme(
-    scheme: ColourScheme,
-    settings: &mut ResMut<Settings>,
-    data_folder: Option<&DataFolder>,
-) {
-    if settings.colour_scheme != scheme {
-        settings.colour_scheme = scheme;
-        store_settings(data_folder, settings);
-    }
-}
-
-/// Sets the window mode, and writes the settings when that changed them.
-fn choose_window_mode(
-    mode: ScreenMode,
-    settings: &mut ResMut<Settings>,
-    data_folder: Option<&DataFolder>,
-) {
-    if settings.window_mode != mode {
-        settings.window_mode = mode;
-        store_settings(data_folder, settings);
-    }
-}
-
 /// Opens the section `step` places along the row of the names from the open
 /// one, up to the last name at either end, and selects its name.
 fn step_section(step: isize, open: &mut ResMut<OpenSection>, selection: &mut SettingsSelection) {
@@ -1548,24 +1566,11 @@ fn navigate_with_keys(
             ladder.set_step(&mut settings, quality);
             store_settings(data_folder.as_deref(), &settings);
         }
-    } else if selection.0 == SettingsAction::ColourScheme {
-        let [left, right] = ColourScheme::ALL;
-        if step != 0 {
-            choose_scheme(
-                if step < 0 { left } else { right },
-                &mut settings,
-                data_folder.as_deref(),
-            );
-        }
-    } else if selection.0 == SettingsAction::WindowMode {
-        let [left, right] = ScreenMode::ALL;
-        if step != 0 {
-            choose_window_mode(
-                if step < 0 { left } else { right },
-                &mut settings,
-                data_folder.as_deref(),
-            );
-        }
+    } else if let Some([left, right]) = ValueSide::of_row(selection.0)
+        && step != 0
+    {
+        let side = if step < 0 { left } else { right };
+        side.choose(&mut settings, data_folder.as_deref());
     }
     let moved = selection_step(&controls, false);
     if moved != 0 {
@@ -1644,21 +1649,12 @@ fn show_sections(
     }
 }
 
-/// The thumb of the colour scheme's switch is on the side of the current
-/// scheme.
-fn show_scheme(settings: Res<Settings>, mut sides: Query<(&SchemeSide, &mut SwitchSide)>) {
-    for (scheme, mut side) in &mut sides {
+/// The thumb of the switch of a setting with two values is on the side of the
+/// current one.
+fn show_values(settings: Res<Settings>, mut sides: Query<(&ValueSide, &mut SwitchSide)>) {
+    for (value, mut side) in &mut sides {
         side.set_if_neq(SwitchSide {
-            chosen: scheme.0 == settings.colour_scheme,
-        });
-    }
-}
-
-/// The thumb of the window mode's switch is on the side of the current mode.
-fn show_window_mode(settings: Res<Settings>, mut sides: Query<(&WindowSide, &mut SwitchSide)>) {
-    for (mode, mut side) in &mut sides {
-        side.set_if_neq(SwitchSide {
-            chosen: mode.0 == settings.window_mode,
+            chosen: value.is_chosen(&settings),
         });
     }
 }
@@ -1801,36 +1797,20 @@ fn on_step_chosen(
     }
 }
 
-/// A side of the window mode's switch that the player chose sets the mode and
-/// selects the row.
-fn on_window_mode_chosen(
+/// A side of the switch of a setting with two values that the player chose
+/// sets the value and selects the row.
+fn on_value_chosen(
     activate: On<Activate>,
-    sides: Query<&WindowSide>,
+    sides: Query<&ValueSide>,
     mut selection: ResMut<SettingsSelection>,
     mut settings: ResMut<Settings>,
     data_folder: Option<Res<DataFolder>>,
 ) {
-    let Ok(WindowSide(mode)) = sides.get(activate.entity) else {
+    let Ok(side) = sides.get(activate.entity) else {
         return;
     };
-    selection.0 = SettingsAction::WindowMode;
-    choose_window_mode(*mode, &mut settings, data_folder.as_deref());
-}
-
-/// A side of the colour scheme's switch that the player chose sets the scheme
-/// and selects the row.
-fn on_scheme_chosen(
-    activate: On<Activate>,
-    sides: Query<&SchemeSide>,
-    mut selection: ResMut<SettingsSelection>,
-    mut settings: ResMut<Settings>,
-    data_folder: Option<Res<DataFolder>>,
-) {
-    let Ok(SchemeSide(scheme)) = sides.get(activate.entity) else {
-        return;
-    };
-    selection.0 = SettingsAction::ColourScheme;
-    choose_scheme(*scheme, &mut settings, data_folder.as_deref());
+    selection.0 = side.row();
+    side.choose(&mut settings, data_folder.as_deref());
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1854,20 +1834,22 @@ fn on_settings_action(
         store_settings(data_folder.as_deref(), &settings);
         return;
     }
+    if let Some(sides) = ValueSide::of_row(*action) {
+        // The other side of the switch.
+        if let Some(side) = sides.iter().find(|side| !side.is_chosen(&settings)) {
+            side.choose(&mut settings, data_folder.as_deref());
+        }
+        return;
+    }
     match action {
         SettingsAction::Section(section) => {
             open.set_if_neq(OpenSection(*section));
         }
-        SettingsAction::ColourScheme => {
-            let other = settings.colour_scheme.other();
-            choose_scheme(other, &mut settings, data_folder.as_deref());
-        }
-        SettingsAction::WindowMode => {
-            let other = settings.window_mode.other();
-            choose_window_mode(other, &mut settings, data_folder.as_deref());
-        }
         // Turned over above.
-        SettingsAction::Switch(_) | SettingsAction::Ladder(_) => {}
+        SettingsAction::ColourScheme
+        | SettingsAction::WindowMode
+        | SettingsAction::Switch(_)
+        | SettingsAction::Ladder(_) => {}
         // A slider row only takes the selection; its slider and the left
         // and right keys set the value.
         SettingsAction::Slider(_) => {}
@@ -2952,14 +2934,16 @@ mod tests {
         app.add_plugins((crate::theme::ThemePlugin, crate::menu::ControlsPlugin));
         open(&mut app, SettingsSection::Graphics);
         for chosen in [ColourScheme::Dark, ColourScheme::Light, ColourScheme::Dark] {
-            activate(&mut app, SchemeSide(chosen));
+            activate(&mut app, ValueSide::Scheme(chosen));
             assert_eq!(scheme(&app), chosen);
             let read = load_settings(&settings_file(&root));
             assert_eq!(read.colour_scheme, chosen, "in the file");
             let thumb = Paint::Accent.colour(chosen);
-            let mut sides = app.world_mut().query::<(&SchemeSide, &BackgroundColor)>();
+            let mut sides = app.world_mut().query::<(&ValueSide, &BackgroundColor)>();
             for (side, colour) in sides.iter(app.world()) {
-                assert_eq!(colour.0 == thumb, side.0 == chosen, "the {:?} side", side.0);
+                if let ValueSide::Scheme(own) = side {
+                    assert_eq!(colour.0 == thumb, *own == chosen, "the {own:?} side");
+                }
             }
         }
         let _ = std::fs::remove_dir_all(root);
@@ -3029,18 +3013,21 @@ mod tests {
         app.add_plugins(crate::settings::SettingsPlugin);
         open(&mut app, SettingsSection::Graphics);
         let shown = |app: &mut App| {
-            let mut sides = app.world_mut().query::<(&WindowSide, &SwitchSide)>();
+            let mut sides = app.world_mut().query::<(&ValueSide, &SwitchSide)>();
             let sides = sides.iter(app.world());
             let chosen: Vec<ScreenMode> = sides
                 .filter(|(_, side)| side.chosen)
-                .map(|(mode, _)| mode.0)
+                .filter_map(|(value, _)| match value {
+                    ValueSide::Window(mode) => Some(*mode),
+                    ValueSide::Scheme(_) => None,
+                })
                 .collect();
             assert_eq!(chosen.len(), 1, "one mode is chosen");
             chosen.first().copied()
         };
         let mode = |app: &App| app.world().resource::<Settings>().window_mode;
         let [window, full] = ScreenMode::ALL;
-        activate(&mut app, WindowSide(window));
+        activate(&mut app, ValueSide::Window(window));
         assert_eq!((mode(&app), shown(&mut app)), (window, Some(window)));
         tap(&mut app, KeyCode::F11);
         assert_eq!((mode(&app), shown(&mut app)), (full, Some(full)));
