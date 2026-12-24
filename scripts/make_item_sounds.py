@@ -29,13 +29,12 @@ repository root:
     python3 scripts/make_item_sounds.py
 """
 
-import subprocess
-import tempfile
 from pathlib import Path
 
 import numpy as np
 
 import make_block_sounds as b
+from export_sounds import export
 
 OUT_DIR = Path("assets/sounds/items")
 
@@ -93,21 +92,13 @@ SOUNDS = [
 ]
 
 
-def main():
-    cli = b.soundcraft()
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as tmp:
-        for sound, variants, length, take in SOUNDS:
-            for i in range(1, variants + 1):
-                name = f"{sound}_{i}"
-                n = int(b.SR * (length[1] + 0.3))
-                x = b.finish(take(b.rng_for(name), n), length)
-                raw = Path(tmp) / f"{name}.wav"
-                b.write_wav24(raw, x)
-                out = OUT_DIR / f"{name}.wav"
-                subprocess.run([cli, "convert", str(raw), str(out), "--bit-depth", "16", "--dither"], check=True, stdout=subprocess.DEVNULL)
-                print(f"{out}  {len(x) / b.SR:.3f} s")
+def takes():
+    for sound, variants, length, take in SOUNDS:
+        for i in range(1, variants + 1):
+            name = f"{sound}_{i}"
+            n = int(b.SR * (length[1] + 0.3))
+            yield name, b.finish(take(b.rng_for(name), n), length)
 
 
 if __name__ == "__main__":
-    main()
+    export(OUT_DIR, takes())

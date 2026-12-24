@@ -32,28 +32,24 @@ else on PATH). Run it from the repository root:
     python3 scripts/make_chest_sounds.py
 """
 
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from export_sounds import SR, export  # noqa: E402
 from make_block_sounds import (  # noqa: E402
     OUT_DIR,
-    SR,
     band,
     finish,
     norm,
     ring,
     rng_for,
     seconds,
-    soundcraft,
     thump,
     wood_ring,
-    write_wav24,
 )
 
 # Variants and length limits in seconds (game-mechanics/SOUND.md).
@@ -115,26 +111,13 @@ def chest(event, rng, n):
     return x + shifted(0.4 * norm(hollow), down)
 
 
-def main():
-    cli = soundcraft()
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as tmp:
-        for event in ("open", "close"):
-            for i in range(1, VARIANTS + 1):
-                name = f"chest_{event}_{i}"
-                rng = rng_for(name)
-                n = int(SR * (LENGTH[1] + 0.3))
-                x = finish(chest(event, rng, n), LENGTH)
-                raw = Path(tmp) / f"{name}.wav"
-                write_wav24(raw, x)
-                out = OUT_DIR / f"{name}.wav"
-                subprocess.run(
-                    [cli, "convert", str(raw), str(out), "--bit-depth", "16", "--dither"],
-                    check=True,
-                    stdout=subprocess.DEVNULL,
-                )
-                print(f"{out}  {len(x) / SR:.3f} s")
+def takes():
+    for event in ("open", "close"):
+        for i in range(1, VARIANTS + 1):
+            name = f"chest_{event}_{i}"
+            n = int(SR * (LENGTH[1] + 0.3))
+            yield name, finish(chest(event, rng_for(name), n), LENGTH)
 
 
 if __name__ == "__main__":
-    main()
+    export(OUT_DIR, takes())

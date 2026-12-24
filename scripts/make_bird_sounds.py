@@ -49,6 +49,7 @@ from scipy.interpolate import PchipInterpolator
 from scipy.io import wavfile
 
 import make_block_sounds as b
+import export_sounds
 
 SR = b.SR
 OUT_DIR = Path("assets/sounds/creatures")
@@ -289,7 +290,7 @@ def soundcraft(lines, out):
     end = ("file.bounce_mix", {"path": str(out), "format": "wav", "bit_depth": "32f", "dither": False})
     with script.open("a") as f:
         f.write(f"{end[0]} {json.dumps(end[1])}\n")
-    subprocess.run([b.soundcraft(), "script", str(script)], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([export_sounds.soundcraft(), "script", str(script)], check=True, stdout=subprocess.DEVNULL)
     return read(out)
 
 
@@ -305,7 +306,7 @@ def read(path):
 def in_the_tree(x, limits, hoot, tmp):
     """Softens the top and adds the close, leafy space of a crown."""
     dry = tmp / "dry.wav"
-    b.write_wav24(dry, b.norm(np.concatenate([x, np.zeros(int(0.6 * SR))])) * 0.5)
+    export_sounds.write_wav24(dry, b.norm(np.concatenate([x, np.zeros(int(0.6 * SR))])) * 0.5)
     eq = {"hpf_on": 1, "hpf_freq": 150 if hoot else 900, "lpf_on": 1, "lpf_freq": 2500 if hoot else 8000,
           "high_mid_freq": 4500, "high_mid_gain": 0 if hoot else -2.5, "high_mid_q": 0.8}
     room = {"mix": 18 if hoot else 14, "pre_delay": 14 if hoot else 9, "decay": 0.7 if hoot else 0.35,
@@ -325,14 +326,10 @@ def in_the_tree(x, limits, hoot, tmp):
 CALLS = {"sparrow": sparrow, "blue_tit": blue_tit, "robin": robin, "blackbird": blackbird, "owl": owl}
 
 
-def main(names):
-    unknown = [k for k in names if k not in CALLS]
-    if unknown:
-        sys.exit(f"unknown bird: {', '.join(unknown)}; known: {', '.join(CALLS)}")
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+def takes(kinds):
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
-        for kind in names or CALLS:
+        for kind in kinds:
             calls = OWL_CALL if kind == "owl" else CALL
             for event, (variants, length) in {"call": calls, "hurt": HURT, "death": DEATH}.items():
                 for variant in range(1, variants + 1):
@@ -345,12 +342,14 @@ def main(names):
                         x = CALLS[kind](rng, variant)
                     else:
                         x = cry(kind, rng, event, variant)
-                    x = in_the_tree(x, length, hoot, tmp)
-                    b.write_wav24(tmp / "out.wav", x)
-                    out = OUT_DIR / f"{name}.wav"
-                    subprocess.run([b.soundcraft(), "convert", str(tmp / "out.wav"), str(out), "--bit-depth", "16", "--dither"],
-                                   check=True, stdout=subprocess.DEVNULL)
-                    print(f"{out}  {len(x) / SR:.3f} s")
+                    yield name, in_the_tree(x, length, hoot, tmp)
+
+
+def main(names):
+    unknown = [k for k in names if k not in CALLS]
+    if unknown:
+        sys.exit(f"unknown bird: {', '.join(unknown)}; known: {', '.join(CALLS)}")
+    export_sounds.export(OUT_DIR, takes(names or CALLS))
 
 
 if __name__ == "__main__":

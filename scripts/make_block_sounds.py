@@ -41,12 +41,7 @@ build, or none to build them all:
 """
 
 import hashlib
-import os
-import shutil
-import subprocess
 import sys
-import tempfile
-import wave
 from pathlib import Path
 
 import numpy as np
@@ -55,8 +50,8 @@ from scipy import signal
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import solid_knocks  # noqa: E402
+from export_sounds import SR, export  # noqa: E402
 
-SR = 44100
 OUT_DIR = Path("assets/sounds/blocks")
 
 # Variants per event (game-mechanics/SOUND.md, Loudness and length).
@@ -435,53 +430,28 @@ def finish_low(x, limits):
     return levelled(x, ear_weighted(x), -20)
 
 
-def write_wav24(path, x):
-    pcm = np.clip(np.round(x * (2**23 - 1)), -(2**23), 2**23 - 1).astype("<i4")
-    raw = pcm.tobytes()
-    data = b"".join(raw[i : i + 3] for i in range(0, len(raw), 4))
-    with wave.open(str(path), "wb") as f:
-        f.setnchannels(1)
-        f.setsampwidth(3)
-        f.setframerate(SR)
-        f.writeframes(data)
-
-
-def soundcraft():
-    cli = os.environ.get("SOUNDCRAFT_CLI") or shutil.which("soundcraft-cli")
-    if not cli:
-        sys.exit("soundcraft-cli not found: set SOUNDCRAFT_CLI or put it on PATH (TOOLS.md, SoundCraft)")
-    return cli
-
-
-def build(material, cli, tmp):
-    for event, count in VARIANTS.items():
-        limits = GLASS_BREAK_LENGTH if (material, event) == ("glass", "break") else LENGTH[event]
-        for i in range(1, count + 1):
-            name = f"{material}_{event}_{i}"
-            rng = rng_for(name)
-            n = int(SR * (limits[1] + 0.3))
-            if material in solid_knocks.DESIGNS:
-                x = finish_low(solid_knocks.knock(material, event, i, limits[1]), limits)
-            elif event == "place":
-                x = finish_low(highpass(placed(material, rng, n), 35), limits)
-            else:
-                x = finish(MATERIAL_FN[material](event, rng, n), limits)
-            raw = Path(tmp) / f"{name}.wav"
-            write_wav24(raw, x)
-            out = OUT_DIR / f"{name}.wav"
-            subprocess.run([cli, "convert", str(raw), str(out), "--bit-depth", "16", "--dither"], check=True, stdout=subprocess.DEVNULL)
-            print(f"{out}  {len(x) / SR:.3f} s")
+def takes(materials):
+    for material in materials:
+        for event, count in VARIANTS.items():
+            limits = GLASS_BREAK_LENGTH if (material, event) == ("glass", "break") else LENGTH[event]
+            for i in range(1, count + 1):
+                name = f"{material}_{event}_{i}"
+                rng = rng_for(name)
+                n = int(SR * (limits[1] + 0.3))
+                if material in solid_knocks.DESIGNS:
+                    x = finish_low(solid_knocks.knock(material, event, i, limits[1]), limits)
+                elif event == "place":
+                    x = finish_low(highpass(placed(material, rng, n), 35), limits)
+                else:
+                    x = finish(MATERIAL_FN[material](event, rng, n), limits)
+                yield name, x
 
 
 def main(names):
     unknown = [m for m in names if m not in MATERIALS]
     if unknown:
         sys.exit(f"unknown material: {', '.join(unknown)}; known: {', '.join(MATERIALS)}")
-    cli = soundcraft()
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as tmp:
-        for material in names or MATERIALS:
-            build(material, cli, tmp)
+    export(OUT_DIR, takes(names or MATERIALS))
 
 
 if __name__ == "__main__":
