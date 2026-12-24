@@ -13,7 +13,8 @@
 //! archer shoots in [`super::shooting`], how the cackler blows itself up in
 //! [`super::cackling`], how a hostile creature fights back against another
 //! creature in [`super::fighting_back`], and how a wolf fights in
-//! [`super::wolves`]. How the murkling climbs on its way is in [`super::ways`].
+//! [`super::wolves`]. How the murkling climbs on its way is in [`super::ways`], and
+//! how it leaps at the player in [`super::leaping`].
 
 use std::f32::consts::TAU;
 
@@ -25,6 +26,7 @@ use super::cackling::Laughing;
 use super::ground::CreatureWorld;
 use super::health::Living;
 use super::kinds::{ARCHER, Hunter, kind};
+use super::leaping::Leaping;
 use super::shooting::{Mark, aim};
 use super::sight::sees;
 use super::steps::Squares;
@@ -220,10 +222,13 @@ impl Hunt {
     }
 }
 
+/// A creature that can turn: not one in the air on a leap.
+type Turns = (Without<Asleep>, Without<Leaping>);
+
 /// Creatures that hunt turn at the end of the tick, after their bodies moved:
 /// one that stands faces the player or looks around, and one that was just hit
 /// turns towards the hit.
-pub(super) fn turn(mut creatures: Query<(&Hunt, &Steering, &mut CreatureBody), Without<Asleep>>) {
+pub(super) fn turn(mut creatures: Query<(&Hunt, &Steering, &mut CreatureBody), Turns>) {
     for (hunt, steering, mut body) in &mut creatures {
         if let Some(yaw) = hunt.face
             && (hunt.at_once || *steering == Steering::default())
