@@ -293,6 +293,28 @@ mod tests {
     }
 
     #[test]
+    fn a_mod_that_uses_the_power_sign_is_left_out_with_its_name_the_line_and_what_to_use() {
+        // Issue #1248.
+        let folder = folder("power");
+        fs::write(folder.join("a_power.lua"), "-- strong\nlocal a = 2 ^ 3")
+            .expect("the file can be written");
+        fs::write(
+            folder.join("b_good.lua"),
+            r#"item { id = "good:item:thing" }"#,
+        )
+        .expect("the file can be written");
+        let (content, errors) = load_mods(&folder);
+        let _ = fs::remove_dir_all(&folder);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].script, "mods/a_power.lua");
+        for part in ["line 2", "^", "math.pow"] {
+            assert!(errors[0].message.contains(part), "{part}: {}", errors[0]);
+        }
+        let mut items = content.items().iter();
+        assert!(items.any(|item| item.id == "good:item:thing"));
+    }
+
+    #[test]
     fn a_mod_over_the_script_memory_is_stopped_and_named_and_the_other_mods_still_load() {
         // specification/MENUS.md, Settings and Messages: the message names the mod, says the
         // scripts ran out of script memory and that the setting can raise the limit, and the
