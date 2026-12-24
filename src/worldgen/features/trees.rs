@@ -35,7 +35,7 @@ use super::super::biome::Biome;
 use super::super::caves::Caves;
 use super::super::noise::Noise;
 use super::super::seed::{WorldSeed, mix};
-use super::super::terrain::{Column, Terrain, dry_columns, plains_columns};
+use super::super::terrain::{Column, Terrain, dry_columns, is_plains_grass};
 use super::super::tuning::{AS_SPEC, Tuning};
 use super::plants::write_plants;
 
@@ -809,16 +809,26 @@ const CLEAR_START_REACH: i32 = 8;
 
 /// Where a new world's player first stands, in the world made with
 /// `tuning` (`specification/PLAYER.md`, Spawn point): the clear column
-/// nearest the first of the [`plains_columns`] that has one near it. Should
-/// there be none, dry land of any biome is taken the same way, and the
-/// origin when the world has none either.
+/// nearest the first of the [`dry_columns`] that is grass land in the plains
+/// and has one near it. Should there be none, dry land of any biome is taken
+/// the same way, and the origin when the world has none either.
 pub fn start_column_tuned(seed: WorldSeed, tuning: Tuning) -> (IVec2, Column) {
     let terrain = Terrain::tuned(seed, tuning);
     let mut caves = Caves::new(&terrain);
-    let column = plains_columns(&terrain)
-        .find_map(|column| clear_near(&terrain, &mut caves, column))
+    let mut elsewhere = Vec::new();
+    let column = dry_columns(&terrain)
+        .filter(|&column| {
+            let plains = is_plains_grass(&terrain, column);
+            if !plains {
+                elsewhere.push(column);
+            }
+            plains
+        })
+        .find_map(|column| clear_near(&terrain, &mut caves, column));
+    let column = column
         .or_else(|| {
-            dry_columns(&terrain).find_map(|column| clear_near(&terrain, &mut caves, column))
+            let mut elsewhere = elsewhere.into_iter();
+            elsewhere.find_map(|column| clear_near(&terrain, &mut caves, column))
         })
         .unwrap_or_default();
     (column, terrain.column(column))

@@ -590,21 +590,17 @@ pub fn write_terrain(
     }
 }
 
-/// The columns a new world's player may start near
-/// (`specification/PLAYER.md`, Spawn point), the nearest to the origin
-/// first: the middle of every chunk whose middle is dry grass land in the
-/// plains, ring by ring out to [`SPAWN_SEARCH_CHUNKS`] chunks. Only where
-/// the player starts is chosen; the biomes of the world stay as the noise
-/// values give them.
-pub fn plains_columns(terrain: &Terrain) -> impl Iterator<Item = IVec2> + '_ {
-    dry_columns(terrain).filter(|&column| {
-        let land = terrain.column(column);
-        land.biome == Biome::Plains && terrain.surface_blocks(column, land).0 == GRASS_BLOCK_ID
-    })
+/// Whether the dry column `column` is grass land in the plains, where a new
+/// world's player starts (`specification/PLAYER.md`, Spawn point).
+pub fn is_plains_grass(terrain: &Terrain, column: IVec2) -> bool {
+    let land = terrain.column(column);
+    land.biome == Biome::Plains && terrain.surface_blocks(column, land).0 == GRASS_BLOCK_ID
 }
 
-/// The middle of every chunk whose middle is dry land of any biome, in the
-/// order of [`plains_columns`]: for a world with no plains in reach.
+/// The columns a new world's player may start near, the nearest to the origin
+/// first: the middle of every chunk whose middle is dry land, ring by ring out
+/// to [`SPAWN_SEARCH_CHUNKS`] chunks. Only where the player starts is chosen;
+/// the biomes of the world stay as the noise values give them.
 pub fn dry_columns(terrain: &Terrain) -> impl Iterator<Item = IVec2> + '_ {
     (0..=SPAWN_SEARCH_CHUNKS)
         .flat_map(ring_of)
