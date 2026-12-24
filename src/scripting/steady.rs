@@ -7,7 +7,7 @@
 //!   crate instead, which works them out with basic operations alone, as the game tick does
 //!   (`TOOLS.md`, Game tick and movement). `noise`, `lerp` and `map` are gone: the compiler of the
 //!   runtime may round their steps differently on another processor.
-//! - A text of a table or a function does not tell its address (`steady.lua`).
+//! - A text of a table or a function does not tell its address ([`TEXTS`]).
 //!
 //! What is left to the script: the order in which `pairs` gives a table whose keys are tables or
 //! functions, and the operator `^`, which still is the system's.
@@ -15,7 +15,7 @@
 use mlua::chunk::Compiler;
 use mlua::{Lua, Table, Variadic};
 
-/// What is not there any more, in `math` and by itself, each with what to do instead.
+/// What is not there any more, in `math` and by itself.
 const GONE: [(Option<&str>, &str); 7] = [
     (Some("math"), "random"),
     (Some("math"), "randomseed"),
@@ -26,8 +26,11 @@ const GONE: [(Option<&str>, &str); 7] = [
     (None, "collectgarbage"),
 ];
 
+/// A function of one number.
+type OfOne = fn(f64) -> f64;
+
 /// The functions of one number that come from `libm`.
-const OF_ONE: [(&str, fn(f64) -> f64); 11] = [
+const OF_ONE: [(&str, OfOne); 11] = [
     ("sin", libm::sin),
     ("cos", libm::cos),
     ("tan", libm::tan),
@@ -40,6 +43,38 @@ const OF_ONE: [(&str, fn(f64) -> f64); 11] = [
     ("exp", libm::exp),
     ("log10", libm::log10),
 ];
+
+/// Run in every script's state before the script: a text of a table, a function or another thing
+/// that has no text of its own tells its type, not where it lies in memory, which differs from one
+/// start of the game to the next. A text in back quotes calls `string.format` as well.
+const TEXTS: &str = r##"
+local text_of, format, find = tostring, string.format, string.find
+local type_of, choose, unpack_all = type, select, table.unpack
+local with_address = { table = true, ["function"] = true, userdata = true, thread = true, buffer = true }
+
+function tostring(...)
+  if choose("#", ...) == 0 then
+    return text_of()
+  end
+  local thing = ...
+  local text = text_of(thing)
+  if with_address[type_of(thing)] and find(text, "^.-: 0x%x+$") then
+    return type_of(thing)
+  end
+  return text
+end
+
+local steady = tostring
+function string.format(form, ...)
+  local count, things = choose("#", ...), { ... }
+  for i = 1, count do
+    if with_address[type_of(things[i])] then
+      things[i] = steady(things[i])
+    end
+  end
+  return format(form, unpack_all(things, 1, count))
+end
+"##;
 
 /// The logarithm of `number` to `base`, the natural one without a base.
 fn log(number: f64, base: Option<f64>) -> f64 {
@@ -93,9 +128,7 @@ pub(super) fn make_steady(lua: &Lua) -> mlua::Result<()> {
     )?;
     replaced.extend(["math.log", "math.atan2", "math.pow"].map(str::to_owned));
     lua.set_compiler(Compiler::new().set_disabled_builtins(replaced));
-    lua.load(include_str!("steady.lua"))
-        .set_name("steady")
-        .exec()
+    lua.load(TEXTS).set_name("steady").exec()
 }
 
 #[cfg(test)]
@@ -162,7 +195,7 @@ mod tests {
         // Issue #1224.
         let source = "function result() local t, f = {}, function() end \
              local named = setmetatable({}, { __tostring = function() return 'a ruby' end }) \
-             return tostring(t) .. ' ' .. `{f} {named}` .. ' ' .. ('%s'):format(t) .. ' ' .. \
+             return tostring(t) .. ' ' .. `{f} {named}` .. ' ' .. ('%*'):format(t) .. ' ' .. \
              tostring(1.5) .. ' ' .. tostring(nil) .. ' ' .. string.format('%d %*', 3, true) end";
         assert_eq!(
             given(source),
