@@ -95,6 +95,7 @@ Origin: original.
 - **Save and Quit**, in the in-game menu, returns to the main menu (see The in-game menu).
 - **Quit** closes the game after a short confirmation, so a click by mistake does not lose the player's place.
 - Closing the window works the same way as **Quit**. While a world is open, closing the window instead closes the game at once, without saving.
+- A save the player has already started finishes first: closing the window while it runs closes the game once the world is saved.
 
 ## Debug world generation
 
