@@ -310,8 +310,8 @@ mod tests {
         for part in ["line 2", "^", "math.pow"] {
             assert!(errors[0].message.contains(part), "{part}: {}", errors[0]);
         }
-        let good = |item: &crate::scripting::defs::ItemDef| item.id == "good:item:thing";
-        assert!(content.items().iter().any(|item| good(item)));
+        let mut items = content.items().iter();
+        assert!(items.any(|item| item.id == "good:item:thing"));
     }
 
     #[test]
