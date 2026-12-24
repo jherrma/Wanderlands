@@ -194,6 +194,7 @@ How generation places veins [OF]. "Vein size" is the size number the reference g
 | Coal | 3 to 8 | 1 to 2 | 0 to 192 | triangle | yes | operator |
 | Copper | 3 to 5 | 1 to 2 | 0 to 112 | triangle | yes | operator |
 | Iron | 3 to 8 | 1 to 2 | 0 to 72 | uniform | yes | operator; levels as in the first table |
+| Iron, upper veins | 3 to 8 | 1 to 2 | 80 to 192 | uniform | yes | operator |
 | Gold | 2 to 6 | 1 at 25% chance | 0 to 31 | triangle | yes | operator |
 | Diamond | 2 to 6 | 1 at 15% chance | 0 to 15 | triangle | yes | operator |
 | Red dust ore (a made-up mineral) | 8 | 4 | 0 to 15 | uniform | no | template |
@@ -212,7 +213,7 @@ Pockets of other blocks in the stone, placed the same way [OF]:
 
 
 Open numbers, not yet decided:
-- The coal, iron and gold rows of the first table name more level ranges than the second table; whether the second table lists only one of several vein kinds per ore is not stated.
+- The coal row of the first table names a less common range at 136 to 192; whether coal has a second kind of vein for it is not stated.
 - Iron's highest level is 192 by the cap above, so the reference's 384 and 63 no longer apply. The reference heights [H] give emerald in mountain biomes two lowest levels, -16 (cut to 0) and, in an older entry, 31; the table uses 0. Which holds is open.
 - Emerald's most common level, 138, is a derived value: the reference gives no level for it.
 
