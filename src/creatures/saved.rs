@@ -72,12 +72,14 @@ impl CreaturesToSave<'_, '_> {
 
 /// Brings the creatures of the save into the world as play starts. Those in
 /// parts of it that are not loaded yet sleep until they are. Those of a kind
-/// the game does not know stay apart, to be saved again.
+/// the game does not know stay apart, to be saved again. A world that never had
+/// creatures is a new one.
 pub(super) fn bring_back(
     mut commands: Commands,
     saved: Option<ResMut<SavedCreatures>>,
     mut appearing: ResMut<Appearing>,
 ) {
+    appearing.in_new_world = saved.as_ref().is_none_or(|saved| saved.is_empty());
     let Some(mut saved) = saved else { return };
     appearing.settle(saved.settled.drain(..));
     saved.creatures.retain(|saved| {
