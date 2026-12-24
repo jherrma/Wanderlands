@@ -192,6 +192,7 @@ How generation places veins [OF]. "Vein size" is the size number the reference g
 | Ore | Vein size | Tries per chunk | Levels | Spread | In the MVP | Status |
 |---|---|---|---|---|---|---|
 | Coal | 3 to 8 | 1 to 2 | 0 to 192 | triangle | yes | operator |
+| Coal, lower veins | 3 to 8 | 1 to 2 | 0 to 96 | uniform | yes | operator |
 | Copper | 3 to 5 | 1 to 2 | 0 to 112 | triangle | yes | operator |
 | Iron | 3 to 8 | 1 to 2 | 0 to 72 | uniform | yes | operator; levels as in the first table |
 | Iron, upper veins | 3 to 8 | 1 to 2 | 80 to 192 | uniform | yes | operator |
