@@ -508,6 +508,23 @@ mod tests {
     }
 
     #[test]
+    fn a_fire_near_land_that_is_not_loaded_waits_for_it() {
+        // A block that burns down takes with it what is attached to it or is its
+        // other half, up to 2 blocks from the fire. The loaded land ends 32
+        // blocks from the corner.
+        let fire = IVec3::new(30, 0, 5);
+        let mut hearth = Hearth::with(&[fire], 0);
+        hearth.put(fire + IVec3::X, "wanderlands:block:high_grass");
+        hearth.run(10 * LONGEST_WAIT);
+        assert_eq!(hearth.ages(), [0], "nothing is known of the next chunk");
+        assert!(hearth.done.burnt.is_empty(), "so the grass stands");
+        let next = BlockWorld::chunk_of(hearth.corner) + IVec2::new(2, 0);
+        hearth.world.make_chunk(next);
+        hearth.run(10 * LONGEST_WAIT);
+        assert_eq!(hearth.done.burnt.len(), 1, "with the chunk it burns");
+    }
+
+    #[test]
     fn a_fire_reaches_empty_places_beside_what_burns_and_no_others() {
         // game-mechanics/FIRE.md, Fire: 1 block to each side, diagonals
         // included, 1 down and up to 4 up. A tower of logs stands beside the
@@ -538,9 +555,10 @@ mod tests {
     #[test]
     fn a_place_catches_by_the_readiest_block_beside_it_its_height_and_the_fires_age() {
         // game-mechanics/FIRE.md, Fire. High grass has the spread value 60 and
-        // a log 5. For a new fire (60 + 40) / 30 reaches 3 of the numbers from 0
-        // to 100, and (5 + 40) / 30 only 1; two blocks up the numbers go to 200.
-        // For the oldest fire (60 + 40) / 45 reaches only 2.
+        // a log 5. For a new fire (60 + 40) / 30 lets the numbers up to 3 of 0 to
+        // 100 through, and (5 + 40) / 30 only those up to 1; two blocks up the
+        // numbers go to 200, so the same draw gives 6. For the oldest fire
+        // (60 + 40) / 45 lets only those up to 2 through.
         let three_of_a_hundred = || 0.03;
         let fire = IVec3::new(5, 0, 5);
         let caught = |age: u8| {
