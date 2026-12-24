@@ -17,6 +17,7 @@ pub mod creature_defs;
 pub mod creatures;
 pub mod defs;
 pub mod mods;
+mod power_sign;
 mod steady;
 mod vein_defs;
 
@@ -26,6 +27,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
+use mlua::chunk::ChunkMode;
 use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, LuaOptions, StdLib, VmState};
 
 /// How much work one load of a script, or one call of it, may do, counted in the checks the Luau
@@ -245,7 +247,13 @@ impl Script {
         });
         lua.sandbox(true).map_err(fail)?;
         work.set(0);
-        lua.load(source).set_name(name).exec().map_err(fail)?;
+        // Only text: what is already compiled could not be looked through.
+        let script = lua.load(source).set_name(name).set_mode(ChunkMode::Text);
+        let run = script.into_function().map_err(fail)?;
+        if let Some(refusal) = power_sign::refusal(source) {
+            return Err(ScriptError::new(name, refusal));
+        }
+        run.call::<()>(()).map_err(fail)?;
         let held = lua.used_memory();
         memory.hold(held);
         Ok(Script {

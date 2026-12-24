@@ -2,7 +2,7 @@
 //! differ is taken away or replaced before the script runs.
 //!
 //! - Random numbers, which the runtime starts from the clock, are gone, and so is what tells how
-//!   much memory is in use.
+//!   much memory is in use, and `require`, which reads files of the computer.
 //! - The functions of `math` that the runtime takes from the system are those of the `libm`
 //!   crate instead, which works them out with basic operations alone, as the game tick does
 //!   (`TOOLS.md`, Game tick and movement). `noise`, `lerp` and `map` are gone: the compiler of the
@@ -10,13 +10,15 @@
 //! - A text of a table or a function does not tell its address ([`TEXTS`]).
 //!
 //! What is left to the script: the order in which `pairs` gives a table whose keys are tables or
-//! functions, and the operator `^`, which still is the system's.
+//! functions. The sign `^` is refused (`power_sign`).
 
 use mlua::chunk::Compiler;
 use mlua::{Lua, Table, Variadic};
 
+use super::power_sign;
+
 /// What is not there any more, in `math` and by itself.
-const GONE: [(Option<&str>, &str); 7] = [
+const GONE: [(Option<&str>, &str); 8] = [
     (Some("math"), "random"),
     (Some("math"), "randomseed"),
     (Some("math"), "noise"),
@@ -24,6 +26,7 @@ const GONE: [(Option<&str>, &str); 7] = [
     (Some("math"), "map"),
     (None, "gcinfo"),
     (None, "collectgarbage"),
+    (None, "require"),
 ];
 
 /// A function of one number.
@@ -128,6 +131,7 @@ pub(super) fn make_steady(lua: &Lua) -> mlua::Result<()> {
     )?;
     replaced.extend(["math.log", "math.atan2", "math.pow"].map(str::to_owned));
     lua.set_compiler(Compiler::new().set_disabled_builtins(replaced));
+    power_sign::refuse_in_loadstring(lua)?;
     lua.load(TEXTS).set_name("steady").exec()
 }
 
