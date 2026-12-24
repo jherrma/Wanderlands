@@ -23,11 +23,21 @@ use super::ground::BlockEditor;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct BedSpawn(pub Option<IVec3>);
 
+/// The farthest a saved bed can be from the world's middle, along x and z:
+/// farther than any player can get, and far enough from the end of the block
+/// coordinates that all the land around the bed can be made.
+const FARTHEST: i32 = i32::MAX / 2;
+
 impl BedSpawn {
-    /// The bed square a save holds. One above or below the world is no bed
-    /// (a damaged save) and is left out.
+    /// The bed square a save holds. One above or below the world, or farther
+    /// out than [`FARTHEST`], is no bed (a damaged save) and is left out.
     pub fn saved(bed: Option<IVec3>) -> Self {
-        Self(bed.filter(|bed| (LOWEST_LEVEL..=HIGHEST_LEVEL).contains(&bed.y)))
+        let reached = -FARTHEST..=FARTHEST;
+        Self(bed.filter(|bed| {
+            (LOWEST_LEVEL..=HIGHEST_LEVEL).contains(&bed.y)
+                && reached.contains(&bed.x)
+                && reached.contains(&bed.z)
+        }))
     }
 }
 
@@ -67,7 +77,7 @@ mod tests {
     use crate::falling::FallingPlugin;
     use crate::player::death::ReturnToWorld;
     use crate::player::health::MAX_HEALTH;
-    use crate::player::movement::{Body, covered};
+    use crate::player::movement::Body;
     use crate::player::{BlockEditingPlugin, GroundPlugin, PlayerPlugin};
     use crate::world::simulation::{ChunkDistance, DistanceSettings};
     use crate::world::streaming::{ChunkStreamingPlugin, MadeWorld, chunk_of_feet};
@@ -298,15 +308,23 @@ mod tests {
         assert_eq!(player(&mut app).1, MAX_HEALTH - 2.0, "out of the blocks");
     }
 
-    // AGENTS.md rule 28: a damaged save can name a bed at the end of the
-    // range of block coordinates; the player who returns there reaches into
-    // a few squares at most.
+    // AGENTS.md rule 28: a damaged save can name a bed anywhere in the range
+    // of block coordinates, its ends included; the player who dies plays on.
     #[test]
-    fn a_bed_at_the_end_of_the_coordinates_is_no_trouble() {
-        for end in [i32::MIN, i32::MAX] {
-            let body = Body::at(on_top_of(IVec3::new(end, 70, end)), 0.0);
-            let squares = covered(body.feet, body.height()).take(100).count();
-            assert!(squares < 100, "{squares} squares at {end}");
+    fn a_saved_bed_at_the_end_of_the_coordinates_is_no_trouble() {
+        for far in [i32::MIN, -FARTHEST, FARTHEST, i32::MAX] {
+            let (mut app, _) = app_with_a_bed();
+            let bed = BedSpawn::saved(Some(IVec3::new(far, 70, far)));
+            let mut spawns = app.world_mut().query::<&mut BedSpawn>();
+            for mut spawn in spawns.iter_mut(app.world_mut()) {
+                *spawn = bed;
+            }
+            die_and_return(&mut app, Vec3::ZERO);
+            for _ in 0..5 {
+                app.update();
+            }
+            let (feet, _) = player(&mut app);
+            assert!(feet.is_finite(), "{feet} with a bed at {far}");
         }
     }
 

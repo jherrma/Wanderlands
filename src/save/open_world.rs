@@ -21,6 +21,7 @@ use crate::combat::damage::Health;
 use crate::creatures::saved::CreaturesToSave;
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
+use crate::falling::hurt::Buried;
 use crate::fluids::{FluidsFlow, SpreadingFluids};
 use crate::inventory::Inventory;
 use crate::modes::GameMode;
@@ -219,8 +220,8 @@ pub struct WorldSaver<'w, 's> {
 }
 
 /// What a save reads of the player: the body, and the health, hunger, air,
-/// poisoning and burning that a player in play always has, and the bed that
-/// holds their spawn point.
+/// poisoning and burning that a player in play always has, the bed that holds
+/// their spawn point, and the blocks they are hurt inside.
 type SavedPlayer = (
     &'static Body,
     Option<&'static Health>,
@@ -229,6 +230,7 @@ type SavedPlayer = (
     Option<&'static Poisoning>,
     Option<&'static Burning>,
     Option<&'static BedSpawn>,
+    Option<&'static Buried>,
 );
 
 /// A save of the open world, copied out of the world and ready to be packed
@@ -278,16 +280,19 @@ impl WorldSaver<'_, '_> {
             yaw: body.yaw,
             pitch: body.pitch,
         });
-        let vitals = saved.and_then(|(_, health, hunger, air, poisoning, burning, bed)| {
-            Some(Vitals {
-                health: *health?,
-                hunger: *hunger?,
-                air: *air?,
-                poisoning: *poisoning?,
-                burning: *burning?,
-                bed: bed.copied().unwrap_or_default(),
-            })
-        });
+        let vitals = saved.and_then(
+            |(_, health, hunger, air, poisoning, burning, bed, buried)| {
+                Some(Vitals {
+                    health: *health?,
+                    hunger: *hunger?,
+                    air: *air?,
+                    poisoning: *poisoning?,
+                    burning: *burning?,
+                    bed: bed.copied().unwrap_or_default(),
+                    buried: buried.is_some_and(|blocks| !blocks.is_out()),
+                })
+            },
+        );
         let settings = WorldSettings {
             name: open.name.clone(),
             seed: world.seed(),

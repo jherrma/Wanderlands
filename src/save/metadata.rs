@@ -226,6 +226,11 @@ struct VitalsJson {
     /// before a bed could hold it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bed: Option<[i32; 3]>,
+    /// Whether the player is hurt inside a block that landed on them, or that
+    /// is in the way at their bed. Missing in a save made before this was
+    /// saved, which opens with no such hurt.
+    #[serde(default)]
+    buried: bool,
 }
 
 fn full_air() -> u32 {
@@ -253,6 +258,7 @@ impl VitalsJson {
             risky_meals: vitals.poisoning.meals,
             burning: vitals.burning.left,
             bed: vitals.bed.0.map(|square| square.to_array()),
+            buried: vitals.buried,
         }
     }
 
@@ -295,6 +301,7 @@ impl VitalsJson {
             .within_limits(),
             burning: Burning::saved(self.burning),
             bed: BedSpawn::saved(self.bed.map(IVec3::from_array)),
+            buried: self.buried,
         }
     }
 }
@@ -450,6 +457,7 @@ mod tests {
             poisoning: Poisoning { left: 60, meals: 3 },
             burning: Burning::saved(140),
             bed: BedSpawn(Some(IVec3::new(-12, 70, 345))),
+            buried: true,
         }
     }
 
@@ -707,19 +715,46 @@ mod tests {
         assert_eq!(read, Ok(Some(BedSpawn(None))));
     }
 
-    // AGENTS.md rule 28: a damaged bed square never stops a world from
-    // opening. No bed is above or below the world.
+    // A save made before this was saved opens with a player who is not hurt
+    // inside a block (specification/PLAYER.md, Spawn point).
+    #[test]
+    fn a_save_from_before_the_hurt_inside_a_block_opens_without_it() {
+        let mut metadata = metadata();
+        metadata.settings.vitals = Some(some_vitals());
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
+        if let Some(vitals) = json["vitals"].as_object_mut() {
+            assert!(vitals.remove("buried").is_some(), "it was saved");
+        }
+        let read = Metadata::from_json(json.to_string().as_bytes())
+            .map(|m| m.settings.vitals.map(|vitals| vitals.buried));
+        assert_eq!(read, Ok(Some(false)));
+    }
+
+    // AGENTS.md rule 28: a bed square above or below the world or at the end
+    // of the block coordinates, where no bed is, never stops a world from
+    // opening. One that is not three whole numbers is an error when the file is
+    // read, as with the other vitals.
     #[test]
     fn a_damaged_bed_outside_the_world_is_left_out_not_a_failure() {
-        for y in [i32::MIN, LOWEST_LEVEL - 1, HIGHEST_LEVEL + 1, i32::MAX] {
+        for bed in [
+            [3, i32::MIN, 5],
+            [3, LOWEST_LEVEL - 1, 5],
+            [3, HIGHEST_LEVEL + 1, 5],
+            [3, i32::MAX, 5],
+            [i32::MIN, 70, 5],
+            [i32::MAX, 70, 5],
+            [3, 70, i32::MIN],
+            [3, 70, i32::MAX],
+        ] {
             let mut metadata = metadata();
             metadata.settings.vitals = Some(some_vitals());
             let mut json: serde_json::Value =
                 serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
-            json["vitals"]["bed"] = serde_json::json!([3, y, 5]);
+            json["vitals"]["bed"] = serde_json::json!(bed);
             let read = Metadata::from_json(json.to_string().as_bytes())
                 .map(|m| m.settings.vitals.map(|vitals| vitals.bed));
-            assert_eq!(read, Ok(Some(BedSpawn(None))), "a bed at level {y}");
+            assert_eq!(read, Ok(Some(BedSpawn(None))), "a bed at {bed:?}");
         }
     }
 

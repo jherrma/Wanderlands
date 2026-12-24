@@ -42,6 +42,7 @@ use crate::app_state::{
 };
 use crate::combat::burning::{Burning, PlayerBurns};
 use crate::controls::{Action, Controls};
+use crate::falling::hurt::Buried;
 use crate::modes::GameMode;
 use crate::scripting::burning::BurningScript;
 use crate::tick::TICKS_PER_SECOND;
@@ -274,11 +275,13 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
                     .run_if(player_controls),
             )
             // After the ticks, in which beds break, and before the player
-            // returns, or a chunk they broke a bed in is unloaded.
+            // returns, or a chunk they broke a bed in is unloaded, or a new
+            // bed is put in the place of the broken one.
             .add_systems(
                 Update,
                 spawn::forget_broken_bed::<G>
                     .before(death::ReturnsToWorld)
+                    .before(placing::place_pointed::<G>)
                     .run_if(in_state(AppState::InGame)),
             )
             // A right click that placing used, on a usable block or to
@@ -303,8 +306,9 @@ fn forget_progress(mut progress: ResMut<BreakProgress>) {
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct EnterAt(pub Body);
 
-/// The player's health, hunger, air, poisoning, burning and spawn point: what a
-/// saved world keeps of the player besides the body and the inventory
+/// The player's health, hunger, air, poisoning, burning and spawn point, and
+/// whether they are hurt inside a block: what a saved world keeps of the
+/// player besides the body and the inventory
 /// (`specification/WORLD.md`, Saves; `specification/PLAYER.md`, Spawn point;
 /// `specification/FOOD-AND-HUNGER.md`, Hunger and Saturation;
 /// `specification/FLUIDS.md`, Air under water).
@@ -316,6 +320,9 @@ pub struct Vitals {
     pub poisoning: poisoning::Poisoning,
     pub burning: Burning,
     pub bed: spawn::BedSpawn,
+    /// Whether the player is inside a landed block, or inside the blocks at
+    /// their bed, and is hurt there ([`Buried`]).
+    pub buried: bool,
 }
 
 /// What a saved world puts the player back in ([`Vitals`]); without it the
@@ -351,9 +358,10 @@ fn spawn_player<G: Ground>(
             poisoning: poisoning::Poisoning::default(),
             burning: Burning::default(),
             bed: spawn::BedSpawn::default(),
+            buried: false,
         },
     };
-    commands.spawn((
+    let mut player = commands.spawn((
         DespawnOnExit(AppState::InGame),
         Camera3d::default(),
         body,
@@ -369,6 +377,9 @@ fn spawn_player<G: Ground>(
         PreviousFeet(body.feet),
         camera_transform(&body, body.feet, 0.0),
     ));
+    if vitals.buried {
+        player.insert(Buried::around(&body));
+    }
 }
 
 /// Counts the presses that start running and flying as the frames report them,
