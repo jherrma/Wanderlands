@@ -15,6 +15,7 @@ Values carry a status word, defined in [CONVENTIONS.md](CONVENTIONS.md) (Status 
 | [CONVENTIONS.md](CONVENTIONS.md) | Which conventions do the numbers follow, and what do the status words mean? |
 | [WORLD.md](WORLD.md) | How high is the world, what shape is the land, how high does it rise where, where are rivers cut, how large are the noise regions, how is it divided, where do bedrock and ore lie, and how large are caves and ravines? |
 | [WORLD-GENERATION.md](WORLD-GENERATION.md) | In which order are the steps of world generation run, and in which order are features placed? |
+| [MULTIPLAYER.md](MULTIPLAYER.md) | How long may a username be, how many players fit a world, and how long does a sign-in last? |
 | [BIOMES.md](BIOMES.md) | Which biomes does the MVP have, what does each hold, which tree types grow where, where does snow lie, and which terrain parameters place them (open: starting values)? |
 | [FLOWERS.md](FLOWERS.md) | Which flowers does the MVP have, where does each grow, and on which ground? |
 | [BLOCKS.md](BLOCKS.md) | What ids, states and properties do blocks have, what does each drop and which tool does it need, and what shapes do blocks have? |

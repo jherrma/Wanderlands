@@ -323,3 +323,7 @@ These names were invented in Meowlands. Each needs a new name of ours before it 
 - shaping chisel
 - giving-way block
 - warded block
+
+## Multiplayer (plain words; `specification/MULTIPLAYER.md`)
+
+- Multiplayer, Open to network, Players, Leave, username

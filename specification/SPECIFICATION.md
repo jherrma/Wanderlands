@@ -5,7 +5,7 @@ This directory states what Wanderlands and its releases must be, as goal states.
 ## What the files contain
 
 - Every file states goal states only: what the player can observe, what must always be true, and what the server decides.
-- No file says how the game is built. Technical choices and the rules for building the game are in `AGENTS.md` and `TOOLS.md`.
+- No file says how the game is built. Technical choices and the rules for building the game are in `AGENTS.md`, `TOOLS.md` and `PROTOCOL.md`.
 - No file holds game data such as complete lists of blocks, items or recipes, or numbers such as durations, amounts and chances. Data and numbers belong in the game spec, `game-mechanics/`, which the operator writes.
 - Detailed behaviour specs for single features are in `specs/`. They must agree with the goal states here.
 - Each file lists its open questions in an `Open questions` section at its end. Files state goals only, with no justification; the reasons for a change are in its pull request and git history.
@@ -36,6 +36,7 @@ The specification is limited to a Minecraft-like MVP. The MVP contains exactly:
 - Basic resources: coal, iron, gold, diamond and copper ore, dirt, grass block, snow, grass, high grass, flowers, trees with wood and leaves (oak, birch, beech and pine), stone, cobblestone, sand, gravel, water and bedrock.
 - Crops: potatoes, carrots and wheat, planted on tilled dirt made with the hoe.
 - Travel: a boat to cross water, and the horse, tamed with wheat, saddled and ridden (`MOBS.md`, Horses; `ITEMS.md`, Boat).
+- Multiplayer: playing alone, opening a world to the local network, joining a dedicated server, and signing in through the browser (`MULTIPLAYER.md`, `SERVER.md`).
 - Sound: our own sounds for blocks, items, hits, water, fire and lava, fishing, creatures and the interface, heard from where they happen, and a loudness setting; no music (`SOUND.md`).
 
 Everything else is an additional feature. Each one has its own file in `proposals/`, where it is refined first. A feature moves into `specification/` only after the operator approves it. The list of those files is in `proposals/README.md`.
@@ -69,10 +70,12 @@ Read the files in this order. Each file builds on the ones before it.
 22. `SOUND.md`: which events make a sound, how the sounds relate, and the loudness setting.
 23. `SIGNALS.md`: copper wire, levers, buttons, pressure plates and the blocks that answer a signal.
 24. `WAYPOINTS.md`: the compass, the compass screen, waypoints and their markers in the HUD.
+25. `MULTIPLAYER.md`: playing alone and together, usernames, sign-in, joining and packs of a server.
+26. `SERVER.md`: the dedicated server.
 
 Fluids and falling blocks have one file each, because they are separate features that only meet where a block falls into water.
 
-Everything else is in `proposals/`: graphics settings and ray tracing, local network hosting, multiplayer and the dedicated server, accounts, admin commands, asset packs (which only change how the game looks and sounds), feature packs (which add content, new block and item kinds included), statistics, weather, armour, other languages, and the Meowlands-derived features.
+Everything else is in `proposals/`: graphics settings and ray tracing, admin commands, asset packs (which only change how the game looks and sounds), feature packs (which add content, new block and item kinds included), statistics, weather, armour, other languages, and the Meowlands-derived features.
 
 ## When a file is missing or silent
 
