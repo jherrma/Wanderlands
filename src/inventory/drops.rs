@@ -44,6 +44,7 @@ use crate::falling::{DRAG, GRAVITY, TERMINAL_SPEED};
 use crate::items::stack::ItemStack;
 use crate::player::ground::{Collision, Ground};
 use crate::player::movement::{Body, WIDTH};
+use crate::sound::play::PlayerSound;
 use crate::world::block_world::BlockWorld;
 
 use super::Inventory;
@@ -326,6 +327,7 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
     fn build(&self, app: &mut App) {
         app.add_message::<DropHeldStack>()
             .add_message::<DropAtFeet>()
+            .add_message::<PlayerSound>()
             .add_systems(
                 Update,
                 drop_with_q::<W>
@@ -509,6 +511,7 @@ pub(crate) fn tick_items<W: ItemWorld>(
     inventory: Option<ResMut<Inventory>>,
     overlay: Option<Res<State<InGameOverlay>>>,
     players: Query<&Body>,
+    mut sounds: MessageWriter<PlayerSound>,
 ) {
     let Some(mut world) = world else {
         return;
@@ -533,6 +536,8 @@ pub(crate) fn tick_items<W: ItemWorld>(
         for body in &players {
             if pick_up(inventory.bypass_change_detection(), &mut items, body) > 0 {
                 inventory.set_changed();
+                // One sound for everything picked up in the tick.
+                sounds.write(PlayerSound::Pickup);
             }
         }
     }
@@ -723,6 +728,59 @@ mod tests {
         assert_eq!(pick_up(&mut inventory, &mut items, &standing()), 0);
         assert_eq!(items.len(), 1);
         assert_eq!(inventory, Inventory::default());
+    }
+
+    /// The sounds heard in one tick in which `items` lie at the feet of a
+    /// player who carries `inventory`.
+    fn heard_picking_up(inventory: Inventory, items: &[ItemStack]) -> Vec<PlayerSound> {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut world = Floor::default();
+        for stack in items {
+            world.put_item(beside_body(0.0), stack.clone(), true);
+        }
+        let mut app = App::new();
+        app.insert_resource(world)
+            .insert_resource(inventory)
+            .add_message::<PlayerSound>();
+        app.world_mut().spawn(standing());
+        assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
+        let sounds = app.world().resource::<Messages<PlayerSound>>();
+        sounds.iter_current_update_messages().copied().collect()
+    }
+
+    #[test]
+    fn picking_up_is_heard_once_however_many_items_it_takes() {
+        // specification/SOUND.md, Which events make a sound, Items: picking
+        // up an item; issue #361: one sound for one or more items.
+        let one = [ItemStack::new(DIRT, 1)];
+        let more = [ItemStack::new(DIRT, 7), ItemStack::new(SAND, 3)];
+        for items in [&one[..], &more[..]] {
+            assert_eq!(
+                heard_picking_up(Inventory::default(), items),
+                [PlayerSound::Pickup]
+            );
+        }
+    }
+
+    #[test]
+    fn an_item_that_does_not_fit_is_not_heard() {
+        // Issue #361: a pickup that takes nothing plays no sound, one that
+        // takes a part of the stack does.
+        let full = || Some(ItemStack::new(SAND, STACK_LIMIT));
+        let full_inventory = || {
+            Inventory::from_slots(
+                std::array::from_fn(|_| full()),
+                std::array::from_fn(|_| full()),
+                0,
+            )
+        };
+        let items = [ItemStack::new(DIRT, 10)];
+        assert_eq!(heard_picking_up(full_inventory(), &items), []);
+        assert_eq!(heard_picking_up(full_inventory(), &[]), []);
+        let mut hotbar: [Option<ItemStack>; 9] = std::array::from_fn(|_| full());
+        hotbar[3] = Some(ItemStack::new(DIRT, 60));
+        let nearly_full = Inventory::from_slots(hotbar, std::array::from_fn(|_| full()), 0);
+        assert_eq!(heard_picking_up(nearly_full, &items), [PlayerSound::Pickup]);
     }
 
     #[test]
@@ -924,6 +982,7 @@ mod tests {
         world.burning.push(place + IVec3::Y);
         let mut app = App::new();
         app.insert_resource(world);
+        app.add_message::<PlayerSound>();
         app.world_mut().spawn(standing());
         assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
         assert!(
@@ -949,6 +1008,7 @@ mod tests {
         }
         let mut app = App::new();
         app.insert_resource(world);
+        app.add_message::<PlayerSound>();
         app.world_mut().spawn(standing());
         for y in GROUND - 2..=GROUND {
             app.world_mut()
@@ -1229,6 +1289,7 @@ mod tests {
         world.put_item(beside_body(5.0), ItemStack::new(DIRT, 1), true);
         world.items[0].ticks_lying = LYING_TICKS - 1;
         app.insert_resource(world);
+        app.add_message::<PlayerSound>();
         app.world_mut().spawn(standing());
         assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
         assert!(app.world().resource::<Floor>().items.is_empty());

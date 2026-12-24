@@ -1285,13 +1285,15 @@ pub(super) const PIXEL_FONT: &[u8] =
 /// Block materials), named `wanderlands:sound/block/<material>_<event>_<variant>`,
 /// the sounds of using a block, named `wanderlands:sound/block/<sound>_<variant>`,
 /// the item sounds (`game-mechanics/SOUND.md`, Loudness and length), named
-/// `wanderlands:sound/item/<name>`, and the creature sounds, named
+/// `wanderlands:sound/item/<name>`, the water sounds, named
+/// `wanderlands:sound/water/<name>`, and the creature sounds, named
 /// `wanderlands:sound/creature/<kind>_<event>_<variant>`. Like `BUILT_IN`, this table names the files:
 /// each block name here is the name of a file in `assets/sounds/blocks/`, each
-/// item name that of a file in `assets/sounds/items/`, each creature name that
-/// of a file in `assets/sounds/creatures/`.
+/// item name that of a file in `assets/sounds/items/`, each water name that of
+/// a file in `assets/sounds/water/`, each creature name that of a file in
+/// `assets/sounds/creatures/`.
 macro_rules! sounds {
-    ($($block:literal,)* ; $($item:literal,)* ; $($creature:literal,)*) => {
+    ($($block:literal,)* ; $($item:literal,)* ; $($water:literal,)* ; $($creature:literal,)*) => {
         &[
             $((
                 concat!("wanderlands:sound/block/", $block),
@@ -1300,6 +1302,10 @@ macro_rules! sounds {
             $((
                 concat!("wanderlands:sound/item/", $item),
                 include_bytes!(concat!("../../assets/sounds/items/", $item, ".wav")),
+            ),)*
+            $((
+                concat!("wanderlands:sound/water/", $water),
+                include_bytes!(concat!("../../assets/sounds/water/", $water, ".wav")),
             ),)*
             $((
                 concat!("wanderlands:sound/creature/", $creature),
@@ -1499,7 +1505,13 @@ pub(super) const BUILT_IN_SOUNDS: &[(&str, &[u8])] = sounds!(
     "eating_bite_1",
     "eating_bite_2",
     "eating_bite_3",
+    "pickup_1",
+    "pickup_2",
+    "pickup_3",
     "tool_break_1",
+    ;
+    "eyes_out_1",
+    "eyes_under_1",
     ;
     "archer_call_1",
     "archer_call_2",
