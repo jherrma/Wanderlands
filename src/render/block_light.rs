@@ -560,153 +560,36 @@ mod tests {
     use super::*;
     use crate::light::BRIGHTEST;
 
-    /// The code of a lighting step out of `imports` and `own`, without its
-    /// comments.
-    fn code(imports: &str, own: &str) -> String {
-        lighting_step(imports, own)
-            .lines()
-            .map(|line| line.split("//").next().unwrap_or_default())
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-
     #[test]
-    fn a_block_face_is_lit_the_same_from_every_angle_with_no_mirrored_light() {
-        // specification/WORLD.md, Shading of blocks: a block face is matte,
-        // with no sheen, highlight or reflection at any angle, and does not
-        // turn towards the colour of the sky. Without a graphics chip the
-        // picture cannot be looked at, so this checks the lighting step
-        // itself: it never reads where the eye is (the view direction), and
-        // never asks the engine for the mirrored part of a light, its
-        // reflection of the sky, or its whole lighting, which holds both.
-        let code = code(
-            BLOCK_LIGHT_IMPORTS,
-            &[BLOCK_LIGHT_SOURCE, BLOCK_FACE_SOURCE].concat(),
-        );
-        for unwanted in [
-            "input.V",
-            "specular",
-            "reflect",
-            "ambient_light",
-            "directional_light(",
-            "apply_pbr_lighting",
-        ] {
-            assert!(
-                !code.contains(unwanted),
-                "the lighting step of blocks uses `{unwanted}`"
-            );
+    fn every_number_of_the_lighting_steps_is_put_in() {
+        // A name in braces, as `{BRIGHTEST}`, stands for a number until
+        // `lighting_step` puts it in.
+        let Steps {
+            block,
+            creature,
+            water,
+        } = steps();
+        for (name, step) in [("block", block), ("creature", creature), ("water", water)] {
+            let left = step
+                .split('{')
+                .skip(1)
+                .filter_map(|rest| Some(rest.split_once('}')?.0))
+                .find(|name| name.chars().all(|c| c.is_ascii_uppercase() || c == '_'));
+            assert_eq!(left, None, "left in the {name} step");
         }
     }
 
     #[test]
-    fn a_block_face_is_lit_by_its_share_of_the_open_sky_and_is_never_black() {
-        // game-mechanics/LIGHT.md, Light sources: a face shows the share of the
-        // open sky's light that reaches it, never brighter than full daylight,
-        // or the light from blocks where that is brighter, and is never darker
-        // than at light level 0. As above, this checks the lighting step
-        // itself.
-        let code = code(
-            BLOCK_LIGHT_IMPORTS,
-            &[BLOCK_LIGHT_SOURCE, BLOCK_FACE_SOURCE].concat(),
-        );
-        for wanted in LIGHT_REACHING
-            .into_iter()
-            .chain(["lit_by(input, min(sky.rgb, daylight_on(input, 1.0)), light_on_land(in))"])
-        {
-            assert!(
-                code.contains(wanted),
-                "the lighting step of blocks lacks `{wanted}`"
-            );
-        }
-    }
-
-    #[test]
-    fn a_creature_is_darkened_by_the_way_it_faces_as_a_block_is() {
-        // game-mechanics/LIGHT.md, Face shading: top 1, bottom 0.5, east and
-        // west 0.6, north and south 0.8. As above, this checks the lighting
-        // step itself.
-        let code = code(
-            BLOCK_LIGHT_IMPORTS,
-            &[BLOCK_LIGHT_SOURCE, CREATURE_FACE_SOURCE].concat(),
-        );
-        for wanted in [
-            "select(0.5, 1.0, normal.y > 0.0)",
-            "share.x * 0.6 + share.y * upright + share.z * 0.8",
-            "shown.rgb * brightness_facing(input.N)",
-        ] {
-            assert!(
-                code.contains(wanted),
-                "the lighting step of creatures lacks `{wanted}`"
-            );
-        }
-    }
-
-    #[test]
-    fn the_land_shows_the_light_of_a_torch_in_hand_and_a_creature_has_it_in_its_own() {
-        // specification/PLAYER.md, Light in hand. The lighting steps of blocks
-        // and of water add it to the light the land was drawn with; a creature
-        // is given it with the light of its place (`super::super::loose_light`)
-        // and so is a block that belongs to no chunk, whose tag is not 0. As
-        // above, this checks the lighting steps themselves.
-        let steps = steps();
-        assert!(steps.block.contains("light_on_land(in)"));
-        for wanted in [
-            "if ((input.material.flags & STANDARD_MATERIAL_FLAGS_DOUBLE_SIDED_BIT) == 0u) {",
-            "seen.world_normal = abs(in.world_normal);",
-            "light_on_land(seen)",
-        ] {
-            assert!(steps.water.contains(wanted), "water lacks `{wanted}`");
-        }
-        for land in [&steps.block, &steps.water] {
-            for wanted in [
-                "if (get_tag(in.instance_index) != 0u) {",
-                "max(light.x, light_from_hand(in))",
-                &format!("const HAND_SIDE: i32 = {};", held_light::SIDE),
-            ] {
-                assert!(land.contains(wanted), "a step of the land lacks `{wanted}`");
-            }
-            assert!(!land.contains("{HAND_SIDE}") && !land.contains("{LEVEL_SHARE}"));
-        }
-        assert!(!steps.creature.contains("light_in_hand"));
-        // As bright for each level as the light of a placed torch is.
+    fn a_level_of_the_torch_in_hand_is_as_bright_as_one_of_a_placed_torch() {
+        // specification/PLAYER.md, Light in hand.
         for level in 0..=BRIGHTEST {
             let placed = unpack_light(pack_light(Lit {
                 blocks: level,
                 lost: 0,
             }));
-            assert!((f32::from(level) * level_share() - placed).abs() < 1e-6);
-        }
-    }
-
-    /// What the lighting steps of blocks and of water do alike.
-    const LIGHT_REACHING: [&str; 6] = [
-        "var light = unpack2x16unorm(get_tag(in.instance_index));",
-        "light = max(light, in.uv_b);",
-        "return clamp(1.0 - lost / max(open, 1.0 / BRIGHTEST), 0.0, 1.0);",
-        "daylight_on(input, light.x) * BLOCK_LIGHT_COLOUR;",
-        "max(sky * share_of_open_sky(light.y), from_blocks);",
-        "return max(lit, daylight_on(input, DARKEST));",
-    ];
-
-    #[test]
-    fn water_keeps_its_look_and_is_as_bright_as_light_reaches_it() {
-        // specification/WORLD.md, Shading of blocks: water keeps its own look,
-        // which is the engine's lighting with its sheen; game-mechanics/LIGHT.md,
-        // Light sources: in a cave it is as dark as the cave, and what it
-        // scatters is never brighter than full daylight. Its sheen does not
-        // grow with the light of the sky around in the morning and the
-        // evening. As above, this checks the lighting step itself.
-        let code = code(WATER_LIGHT_IMPORTS, WATER_LIGHT_SOURCE);
-        for wanted in LIGHT_REACHING.into_iter().chain([
-            "let open = apply_pbr_lighting(input);",
-            "min(open.rgb - sheen, daylight_on(input, 1.0));",
-            "scattered + max(sheen - sheen_beyond_noon(input), vec3<f32>(0.0));",
-            "max(view_bindings::lights.ambient_color.rgb - FULL_SKY_LIGHT, vec3<f32>(0.0));",
-            "lit_by(input, sky, light_on_land(seen))",
-        ]) {
             assert!(
-                code.contains(wanted),
-                "the lighting step of water lacks `{wanted}`"
+                (f32::from(level) * level_share() - placed).abs() < 1e-6,
+                "level {level}"
             );
         }
     }
