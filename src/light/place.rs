@@ -88,14 +88,26 @@ impl PlaceLight {
     }
 }
 
+/// The light of a torch on its own, and the box it was worked out in.
+pub struct TorchLight {
+    pub light: BlockLight,
+    /// The lowest and the highest place of the box.
+    pub min: IVec3,
+    pub max: IVec3,
+    /// What the box holds, as [`read_places`] gives it, but with no block that
+    /// gives light except the torch.
+    pub places: Vec<LightPlace>,
+}
+
 /// The light that a torch at `place` of `world` gives, on its own: without the
-/// light of the blocks there and of the sky. `None` where the box around the
-/// place would leave the range of block coordinates, and below the world's
-/// lowest level.
-pub fn light_of_torch(world: &impl LitWorld, place: IVec3) -> Option<BlockLight> {
-    let min = place.checked_sub(IVec3::splat(REACH))?;
+/// light of the blocks there and of the sky. It is worked out in a box of
+/// `around` blocks on every side, at least [`REACH`]. `None` where the box
+/// would leave the range of block coordinates, and below the world's lowest
+/// level.
+pub fn light_of_torch(world: &impl LitWorld, place: IVec3, around: i32) -> Option<TorchLight> {
+    let min = place.checked_sub(IVec3::splat(around))?;
     let min = min.with_y(min.y.max(world.lowest_level()));
-    let max = place.checked_add(IVec3::splat(REACH))?;
+    let max = place.checked_add(IVec3::splat(around))?;
     let size = max - min + IVec3::ONE;
     let mut places = read_places(world, min, max);
     for place in &mut places {
@@ -104,7 +116,12 @@ pub fn light_of_torch(world: &impl LitWorld, place: IVec3) -> Option<BlockLight>
     let at = place - min;
     let index = usize::try_from((at.y * size.z + at.z) * size.x + at.x).ok()?;
     places.get_mut(index)?.gives = TORCH_LIGHT;
-    BlockLight::spread(min, size, &places)
+    Some(TorchLight {
+        light: BlockLight::spread(min, size, &places)?,
+        min,
+        max,
+        places,
+    })
 }
 
 /// The place whose light a player whose feet are at `feet` stands in: the
@@ -241,7 +258,7 @@ mod tests {
         }
         let lava = torch - IVec3::X * 4;
         assert_eq!(world.set_block(lava, LAVA_ID), Ok(()));
-        let alone = light_of_torch(&world, torch);
+        let alone = light_of_torch(&world, torch, REACH);
         assert_eq!(world.set_block(lava, "wanderlands:block:stone"), Ok(()));
         assert_eq!(world.set_block(torch, torch::ID), Ok(()));
         let around = || {
@@ -254,7 +271,7 @@ mod tests {
         let placed: Option<Vec<u8>> =
             placed.map(|lights| lights.iter().map(|light| light.blocks).collect());
         let alone: Option<Vec<u8>> =
-            alone.map(|light| places.iter().map(|pos| light.at(*pos)).collect());
+            alone.map(|light| places.iter().map(|pos| light.light.at(*pos)).collect());
         assert!(alone.is_some());
         assert_eq!(alone, placed);
     }

@@ -21,7 +21,7 @@ use bevy::prelude::*;
 
 use crate::blocks::kinds::door;
 use crate::faces::FACES;
-use crate::light::place::{PlaceLight, REACH, block_at, read_places};
+use crate::light::place::{PlaceLight, REACH, block_at, light_of_torch, read_places};
 use crate::light::{BRIGHTEST, BlockLight, PlaceLevel};
 use crate::worldgen::seed::SplitMix64;
 
@@ -289,31 +289,18 @@ impl ChunkLight {
         Some(light)
     }
 
-    /// The light that a block giving the light level `level` at `place` of
-    /// `world` would give, on its own: without the light of the blocks there
-    /// and of the sky. `None` where the box around the place would leave the
-    /// range of block coordinates, and below the world's lowest level.
-    pub(super) fn of_one(world: &impl DrawnWorld, place: IVec3, level: u8) -> Option<Self> {
-        let around = IVec3::splat(FACES_AROUND + REACH);
-        let min = place.checked_sub(around)?;
-        let min = min.with_y(min.y.max(world.lowest_level()));
-        let max = place.checked_add(around)?;
-        let size = max - min + IVec3::ONE;
-        let index = |pos: IVec3| {
-            let at = pos - min;
-            usize::try_from((at.y * size.z + at.z) * size.x + at.x).ok()
-        };
-        let mut places = read_places(world, min, max);
-        for place in &mut places {
-            place.gives = 0;
-        }
-        places.get_mut(index(place)?)?.gives = level;
+    /// The light that a torch at `place` of `world` gives on its own
+    /// ([`light_of_torch`]), as faces show it.
+    pub(super) fn of_torch(world: &impl DrawnWorld, place: IVec3) -> Option<Self> {
+        let torch = light_of_torch(world, place, FACES_AROUND + REACH)?;
+        let (min, size) = (torch.min, torch.max - torch.min + IVec3::ONE);
         Some(Self {
-            blocks: Some(BlockLight::spread(min, size, &places)?),
+            blocks: Some(torch.light),
             sky: BlockLight::spread(min, IVec3::ZERO, &[])?,
-            shows_beside: showing_beside(world, min, max, |pos| {
-                let read = index(pos).and_then(|index| places.get(index));
-                read.is_none_or(|place| place.passes)
+            shows_beside: showing_beside(world, min, torch.max, |pos| {
+                let at = pos - min;
+                let read = ((at.y * size.z + at.z) * size.x + at.x) as usize;
+                torch.places.get(read).is_none_or(|place| place.passes)
             }),
             mark: 0,
         })
