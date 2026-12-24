@@ -96,9 +96,10 @@ mod tests {
         let mut others: Vec<String> = [
             "Stick, Coal, Charcoal, Raw copper, Raw iron, Raw gold, Copper ingot, Iron ingot",
             "Gold ingot, Diamond, Wheat, Wheat seeds, Bone, String, Bonemeal, Wool, Snowball",
-            "Dough, Arrow, Wood bucket, Iron bucket, Raw beef, Raw pork, Raw chicken, Raw mutton",
+            "Dough, Flint, Arrow, Wood bucket, Iron bucket, Raw beef, Raw pork, Raw chicken, Raw mutton",
             "Cooked beef, Cooked pork, Cooked chicken, Cooked mutton, Fish, Cooked fish, Egg",
-            "Boiled egg, Bread, Potato, Carrot, Baked potato, Scissors, Fishing rod",
+            "Boiled egg, Bread, Potato, Carrot, Baked potato, Scissors, Lighter",
+            "Fishing rod",
             "Wood bucket of water, Iron bucket of water, Iron bucket of lava",
         ]
         .join(", ")

@@ -40,6 +40,9 @@ recipe { id = "wanderlands:recipe:stick",
          pattern = { "P", "P" }, keys = { P = planks }, output = stick, count = 4 }
 recipe { id = "wanderlands:recipe:scissors",
          pattern = { ".I", "I." }, keys = { I = iron }, output = "wanderlands:item:scissors" }
+recipe { id = "wanderlands:recipe:lighter",
+         pattern = { "I" }, keys = { I = iron },
+         loose = { { item = "wanderlands:item:flint", count = 1 } }, output = "wanderlands:item:lighter" }
 recipe { id = "wanderlands:recipe:torch",
          pattern = { "K", "S" },
          keys = { K = { "wanderlands:item:coal", "wanderlands:item:charcoal" }, S = stick },

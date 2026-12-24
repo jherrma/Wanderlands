@@ -68,6 +68,10 @@ pub const BED_ID: &str = "wanderlands:item:bed";
 pub const IRON_INGOT_ID: &str = "wanderlands:item:iron_ingot";
 /// The id of the scissors.
 pub const SCISSORS_ID: &str = "wanderlands:item:scissors";
+/// The id of flint, which gravel now and then drops.
+pub const FLINT_ID: &str = "wanderlands:item:flint";
+/// The id of the lighter, which starts fires.
+pub const LIGHTER_ID: &str = "wanderlands:item:lighter";
 /// The id of coal, the drop of coal ore.
 pub const COAL_ID: &str = "wanderlands:item:coal";
 /// The id of charcoal, which a furnace makes from a log.
@@ -944,6 +948,24 @@ mod tests {
         assert!(grid.put(0, 0, Some(STICK)));
         assert!(grid.put(0, 1, Some(Item::plain(COAL_ID))));
         assert_eq!(craft(&grid), None, "the coal goes above the stick");
+    }
+
+    #[test]
+    fn an_iron_ingot_and_a_flint_anywhere_in_the_inventory_grid_give_a_lighter() {
+        // game-mechanics/RECIPES.md: Lighter, 2 by 2, any arrangement.
+        let slots = [(0, 0), (1, 0), (0, 1), (1, 1)];
+        for iron in slots {
+            for flint in slots.into_iter().filter(|&flint| flint != iron) {
+                let mut grid = Grid::inventory();
+                assert!(grid.put(iron.0, iron.1, Some(Item::plain(IRON_INGOT_ID))));
+                assert!(grid.put(flint.0, flint.1, Some(Item::plain(FLINT_ID))));
+                assert_eq!(
+                    craft(&grid),
+                    Some((Item::plain(LIGHTER_ID), 1)),
+                    "the iron at {iron:?}, the flint at {flint:?}"
+                );
+            }
+        }
     }
 
     /// What `grid` makes with one bone in each of the slots `at`.

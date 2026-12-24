@@ -121,6 +121,27 @@ fn carries(world: &(impl BlockAccess + ?Sized), pos: IVec3) -> bool {
     block.is_some_and(|id| collision_in(id, &world.block_states(pos)) != Collision::Passable)
 }
 
+/// Whether the lighter used on the block at `used_on` starts a fire at `pos`
+/// beside it: the place is loaded and empty, and `script` says that fire starts
+/// there. The error of a script that fails is given once; the lighter then
+/// lights nothing.
+pub fn can_be_lit(
+    world: &(impl BlockAccess + ?Sized),
+    script: &mut FireScript,
+    used_on: IVec3,
+    pos: IVec3,
+) -> Result<bool, ScriptError> {
+    if !world.holds(pos) || world.block_id(pos).is_some() {
+        return Ok(false);
+    }
+    let lit = script.lights(
+        world.block_id(used_on) == Some(FIRE_ID),
+        carries(world, pos - IVec3::Y),
+        touches_flammable(world, pos),
+    )?;
+    Ok(lit == Some(true))
+}
+
 /// What fire did to the world in a tick.
 #[derive(Debug, Default)]
 pub struct Done {
@@ -182,7 +203,14 @@ pub fn tick(
                     done.changed |= world.set_age(pos, age);
                 }
                 spread(world, script, (pos, age), &mut draw, done)?;
-                burn_down(world, store.as_deref_mut(), script, pos, &mut draw, done)?;
+                burn_down(
+                    world,
+                    store.as_deref_mut(),
+                    script,
+                    (pos, fires.ticks),
+                    &mut draw,
+                    done,
+                )?;
             }
         }
     }
@@ -227,12 +255,13 @@ fn spread(
 
 /// Each flammable block beside the fire at `pos` burns down by chance and
 /// leaves air and no drop. What a chest held falls out, and what was attached
-/// to the block breaks, which gives its drop as ever.
+/// to the block breaks, which gives its drop as ever; `now` is the tick, for a
+/// drop that goes by chance.
 fn burn_down(
     world: &mut impl FireWorld,
     mut store: Option<&mut ChunkStore>,
     script: &mut FireScript,
-    pos: IVec3,
+    (pos, now): (IVec3, u64),
     mut draw: impl FnMut() -> f64,
     done: &mut Done,
 ) -> Result<(), ScriptError> {
@@ -251,7 +280,7 @@ fn burn_down(
         if let Some(store) = store.as_deref_mut() {
             drop_what_it_held(world, store, place, &id);
         }
-        break_attached_to(world, place);
+        break_attached_to(world, place, now);
         done.changed = true;
         done.burnt.push(place);
     }
@@ -421,7 +450,7 @@ mod tests {
                 &mut self.world,
                 Some(&mut self.store),
                 &mut self.script,
-                self.corner + place,
+                (self.corner + place, 0),
                 || 0.0,
                 &mut self.done,
             );

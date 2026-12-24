@@ -110,6 +110,7 @@ define("string")
 define("snowball")
 define("arrow")
 define("dough")
+define("flint")
 
 -- A bucket of water or of lava does not stack: each takes a slot of its own. A
 -- recipe that takes the water leaves the empty bucket of the same material in
@@ -132,6 +133,10 @@ end
 
 -- The scissors, made in iron only. They hurt no more than the hand.
 define("scissors", { tool = { class = "scissors", material = "iron", uses = 238 } })
+
+-- The lighter, made in iron only. It starts fires (fire.lua), one use for each,
+-- and works like the hand otherwise.
+define("lighter", { tool = { class = "lighter", material = "iron", uses = 64 } })
 
 -- The fishing rod: a tool that breaks no block, so it has no class. It does not
 -- stack either. How long it burns is open (game-mechanics/FURNACE.md, Fuel).

@@ -27,6 +27,7 @@ use crate::blocks::kinds::torch;
 use crate::blocks::state::BlockStates;
 use crate::blocks::{breaking, times};
 use crate::controls::{Action, Controls};
+use crate::day_night::PlayTime;
 use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
@@ -37,7 +38,7 @@ use crate::player::hunger::{BREAK_UNITS, PlayerHunger};
 use crate::player::movement::Body;
 use crate::player::pointing::{Pointed, PointedAt};
 use crate::player::wear::ToolWear;
-use crate::worldgen::seed::SplitMix64;
+use crate::worldgen::seed::{SplitMix64, mix};
 
 /// How far the player has come in breaking one block.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -139,6 +140,7 @@ pub(crate) fn break_pointed<G: BlockEditor>(
     mut players: Query<&mut PlayerHunger>,
     bodies: Query<&Body>,
     mut wear: ToolWear,
+    time: Option<Res<PlayTime>>,
 ) {
     let mode = mode.map_or_else(GameMode::default, |mode| *mode);
     // The tool in hand; `None` is the bare hand, also when the item in hand
@@ -167,11 +169,12 @@ pub(crate) fn break_pointed<G: BlockEditor>(
     let Some((pos, id)) = done.zip(id) else {
         return;
     };
-    let mut all_broken = break_with_attached(&mut *world, pos, id, tool);
+    let now = time.map_or(0, |time| time.ticks);
+    let mut all_broken = break_with_attached(&mut *world, pos, id, tool, now);
     let mut uses = u32::from(!all_broken.is_empty());
     for log in further {
         if let Some(id) = world.block_id(log).map(str::to_owned) {
-            let broken = break_with_attached(&mut *world, log, id, tool);
+            let broken = break_with_attached(&mut *world, log, id, tool, now);
             uses += u32::from(!broken.is_empty());
             all_broken.extend(broken);
         }
@@ -195,19 +198,21 @@ pub(crate) fn break_pointed<G: BlockEditor>(
 /// torch is left hanging in the air. A broken door takes its other half
 /// with it, which gives nothing: the door gives one door. Returns every
 /// block broken, the block at `pos` first; none when it was not taken away.
+/// `now` is the ticks of play so far, for a drop that goes by chance.
 pub(crate) fn break_with_attached<G: BlockEditor>(
     world: &mut G,
     pos: IVec3,
     id: String,
     tool: Option<Tool>,
+    now: u64,
 ) -> Vec<BlockBroken> {
-    let Some(done) = break_whole(world, pos, id, tool) else {
+    let Some(done) = break_whole(world, pos, id, tool, now) else {
         return Vec::new();
     };
     let mut broken = vec![done];
     for place in attached_to(world, pos) {
         if let Some(id) = world.block_id(place).map(str::to_owned)
-            && let Some(done) = break_whole(world, place, id, tool)
+            && let Some(done) = break_whole(world, place, id, tool, now)
         {
             broken.push(done);
         }
@@ -232,12 +237,12 @@ pub(crate) fn attached_to<G: BlockEditor>(world: &G, pos: IVec3) -> Vec<IVec3> {
 }
 
 /// Breaks what needs the block that was at `pos`, once something other than the player
-/// destroyed it ([`attached_to`]). Each gives its drop.
-pub(crate) fn break_attached_to<G: BlockEditor>(world: &mut G, pos: IVec3) {
+/// destroyed it ([`attached_to`]). Each gives its drop. `now` is as for [`break_whole`].
+pub(crate) fn break_attached_to<G: BlockEditor>(world: &mut G, pos: IVec3, now: u64) {
     for attached in attached_to(world, pos) {
         if let Some(id) = world.block_id(attached).map(str::to_owned) {
             let tool = breaking::right_tool(&id);
-            break_whole(world, attached, id, Some(tool));
+            break_whole(world, attached, id, Some(tool), now);
         }
     }
 }
@@ -245,15 +250,17 @@ pub(crate) fn break_attached_to<G: BlockEditor>(world: &mut G, pos: IVec3) {
 /// Takes the block `id` at `pos` away as [`take_whole`] does and leaves its
 /// drop for `tool` lying there for the player to pick up
 /// (`specification/PLAYER.md`, `ITEMS.md`), in every game mode
-/// (`GAME-MODES.md`). `None` if nothing was taken away.
+/// (`GAME-MODES.md`). `now` is the ticks of play so far, for a drop that goes by
+/// chance. `None` if nothing was taken away.
 pub(crate) fn break_whole<G: BlockEditor>(
     world: &mut G,
     pos: IVec3,
     id: String,
     tool: Option<Tool>,
+    now: u64,
 ) -> Option<BlockBroken> {
     let states = take_whole(world, pos, &id)?;
-    let drops = breaking::drop_stacks(&id, &states, tool, drop_roll(pos));
+    let drops = breaking::drop_stacks(&id, &states, tool, drop_roll(pos, now));
     for stack in &drops {
         world.drop_item(pos, stack.clone());
     }
@@ -293,13 +300,13 @@ fn tire(players: &mut Query<&mut PlayerHunger>) {
     }
 }
 
-/// The random bits for a drop that goes by chance, as that of high grass or
-/// of leaves broken with the scissors: a number mixed from the place alone,
-/// the same on every platform, with no clock.
-pub(super) fn drop_roll(pos: IVec3) -> u64 {
+/// The random bits for what goes by chance at `pos` after `now` ticks of play,
+/// such as the drop of gravel or of high grass: the same on every platform, with
+/// no clock, and others at the same place at another time.
+pub(crate) fn drop_roll(pos: IVec3, now: u64) -> u64 {
     let place = (u64::from(pos.x as u32) << 32 | u64::from(pos.z as u32))
         ^ u64::from(pos.y as u32).rotate_left(21);
-    SplitMix64(place).next_u64()
+    mix(SplitMix64(place).next_u64() ^ now)
 }
 
 #[cfg(test)]

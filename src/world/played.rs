@@ -816,6 +816,7 @@ mod tests {
             support,
             planks.to_owned(),
             None,
+            0,
         );
         assert_eq!(broken.len(), 3, "the planks and the two torches on them");
         assert_eq!(
@@ -840,6 +841,31 @@ mod tests {
             .map(|item| item.stack.count)
             .sum();
         assert_eq!(torches, 2, "each broken torch lies as a torch item");
+    }
+
+    #[test]
+    fn gravel_broken_again_and_again_gives_one_flint_in_ten_and_itself_otherwise() {
+        // game-mechanics/BLOCKS.md, Blocks: drops and tools. The same place gives
+        // other drops at other times.
+        let gravel = "wanderlands:block:gravel";
+        let mut world = world();
+        let place = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
+        BlockAccess::remove_block(&mut world, place);
+        for now in 0..1000 {
+            assert!(BlockAccess::put_block(&mut world, place, gravel));
+            let id = gravel.to_owned();
+            crate::player::breaking::break_with_attached(&mut world, place, id, None, now);
+        }
+        let lying = |id: &str| -> u32 {
+            let items = world.lying_items().iter();
+            items
+                .filter(|item| item.stack.id == id)
+                .map(|item| item.stack.count)
+                .sum()
+        };
+        let flints = lying(crate::crafting::recipes::FLINT_ID);
+        assert!((70..=130).contains(&flints), "{flints} flints");
+        assert_eq!(flints + lying("wanderlands:item:gravel"), 1000);
     }
 
     #[test]

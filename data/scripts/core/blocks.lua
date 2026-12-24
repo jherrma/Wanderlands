@@ -13,6 +13,11 @@
 -- flammable       for one that burns: `spread`, how readily fire spreads to it,
 --                 and `burn`, how fast it burns down (game-mechanics/FIRE.md,
 --                 the table of flammable blocks)
+--
+-- One made with `block` may also say:
+--
+-- rare_drop       what it now and then gives instead of its drop: one `item`, with a
+--                 chance of 1 in `one_in`
 
 block {
   id = "wanderlands:block:dirt", tool = "shovel", hardness = 0.5, sound = "earth",
@@ -43,6 +48,7 @@ block {
 
 block {
   id = "wanderlands:block:gravel", tool = "shovel", hardness = 0.6, falls = true, sound = "gravel",
+  rare_drop = { item = "wanderlands:item:flint", one_in = 10 },
   texture = "wanderlands:block/gravel",
 }
 

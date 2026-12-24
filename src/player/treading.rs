@@ -6,6 +6,7 @@
 use bevy::prelude::*;
 
 use crate::blocks::kinds::crops::{Crop, DIRT_ID, TILLED_DIRT_ID};
+use crate::day_night::PlayTime;
 use crate::player::breaking::{BlockBroken, break_whole};
 use crate::player::ground::{BlockEditor, Collision};
 use crate::player::movement::{CONTACT, HEIGHT, WIDTH, stands_on_something};
@@ -48,14 +49,16 @@ pub(super) fn tread<G: BlockEditor>(
     mut trodden: MessageReader<Trodden>,
     mut world: ResMut<G>,
     mut broken: MessageWriter<BlockBroken>,
+    time: Option<Res<PlayTime>>,
 ) {
+    let now = time.map_or(0, |time| time.ticks);
     for &Trodden(pos) in trodden.read() {
         if world.block_id(pos) != Some(TILLED_DIRT_ID) {
             continue;
         }
         let above = pos + IVec3::Y;
         if let Some(crop) = world.block_id(above).and_then(Crop::from_id)
-            && let Some(done) = break_whole(&mut *world, above, crop.id().to_owned(), None)
+            && let Some(done) = break_whole(&mut *world, above, crop.id().to_owned(), None, now)
         {
             broken.write(done);
         }

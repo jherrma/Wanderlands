@@ -25,12 +25,13 @@ mod tests {
         Material::Gold,
         Material::Diamond,
     ];
-    const OTHER_CLASSES: [ToolClass; 5] = [
+    const OTHER_CLASSES: [ToolClass; 6] = [
         ToolClass::Pickaxe,
         ToolClass::Axe,
         ToolClass::Hoe,
         ToolClass::Sword,
         ToolClass::Scissors,
+        ToolClass::Lighter,
     ];
 
     #[expect(

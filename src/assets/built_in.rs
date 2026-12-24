@@ -648,6 +648,10 @@ pub(super) const BUILT_IN_ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/ui/icons/items/fishing_rod.png"),
     ),
     (
+        "wanderlands:item/flint",
+        include_bytes!("../../assets/ui/icons/items/flint.png"),
+    ),
+    (
         "wanderlands:item/chest",
         include_bytes!("../../assets/ui/icons/items/chest.png"),
     ),
@@ -746,6 +750,10 @@ pub(super) const BUILT_IN_ICONS: &[(&str, &[u8])] = &[
     (
         "wanderlands:item/iron_water_bucket",
         include_bytes!("../../assets/ui/icons/items/iron_water_bucket.png"),
+    ),
+    (
+        "wanderlands:item/lighter",
+        include_bytes!("../../assets/ui/icons/items/lighter.png"),
     ),
     (
         "wanderlands:item/oak_leaves",
