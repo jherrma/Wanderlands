@@ -12,7 +12,7 @@ Light levels, the blocks that give light, how bright block faces are drawn, wher
 
 ## Light sources
 
-The blocks that give light, and their light level. They are all the light sources of the MVP.
+The blocks that give light, and their light level. With the torch in hand (below), they are all the light sources of the MVP.
 
 | Block | Light level | Reach | Status |
 |---|---|---|---|
@@ -24,6 +24,7 @@ The blocks that give light, and their light level. They are all the light source
 
 - Block light drops by 1 for each block of distance from its source, in every direction. The distance is counted along the three axes and added up (taxicab distance), not in a straight line. Status: reference.
 - Reach is the farthest taxicab distance at which a source still gives block light above 0 through air: its light level minus 1. A torch gives light 14 in its own place, 13 one block away, and 1 at 13 blocks away; from 14 blocks away it gives none. Reach follows from the light level and the rule above, so it has the same status. Every other block gives light level 0 ([Blocks: properties](BLOCKS.md)).
+- A torch in the player's hand has the light level and reach of a placed torch, given from the block the player's feet are in, or from the block above it where no light passes through that block, as on stairs. Its light is block light (`specification/PLAYER.md`, Light in hand). Status: operator; the block it is given from: open, starting value.
 
 - Light passing through a wooden door, open or closed, drops by 4 more levels than it does through air. This holds for block light and for sky light. Status: open, starting value.
 - Light passing through a block of water or of leaves drops by 1 more level than it does through air. This holds for block light and for sky light. Light that comes straight down from the open sky therefore loses 1 level of sky light at each block of water or of leaves. Daylight that came in from the side loses 2 levels there, 1 for the block of distance and 1 for the water or leaves, as light from blocks does. Status: operator.

@@ -30,8 +30,9 @@ use crate::app_state::{AppState, InGameOverlay, WINDOW_TITLE, playing};
 use crate::blocks::kinds::stairs::Facing;
 use crate::controls::{Action, Controls};
 use crate::day_night::PlayTime;
-use crate::light::open_sky_level;
-use crate::light::place::{PlaceLight, block_at};
+use crate::light::in_hand::TorchInHand;
+use crate::light::place::{PlaceLight, standing_place};
+use crate::light::{TORCH_LIGHT, open_sky_level};
 use crate::player::movement::Body;
 use crate::render::flat_world::{CHUNK_SIDE, DrawnChunks, DrawnWorld};
 use crate::scripting::ScriptMemory;
@@ -351,6 +352,7 @@ fn measure_ticks(time: Res<Time<Real>>, mut rates: ResMut<Rates>) {
 struct Sources<'w, 's, W: SurveyedWorld> {
     rates: Res<'w, Rates>,
     players: Query<'w, 's, &'static Body>,
+    torch: TorchInHand<'w, 's>,
     world: Option<Res<'w, W>>,
     drawn: Res<'w, DrawnChunks<W>>,
     settings: Res<'w, Settings>,
@@ -360,18 +362,6 @@ struct Sources<'w, 's, W: SurveyedWorld> {
 
 /// A column of a world, and what decides its biome.
 type Place = (WorldSeed, Tuning, IVec2);
-
-/// The place whose light level the overlay shows for a player whose feet are
-/// at `feet`.
-fn lit_place(world: &impl DrawnWorld, feet: Vec3) -> IVec3 {
-    let block = block_of(feet);
-    let place = block_at(world, block);
-    if place.passes || place.gives > 0 {
-        block
-    } else {
-        block.saturating_add(IVec3::Y)
-    }
-}
 
 /// Writes the lines into the corners. The biome is worked out again only when
 /// the player comes into another column, and the light around the player only
@@ -395,14 +385,16 @@ fn update_text<W: SurveyedWorld>(
             biome
         }
     };
-    let at = lit_place(&**world, body.feet);
+    let at = standing_place(&**world, body.feet);
     let light = match *lit {
         Some((known, light)) if known == at && !world.is_changed() => light,
         _ => PlaceLight::of(&**world, at),
     };
     *lit = Some((at, light));
     let open_sky = open_sky_level(sources.time.time_of_day());
-    let light = light.map(|light| light.level(open_sky));
+    // A torch in hand gives its light at the player's own place.
+    let from_torch = sources.torch.place(&**world).map_or(0, |_| TORCH_LIGHT);
+    let light = light.map(|light| light.level(open_sky).max(from_torch));
     for (which, mut text) in &mut texts {
         let wanted = match which {
             DebugOverlayText::Left => left_text(&sources.rates, body.feet, body.yaw, biome, light),
@@ -692,6 +684,45 @@ mod tests {
             assert_eq!(world.set_block_with_states(feet, SNOW_ID, &states), Ok(()));
             assert_eq!(at_tick(&mut app, 18_000), level, "in {layers} layers");
         }
+    }
+
+    #[test]
+    fn a_torch_in_hand_counts_for_the_light_level_shown() {
+        // specification/PLAYER.md, Light in hand; game-mechanics/LIGHT.md: a
+        // torch gives 14 in its own place, the open sky 4 at midnight.
+        use crate::blocks::breaking::WATER_ID;
+        use crate::blocks::kinds::torch;
+        use crate::inventory::Inventory;
+        use crate::items::stack::ItemStack;
+
+        let feet = IVec3::new(24, 100, 24);
+        let mut world = MadeWorld::new(SEED);
+        world.make_chunk(IVec2::ONE);
+        let mut app = app_in(world, feet.as_vec3() + Vec3::new(0.5, 0.0, 0.5));
+        let mut hotbar = std::array::from_fn(|_| None);
+        hotbar[0] = Some(ItemStack::new(torch::ITEM_ID, 1));
+        app.insert_resource(Inventory::from_slots(
+            hotbar,
+            std::array::from_fn(|_| None),
+            0,
+        ));
+        for (slot, start, level) in [
+            (0, 18_000, "14"),
+            (0, 6_000, "15"),
+            (1, 18_000, "4"),
+            (0, 18_000, "14"),
+        ] {
+            app.world_mut().resource_mut::<Inventory>().select(slot);
+            app.insert_resource(PlayTime { start, ticks: 0 });
+            app.update();
+            assert_eq!(value(&mut app, "Light"), level, "slot {slot} at {start}");
+        }
+        // Under water it gives no light: with the head in water, one block
+        // above the feet, the sky's 4 lose 1 in it.
+        let mut world = app.world_mut().resource_mut::<MadeWorld>();
+        assert_eq!(world.set_block(feet + IVec3::Y, WATER_ID), Ok(()));
+        app.update();
+        assert_eq!(value(&mut app, "Light"), "3", "the head under water");
     }
 
     #[test]

@@ -38,6 +38,7 @@ use crate::player::ground::Collision;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::pointing::entry_distance;
 use crate::save::OpenWorld;
+use crate::sound::play::PlayerSound;
 use crate::world::block_world::BlockWorld;
 
 /// How many ticks an arrow stays after it came to rest, if nobody picks it
@@ -358,6 +359,7 @@ pub(crate) fn pick_up_arrows(
     mut inventory: Option<ResMut<Inventory>>,
     arrows: Query<(Entity, &Arrow)>,
     players: Query<(&Body, &Health)>,
+    mut sounds: MessageWriter<PlayerSound>,
 ) {
     for (entity, arrow) in &arrows {
         let Some(rested) = arrow.rested else {
@@ -371,6 +373,9 @@ pub(crate) fn pick_up_arrows(
                 let one = ItemStack::new(ARROW_ID, 1);
                 inventory.room_for(&one) > 0 && inventory.add(&one) > 0
             });
+        if picked {
+            sounds.write(PlayerSound::Pickup);
+        }
         if picked || rested >= RESTING_TICKS {
             commands.entity(entity).despawn();
         }
@@ -552,6 +557,10 @@ mod tests {
             }
             run(&mut app, 2);
             assert_eq!(carried(&app), picked, "from {feet}, room: {room}");
+            // specification/ITEMS.md: picking up an item makes a sound.
+            let sounds = app.world().get_resource::<Messages<PlayerSound>>();
+            let heard = sounds.map_or(0, |sounds| sounds.get_cursor().read(sounds).count());
+            assert_eq!(heard, picked as usize, "heard from {feet}, room: {room}");
             assert_eq!(arrow_of(&mut app).is_none(), picked > 0);
         }
     }

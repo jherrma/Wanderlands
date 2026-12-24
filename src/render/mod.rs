@@ -13,6 +13,7 @@ pub mod dropped;
 pub mod falling;
 pub mod flat_world;
 pub mod graphics;
+mod held_light;
 mod loose_light;
 mod merge;
 pub mod resolution;
@@ -22,6 +23,8 @@ pub mod sky;
 pub mod sky_bodies;
 pub mod steady_shadows;
 pub mod sun;
+#[cfg(test)]
+mod test_cave;
 pub mod underwater;
 pub mod view_fog;
 

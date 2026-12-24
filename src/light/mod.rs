@@ -25,6 +25,7 @@
 
 use bevy::math::IVec3;
 
+pub mod in_hand;
 pub mod place;
 
 use crate::blocks::family::{Family, family};

@@ -13,6 +13,7 @@ use crate::combat::damage::Health;
 use crate::sound::blocks::Footing;
 
 use super::air::PlayerAir;
+use super::eyes::EyesUnder;
 use super::fall::Fall;
 use super::ground::Ground;
 use super::health::full_health;
@@ -70,6 +71,7 @@ pub(super) fn return_to_world<G: Ground>(
         mut previous,
         mut presses,
         footing,
+        eyes,
     ) in &mut players
     {
         *at = body;
@@ -93,6 +95,10 @@ pub(super) fn return_to_world<G: Ground>(
             // The walk from the death site is no walk: no steps for it.
             *footing = Footing::default();
         }
+        if let Some(mut eyes) = eyes {
+            // The eyes leave no water on the way from the death site.
+            *eyes = EyesUnder::default();
+        }
     }
     if let Some(mut next) = next {
         next.set(InGameOverlay::None);
@@ -111,6 +117,7 @@ type ReturningPlayer = (
     &'static mut PreviousFeet,
     &'static mut KeyPresses,
     Option<&'static mut Footing>,
+    Option<&'static mut EyesUnder>,
 );
 
 #[cfg(test)]
@@ -128,13 +135,20 @@ mod tests {
     use crate::world::streaming::{ChunkStreamingPlugin, MadeWorld, chunk_of_feet};
     use crate::worldgen::WorldSeed;
 
-    /// A test world: solid at level 64 and below, everywhere.
+    /// A test world: solid at level 64 and below, everywhere, and under deep
+    /// water west of [`SHORE`].
     #[derive(Resource, Default)]
     struct Floor;
+
+    const SHORE: f32 = -100.0;
 
     impl Ground for Floor {
         fn is_solid(&self, pos: IVec3) -> bool {
             pos.y <= 64
+        }
+
+        fn eye_in_water(&self, eye: Vec3) -> bool {
+            eye.x < SHORE
         }
 
         fn start_feet(&self) -> Vec3 {
@@ -410,6 +424,39 @@ mod tests {
             steps.extend((0..3).filter_map(|_| footing.tick(Floor.start_feet(), true, false)));
         }
         assert!(steps.is_empty(), "{steps:?}");
+    }
+
+    #[test]
+    fn returning_from_under_water_is_not_heard_as_coming_out_of_it() {
+        // Our reading of specification/SOUND.md, Water: the eyes come out of
+        // the water through its surface, not on the way to the spawn point.
+        use crate::sound::play::PlayerSound;
+        let mut app = app_in_the_world();
+        let mut heard = Vec::new();
+        let mut run = |app: &mut App| {
+            for _ in 0..3 {
+                app.update();
+                heard.extend(
+                    app.world_mut()
+                        .resource_mut::<Messages<PlayerSound>>()
+                        .drain(),
+                );
+            }
+        };
+        let mut bodies = app.world_mut().query::<&mut Body>();
+        for mut body in bodies.iter_mut(app.world_mut()) {
+            body.feet.x = SHORE - 50.0;
+        }
+        run(&mut app);
+        let mut lives = app.world_mut().query::<&mut Health>();
+        for mut health in lives.iter_mut(app.world_mut()) {
+            health.points = 0.0;
+        }
+        run(&mut app);
+        app.world_mut().write_message(ReturnToWorld);
+        run(&mut app);
+        assert_eq!(player(&mut app).0.feet, Floor.start_feet(), "returned");
+        assert_eq!(heard, [PlayerSound::EyesUnder]);
     }
 
     #[test]

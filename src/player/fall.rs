@@ -6,13 +6,12 @@
 //! mode. Water ends a fall (`specification/FLUIDS.md`, The player and
 //! water): a player in water falls no further, so a fall that ends in water
 //! does no damage, and the fall counts again from where the player leaves
-//! the water.
-//!
-//! Not here yet: a tick in lava halves the fall (`game-mechanics/FLUIDS.md`,
-//! Lava), but the player does not move in lava yet.
+//! the water. Lava shortens a fall: each tick in it halves the fall so far
+//! (`game-mechanics/FLUIDS.md`, Lava), also the tick that lands in it.
 
 use bevy::prelude::*;
 
+use crate::combat::burning::Touching;
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::modes::GameMode;
 
@@ -29,8 +28,9 @@ pub fn fall_damage(fallen: f32) -> f32 {
     (fallen - SAFE_FALL).floor().max(0.0)
 }
 
-/// How high a fall began: the highest level the player's feet reached since
-/// the player last landed, flew or was in water.
+/// The level a fall counts from: the highest level the player's feet reached
+/// since the player last landed, flew or was in water, brought nearer to the
+/// feet by each tick in lava.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct Fall {
     top: f32,
@@ -55,12 +55,19 @@ impl Fall {
         self.top = feet_y;
         fallen
     }
+
+    /// Halves the fall so far, with the feet now at the level `feet_y`, as
+    /// each tick in lava does (`game-mechanics/FLUIDS.md`, Lava).
+    fn halve(&mut self, feet_y: f32) {
+        self.top = feet_y + (self.top - feet_y).max(0.0) / 2.0;
+    }
 }
 
 /// After a tick of the body, a player who landed in it, at the feet level
 /// `landed` that the tick gave, takes the damage of their fall. The fall ends
 /// at that level, not where a walk of the same tick left the feet. A body
-/// `in_water` after the tick falls no further: its fall ends with no damage.
+/// that touches water after the tick falls no further: its fall ends with no
+/// damage. One that touches lava has its fall halved first.
 /// Gives how many blocks the player fell if they landed, else 0.
 pub(super) fn hurt_by_fall(
     fall: &mut Fall,
@@ -68,10 +75,13 @@ pub(super) fn hurt_by_fall(
     mode: GameMode,
     body: &Body,
     landed: Option<f32>,
-    in_water: bool,
+    touching: Touching,
 ) -> f32 {
     let feet_y = landed.unwrap_or(body.feet.y);
-    let held = body.flying || in_water;
+    if touching.lava {
+        fall.halve(feet_y);
+    }
+    let held = body.flying || touching.water;
     let fallen = fall.follow(feet_y, landed.is_some(), held);
     let amount = fall_damage(fallen);
     if amount > 0.0 {
@@ -94,8 +104,38 @@ mod tests {
     use crate::player::ground::Collision;
     use crate::player::health::{MAX_HEALTH, full_health};
     use crate::player::movement::{
-        MoveInput, WIDTH, in_water, stands_on_something, tick, tick_in_water,
+        MoveInput, WIDTH, in_water, stands_on_something, tick, tick_in_fluids,
     };
+
+    /// A body that touches neither lava nor water.
+    const DRY: Touching = Touching {
+        lava: false,
+        water: false,
+    };
+
+    #[test]
+    fn each_tick_in_lava_halves_the_fall_also_the_one_that_lands() {
+        // game-mechanics/FLUIDS.md, Lava: each tick in lava halves the fall
+        // distance that counts. A fall of 32 blocks spends one tick in lava
+        // above the floor and lands in the next: 8 blocks count, 5 points.
+        let lava = Touching { lava: true, ..DRY };
+        let body = Body::at(Vec3::new(0.5, 65.0, 0.5), 0.0);
+        let mut fall = Fall::at(97.0);
+        let mut health = full_health();
+        let mut tick = |landed, touching| {
+            hurt_by_fall(
+                &mut fall,
+                &mut health,
+                GameMode::Survival,
+                &body,
+                landed,
+                touching,
+            )
+        };
+        assert_eq!(tick(None, lava), 0.0, "still falling");
+        assert_eq!(tick(Some(65.0), lava), 8.0, "landed");
+        assert_eq!(MAX_HEALTH - health.points, 5.0);
+    }
 
     #[test]
     fn a_landing_on_the_edge_of_a_block_counts_though_the_walk_leaves_it() {
@@ -132,7 +172,7 @@ mod tests {
                     GameMode::Survival,
                     &body,
                     landed,
-                    false,
+                    DRY,
                 );
             }
             if reached_the_pillar {
@@ -191,7 +231,7 @@ mod tests {
                     GameMode::Survival,
                     &body,
                     landed,
-                    false,
+                    DRY,
                 );
             }
             if on_the_ground_first == Some(true) {
@@ -305,9 +345,19 @@ mod tests {
         let (blocks, water) = pool(top);
         let mut health = full_health();
         for _ in 0..ticks {
-            let landed = tick_in_water(body, input, &blocks, &water, |_| false);
-            let wet = in_water(body, &water);
-            hurt_by_fall(fall, &mut health, GameMode::Survival, body, landed, wet);
+            let landed = tick_in_fluids(body, input, &blocks, &water, |_| false, |_| false);
+            let touching = Touching {
+                lava: false,
+                water: in_water(body, &water),
+            };
+            hurt_by_fall(
+                fall,
+                &mut health,
+                GameMode::Survival,
+                body,
+                landed,
+                touching,
+            );
         }
         MAX_HEALTH - health.points
     }

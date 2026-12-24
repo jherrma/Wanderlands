@@ -151,17 +151,36 @@ pub enum PlayerSound {
     /// A tool or sword wears out and breaks (`specification/SOUND.md`, Which
     /// events make a sound, Items).
     ToolBreaks,
+    /// The player picks up an item, or several at once
+    /// (`specification/SOUND.md`, Which events make a sound, Items).
+    Pickup,
+    /// The player's eyes go under the water's surface
+    /// (`specification/SOUND.md`, Which events make a sound, Water).
+    EyesUnder,
+    /// The player's eyes come back out of the water
+    /// (`specification/SOUND.md`, Which events make a sound, Water).
+    EyesOut,
 }
 
 impl PlayerSound {
     /// Every sound of the player's own.
-    pub const ALL: [PlayerSound; 2] = [PlayerSound::Bite, PlayerSound::ToolBreaks];
+    pub const ALL: [PlayerSound; 5] = [
+        PlayerSound::Bite,
+        PlayerSound::ToolBreaks,
+        PlayerSound::Pickup,
+        PlayerSound::EyesUnder,
+        PlayerSound::EyesOut,
+    ];
 
-    /// The name part of its sounds' names.
+    /// The part of its sounds' names that says what they are kept with, and
+    /// the part that names them.
     pub fn key(self) -> &'static str {
         match self {
-            PlayerSound::Bite => "eating_bite",
-            PlayerSound::ToolBreaks => "tool_break",
+            PlayerSound::Bite => "item/eating_bite",
+            PlayerSound::ToolBreaks => "item/tool_break",
+            PlayerSound::Pickup => "item/pickup",
+            PlayerSound::EyesUnder => "water/eyes_under",
+            PlayerSound::EyesOut => "water/eyes_out",
         }
     }
 
@@ -169,8 +188,8 @@ impl PlayerSound {
     /// length).
     pub fn variants(self) -> u32 {
         match self {
-            PlayerSound::Bite => 3,
-            PlayerSound::ToolBreaks => 1,
+            PlayerSound::Bite | PlayerSound::Pickup => 3,
+            PlayerSound::ToolBreaks | PlayerSound::EyesUnder | PlayerSound::EyesOut => 1,
         }
     }
 
@@ -180,6 +199,7 @@ impl PlayerSound {
         match self {
             PlayerSound::Bite => -10.0,
             PlayerSound::ToolBreaks => -4.0,
+            PlayerSound::Pickup | PlayerSound::EyesUnder | PlayerSound::EyesOut => -12.0,
         }
     }
 }
@@ -217,7 +237,7 @@ impl Sound {
                 event.key()
             ),
             Sound::Use(sound) => format!("wanderlands:sound/block/{}_{variant}", sound.key()),
-            Sound::Player(sound) => format!("wanderlands:sound/item/{}_{variant}", sound.key()),
+            Sound::Player(sound) => format!("wanderlands:sound/{}_{variant}", sound.key()),
             Sound::Creature(kind, event) => event.name(kind, variant),
         }
     }
@@ -446,7 +466,12 @@ pub(super) fn play_sounds(
             start(&mut commands, &bank, &mut variety, sound, gain, Some(at));
         }
     }
+    let mut picked_up = false;
     for sound in own.read() {
+        // Whatever is picked up at once, lying items and arrows, is one sound.
+        if *sound == PlayerSound::Pickup && std::mem::replace(&mut picked_up, true) {
+            continue;
+        }
         let sound = Sound::Player(*sound);
         start(&mut commands, &bank, &mut variety, sound, 1.0, None);
     }
@@ -554,6 +579,46 @@ mod tests {
         }
     }
 
+    /// How long variant `variant` of `sound` lasts, in seconds, if the game
+    /// ships it.
+    fn length_of(
+        bank: &SoundBank,
+        sources: &Assets<AudioSource>,
+        sound: Sound,
+        variant: u32,
+    ) -> Option<f32> {
+        let source = sources.get(bank.get(sound, variant)?)?;
+        let take = rodio::Decoder::new(Cursor::new(source.bytes.clone())).ok()?;
+        take.total_duration().map(|length| length.as_secs_f32())
+    }
+
+    #[test]
+    fn the_players_own_sounds_ship_as_loud_long_and_varied_as_the_spec_says() {
+        // game-mechanics/SOUND.md, Loudness and length: the rows of the
+        // sounds that are the player's own.
+        let mut sources = Assets::default();
+        let bank = SoundBank::load(&AssetLookup::default(), &mut sources);
+        let rows = [
+            (PlayerSound::Bite, -10.0, 0.1..=0.2, 3),
+            (PlayerSound::ToolBreaks, -4.0, 0.3..=0.6, 1),
+            (PlayerSound::Pickup, -12.0, 0.05..=0.12, 3),
+            (PlayerSound::EyesUnder, -12.0, 0.3..=0.5, 1),
+            (PlayerSound::EyesOut, -12.0, 0.3..=0.5, 1),
+        ];
+        assert_eq!(rows.len(), PlayerSound::ALL.len(), "every one has a row");
+        for (sound, loudness, seconds, variants) in rows {
+            assert_eq!(sound.loudness(), loudness, "{sound:?}");
+            assert_eq!(sound.variants(), variants, "{sound:?}");
+            for variant in 1..=variants {
+                let length = length_of(&bank, &sources, Sound::Player(sound), variant);
+                assert!(
+                    length.is_some_and(|length| seconds.contains(&length)),
+                    "{sound:?} {variant} lasts {length:?} s"
+                );
+            }
+        }
+    }
+
     #[test]
     fn doors_and_chests_sound_as_loud_and_as_long_as_the_spec_says() {
         // game-mechanics/SOUND.md, Loudness and length: a wooden door opens
@@ -569,12 +634,7 @@ mod tests {
         ] {
             assert_eq!(sound.loudness(), -10.0, "{}", sound.key());
             for variant in 1..=sound.variants() {
-                let length = bank
-                    .get(Sound::Use(sound), variant)
-                    .and_then(|handle| sources.get(handle))
-                    .and_then(|source| rodio::Decoder::new(Cursor::new(source.bytes.clone())).ok())
-                    .and_then(|take| take.total_duration())
-                    .map(|length| length.as_secs_f32());
+                let length = length_of(&bank, &sources, Sound::Use(sound), variant);
                 assert!(
                     length.is_some_and(|length| seconds.contains(&length)),
                     "{} lasts {length:?} s",
@@ -851,6 +911,17 @@ mod tests {
         for _ in 0..count {
             app.world_mut().write_message(PlayerSound::Bite);
         }
+    }
+
+    #[test]
+    fn the_player_picks_up_many_things_with_one_sound() {
+        // Issue #361: one sound for one or more items; the lying items and
+        // the arrows each report their own.
+        let mut app = app_in_a_world();
+        app.world_mut().write_message(PlayerSound::Pickup);
+        app.world_mut().write_message(PlayerSound::Pickup);
+        app.update();
+        assert_eq!(started_own(&mut app).len(), 1);
     }
 
     #[test]

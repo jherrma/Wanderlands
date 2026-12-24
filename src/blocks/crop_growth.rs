@@ -4,8 +4,9 @@
 //! whose tilled dirt is dry does not grow: its wait stands still until the
 //! tilled dirt is wet again ([`super::soil_water`]). It stands still in the
 //! same way while the light level at the crop is too low, as at night in the
-//! open without a torch near, and while a chunk beside the crop's own is not
-//! loaded, as the light there is not known then.
+//! open without a torch near, placed or in the player's hand, and while a
+//! chunk beside the crop's own is not loaded, as the light there is not known
+//! then.
 //!
 //! Each crop waits the same number of ticks at each stage, so its whole
 //! growth lies between 10 and 15 minutes; the wait differs from one place to
@@ -27,9 +28,10 @@ use crate::blocks::access::BlockAccess;
 use crate::blocks::kinds::crops::{self, Crop, GROWN_STAGE, LEAST_LIGHT_TO_GROW, TILLED_DIRT_ID};
 use crate::blocks::soil_water::{self, SoilWorld};
 use crate::day_night::PlayTime;
-use crate::light::open_sky_level;
+use crate::light::in_hand::TorchInHand;
 use crate::light::place::PlaceLight;
-use crate::render::flat_world::CHUNK_SIDE;
+use crate::light::{BlockLight, TORCH_LIGHT, open_sky_level};
+use crate::render::flat_world::{CHUNK_SIDE, DrawnWorld};
 use crate::worldgen::WorldSeed;
 
 /// The name of the seeded stream the waits are drawn from.
@@ -49,6 +51,9 @@ pub trait CropWorld: BlockAccess {
     /// The light at each of `places`, which lie in one chunk, apart from the
     /// time of day.
     fn lights_at(&self, places: &[IVec3]) -> Vec<PlaceLight>;
+    /// The light that a torch at `place` gives, on its own; `None` where it
+    /// cannot be worked out.
+    fn light_of_torch(&self, place: IVec3) -> Option<BlockLight>;
 }
 
 /// How long each crop has waited at its stage on wet tilled dirt with enough
@@ -59,6 +64,16 @@ pub struct CropGrowth {
     lights: BTreeMap<(i32, i32), ChunkLights>,
     /// The chunk whose light was worked out last.
     last_lit: Option<(i32, i32)>,
+    /// The light of the torch in the player's hand, once a crop needs it.
+    torch: Option<TorchLight>,
+}
+
+/// The light of a torch, its place, and the stamps of the chunks around it
+/// that the light was worked out from.
+#[derive(Debug, Clone)]
+struct TorchLight {
+    from: (IVec3, [u64; 9]),
+    light: Option<BlockLight>,
 }
 
 /// The light at the crops of one chunk that could grow, and the stamps of
@@ -74,11 +89,16 @@ struct ChunkLights {
 /// its place and its stage.
 type Growing = BTreeMap<(i32, i32), Vec<(IVec3, Crop, u8)>>;
 
+/// The chunk that holds the place `pos`.
+fn chunk_of(pos: IVec3) -> (i32, i32) {
+    pos.xz().div_euclid(IVec2::splat(CHUNK_SIDE)).into()
+}
+
 /// The stamps of the chunk `chunk` and the eight around it.
 fn stamps_around(world: &impl CropWorld, chunk: (i32, i32)) -> [u64; 9] {
     std::array::from_fn(|i| {
         let beside = IVec2::new(i as i32 % 3 - 1, i as i32 / 3 - 1);
-        world.light_stamp(IVec2::from(chunk) + beside)
+        world.light_stamp(IVec2::from(chunk).saturating_add(beside))
     })
 }
 
@@ -121,6 +141,26 @@ impl CropGrowth {
         );
         self.last_lit = Some(chunk);
     }
+
+    /// Whether the torch in the player's hand, at `torch`, gives the crop at
+    /// `pos` enough light to grow. Its light is worked out only for a crop
+    /// near enough, and again when the player comes to another block or a
+    /// block near them changes.
+    fn lit_by_torch(&mut self, world: &impl CropWorld, torch: IVec3, pos: IVec3) -> bool {
+        // Light loses at least a level with each block.
+        let near = TORCH_LIGHT.saturating_sub(LEAST_LIGHT_TO_GROW);
+        if pos.chebyshev_distance(torch) > u32::from(near) {
+            return false;
+        }
+        let from = (torch, stamps_around(world, chunk_of(torch)));
+        let known = self.torch.take().filter(|known| known.from == from);
+        let known = self.torch.insert(known.unwrap_or_else(|| TorchLight {
+            from,
+            light: world.light_of_torch(torch),
+        }));
+        let light = known.light.as_ref();
+        light.is_some_and(|light| light.at(pos) >= LEAST_LIGHT_TO_GROW)
+    }
 }
 
 /// The ticks the crop at `pos` waits at each stage in the world of `seed`.
@@ -131,8 +171,14 @@ pub fn wait_at(seed: WorldSeed, pos: IVec3) -> u64 {
 }
 
 /// One tick of growth in `world` while the open sky has the light level
-/// `open_sky`. Returns whether a block changed.
-pub fn tick<W: CropWorld>(world: &mut W, growth: &mut CropGrowth, open_sky: u8) -> bool {
+/// `open_sky` and the torch in the player's hand, if there is one, gives its
+/// light at `torch`. Returns whether a block changed.
+pub fn tick<W: CropWorld>(
+    world: &mut W,
+    growth: &mut CropGrowth,
+    open_sky: u8,
+    torch: Option<IVec3>,
+) -> bool {
     let seed = world.seed();
     let places = world.crop_places();
     let kept: BTreeSet<(i32, i32, i32)> = places.iter().map(|&pos| pos.into()).collect();
@@ -151,9 +197,8 @@ pub fn tick<W: CropWorld>(world: &mut W, growth: &mut CropGrowth, open_sky: u8) 
         let wet = world.block_id(soil) == Some(TILLED_DIRT_ID)
             && crops::is_wet(&world.block_states(soil));
         if wet {
-            let chunk = pos.xz().div_euclid(IVec2::splat(CHUNK_SIDE));
             growing
-                .entry(chunk.into())
+                .entry(chunk_of(pos))
                 .or_default()
                 .push((pos, crop, stage));
         }
@@ -163,12 +208,16 @@ pub fn tick<W: CropWorld>(world: &mut W, growth: &mut CropGrowth, open_sky: u8) 
     growth.light_up(&*world, &growing);
     let mut moving_on = Vec::new();
     for (pos, crop, stage) in growing.into_values().flatten() {
-        let chunk = pos.xz().div_euclid(IVec2::splat(CHUNK_SIDE));
         let light = growth
             .lights
-            .get(&chunk.into())
-            .and_then(|known| known.lights.get(&pos.into()));
-        if light.is_none_or(|light| light.level(open_sky) < LEAST_LIGHT_TO_GROW) {
+            .get(&chunk_of(pos))
+            .and_then(|known| known.lights.get(&pos.into()).copied());
+        let Some(light) = light else {
+            continue;
+        };
+        let lit = light.level(open_sky) >= LEAST_LIGHT_TO_GROW
+            || torch.is_some_and(|torch| growth.lit_by_torch(&*world, torch, pos));
+        if !lit {
             continue;
         }
         let waited = growth.waited.entry(pos.into()).or_insert(0);
@@ -211,7 +260,9 @@ impl<W> Default for CropGrowthPlugin<W> {
     }
 }
 
-impl<W: CropWorld + SoilWorld + Resource<Mutability = Mutable>> Plugin for CropGrowthPlugin<W> {
+impl<W: CropWorld + SoilWorld + DrawnWorld + Resource<Mutability = Mutable>> Plugin
+    for CropGrowthPlugin<W>
+{
     fn build(&self, app: &mut App) {
         app.init_resource::<CropGrowth>()
             .add_systems(
@@ -224,13 +275,20 @@ impl<W: CropWorld + SoilWorld + Resource<Mutability = Mutable>> Plugin for CropG
 
 /// One tick of growth. The world counts as changed only when a crop moves
 /// on, so it is not drawn again on every tick.
-fn grow<W: CropWorld + Resource<Mutability = Mutable>>(
+fn grow<W: CropWorld + DrawnWorld + Resource<Mutability = Mutable>>(
     mut world: ResMut<W>,
     mut growth: ResMut<CropGrowth>,
     time: Option<Res<PlayTime>>,
+    torch: TorchInHand,
 ) {
     let open_sky = open_sky_level(time.map_or(0, |time| time.time_of_day()));
-    if tick(world.bypass_change_detection(), &mut growth, open_sky) {
+    let torch = torch.place(&*world);
+    if tick(
+        world.bypass_change_detection(),
+        &mut growth,
+        open_sky,
+        torch,
+    ) {
         world.set_changed();
     }
 }
@@ -246,8 +304,13 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
+    use crate::blocks::kinds::air::AIR_ID;
+    use crate::blocks::kinds::stone::STONE_ID;
+    use crate::blocks::kinds::torch;
     use crate::blocks::state::BlockStates;
+    use crate::inventory::Inventory;
     use crate::items::stack::ItemStack;
+    use crate::player::movement::Body;
     use crate::world::streaming::MadeWorld;
     use crate::worldgen::WorldSeed;
 
@@ -349,6 +412,9 @@ mod tests {
         fn lights_at(&self, places: &[IVec3]) -> Vec<PlaceLight> {
             vec![self.light; places.len()]
         }
+        fn light_of_torch(&self, _place: IVec3) -> Option<BlockLight> {
+            None
+        }
     }
 
     const AT: IVec3 = IVec3::new(3, 65, -2);
@@ -360,7 +426,7 @@ mod tests {
     /// Runs `ticks` while the open sky has the light level `open_sky`.
     fn run_under(field: &mut Field, growth: &mut CropGrowth, ticks: u64, open_sky: u8) {
         for _ in 0..ticks {
-            tick(field, growth, open_sky);
+            tick(field, growth, open_sky, None);
         }
     }
 
@@ -504,5 +570,69 @@ mod tests {
             let states = world.resource::<MadeWorld>().block_states(crop);
             assert_eq!(crops::stage(states), stage, "at tick {start}");
         }
+    }
+
+    #[test]
+    fn a_torch_in_hand_lets_a_crop_grow_as_a_placed_torch_does() {
+        // specification/PLAYER.md, Light in hand: the light counts for crops
+        // growing while the torch is held. game-mechanics/LIGHT.md: a torch
+        // gives 14, one less with each block, and the open sky 4 at midnight;
+        // game-mechanics/CROPS.md: a crop grows at light level 9 or more.
+        let mut made = MadeWorld::new(WorldSeed::chosen(31));
+        for x in -1..=1 {
+            for z in -1..=1 {
+                made.make_chunk(IVec2::new(x, z));
+            }
+        }
+        let crop = IVec3::new(8, 200, 8);
+        let wet = crops::with_wet(&BlockStates::new(), true);
+        let placed = made.set_block_with_states(crop - IVec3::Y, TILLED_DIRT_ID, &wet);
+        assert_eq!(placed, Ok(()));
+        let planted = crops::stage_states(0);
+        let placed = made.set_block_with_states(crop, Crop::Wheat.id(), &planted);
+        assert_eq!(placed, Ok(()));
+        let wait = wait_at(made.seed(), crop);
+        let mut hotbar = std::array::from_fn(|_| None);
+        hotbar[0] = Some(ItemStack::new(torch::ITEM_ID, 1));
+        hotbar[1] = Some(ItemStack::new(Crop::Wheat.planted_item(), 1));
+        let mut world = World::new();
+        world.insert_resource(made);
+        world.insert_resource(Inventory::from_slots(
+            hotbar,
+            std::array::from_fn(|_| None),
+            0,
+        ));
+        world.insert_resource(PlayTime {
+            start: 18_000,
+            ticks: 0,
+        });
+        world.init_resource::<CropGrowth>();
+        let player = world.spawn(Body::at(Vec3::ZERO, 0.0)).id();
+        let grow = world.register_system(grow::<MadeWorld>);
+        let mut stage_after = |away: i32, slot: usize, wall: &str| {
+            world.resource_mut::<Inventory>().select(slot);
+            let feet = (crop + IVec3::X * away).as_vec3() + Vec3::new(0.5, 0.0, 0.5);
+            world.entity_mut(player).insert(Body::at(feet, 0.0));
+            let beside = crop + IVec3::X * 2;
+            // Only a wall that changes is set, as setting a block makes the
+            // light be worked out again.
+            let mut made = world.resource_mut::<MadeWorld>();
+            if made.block_id(beside).unwrap_or(AIR_ID) != wall {
+                assert_eq!(made.set_block(beside, wall), Ok(()));
+            }
+            for _ in 0..=wait {
+                assert!(world.run_system(grow).is_ok());
+            }
+            crops::stage(world.resource::<MadeWorld>().block_states(crop))
+        };
+        let (torch, seeds) = (0, 1);
+        assert_eq!(stage_after(6, torch, AIR_ID), 0, "level 8");
+        assert_eq!(stage_after(5, torch, AIR_ID), 1, "level 9");
+        assert_eq!(stage_after(5, seeds, AIR_ID), 1, "no torch in hand");
+        assert_eq!(stage_after(5, torch, AIR_ID), 2, "the torch again");
+        // Around a block between them the light goes two blocks more.
+        assert_eq!(stage_after(5, torch, STONE_ID), 2, "behind a block");
+        assert_eq!(stage_after(3, torch, STONE_ID), 3, "nearer");
+        assert_eq!(stage_after(6, torch, AIR_ID), 3, "too far again");
     }
 }

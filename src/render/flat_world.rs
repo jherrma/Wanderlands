@@ -46,6 +46,7 @@ use super::box_faces::box_faces;
 use super::caves::{self, CaveLayer, CavesShown, SkyReach};
 use super::chunk_light::{self, ChunkLight, Lit};
 use super::crossed_faces::{crossed_faces, plant_faces};
+use super::held_light::{self, HELD_LIGHT, HeldLight};
 use super::shading::{
     OPEN_CORNER, Shading, corner_brightness, corner_level, face_brightness, grass_tint, grass_turn,
     quad_order, turned_uvs,
@@ -372,6 +373,7 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
             .init_resource::<DepthPassReach>()
             .init_resource::<LeafGapReach>()
             .init_resource::<CavesShown>()
+            .init_resource::<HeldLight>()
             .insert_resource(DrawnIn::<W> {
                 state: self.state,
                 shaded: self.shaded,
@@ -425,14 +427,20 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
                 )
                     .run_if(in_state(self.state)),
             )
-            // Falling blocks and lying items show the light of the drawn land.
+            // The torch in hand lights what is around the player, and falling
+            // blocks and lying items show the light of the drawn land.
             .add_systems(
                 PostUpdate,
-                super::loose_light::light_loose_blocks::<W>
+                (
+                    held_light::carry_light::<W>,
+                    super::loose_light::light_loose_blocks::<W>,
+                )
+                    .chain()
                     .after(draw_flat_world::<W>)
                     .run_if(resource_exists::<W>)
                     .run_if(in_state(self.state)),
             )
+            .add_systems(OnExit(self.state), held_light::put_out)
             // The fog under water clears with the game's ticks, which stop
             // while the game is paused.
             .add_systems(
@@ -484,11 +492,19 @@ impl<W: Resource> DrawnChunks<W> {
     /// `pos` ([`ChunkLight::mark_of`]), and the light the place shows where it
     /// is kept for that chunk. `None` where no chunk is drawn.
     pub(super) fn light_in(&self, pos: IVec3) -> Option<(u64, Option<Lit>)> {
+        let (mark, light) = self.light_around(pos)?;
+        Some((mark, light.map(|light| light.at(pos))))
+    }
+
+    /// The number for the light around the drawn chunk that holds the place
+    /// `pos`, as [`DrawnChunks::light_in`] gives it, and that light, where it
+    /// is kept.
+    pub(super) fn light_around(&self, pos: IVec3) -> Option<(u64, Option<&ChunkLight>)> {
         let chunk = pos.xz().div_euclid(IVec2::splat(CHUNK_SIDE));
         let drawn = self.chunks.get(&chunk)?;
         let kept = drawn.surroundings.as_ref();
-        let light = kept.and_then(|around| around.light.as_ref());
-        Some((drawn.light, light.map(|light| light.at(pos))))
+        let light = kept.and_then(|around| around.light.as_deref());
+        Some((drawn.light, light))
     }
 }
 
@@ -739,7 +755,9 @@ pub(super) fn block_material(
         // depth of the water under it, and is hidden while the eye is under
         // water (`super::underwater`); the one seen from below has the
         // water's own tint. The opacity of the one seen from above is
-        // given by its corners (`surface_colour`), so its own is whole.
+        // given by its corners (`surface_colour`), so its own is whole. The
+        // lighting step of water tells the surface by its one side
+        // (`super::block_light`).
         let (cull_mode, double_sided) = match look.seen {
             Seen::Both => (None, true),
             Seen::Above | Seen::Below => (Some(bevy::render::render_resource::Face::Back), false),
@@ -808,8 +826,18 @@ pub(super) fn block_material(
 /// laying its depth down first would shade it twice. Far solid blocks are
 /// many small faces that cover little of the screen: laying down their
 /// depth costs about what it saves.
-#[derive(Asset, AsBindGroup, TypePath, Debug, Clone, Default)]
-pub struct OutOfDepthPass {}
+#[derive(Asset, AsBindGroup, TypePath, Debug, Clone)]
+pub struct OutOfDepthPass {
+    /// The light of the torch in the player's hand (`super::held_light`).
+    #[texture(100, sample_type = "u_int", dimension = "3d")]
+    held: Handle<Image>,
+}
+
+impl Default for OutOfDepthPass {
+    fn default() -> Self {
+        Self { held: HELD_LIGHT }
+    }
+}
 
 impl MaterialExtension for OutOfDepthPass {
     fn fragment_shader() -> ShaderRef {
@@ -1123,22 +1151,22 @@ impl BlockLooks {
             AlphaMode::Mask(_) => {
                 LookMaterial::CutOut(stores.out_of_depth.add(OutOfDepthMaterial {
                     base,
-                    extension: OutOfDepthPass {},
+                    extension: OutOfDepthPass::default(),
                 }))
             }
             AlphaMode::Opaque if base.base_color_texture.is_some() => LookMaterial::Solid {
                 far: stores.out_of_depth.add(OutOfDepthMaterial {
                     base: base.clone(),
-                    extension: OutOfDepthPass {},
+                    extension: OutOfDepthPass::default(),
                 }),
                 near: stores.blocks.add(BlockMaterial {
                     base,
-                    extension: BlockLight {},
+                    extension: BlockLight::default(),
                 }),
             },
             _ if look.id == WATER_ID => LookMaterial::Water(stores.water.add(WaterMaterial {
                 base,
-                extension: WaterLight {},
+                extension: WaterLight::default(),
             })),
             _ => LookMaterial::Whole(stores.materials.add(base)),
         };
@@ -3319,11 +3347,38 @@ fn add_torch_faces<W: DrawnWorld>(
     add_crossed_faces(groups, shown, pos, kind, crossed, [1.0; 3], shading);
 }
 
+/// The faces of the wooden door at `pos`: those of the box of its panel, thin,
+/// along one edge of its square ([`door::Door::panel`]). Each is given by its
+/// place in [`CUBE_FACES`], its direction and its corners, counted from the
+/// lowest corner of the square. The face between the two halves and the one on
+/// the block under the door are never seen, so of the two flat faces there is
+/// only the upper half's top.
+pub(super) fn door_faces(
+    world: &impl DrawnWorld,
+    pos: IVec3,
+) -> impl Iterator<Item = (usize, IVec3, [Vec3; 4])> {
+    let door = world.door(pos).unwrap_or(door::Door {
+        facing: crate::blocks::kinds::stairs::Facing::North,
+        half: door::Half::Lower,
+        open: false,
+        hinge: door::Hinge::Left,
+    });
+    let (low, high) = door.panel();
+    CUBE_FACES
+        .into_iter()
+        .enumerate()
+        .filter(move |(_, (normal, _))| match door.half {
+            door::Half::Lower => normal.y == 0,
+            door::Half::Upper => normal.y >= 0,
+        })
+        .map(move |(face, (normal, corners))| {
+            let corners = corners.map(|corner| low + Vec3::from_array(corner) * (high - low));
+            (face, normal, corners)
+        })
+}
+
 /// Adds the faces of the wooden door of the kind `kind` at `pos` to
-/// `groups`: the box of its panel, thin, along one edge of its square
-/// ([`door::Door::panel`]), each face showing the texture of its half. The
-/// face between the two halves and the one on the block under the door are
-/// never seen, so only the upper half's top is drawn of the two flat faces.
+/// `groups` ([`door_faces`]), each showing the texture of its half.
 fn add_door_faces<W: DrawnWorld>(
     groups: &mut Groups,
     shown: &Snapshot<W>,
@@ -3331,28 +3386,11 @@ fn add_door_faces<W: DrawnWorld>(
     kind: u32,
     shading: Shading,
 ) {
-    let door = shown.world.door(pos).unwrap_or(door::Door {
-        facing: crate::blocks::kinds::stairs::Facing::North,
-        half: door::Half::Lower,
-        open: false,
-        hinge: door::Hinge::Left,
-    });
-    let (low, high) = door.panel();
     let state = shown.look_state(pos, kind);
     let deep = shown.in_closed_cave(pos);
-    for (face, (normal, corners)) in CUBE_FACES.into_iter().enumerate() {
-        let flat_hidden = match door.half {
-            door::Half::Lower => normal.y != 0,
-            door::Half::Upper => normal.y < 0,
-        };
-        if flat_hidden {
-            continue;
-        }
+    for (face, normal, corners) in door_faces(shown.world, pos) {
         let (texture, along) = shown.face_look(pos, kind, state, face);
-        let at = corners.map(|corner| {
-            let inside = Vec3::from_array(corner);
-            (pos.as_vec3() + low + inside * (high - low)).to_array()
-        });
+        let at = corners.map(|corner| (pos.as_vec3() + corner).to_array());
         let colours = shading.faces.then(|| {
             let brightness = face_brightness(normal);
             [[brightness, brightness, brightness, 1.0]; 4]
@@ -3373,7 +3411,7 @@ fn add_door_faces<W: DrawnWorld>(
             pos,
             at,
             normal,
-            face_uvs(corners, along),
+            face_uvs(corners.map(|corner| corner.to_array()), along),
             colours,
             quad_order([OPEN_CORNER; 4]),
             lit,

@@ -45,6 +45,10 @@ const NEW_GROUP_TICKS: u32 = 4 * 60 * TICKS_PER_SECOND as u32;
 const ENOUGH_FRIENDLY: usize = 16;
 /// Creatures appear farther than this from every player.
 const TOO_NEAR: f32 = 24.0;
+// The light of a torch in the player's hand counts as that of a placed one
+// (`specification/PLAYER.md`, Light in hand), but does not reach as far as
+// creatures appear, so it is not asked for here.
+const _: () = assert!(TOO_NEAR > crate::light::TORCH_LIGHT as f32);
 /// Around a player means within this many blocks of them.
 pub(super) const AROUND: f32 = 128.0;
 

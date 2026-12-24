@@ -200,7 +200,8 @@ fn add_snow_layer<G: BlockEditor>(world: &mut G, pointed: IVec3) -> Option<IVec3
 /// turns dirt or a grass block with nothing above it into tilled dirt, and a
 /// potato, a carrot or wheat seeds used on tilled dirt with nothing above it
 /// are planted there, as the crop at its first growth stage, where the light
-/// level is high enough while the open sky has `open_sky`. Returns the
+/// level is high enough while the open sky has `open_sky`; the player has the
+/// crop in hand then, so no torch there gives light. Returns the
 /// place changed, the block put there and whether one item is used up (a
 /// planted one is; the hoe wears instead), or `None` when the item does neither, so
 /// the click goes on to place a block.
