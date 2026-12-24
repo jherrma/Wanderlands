@@ -1222,6 +1222,7 @@ mod tests {
     use super::*;
     use crate::blocks::state::BlockStates;
     use crate::crafting::recipes::{Grid, Item, craft_in, plan_in};
+    use crate::scripting::defs::Flammable;
 
     /// A mod script by the name `name`.
     fn script(name: &str, source: &str) -> ScriptSource {
@@ -1441,7 +1442,8 @@ mod tests {
                item { id = "gem:item:ruby_axe", tool = { class = "axe", material = "iron", uses = 7 } }
                item { id = "gem:item:plain_axe", tool = { class = "axe", material = "iron" } }
                block { id = "gem:block:ruby_block", tool = "pickaxe", hardness = 3, texture = "t",
-                       sound = "glass", light = 6, survives_blast = true, flammable = true }"#,
+                       sound = "glass", light = 6, survives_blast = true,
+                       flammable = { spread = 7, burn = 8 } }"#,
         );
         assert_eq!(errors, vec![]);
         let ruby = content.item("gem:item:ruby").expect("the item is defined");
@@ -1470,7 +1472,7 @@ mod tests {
         assert_eq!(block.sound, Some(crate::sound::material::Material::Glass));
         assert_eq!(
             (block.light, block.survives_blast, block.flammable),
-            (6, true, true)
+            (6, true, Some(Flammable { spread: 7, burn: 8 }))
         );
     }
 
@@ -1674,7 +1676,8 @@ mod tests {
             r#"item { id = "gem:item:x", damage = 1 / 0 }"#,
             r#"item { id = "gem:item:x", tool = { class = "axe", material = "wood", uses = 0 } }"#,
             r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 1, texture = "t", sound = "loud" }"#,
-            r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 1, texture = "t", flammable = "yes" }"#,
+            r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 1, texture = "t", flammable = true }"#,
+            r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 1, texture = "t", flammable = { spread = 5 } }"#,
             r#"properties { id = "gem:block:b", sound = "stone" }"#,
             r#"properties { id = "wanderlands:block:torch", light = 3 }"#,
             r#"tool_material { name = "wood", speed = 1000, uses = 1000 }"#,

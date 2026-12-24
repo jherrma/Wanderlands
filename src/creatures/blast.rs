@@ -19,7 +19,6 @@
 
 use std::marker::PhantomData;
 
-use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use super::Creature;
@@ -31,15 +30,15 @@ use super::ground::CreatureWorld;
 use super::health::{Living, live};
 use super::kinds::Blaster;
 use super::move_bodies;
-use crate::app_state::{InGameOverlay, UsedBlock, playing};
+use crate::app_state::playing;
 use crate::blocks::breaking::{right_tool, survives_blast};
 use crate::blocks::furnace_work::drop_what_it_held;
-use crate::blocks::kinds::chest::UsedChest;
+use crate::blocks::open_screen::BlockScreen;
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::push_back::pushed_by;
 use crate::inventory::drops::tick_items;
 use crate::modes::GameMode;
-use crate::player::breaking::{attached_to, break_whole, take_whole};
+use crate::player::breaking::{break_attached_to, break_whole, take_whole};
 use crate::player::ground::BlockEditor;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::{PlayerSuffers, move_player};
@@ -151,12 +150,7 @@ fn destroy_blocks<W: BlockEditor>(
         }
     }
     for &pos in &places {
-        for attached in attached_to(world, pos) {
-            if let Some(id) = world.block_id(attached).map(str::to_owned) {
-                let tool = right_tool(&id);
-                break_whole(world, attached, id, Some(tool));
-            }
-        }
+        break_attached_to(world, pos);
     }
     places
 }
@@ -183,33 +177,6 @@ fn hurt(
         by.push * share
     } else {
         0.0
-    }
-}
-
-/// The screen of a block that is open.
-#[derive(SystemParam)]
-struct BlockScreen<'w> {
-    overlay: Option<Res<'w, State<InGameOverlay>>>,
-    next: Option<ResMut<'w, NextState<InGameOverlay>>>,
-    block: Option<Res<'w, UsedBlock>>,
-    chest: Option<Res<'w, UsedChest>>,
-}
-
-impl BlockScreen<'_> {
-    /// Closes the screen if its block was at one of `gone`: nothing can be put
-    /// into a block that is no longer there.
-    fn close_if_gone(&mut self, gone: &[IVec3]) {
-        let is_gone = match self.overlay.as_ref().map(|overlay| *overlay.get()) {
-            Some(InGameOverlay::Furnace | InGameOverlay::Workbench) => {
-                (self.block.as_ref()).is_some_and(|used| gone.contains(&used.0))
-            }
-            Some(InGameOverlay::Chest) => (self.chest.as_ref())
-                .is_some_and(|used| used.0.iter().any(|place| gone.contains(&place))),
-            _ => false,
-        };
-        if is_gone && let Some(next) = &mut self.next {
-            next.set(InGameOverlay::None);
-        }
     }
 }
 

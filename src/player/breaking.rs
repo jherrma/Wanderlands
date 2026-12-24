@@ -231,6 +231,17 @@ pub(crate) fn attached_to<G: BlockEditor>(world: &G, pos: IVec3) -> Vec<IVec3> {
     attached
 }
 
+/// Breaks what needs the block that was at `pos`, once something other than the player
+/// destroyed it ([`attached_to`]). Each gives its drop.
+pub(crate) fn break_attached_to<G: BlockEditor>(world: &mut G, pos: IVec3) {
+    for attached in attached_to(world, pos) {
+        if let Some(id) = world.block_id(attached).map(str::to_owned) {
+            let tool = breaking::right_tool(&id);
+            break_whole(world, attached, id, Some(tool));
+        }
+    }
+}
+
 /// Takes the block `id` at `pos` away as [`take_whole`] does and leaves its
 /// drop for `tool` lying there for the player to pick up
 /// (`specification/PLAYER.md`, `ITEMS.md`), in every game mode

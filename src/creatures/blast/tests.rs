@@ -2,7 +2,7 @@ use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 
 use super::*;
-use crate::app_state::AppState;
+use crate::app_state::{AppState, InGameOverlay, UsedBlock};
 use crate::blocks::breaking::WATER_ID;
 use crate::blocks::kinds::bedrock::BEDROCK;
 use crate::blocks::kinds::chest::{CHEST_ID, ChestPlaces};
