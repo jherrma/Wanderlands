@@ -1,9 +1,9 @@
 //! Making the blocks of a world from its seed, one step after another
 //! (`game-mechanics/WORLD-GENERATION.md`, Generation steps, Feature order):
 //! the land with its biomes, seas and surface blocks, then the caves and
-//! ravines carved out of it, then the grass, high grass and flowers, then
-//! the trees, which take the place of a plant where they reach, and last
-//! the floor.
+//! ravines carved out of it, then the ore veins and pockets in the stone that
+//! is left, then the grass, high grass and flowers, then the trees, which
+//! take the place of a plant where they reach, and last the floor.
 //!
 //! The floor is the last step, and no step runs after it, so no step can
 //! remove the bedrock floor: caves and ravines run before it
@@ -12,10 +12,13 @@
 use std::cell::Cell;
 
 use bevy::math::{IVec2, IVec3};
+use bevy::platform::collections::HashSet;
 
 use crate::blocks::tree_type::TreeType;
+use crate::scripting::content::core;
 
 use super::caves::{Caves, write_caves};
+use super::features::ores::{Ores, write_ores};
 use super::features::plants::write_plants;
 use super::features::trees::write_trees;
 use super::floor::write_floor;
@@ -31,6 +34,8 @@ enum Step {
     Terrain,
     /// Caves and ravines carved out of the land, with lava at the bottom.
     Caves,
+    /// Ore veins and the pockets of dirt and gravel, in the stone.
+    Ores,
     /// Grass, high grass and flowers on the grass blocks, by biome.
     Plants,
     /// Trees on the grass, by biome.
@@ -40,9 +45,10 @@ enum Step {
 }
 
 /// The steps, in the order they run. The floor stays last.
-const STEPS: [Step; 5] = [
+const STEPS: [Step; 6] = [
     Step::Terrain,
     Step::Caves,
+    Step::Ores,
     Step::Plants,
     Step::Trees,
     Step::Floor,
@@ -84,21 +90,31 @@ pub fn generate_tuned(
     mut put: impl FnMut(IVec3, Generated),
 ) {
     let plain = |id| Generated { id, tree: None };
-    // The land and the caves are worked out once and used by every step.
-    let (terrain, mut caves) = match KEPT.take() {
+    // The land, the caves and the veins are worked out once and used by every
+    // step. The veins are the base game's alone, whichever mods are on
+    // (`specification/WORLD.md`, Seeds and generation).
+    let (terrain, mut caves, mut ores) = match KEPT.take() {
         Some(kept) if kept.0.is_of(seed, *tuning) => kept,
         _ => {
             let terrain = Terrain::tuned(seed, *tuning);
             let caves = Caves::new(&terrain);
-            (terrain, caves)
+            let ores = Ores::new(seed, core().veins());
+            (terrain, caves, ores)
         }
     };
+    let mut carved = HashSet::default();
     for step in STEPS {
         match step {
             Step::Terrain => write_terrain(&terrain, columns, |pos, id| put(pos, plain(id))),
             Step::Caves => {
-                write_caves(&terrain, &mut caves, columns, |pos, id| put(pos, plain(id)));
+                write_caves(&terrain, &mut caves, columns, |pos, id| {
+                    carved.insert(pos);
+                    put(pos, plain(id));
+                });
             }
+            Step::Ores => write_ores(&terrain, &mut ores, &carved, columns, |pos, id| {
+                put(pos, plain(id));
+            }),
             Step::Plants => {
                 write_plants(&terrain, &mut caves, columns, |pos, id| put(pos, plain(id)));
             }
@@ -114,15 +130,15 @@ pub fn generate_tuned(
             Step::Floor => write_floor(seed, columns, lowest_level, |pos, id| put(pos, plain(id))),
         }
     }
-    KEPT.set(Some((terrain, caves)));
+    KEPT.set(Some((terrain, caves, ores)));
 }
 
 thread_local! {
-    /// The land and caves this thread made blocks of last. Rivers, lakes
-    /// and the land near a chunk border are worked out for one chunk and
+    /// The land, caves and veins this thread made blocks of last. Rivers,
+    /// lakes and the land near a chunk border are worked out for one chunk and
     /// asked for again by the next, so keeping them saves time. It holds only
     /// what follows from the seed and the tuning, so it changes no block.
-    static KEPT: Cell<Option<(Terrain, Caves)>> = const { Cell::new(None) };
+    static KEPT: Cell<Option<(Terrain, Caves, Ores)>> = const { Cell::new(None) };
 }
 
 #[cfg(test)]

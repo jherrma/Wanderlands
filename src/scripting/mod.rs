@@ -15,6 +15,7 @@ pub mod creature_defs;
 pub mod creatures;
 pub mod defs;
 pub mod mods;
+mod vein_defs;
 
 use std::cell::Cell;
 use std::fmt;

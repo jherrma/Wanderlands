@@ -1641,6 +1641,10 @@ const BUILT_IN_SCRIPTS: &[(&str, &str)] = &[
         include_str!("../../data/scripts/core/creatures.lua"),
     ),
     (
+        "wanderlands:core/ores",
+        include_str!("../../data/scripts/core/ores.lua"),
+    ),
+    (
         "wanderlands:core/furnace",
         include_str!("../../data/scripts/core/furnace.lua"),
     ),
