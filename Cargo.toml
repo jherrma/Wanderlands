@@ -36,6 +36,9 @@ serde_json = "1"
 # Scripts (src/scripting/, issue 777): Luau, which accepts Lua 5.1 syntax, built from its bundled
 # source with a C++17 compiler, so no system library is needed.
 mlua = { version = "0.12", default-features = false, features = ["luau", "vendored"] }
+# The maths functions of scripts (src/scripting/steady.rs), the same on every computer. The engine
+# uses it already for its own.
+libm = "0.2"
 # How much memory the computer has, for the largest script memory the settings offer
 # (game-mechanics/MISC.md, Script memory). The engine's diagnostics already depend on it.
 sysinfo = { version = "0.39", default-features = false, features = ["system"] }

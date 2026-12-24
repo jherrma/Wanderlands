@@ -5614,6 +5614,7 @@ dependencies = [
  "crc32fast",
  "getrandom",
  "gltf",
+ "libm",
  "mlua",
  "objc2 0.6.5",
  "objc2-game-controller",
