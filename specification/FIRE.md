@@ -23,7 +23,7 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
   - the workbench;
   - the chest;
   - the bed.
-- Grass, high grass and flowers are flammable too.
+- Grass, high grass, flowers and crops are flammable too.
 - Blocks that are not on this list do not burn. Torches do not burn. Stone, cobblestone, ores, dirt, sand, gravel, bedrock, the furnace, stone stairs, the glass block, the glass pane and obsidian never burn. Lava does not set glass alight.
 - Each flammable block kind has its own flammability: how readily fire spreads to it, and how fast it burns down. The values are in `game-mechanics/FIRE.md` (Fire).
 - A flammable block next to fire burns. After some time it is consumed: it burns down and is gone, leaving an empty place and no drop.
@@ -69,5 +69,4 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
 
 - Does lightning start fires? Lightning is not in the MVP.
 - Does rain stop a player or creature from burning? (Rain is not in the MVP.)
-- Do crops burn?
 - Resolved: fire spreads and burns out only while a player is within 8 chunks of it, as in the reference game. Beyond that it stops updating, but it still hurts creatures standing in it.
