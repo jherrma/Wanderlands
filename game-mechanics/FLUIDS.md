@@ -72,7 +72,12 @@ Damage:
 - Lava sets the player burning for 15 seconds (300 ticks); after leaving lava, the player or creature goes on burning for that time, taking 1 point every second. Water puts the burning out. Status: operator for the 15 seconds; reference for the damage.
 
 Movement:
-- In lava the player moves at about half the speed to the sides, and at about 80 percent of the speed up and down. Status: reference.
+- In lava the player moves at about half the speed to the sides. Status: reference.
+- Up and down, the player in lava moves at about 80 percent of the speeds in water ([Player: swimming](PLAYER.md)), not of falling through air. Status: operator.
+- Sinking in lava without swimming up: the downward speed grows per tick as in water ([Player: swimming](PLAYER.md)). Status: operator.
+- Top sinking speed in lava, whether by itself or after a fall: 0.8 blocks per second. Status: operator.
+- Swimming up (holding space in lava): a steady rise of 0.64 blocks per second. Space in lava never jumps; it only swims up. Status: operator.
+- Sinking faster (holding control in lava): a steady descent of 0.64 blocks per second added to the player's sinking at that moment. Status: operator.
 - The player cannot run in lava. Status: reference.
 - Each tick in lava halves the fall distance that counts for fall damage ([Player: falls, air and drowning](PLAYER.md)). Status: reference.
 

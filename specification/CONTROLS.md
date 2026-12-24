@@ -10,11 +10,11 @@ This file states the controls of the player and the block highlight, as goals. T
 ## Movement
 
 - W, A, S and D move the player forwards, left, backwards and right. Space makes the player jump.
-- In water, holding space swims the player up for as long as it is held, and holding control makes the player sink faster than sinking by itself (`PLAYER.md`, `FLUIDS.md`).
+- In water and in lava, holding space swims the player up for as long as it is held, and holding control makes the player sink faster than sinking by itself (`PLAYER.md`, `FLUIDS.md`).
 - Pressing W twice quickly makes the player run, as long as the hunger bar is not low (`PLAYER.md`, `FOOD-AND-HUNGER.md`).
 - In creative mode, pressing space twice quickly starts flying, and pressing it twice quickly again stops flying (`GAME-MODES.md`).
 - While flying, space makes the player rise and control makes the player sink. Pressing W twice quickly while flying makes the player run in the air, faster than flying (`PLAYER.md`).
-- The player cannot step up a one-block rise by walking; the player must jump. The exception is stairs, wooden and stone, which the player can walk up without jumping (`BLOCKS.md`). At the edge of water, a player at the surface who holds space while moving against a block one step above the water climbs out onto it.
+- The player cannot step up a one-block rise by walking; the player must jump. The exception is stairs, wooden and stone, which the player can walk up without jumping (`BLOCKS.md`). At the edge of water or lava, a player at the surface who holds space while moving against a block one step above that fluid climbs out onto it.
 - Holding shift keeps the player from walking off an edge.
 - The player cannot jump over a fence, or over a closed fence gate: their collision is too high (`BLOCKS.md`).
 - Control makes the player duck (crouch), except while flying, when it makes the player sink, and while in a boat or on a horse, when it gets the player off.
