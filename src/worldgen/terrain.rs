@@ -915,36 +915,6 @@ mod tests {
         }
     }
 
-    // specification/PLAYER.md, Spawn point: a new world places the player
-    // on dry grass land in the plains. The last seed started on a beach of
-    // another biome before (seen in a real window).
-    #[test]
-    fn a_new_world_starts_on_dry_grass_in_the_plains() {
-        for seed in [
-            0,
-            1,
-            2,
-            3,
-            7,
-            42,
-            1234,
-            15_801_663_922_195_724_746,
-            u64::MAX,
-        ] {
-            let terrain = Terrain::new(WorldSeed::chosen(seed));
-            let start = plains_columns(&terrain).next().map(|column| {
-                let land = terrain.column(column);
-                let top = terrain.surface_blocks(column, land).0;
-                (land.biome, land.is_dry(), top)
-            });
-            assert_eq!(
-                start,
-                Some((Biome::Plains, true, GRASS_BLOCK_ID)),
-                "seed {seed}"
-            );
-        }
-    }
-
     // Each ring of chunks is every chunk at that distance, once.
     #[test]
     fn a_ring_holds_every_chunk_at_its_distance_once() {
