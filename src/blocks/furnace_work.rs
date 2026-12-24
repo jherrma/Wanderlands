@@ -438,7 +438,7 @@ mod tests {
         );
         run_ticks(&mut app, 1);
         assert!(furnace::is_lit(&states(&app)), "lit once it burns");
-        assert_eq!(furnace::light_of(&states(&app)), 13);
+        assert_eq!(crate::light::given(furnace::FURNACE_ID, &states(&app)), 13);
         run_ticks(&mut app, 100);
         let store = app.world().resource::<ChunkStore>();
         assert_eq!(store.furnace(place).map(|f| f.burning()), Some(false));
@@ -446,7 +446,7 @@ mod tests {
             !furnace::is_lit(&states(&app)),
             "unlit once the stick is out"
         );
-        assert_eq!(furnace::light_of(&states(&app)), 0);
+        assert_eq!(crate::light::given(furnace::FURNACE_ID, &states(&app)), 0);
         assert_eq!(
             furnace::facing(&states(&app)),
             furnace::facing(&furnace::placed_states(0.0)),

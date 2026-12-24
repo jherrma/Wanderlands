@@ -24,7 +24,6 @@ use crate::blocks::kinds::stairs::Stairs;
 use crate::blocks::kinds::stone::{self, StoneDef};
 use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::WoodKind;
-use crate::blocks::kinds::workbench::WORKBENCH;
 use crate::blocks::shape::is_built_of_boxes;
 use crate::fire::FIRE_ID;
 
@@ -32,8 +31,8 @@ use crate::fire::FIRE_ID;
 /// has one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Family {
-    /// A kind of the block table: dirt, the grass block, sand, gravel, and
-    /// the workbench, which shares its shape.
+    /// A kind of the block table, such as dirt, the grass block, sand, gravel
+    /// and the workbench.
     Table(&'static BlockDef),
     /// Stone, cobblestone, the ores and obsidian.
     Stone(&'static StoneDef),
@@ -77,9 +76,6 @@ pub fn family(id: &str) -> Family {
     }
     if let Some(block) = stone::stone_block(id) {
         return Family::Stone(block);
-    }
-    if id == WORKBENCH.id {
-        return Family::Table(&WORKBENCH);
     }
     if let Some(wood) = WoodKind::from_id(id) {
         return Family::Wood(wood);
@@ -142,7 +138,6 @@ mod tests {
             .iter()
             .map(|block| (block.id, Family::Table(block)))
             .collect();
-        ids.push((WORKBENCH.id, Family::Table(&WORKBENCH)));
         ids.extend(stone_blocks().iter().map(|b| (b.id, Family::Stone(b))));
         ids.extend(FENCES.iter().map(|b| (b.id, Family::Fence(b))));
         ids.extend(WoodKind::ALL.map(|w| (w.id(), Family::Wood(w))));

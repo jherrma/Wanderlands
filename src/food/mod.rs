@@ -2,32 +2,13 @@
 //! (`specification/FOOD-AND-HUNGER.md`, `specification/ITEMS.md`, Food;
 //! `game-mechanics/FOOD.md`).
 //!
-//! Here are the food kinds: their ids, how much each fills the hunger bar
-//! and whether it can poison, and which food the furnace cooks into which.
+//! How much each fills the hunger bar and whether it can poison is in the item
+//! definitions (`data/scripts/core/items.lua`).
 //! Eating is [`crate::player::eating`], and what poisoning does to the player
 //! is [`crate::player::poisoning`].
 
-/// What eating a food does to the hunger bar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Hunger {
-    /// It fills the bar by this many hunger points (`game-mechanics/FOOD.md`).
-    Fills(u32),
-    /// It cannot be eaten: the raw egg (`specification/FOOD-AND-HUNGER.md`,
-    /// Boiled egg).
-    NotEdible,
-}
-
-/// One food kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FoodKind {
-    /// The full id, `namespace:kind:descriptor` (`game-mechanics/BLOCKS.md`, Ids).
-    pub id: &'static str,
-    /// What eating it does to the hunger bar.
-    pub hunger: Hunger,
-    /// Whether eating it has a chance to poison the player
-    /// (`specification/FOOD-AND-HUNGER.md`, Poisoning).
-    pub can_poison: bool,
-}
+use crate::scripting::content::active;
+pub use crate::scripting::defs::Food;
 
 pub const RAW_BEEF_ID: &str = "wanderlands:item:raw_beef";
 pub const RAW_PORK_ID: &str = "wanderlands:item:raw_pork";
@@ -49,51 +30,9 @@ pub const BREAD_ID: &str = "wanderlands:item:bread";
 /// (`specification/ITEMS.md`, Materials).
 pub const DOUGH_ID: &str = "wanderlands:item:dough";
 
-/// The raw foods: the meats the farm animals drop, the fish, the egg a
-/// chicken lays, and the potato and the carrot harvested from their crops
-/// (`specification/ITEMS.md`, Food). None of them is crafted.
-pub const RAW_FOODS: &[FoodKind] = &[
-    food(RAW_BEEF_ID, Hunger::Fills(3), false),
-    food(RAW_PORK_ID, Hunger::Fills(3), true),
-    food(RAW_CHICKEN_ID, Hunger::Fills(2), true),
-    food(RAW_MUTTON_ID, Hunger::Fills(2), true),
-    food(FISH_ID, Hunger::Fills(2), true),
-    food(EGG_ID, Hunger::NotEdible, false),
-    food(POTATO_ID, Hunger::Fills(1), false),
-    food(CARROT_ID, Hunger::Fills(3), false),
-];
-
-/// A food kind; the hunger points are from `game-mechanics/FOOD.md`.
-const fn food(id: &'static str, hunger: Hunger, can_poison: bool) -> FoodKind {
-    FoodKind {
-        id,
-        hunger,
-        can_poison,
-    }
-}
-
-/// The cooked foods: what the furnace makes of the raw meats, the fish, the
-/// egg, the potato and the dough (`specification/ITEMS.md`, Food). Cooked
-/// food never poisons (`specification/FOOD-AND-HUNGER.md`, Poisoning).
-pub const COOKED_FOODS: &[FoodKind] = &[
-    food(COOKED_BEEF_ID, Hunger::Fills(8), false),
-    food(COOKED_PORK_ID, Hunger::Fills(8), false),
-    food(COOKED_CHICKEN_ID, Hunger::Fills(6), false),
-    food(COOKED_MUTTON_ID, Hunger::Fills(6), false),
-    food(COOKED_FISH_ID, Hunger::Fills(5), false),
-    food(BOILED_EGG_ID, Hunger::Fills(4), false),
-    food(BAKED_POTATO_ID, Hunger::Fills(5), false),
-    food(BREAD_ID, Hunger::Fills(5), false),
-];
-
-/// Every food kind of the base game.
-pub fn kinds() -> impl Iterator<Item = &'static FoodKind> {
-    RAW_FOODS.iter().chain(COOKED_FOODS)
-}
-
-/// The food kind with this full id, if it is a food.
-pub fn kind(id: &str) -> Option<&'static FoodKind> {
-    kinds().find(|food| food.id == id)
+/// What eating the item with this full id does, if it can be eaten.
+pub fn food(id: &str) -> Option<Food> {
+    active().item(id)?.food
 }
 
 #[cfg(test)]
@@ -134,7 +73,7 @@ mod tests {
     #[test]
     fn dough_is_not_a_food_and_cooked_food_does_not_cook_again() {
         // specification/ITEMS.md: dough is a material, baked into bread.
-        assert_eq!(kind(DOUGH_ID), None);
+        assert_eq!(food(DOUGH_ID), None);
         for (_, output) in SPEC_COOKING {
             assert_eq!(cooked(output), None, "{output}");
         }
@@ -144,12 +83,7 @@ mod tests {
     fn cooked_food_never_poisons_and_can_be_eaten() {
         // specification/FOOD-AND-HUNGER.md, Poisoning and Boiled egg.
         for (_, id) in SPEC_COOKING {
-            let food = kind(id);
-            assert!(food.is_some_and(|food| !food.can_poison), "{id}");
-            assert!(
-                food.is_some_and(|food| food.hunger != Hunger::NotEdible),
-                "{id}"
-            );
+            assert!(food(id).is_some_and(|food| !food.can_poison), "{id}");
         }
     }
 
@@ -158,10 +92,7 @@ mod tests {
         // specification/FOOD-AND-HUNGER.md, Meat: each cooked meat fills the
         // bar far more than its raw form.
         for (raw, cooked) in &SPEC_COOKING[..4] {
-            let points = |id| match kind(id).map(|food| food.hunger) {
-                Some(Hunger::Fills(points)) => Some(points),
-                _ => None,
-            };
+            let points = |id| food(id).map(|food| food.hunger);
             assert!(points(raw).is_some(), "{raw} has hunger points");
             assert!(points(cooked) > points(raw), "{cooked} against {raw}");
         }
@@ -171,25 +102,18 @@ mod tests {
     fn raw_pork_chicken_mutton_and_fish_can_poison_and_raw_beef_cannot() {
         // specification/FOOD-AND-HUNGER.md, Poisoning.
         for id in [RAW_PORK_ID, RAW_CHICKEN_ID, RAW_MUTTON_ID, FISH_ID] {
-            assert!(kind(id).is_some_and(|food| food.can_poison), "{id}");
+            assert!(food(id).is_some_and(|food| food.can_poison), "{id}");
         }
-        assert!(kind(RAW_BEEF_ID).is_some_and(|food| !food.can_poison));
+        assert!(food(RAW_BEEF_ID).is_some_and(|food| !food.can_poison));
     }
 
     #[test]
     fn the_raw_egg_cannot_be_eaten_and_every_other_raw_food_can() {
         // specification/FOOD-AND-HUNGER.md, Boiled egg: a raw egg cannot be
         // eaten; the raw meats, the fish, potatoes and carrots can.
-        assert_eq!(
-            kind(EGG_ID).map(|food| food.hunger),
-            Some(Hunger::NotEdible)
-        );
+        assert_eq!(food(EGG_ID), None);
         for id in SPEC_RAW_FOODS.into_iter().filter(|id| *id != EGG_ID) {
-            let hunger = kind(id).map(|food| food.hunger);
-            assert!(
-                hunger.is_some_and(|hunger| hunger != Hunger::NotEdible),
-                "{id} must be edible"
-            );
+            assert!(food(id).is_some(), "{id} must be edible");
         }
     }
 
@@ -214,11 +138,7 @@ mod tests {
             (POTATO_ID, 1),
         ];
         for (id, points) in table {
-            assert_eq!(
-                kind(id).map(|food| food.hunger),
-                Some(Hunger::Fills(points)),
-                "{id}"
-            );
+            assert_eq!(food(id).map(|food| food.hunger), Some(points), "{id}");
         }
     }
 }

@@ -1,7 +1,7 @@
 //! Which block sounds like which material (`game-mechanics/SOUND.md`, Block
 //! materials).
 
-use crate::blocks::kinds::plants::Plant;
+use crate::scripting::content::active;
 
 /// What a block sounds like when it is walked on, dug, broken or placed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -53,32 +53,11 @@ impl Material {
     }
 }
 
-/// The material of the block kind with this full id, `None` for a block of
-/// the material None (air, fire, water, lava and cloud), which makes no
-/// sound, and for an id the table does not name, such as a block of a
-/// feature pack.
+/// The material of the block kind with this full id, as the scripts define it,
+/// `None` for a block that makes no sound, such as air, fire, water, lava and
+/// cloud, and for an id no script defines.
 pub fn material(id: &str) -> Option<Material> {
-    // Grass, high grass, every flower kind, the crops and the sapling.
-    if Plant::from_id(id).is_some() {
-        return Some(Material::Plant);
-    }
-    let name = id.strip_prefix("wanderlands:block:")?;
-    Some(match name {
-        "dirt" | "tilled_dirt" => Material::Earth,
-        "grass_block" => Material::Grass,
-        "sand" => Material::Sand,
-        "gravel" => Material::Gravel,
-        "snow" | "snow_block" => Material::Snow,
-        "stone" | "cobblestone" | "bedrock" | "coal_ore" | "copper_ore" | "iron_ore"
-        | "gold_ore" | "diamond_ore" | "obsidian" | "stone_stairs" | "furnace" => Material::Stone,
-        "log" => Material::Log,
-        "planks" | "wooden_stairs" | "workbench" | "chest" | "fence" | "fence_gate"
-        | "wooden_door" | "torch" => Material::Planks,
-        "leaves" => Material::Plant,
-        "glass" | "glass_pane" => Material::Glass,
-        "bed" => Material::Cloth,
-        _ => return None,
-    })
+    active().block_data(id)?.sound
 }
 
 #[cfg(test)]

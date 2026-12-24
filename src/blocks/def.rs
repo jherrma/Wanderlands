@@ -19,8 +19,6 @@ pub struct BlockDef {
     pub opaque: bool,
     /// The player can place it from the inventory.
     pub placeable: bool,
-    /// The light level it gives (`game-mechanics/LIGHT.md`).
-    pub light: u8,
     /// It falls when the place below it lets it
     /// (`specification/FALLING-BLOCKS.md`, Which blocks fall).
     pub falls: bool,
@@ -86,8 +84,8 @@ pub fn drops(def: &BlockDef, tool: Option<Tool>) -> (&'static str, u32) {
 /// The id of the grass block (`game-mechanics/BLOCKS.md`, Ids).
 pub const GRASS_BLOCK_ID: &str = "wanderlands:block:grass_block";
 
-/// The blocks of the block table: dirt, the grass block, tilled dirt, sand and gravel, and the
-/// blocks mods add. They are defined by scripts (`data/scripts/core/blocks.lua`).
+/// The blocks of the block table: dirt, the grass block, tilled dirt, sand, gravel and the
+/// workbench, and the blocks mods add. They are defined by scripts (`data/scripts/core/blocks.lua`).
 pub fn blocks() -> &'static [&'static BlockDef] {
     active().blocks()
 }

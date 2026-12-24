@@ -11,12 +11,17 @@
 -- neither of the two is used, unless it says which recipe of the base game it
 -- replaces (`replaces`).
 
-item { id = "ruby_mod:item:ruby" }
+-- An item may say which picture it shows, by the name of a texture (a mod cannot
+-- bring files of its own yet, so this one borrows the diamond's), what it is
+-- called, whether it is food or fuel and how much a hit with it hurts. The base
+-- game's items (data/scripts/core/items.lua) use every field.
+item { id = "ruby_mod:item:ruby", picture = "wanderlands:item/diamond" }
 
 -- A block of the block table: how hard it is (in steps of 0.1), the tool that
--- breaks it faster than the hand, and what it drops (itself, unless it says).
+-- breaks it faster than the hand, what it drops (itself, unless it says) and
+-- which material it sounds like. Its item shows its side.
 block {
-  id = "ruby_mod:block:ruby_block", tool = "pickaxe", hardness = 3.0,
+  id = "ruby_mod:block:ruby_block", tool = "pickaxe", hardness = 3.0, sound = "stone",
   texture = "ruby_mod:block/ruby_block",
 }
 

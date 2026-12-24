@@ -37,21 +37,25 @@ impl Material {
         Material::Diamond,
     ];
 
-    pub(crate) const fn column(self) -> usize {
+    /// The material as a script writes it.
+    pub fn name(self) -> &'static str {
         match self {
-            Material::Wood => 0,
-            Material::Stone => 1,
-            Material::Copper => 2,
-            Material::Iron => 3,
-            Material::Gold => 4,
-            Material::Diamond => 5,
+            Material::Wood => "wood",
+            Material::Stone => "stone",
+            Material::Copper => "copper",
+            Material::Iron => "iron",
+            Material::Gold => "gold",
+            Material::Diamond => "diamond",
         }
     }
-}
 
-/// How many uses the scissors last (`game-mechanics/TOOLS-AND-WEAPONS.md`,
-/// Wear).
-const SCISSORS_USES: u32 = 238;
+    /// How many times faster than the hand a tool of this material breaks the blocks of its
+    /// class (`game-mechanics/BREAKING-TIMES.md`, Hardness and tool speed), as the scripts define
+    /// it (`data/scripts/core/items.lua`).
+    pub fn speed(self) -> u32 {
+        active().tool_material(self).map_or(1, |def| def.speed)
+    }
+}
 
 /// A tool in the player's hand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,27 +71,17 @@ impl Tool {
         active().tool_id(self)
     }
 
-    /// How many uses this tool or sword lasts
-    /// (`game-mechanics/TOOLS-AND-WEAPONS.md`, Wear).
-    pub fn uses(self) -> u32 {
-        if self.class == ToolClass::Scissors {
-            return SCISSORS_USES;
-        }
-        match self.material {
-            Material::Wood => 59,
-            Material::Gold => 32,
-            Material::Stone => 131,
-            Material::Copper => 190,
-            Material::Iron => 250,
-            Material::Diamond => 1561,
-        }
-    }
-
     /// The tool whose item has the id `id`, or `None` for an item that is
     /// not a tool.
     pub fn from_id(id: &str) -> Option<Tool> {
         active().tool_of(id)
     }
+}
+
+/// How many uses the tool or sword `id` lasts (`game-mechanics/TOOLS-AND-WEAPONS.md`, Wear);
+/// `None` for an item that is no tool.
+pub fn uses_of(id: &str) -> Option<u32> {
+    active().uses(id)
 }
 
 #[cfg(test)]
@@ -176,8 +170,8 @@ mod tests {
                 Material::Iron => 250,
                 Material::Diamond => 1561,
             };
-            assert_eq!(tool.uses(), uses, "{tool:?}");
+            assert_eq!(tool.id().and_then(uses_of), Some(uses), "{tool:?}");
         }
-        assert_eq!(Tool::from_id(SCISSORS_ID).map(Tool::uses), Some(238));
+        assert_eq!(uses_of(SCISSORS_ID), Some(238));
     }
 }

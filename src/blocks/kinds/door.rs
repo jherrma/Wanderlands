@@ -43,10 +43,6 @@ pub const UPPER_TEXTURE: &str = "wanderlands:block/wooden_door_upper";
 /// Blocks: shapes).
 pub const PANEL_THICKNESS: f32 = 0.125;
 
-/// How many ticks one wooden door burns as fuel: 10 s
-/// (`game-mechanics/FURNACE.md`, Fuel).
-pub const BURN_TICKS: u32 = 200;
-
 /// Which of the door's two blocks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Half {

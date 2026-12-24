@@ -355,12 +355,15 @@ built-in sandbox and an interrupt hook that stops a script that never ends.
 - Player movement and the game tick stay in Rust. Scripts never touch them.
 
 **Definition scripts.** A script calls `item{...}`, `block{...}`, `stone{...}`, `recipe{...}` and
-`furnace{...}`, which only record what it defines. The base game's items that are not blocks, the
-block table (dirt, grass block, tilled dirt, sand, gravel), the stone family and all crafting and
-furnace recipes are scripts in `data/scripts/core/`, built into the program
-(`src/assets/built_in.rs`); those files use every format and are the reference for it. Other
-block kinds (wood, leaves, the furnace and so on) keep their behaviour in Rust and are not yet
-scripts.
+`furnace{...}`, which only record what it defines. All items of the base game (name, picture, food,
+fuel, tool, damage), its tool materials, the block table (dirt, grass block, tilled dirt, sand,
+gravel, workbench), the stone family and all crafting and furnace recipes are scripts in
+`data/scripts/core/`, built into the program (`src/assets/built_in.rs`); those files use every
+format and are the reference for it. Other block kinds (wood, leaves, the furnace and so on) keep
+their shape and behaviour in Rust; what every block says (its sound, light, whether it burns and
+whether it survives a blast) is in the scripts for them too, with `properties{...}`. Only the base
+game uses `properties` and `tool_material`: a mod says the same in its own `block` and `stone`, and
+its tools are of the materials there are.
 
 **Behaviour scripts.** A behaviour script defines global functions that the game calls during
 play, each call within a work budget of its own. So far there is one, `murkling.lua` in

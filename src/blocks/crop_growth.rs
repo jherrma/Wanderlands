@@ -31,7 +31,7 @@ use crate::day_night::PlayTime;
 use crate::light::in_hand::TorchInHand;
 use crate::light::place::PlaceLight;
 use crate::light::world::LitWorld;
-use crate::light::{BlockLight, TORCH_LIGHT, open_sky_level};
+use crate::light::{BlockLight, open_sky_level, torch_light};
 use crate::world::block_world::CHUNK_WIDTH;
 use crate::worldgen::WorldSeed;
 
@@ -149,7 +149,7 @@ impl CropGrowth {
     /// block near them changes.
     fn lit_by_torch(&mut self, world: &impl CropWorld, torch: IVec3, pos: IVec3) -> bool {
         // Light loses at least a level with each block.
-        let near = TORCH_LIGHT.saturating_sub(LEAST_LIGHT_TO_GROW);
+        let near = torch_light().saturating_sub(LEAST_LIGHT_TO_GROW);
         if pos.chebyshev_distance(torch) > u32::from(near) {
             return false;
         }

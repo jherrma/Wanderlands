@@ -1,5 +1,5 @@
-//! The workbench block (issue #133): its properties, drop and breaking times,
-//! and what using it opens.
+//! The workbench block (issue #133): what using it opens. Its properties, drop
+//! and breaking times are in the block table (`data/scripts/core/blocks.lua`).
 //!
 //! Every value comes from the game spec: `specification/BLOCKS.md` (Workbench),
 //! `game-mechanics/BLOCKS.md` (ids, properties, drops and tools),
@@ -11,39 +11,9 @@
 //! inventory (`crate::inventory`) while the screen is open.
 
 use crate::app_state::InGameOverlay;
-use crate::blocks::def::{BlockDef, SideAndBottom};
-
-use crate::items::tools::ToolClass;
-
-use crate::blocks::times;
 
 /// The full id of the workbench (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const WORKBENCH_ID: &str = "wanderlands:block:workbench";
-
-/// The workbench. Its breaking times follow from its hardness
-/// (`game-mechanics/BREAKING-TIMES.md`, row "Workbench").
-pub const WORKBENCH: BlockDef = BlockDef {
-    id: WORKBENCH_ID,
-    // game-mechanics/BLOCKS.md, Blocks: properties: solid, full, not
-    // transparent, placeable, no light.
-    solid: true,
-    opaque: true,
-    placeable: true,
-    light: 0,
-    falls: false,
-    // game-mechanics/BLOCKS.md marks the drop "open: itself, to confirm"
-    // (issue #93); the hand gives it (specification/BLOCKS.md, soft blocks).
-    drop: WORKBENCH_ID,
-    faster_with: ToolClass::Axe,
-    hardness: times::HARDNESS_2_5,
-    // Its own faces (issue #595): a work surface on top, a bench with a
-    // hammer on the sides, plain oak planks below.
-    texture: Some("wanderlands:block/workbench_top"),
-    faces: Some(SideAndBottom {
-        side: "wanderlands:block/workbench_side",
-        bottom: "wanderlands:block/oak_planks",
-    }),
-};
 
 /// The workbench grid is 3 by 3 slots (`game-mechanics/RECIPES.md`, Recipes: grids).
 pub const GRID_WIDTH: usize = 3;
@@ -62,8 +32,8 @@ pub fn use_block(id: &str) -> Option<InGameOverlay> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::blocks::def::drops;
-    use crate::items::tools::{Material, Tool};
+    use crate::blocks::breaking::drop;
+    use crate::items::tools::{Material, Tool, ToolClass};
 
     const MATERIALS: [Material; 6] = [
         Material::Wood,
@@ -85,11 +55,12 @@ mod tests {
     fn broken_by_hand_the_workbench_gives_itself() {
         // specification/BLOCKS.md: a soft block gives its drop by hand;
         // game-mechanics/BLOCKS.md proposes the drop "itself, to confirm".
-        assert_eq!(drops(&WORKBENCH, None), (WORKBENCH_ID, 1));
+        let itself = Some(("wanderlands:item:workbench", 1));
+        assert_eq!(drop(WORKBENCH_ID, None), itself);
         for class in OTHER_CLASSES.into_iter().chain([ToolClass::Axe]) {
             for material in MATERIALS {
                 let tool = Some(Tool { class, material });
-                assert_eq!(drops(&WORKBENCH, tool), (WORKBENCH_ID, 1));
+                assert_eq!(drop(WORKBENCH_ID, tool), itself);
             }
         }
     }

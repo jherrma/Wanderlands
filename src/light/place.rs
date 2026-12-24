@@ -6,8 +6,8 @@ use bevy::prelude::*;
 
 use super::world::LitWorld;
 use super::{
-    BRIGHTEST, BlockLight, Gives, LightPlace, TORCH_LIGHT, dimming, gives, lets_light_through,
-    light_level, sky_level,
+    BRIGHTEST, BlockLight, Gives, LightPlace, dimming, gives, lets_light_through, light_level,
+    sky_level, torch_light,
 };
 use crate::blocks::kinds::snow::SNOW_ID;
 use crate::world::block_world::CHUNK_WIDTH;
@@ -115,7 +115,7 @@ pub fn light_of_torch(world: &impl LitWorld, place: IVec3, around: i32) -> Optio
     }
     let at = place - min;
     let index = usize::try_from((at.y * size.z + at.z) * size.x + at.x).ok()?;
-    places.get_mut(index)?.gives = TORCH_LIGHT;
+    places.get_mut(index)?.gives = torch_light();
     Some(TorchLight {
         light: BlockLight::spread(min, size, &places)?,
         min,
@@ -163,12 +163,12 @@ pub fn read_places(world: &impl LitWorld, min: IVec3, max: IVec3) -> Vec<LightPl
                 let place = LightPlace {
                     gives: match gives {
                         Gives::Always(level) => level,
-                        Gives::Nothing | Gives::ByState => 0,
+                        Gives::Nothing | Gives::WhileLit(_) => 0,
                     },
                     passes: lets_light_through(id),
                     dims: dimming(id),
                 };
-                let follows_state = gives == Gives::ByState || id == SNOW_ID;
+                let follows_state = matches!(gives, Gives::WhileLit(_)) || id == SNOW_ID;
                 last = Some((id, place, follows_state));
                 (place, follows_state)
             }

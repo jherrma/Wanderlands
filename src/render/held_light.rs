@@ -265,7 +265,7 @@ mod tests {
     use crate::blocks::kinds::stairs::Stairs;
     use crate::inventory::Inventory;
     use crate::items::stack::ItemStack;
-    use crate::light::{BRIGHTEST, TORCH_LIGHT};
+    use crate::light::{BRIGHTEST, torch_light};
     use crate::player::movement::Body;
 
     const DIRT: &str = "wanderlands:block:dirt";
@@ -346,7 +346,7 @@ mod tests {
         // towards +z, where air is.
         let (inside, outside) = (Vec3::new(5.0, 1.5, 6.5), Vec3::new(5.0, 1.5, 7.0));
         let level = level_at(&texels, inside, IVec3::X);
-        assert_eq!(level, TORCH_LIGHT - 3);
+        assert_eq!(level, torch_light() - 3);
         assert_eq!(level_at(&texels, outside, IVec3::X), level);
     }
 
@@ -413,7 +413,7 @@ mod tests {
     fn the_light_goes_with_the_player_and_ends_when_no_torch_is_in_hand() {
         // specification/PLAYER.md, Light in hand.
         let mut app = app_in(Cave::default());
-        let from_torch = TORCH_LIGHT - 4;
+        let from_torch = torch_light() - 4;
         assert_eq!(level_after_a_frame(&mut app, IN_ROOM), from_torch);
         // It moves with the player, and what lies behind goes dark: from the
         // ground above the room no light comes into it.
@@ -422,7 +422,7 @@ mod tests {
         let above = IVec3::new(6, 5, 6);
         walk_to(&mut app, above);
         assert_eq!(level_after_a_frame(&mut app, IN_ROOM), 0);
-        assert_eq!(level_after_a_frame(&mut app, above), TORCH_LIGHT);
+        assert_eq!(level_after_a_frame(&mut app, above), torch_light());
         walk_to(&mut app, TORCH);
         assert_eq!(level_after_a_frame(&mut app, IN_ROOM), from_torch);
         // Another slot, and back.
@@ -490,7 +490,7 @@ mod tests {
             });
             Some(u32::from(blocks) | u32::from(lost) << 16)
         };
-        assert_eq!(tag(&mut app), packed(TORCH_LIGHT - 4));
+        assert_eq!(tag(&mut app), packed(torch_light() - 4));
         app.world_mut().resource_mut::<Inventory>().select(1);
         assert_eq!(tag(&mut app), packed(0));
     }

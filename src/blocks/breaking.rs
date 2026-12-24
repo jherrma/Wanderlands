@@ -26,7 +26,6 @@ use crate::blocks::kinds::fence;
 use crate::blocks::kinds::furnace;
 use crate::blocks::kinds::glass;
 use crate::blocks::kinds::leaves::{self, DropDraws, Leaves};
-use crate::blocks::kinds::obsidian::OBSIDIAN_ID;
 use crate::blocks::kinds::plants::{Plant, PlantDrop};
 use crate::blocks::kinds::sapling::{SAPLING_ID, Sapling};
 use crate::blocks::kinds::snow;
@@ -40,6 +39,7 @@ use crate::ids::{block_of_item, item_of_defined_block, parse_id};
 use crate::items::stack::ItemStack;
 use crate::items::tools::{Material, Tool, ToolClass};
 use crate::modes::GameMode;
+use crate::scripting::content::active;
 
 /// The id of water (`game-mechanics/BLOCKS.md`, Ids).
 pub const WATER_ID: &str = "wanderlands:fluid:water";
@@ -79,35 +79,14 @@ pub fn break_time(id: &str, tool: Option<Tool>, mode: GameMode) -> Option<Durati
     }
 }
 
-/// Whether the cackler's blast leaves the block `id` whole: bedrock and
-/// obsidian survive it (`specification/MOBS.md`, The cackler's blast), and so
-/// does what is never broken, whatever breaks it: water, lava and the cloud.
+/// Whether the cackler's blast leaves the block `id` whole, as the scripts
+/// define it: bedrock and obsidian survive it (`specification/MOBS.md`, The
+/// cackler's blast), and so does what is never broken, whatever breaks it:
+/// lava, the cloud, water, and a block the game does not know.
 pub fn survives_blast(id: &str) -> bool {
-    match family(id) {
-        Family::Bedrock
-        | Family::Cloud
-        | Family::Water
-        | Family::Lava
-        | Family::Air
-        | Family::Other => true,
-        Family::Stone(block) => block.id == OBSIDIAN_ID,
-        Family::Table(_)
-        | Family::Fence(_)
-        | Family::Furnace
-        | Family::Chest
-        | Family::Bed
-        | Family::Door
-        | Family::Glass
-        | Family::Snow
-        | Family::SnowBlock
-        | Family::Wood(_)
-        | Family::Leaves
-        | Family::Plant(_)
-        | Family::Torch
-        | Family::WoodenStairs
-        | Family::StoneStairs
-        | Family::Fire => false,
-    }
+    active()
+        .block_data(id)
+        .is_none_or(|data| data.survives_blast)
 }
 
 /// A tool with which the block `id` gives its drop, if it gives any

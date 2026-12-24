@@ -41,11 +41,6 @@ pub const HARDNESS_3_5: Hardness = Hardness(35);
 /// The speed of the hand, and of a tool on a block outside its faster class.
 const HAND_SPEED: u32 = 1;
 
-/// The speed of each tool material, the same for its pickaxe, axe, shovel and
-/// hoe, in the column order of `Material::column`: wood 2, stone 4, copper 5,
-/// iron 6, gold 12, diamond 8.
-const MATERIAL_SPEEDS: [u32; 6] = [2, 4, 5, 6, 12, 8];
-
 /// The base time per unit of hardness, in half seconds: 1.5 s for a breaker
 /// that can collect the block, 5 s for one that cannot.
 const COLLECTING_HALF_SECONDS: u32 = 3;
@@ -69,7 +64,7 @@ impl Hardness {
     /// faster class made of `material`. `collects` says whether this tool can
     /// collect the block.
     pub fn tool_time(self, material: Material, collects: bool) -> Duration {
-        self.time(MATERIAL_SPEEDS[material.column()], collects)
+        self.time(material.speed(), collects)
     }
 
     /// How long a block of this hardness takes to break with `tool` (`None`
@@ -106,10 +101,6 @@ impl Hardness {
         TICK * u32::try_from(ticks).unwrap_or(u32::MAX)
     }
 }
-
-/// How long one wooden stairs item, fence, fence gate, workbench or chest burns
-/// in the furnace, in ticks: 15 s (`game-mechanics/FURNACE.md`, Fuel).
-pub const WOODEN_BLOCK_BURN_TICKS: u32 = 300;
 
 /// How many crack stages a break shows, the same for every block kind and
 /// every breaker (`game-mechanics/BREAKING-TIMES.md`, Break progress:

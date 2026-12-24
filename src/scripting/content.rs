@@ -1,6 +1,6 @@
 //! The content scripts define: items, the block table and crafting recipes (issue 777, a spike).
 //!
-//! A definition script calls three functions the game gives it: `item{...}`, `block{...}` and
+//! A definition script calls functions the game gives it, such as `item{...}`, `block{...}` and
 //! `recipe{...}`. They only record what the script defines; the script cannot reach anything else
 //! (`AGENTS.md` rule 35). The base game's own content is such scripts, built into the program
 //! (`data/scripts/core/`), and a mod is a script of the same kind that adds to it. A mod adds
@@ -16,6 +16,10 @@ use std::sync::{OnceLock, PoisonError, RwLock};
 
 use mlua::{Lua, Table, Value};
 
+use super::defs::{
+    BlockData, ItemDef, ToolMaterialDef, parse_block_data, parse_item, parse_properties,
+    parse_tool_material,
+};
 use super::{Script, ScriptError, ScriptMemory};
 use crate::assets::built_in::BuiltIn;
 use crate::blocks::def::{BlockDef, SideAndBottom};
@@ -42,26 +46,15 @@ const MAX_PATTERN: usize = 3;
 /// The most items one craft of a recipe may make.
 const MAX_COUNT: u32 = 64;
 
-/// An item a script defines.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ItemDef {
-    pub id: &'static str,
-    /// Which tool the item is, if it is one.
-    pub tool: Option<Tool>,
-    /// Whether items of this kind join into stacks; a kind that does not stack takes a slot for
-    /// each item (`game-mechanics/MISC.md`, Stacking and inventory). No tool or sword stacks.
-    pub stacks: bool,
-    /// The item this one becomes when a recipe that says so uses it up, such as the empty bucket
-    /// of a bucket of water (`specification/RECIPES.md`, Food).
-    pub emptied: Option<&'static str>,
-    /// Whether items of this kind carry a tree type, as planks do.
-    pub tree_type: bool,
-}
-
 /// The content of the game: what the base game's scripts and the loaded mods define.
 #[derive(Debug, Clone, Default)]
 pub struct Content {
     items: Vec<ItemDef>,
+    /// Where in `items` each item is, by its id.
+    item_at: HashMap<&'static str, usize>,
+    tool_materials: Vec<ToolMaterialDef>,
+    /// What every block kind says, by its id.
+    block_data: HashMap<&'static str, BlockData>,
     blocks: Vec<&'static BlockDef>,
     block_by_id: HashMap<&'static str, &'static BlockDef>,
     stones: Vec<&'static StoneDef>,
@@ -78,8 +71,11 @@ pub type ScriptSource = (String, String);
 #[derive(Default)]
 struct Draft {
     items: Vec<ItemDef>,
-    blocks: Vec<BlockDef>,
-    stones: Vec<StoneDef>,
+    tool_materials: Vec<ToolMaterialDef>,
+    blocks: Vec<(BlockDef, BlockData)>,
+    stones: Vec<(StoneDef, BlockData)>,
+    /// The blocks and fluids whose shape and behaviour the game's code holds.
+    properties: Vec<BlockData>,
     recipes: Vec<Recipe>,
     furnace: Vec<FurnaceRecipe>,
 }
@@ -87,14 +83,16 @@ struct Draft {
 impl Draft {
     fn count(&self) -> usize {
         self.items.len()
+            + self.tool_materials.len()
             + self.blocks.len()
             + self.stones.len()
+            + self.properties.len()
             + self.recipes.len()
             + self.furnace.len()
     }
 }
 
-fn bad(message: impl std::fmt::Display) -> mlua::Error {
+pub(super) fn bad(message: impl std::fmt::Display) -> mlua::Error {
     mlua::Error::runtime(message.to_string())
 }
 
@@ -105,18 +103,18 @@ fn string_of(value: Value, what: &str) -> mlua::Result<String> {
     }
 }
 
-fn required_string(table: &Table, key: &str) -> mlua::Result<String> {
+pub(super) fn required_string(table: &Table, key: &str) -> mlua::Result<String> {
     string_of(table.get::<Value>(key)?, key)
 }
 
-fn optional_string(table: &Table, key: &str) -> mlua::Result<Option<String>> {
+pub(super) fn optional_string(table: &Table, key: &str) -> mlua::Result<Option<String>> {
     match table.get::<Value>(key)? {
         Value::Nil => Ok(None),
         value => string_of(value, key).map(Some),
     }
 }
 
-fn optional_bool(table: &Table, key: &str, default: bool) -> mlua::Result<bool> {
+pub(super) fn optional_bool(table: &Table, key: &str, default: bool) -> mlua::Result<bool> {
     match table.get::<Value>(key)? {
         Value::Nil => Ok(default),
         Value::Boolean(flag) => Ok(flag),
@@ -124,7 +122,7 @@ fn optional_bool(table: &Table, key: &str, default: bool) -> mlua::Result<bool> 
     }
 }
 
-fn number_of(value: Value, what: &str) -> mlua::Result<f64> {
+pub(super) fn number_of(value: Value, what: &str) -> mlua::Result<f64> {
     match value {
         // Whole numbers of any size read as the number they are; the checks below bound them.
         Value::Integer(whole) => Ok(whole as f64),
@@ -135,7 +133,7 @@ fn number_of(value: Value, what: &str) -> mlua::Result<f64> {
 
 /// The whole number `key` of `table`, or `default` when it is left out; `what` names it in the
 /// error of a number outside `least` to `most`.
-fn whole_number(
+pub(super) fn whole_number(
     table: &Table,
     key: &str,
     what: &str,
@@ -170,7 +168,7 @@ fn valid_id_of(id: &str, kind: IdKind, what: &str) -> mlua::Result<&'static str>
 }
 
 /// `id` as an item id (see [`valid_id_of`]).
-fn valid_id(id: &str, what: &str) -> mlua::Result<&'static str> {
+pub(super) fn valid_id(id: &str, what: &str) -> mlua::Result<&'static str> {
     valid_id_of(id, IdKind::Item, what)
 }
 
@@ -184,7 +182,7 @@ fn valid_recipe_id(id: &str, what: &str) -> mlua::Result<&'static str> {
     valid_id_of(id, IdKind::Recipe, what)
 }
 
-fn tool_class(name: &str) -> mlua::Result<ToolClass> {
+pub(super) fn tool_class(name: &str) -> mlua::Result<ToolClass> {
     match name {
         "pickaxe" => Ok(ToolClass::Pickaxe),
         "axe" => Ok(ToolClass::Axe),
@@ -196,58 +194,18 @@ fn tool_class(name: &str) -> mlua::Result<ToolClass> {
     }
 }
 
-fn tool_material(name: &str) -> mlua::Result<Material> {
-    match name {
-        "wood" => Ok(Material::Wood),
-        "stone" => Ok(Material::Stone),
-        "copper" => Ok(Material::Copper),
-        "iron" => Ok(Material::Iron),
-        "gold" => Ok(Material::Gold),
-        "diamond" => Ok(Material::Diamond),
-        _ => Err(bad(format!("`{name}` is not a tool material"))),
-    }
+pub(super) fn tool_material(name: &str) -> mlua::Result<Material> {
+    Material::ALL
+        .into_iter()
+        .find(|material| material.name() == name)
+        .ok_or_else(|| bad(format!("`{name}` is not a tool material")))
 }
 
-fn texture_name(text: String, what: &str) -> mlua::Result<&'static str> {
+pub(super) fn texture_name(text: String, what: &str) -> mlua::Result<&'static str> {
     if text.is_empty() || text.len() > MAX_TEXTURE_NAME {
         return Err(bad(format!("{what} is not a texture name")));
     }
     Ok(intern(&text))
-}
-
-fn parse_item(table: &Table) -> mlua::Result<ItemDef> {
-    let id = valid_id(&required_string(table, "id")?, "the item")?;
-    let tool = match table.get::<Value>("tool")? {
-        Value::Nil => None,
-        Value::Table(tool) => Some(Tool {
-            class: tool_class(&required_string(&tool, "class")?)?,
-            material: tool_material(&required_string(&tool, "material")?)?,
-        }),
-        _ => return Err(bad("tool must be a table with a class and a material")),
-    };
-    Ok(ItemDef {
-        id,
-        tool,
-        // A tool or sword never stacks, whatever its script says.
-        stacks: optional_bool(table, "stacks", true)? && tool.is_none(),
-        emptied: optional_string(table, "emptied")?
-            .map(|emptied| valid_id(&emptied, "emptied"))
-            .transpose()?,
-        tree_type: match table.get::<Value>("states")? {
-            Value::Nil => false,
-            Value::Table(states) => {
-                let mut tree_type = false;
-                for state in states.sequence_values::<String>() {
-                    match state?.as_str() {
-                        TREE_TYPE => tree_type = true,
-                        other => return Err(bad(format!("`{other}` is not an item state"))),
-                    }
-                }
-                tree_type
-            }
-            _ => return Err(bad("states must be a list of state names")),
-        },
-    })
 }
 
 /// The hardness a script gives, in tenths: from 0 to 50 in steps of 0.1.
@@ -260,7 +218,7 @@ fn parse_hardness(table: &Table) -> mlua::Result<Hardness> {
 }
 
 /// A block of the stone family: stone, an ore, obsidian. It needs a pickaxe to give its drop.
-fn parse_stone(table: &Table) -> mlua::Result<StoneDef> {
+fn parse_stone(table: &Table) -> mlua::Result<(StoneDef, BlockData)> {
     let id = valid_block_id(&required_string(table, "id")?, "the block")?;
     let needs = match required_string(table, "needs")?.as_str() {
         "any_pickaxe" => Needs::AnyPickaxe,
@@ -268,7 +226,7 @@ fn parse_stone(table: &Table) -> mlua::Result<StoneDef> {
         "diamond_pickaxe" => Needs::DiamondPickaxe,
         other => return Err(bad(format!("`{other}` is not a pickaxe requirement"))),
     };
-    Ok(StoneDef {
+    let stone = StoneDef {
         id,
         solid: optional_bool(table, "solid", true)?,
         opaque: optional_bool(table, "opaque", true)?,
@@ -282,12 +240,12 @@ fn parse_stone(table: &Table) -> mlua::Result<StoneDef> {
         drop: valid_id(&required_string(table, "drop")?, "the drop")?,
         needs,
         hardness: parse_hardness(table)?,
-    })
+    };
+    Ok((stone, parse_block_data(table, id)?))
 }
 
-fn parse_block(table: &Table) -> mlua::Result<BlockDef> {
+fn parse_block(table: &Table) -> mlua::Result<(BlockDef, BlockData)> {
     let id = valid_block_id(&required_string(table, "id")?, "the block")?;
-    let light = whole_number(table, "light", "light", 0, (0, 15))?;
     let hardness = parse_hardness(table)?;
     let drop = match optional_string(table, "drop")? {
         Some(drop) => valid_id(&drop, "the drop")?,
@@ -306,20 +264,19 @@ fn parse_block(table: &Table) -> mlua::Result<BlockDef> {
         }),
         _ => return Err(bad("side and bottom go together")),
     };
-    Ok(BlockDef {
+    let block = BlockDef {
         id,
         solid: optional_bool(table, "solid", true)?,
         opaque: optional_bool(table, "opaque", true)?,
         placeable: optional_bool(table, "placeable", true)?,
-        // Checked above to be a whole number from 0 to 15.
-        light: light as u8,
         falls: optional_bool(table, "falls", false)?,
         drop,
         faster_with: tool_class(&required_string(table, "tool")?)?,
         hardness,
         texture: Some(texture),
         faces,
-    })
+    };
+    Ok((block, parse_block_data(table, id)?))
 }
 
 /// The variants of a key or an output: a table from a variant's name to an item id.
@@ -699,6 +656,20 @@ fn run(memory: &ScriptMemory, name: &str, source: &str) -> Result<Draft, ScriptE
         define(
             lua,
             &draft,
+            "tool_material",
+            |d, material| d.tool_materials.push(material),
+            parse_tool_material,
+        )?;
+        define(
+            lua,
+            &draft,
+            "properties",
+            |d, data| d.properties.push(data),
+            parse_properties,
+        )?;
+        define(
+            lua,
+            &draft,
             "block",
             |d, block| d.blocks.push(block),
             parse_block,
@@ -791,11 +762,12 @@ impl Content {
             .items
             .iter()
             .map(|item| item.id)
-            .chain(draft.blocks.iter().map(|block| block.id))
-            .chain(draft.stones.iter().map(|stone| stone.id));
+            .chain(draft.blocks.iter().map(|(block, _)| block.id))
+            .chain(draft.stones.iter().map(|(stone, _)| stone.id))
+            .chain(draft.properties.iter().map(|data| data.id));
         let mut defined = HashSet::new();
         for id in new_ids {
-            if !defined.insert(id) || known.contains(id) && !trusted {
+            if !defined.insert(id) || known.contains(id) {
                 return Err(format!("`{id}` is already defined"));
             }
             let namespace = id.split_once(':').map_or("", |(namespace, _)| namespace);
@@ -803,14 +775,39 @@ impl Content {
                 return Err(format!("`{id}` is in the namespace of the base game"));
             }
         }
+        if let Some(data) = draft.properties.first()
+            && !trusted
+        {
+            return Err(format!(
+                "`{}` is not a block of the game's own code: define it with `block` or `stone`",
+                data.id
+            ));
+        }
+        for new in draft.tool_materials {
+            if added.tool_material(new.material).is_some() {
+                return Err(format!(
+                    "the tool material `{}` is already defined",
+                    new.material.name()
+                ));
+            }
+            added.tool_materials.push(new);
+        }
         known.extend(
             defined
                 .into_iter()
                 .flat_map(|id| [id, item_of_defined_block(id)]),
         );
         for item in &draft.items {
+            if let Some(tool) = item.tool
+                && added.tool_material(tool.material).is_none()
+            {
+                return Err(format!(
+                    "`{}` is of the tool material `{}`, which is not defined",
+                    item.id,
+                    tool.material.name()
+                ));
+            }
             if let Some(emptied) = item.emptied
-                && !trusted
                 && !known.contains(emptied)
             {
                 return Err(format!(
@@ -843,32 +840,28 @@ impl Content {
             }
         }
         for recipe in &draft.recipes {
-            if !trusted {
-                for id in recipe.ids() {
-                    if !known.contains(id) {
-                        return Err(format!("a recipe uses `{id}`, which is not a known item"));
-                    }
+            for id in recipe.ids() {
+                if !known.contains(id) {
+                    return Err(format!("a recipe uses `{id}`, which is not a known item"));
                 }
             }
         }
         let has_tree = |id: &str| {
-            crate::crafting::recipes::code_tree_ids().contains(&id)
-                || draft
-                    .items
-                    .iter()
-                    .chain(&self.items)
-                    .any(|item| item.id == id && item.tree_type)
+            draft
+                .items
+                .iter()
+                .chain(&self.items)
+                .any(|item| item.id == id && item.tree_type)
         };
         for recipe in &draft.recipes {
             check_states(recipe, &has_tree)?;
         }
         for recipe in &draft.furnace {
-            if !trusted
-                && let Some(id) = recipe
-                    .input
-                    .iter()
-                    .chain([&recipe.output])
-                    .find(|id| !known.contains(*id))
+            if let Some(id) = recipe
+                .input
+                .iter()
+                .chain([&recipe.output])
+                .find(|id| !known.contains(*id))
             {
                 return Err(format!(
                     "a furnace recipe uses `{id}`, which is not a known item"
@@ -895,13 +888,20 @@ impl Content {
             &crafting_ids,
             trusted,
         )?;
-        added.items.extend(draft.items);
-        for block in draft.blocks {
+        for item in draft.items {
+            added.item_at.insert(item.id, added.items.len());
+            added.items.push(item);
+        }
+        let data = (draft.blocks.iter().map(|(_, data)| data))
+            .chain(draft.stones.iter().map(|(_, data)| data))
+            .chain(&draft.properties);
+        added.block_data.extend(data.map(|data| (data.id, *data)));
+        for (block, _) in draft.blocks {
             let block: &'static BlockDef = Box::leak(Box::new(block));
             added.blocks.push(block);
             added.block_by_id.insert(block.id, block);
         }
-        for stone in draft.stones {
+        for (stone, _) in draft.stones {
             added.stones.push(Box::leak(Box::new(stone)));
         }
         added
@@ -941,26 +941,22 @@ impl Content {
         Ok(clashes)
     }
 
-    /// Every id the content defines or has a recipe take or make, and the ids of the game's
-    /// code (`crate::crafting::recipes::code_ids`).
+    /// Every id the content defines, and the items that stand for its blocks.
     fn known_ids(&self) -> HashSet<&'static str> {
-        let mut known: HashSet<&'static str> =
-            crate::crafting::recipes::code_ids().into_iter().collect();
-        known.extend(self.items.iter().map(|item| item.id));
-        let blocks = self
-            .block_by_id
-            .keys()
-            .copied()
-            .chain(self.stones.iter().map(|stone| stone.id));
+        let items = self.items.iter().map(|item| item.id);
         // A block and the item that places it are two ids (`game-mechanics/BLOCKS.md`, Ids).
-        known.extend(blocks.flat_map(|block| [block, item_of_defined_block(block)]));
-        known.extend(self.recipes.iter().flat_map(Recipe::ids));
-        known.extend(
-            self.furnace
-                .iter()
-                .flat_map(|recipe| recipe.input.iter().copied().chain([recipe.output])),
-        );
-        known
+        let of_blocks = (self.blocks.iter().map(|block| block.id))
+            .chain(self.stones.iter().map(|stone| stone.id))
+            .map(item_of_defined_block);
+        items
+            .chain(of_blocks)
+            .chain(self.block_data.keys().copied())
+            .collect()
+    }
+
+    /// What the block or fluid `id` says that every block may say.
+    pub fn block_data(&self, id: &str) -> Option<&BlockData> {
+        self.block_data.get(id)
     }
 
     /// The definition of the table block `id`.
@@ -993,6 +989,18 @@ impl Content {
         &self.recipes
     }
 
+    /// The item `id`, if a script defines it.
+    pub fn item(&self, id: &str) -> Option<&ItemDef> {
+        self.item_at.get(id).and_then(|&at| self.items.get(at))
+    }
+
+    /// What the tool material `material` gives its tools.
+    pub fn tool_material(&self, material: Material) -> Option<&ToolMaterialDef> {
+        self.tool_materials
+            .iter()
+            .find(|def| def.material == material)
+    }
+
     /// The id of the item that is `tool`, if the content has one.
     pub fn tool_id(&self, tool: Tool) -> Option<&'static str> {
         self.items
@@ -1003,26 +1011,45 @@ impl Content {
 
     /// The tool the item `id` is, if it is one.
     pub fn tool_of(&self, id: &str) -> Option<Tool> {
-        self.items
-            .iter()
-            .find(|item| item.id == id)
-            .and_then(|item| item.tool)
+        self.item(id)?.tool
+    }
+
+    /// How many uses the tool `id` lasts, its own or those of its material
+    /// (`game-mechanics/TOOLS-AND-WEAPONS.md`, Wear); `None` for an item that is no tool.
+    pub fn uses(&self, id: &str) -> Option<u32> {
+        let item = self.item(id)?;
+        let material = self.tool_material(item.tool?.material);
+        item.uses.or(material.map(|material| material.uses))
+    }
+
+    /// The health points a hit with the item `id` takes, its own or those of its tool material
+    /// and class (`game-mechanics/TOOLS-AND-WEAPONS.md`, Hitting creatures); `None` for an item
+    /// that hurts as the hand does.
+    pub fn damage(&self, id: &str) -> Option<f32> {
+        let item = self.item(id)?;
+        item.damage.or_else(|| {
+            let tool = item.tool?;
+            let by_class = &self.tool_material(tool.material)?.damage;
+            by_class
+                .iter()
+                .find(|(class, _)| *class == tool.class)
+                .map(|(_, points)| *points)
+        })
     }
 
     /// The item the item `id` becomes when a recipe uses it up and leaves what is left of it,
     /// such as the empty bucket of a bucket of water.
     pub fn emptied(&self, id: &str) -> Option<&'static str> {
-        self.items
-            .iter()
-            .find(|item| item.id == id)
-            .and_then(|item| item.emptied)
+        self.item(id)?.emptied
     }
 
     /// The most items of the kind `id` one slot holds: the stack limit, or one for a kind that
     /// does not stack (`game-mechanics/MISC.md`, Stacking and inventory).
     pub fn stack_limit(&self, id: &str) -> u32 {
-        let single = self.items.iter().any(|item| !item.stacks && item.id == id);
-        if single { 1 } else { STACK_LIMIT }
+        match self.item(id) {
+            Some(item) if !item.stacks => 1,
+            _ => STACK_LIMIT,
+        }
     }
 
     /// The furnace recipes.
@@ -1097,6 +1124,7 @@ mod tests {
     )]
 
     use super::*;
+    use crate::blocks::state::BlockStates;
     use crate::crafting::recipes::{Grid, Item, craft_in, plan_in};
 
     /// A mod script by the name `name`.
@@ -1134,8 +1162,8 @@ mod tests {
         );
         assert_eq!(
             content.blocks().len(),
-            5,
-            "dirt, grass block, tilled dirt, sand, gravel"
+            6,
+            "dirt, grass block, tilled dirt, sand, gravel, workbench"
         );
         assert!(
             content
@@ -1173,9 +1201,7 @@ mod tests {
                     .furnace_recipes()
                     .iter()
                     .flat_map(|recipe| recipe.input.iter().copied().chain([recipe.output])),
-            )
-            .chain(crate::crafting::recipes::code_ids())
-            .chain(crate::crafting::recipes::code_tree_ids());
+            );
         for item in items {
             assert!(of_kind(item, IdKind::Item), "{item} is an item id");
         }
@@ -1307,6 +1333,62 @@ mod tests {
             1,
             "an unknown pickaxe requirement is an error"
         );
+    }
+
+    #[test]
+    fn a_mod_says_of_its_items_and_blocks_what_the_base_game_says_of_its_own() {
+        // proposals/MODDING.md, Goals: a mod can add items and blocks; the fields are those of
+        // data/scripts/core/items.lua and blocks.lua.
+        let (content, errors) = with_mod(
+            r#"item { id = "gem:item:ruby", name = "big ruby", picture = "gem:item/red_ruby",
+                      food = { hunger = 2, can_poison = true }, fuel = 40, damage = 3.5 }
+               item { id = "gem:item:ruby_axe", tool = { class = "axe", material = "iron", uses = 7 } }
+               item { id = "gem:item:plain_axe", tool = { class = "axe", material = "iron" } }
+               block { id = "gem:block:ruby_block", tool = "pickaxe", hardness = 3, texture = "t",
+                       sound = "glass", light = 6, survives_blast = true, flammable = true }"#,
+        );
+        assert_eq!(errors, vec![]);
+        let ruby = content.item("gem:item:ruby").expect("the item is defined");
+        let any = BlockStates::new();
+        assert_eq!(ruby.name.and_then(|name| name.of(&any)), Some("big ruby"));
+        assert_eq!(
+            ruby.picture.and_then(|picture| picture.of(&any)),
+            Some("gem:item/red_ruby")
+        );
+        assert_eq!(
+            (ruby.food.map(|f| (f.hunger, f.can_poison)), ruby.fuel),
+            (Some((2, true)), Some(40))
+        );
+        assert_eq!(content.damage("gem:item:ruby"), Some(3.5));
+        assert_eq!(content.uses("gem:item:ruby_axe"), Some(7), "its own uses");
+        let iron_axe = "wanderlands:item:iron_axe";
+        assert_eq!(
+            (
+                content.uses("gem:item:plain_axe"),
+                content.damage("gem:item:plain_axe")
+            ),
+            (content.uses(iron_axe), content.damage(iron_axe)),
+            "a tool that says nothing is like every tool of its material"
+        );
+        let block = content.block_data("gem:block:ruby_block").expect("defined");
+        assert_eq!(block.sound, Some(crate::sound::material::Material::Glass));
+        assert_eq!(
+            (block.light, block.survives_blast, block.flammable),
+            (6, true, true)
+        );
+    }
+
+    #[test]
+    fn a_mod_recipe_may_use_every_item_of_the_item_list() {
+        // specification/RECIPES.md, Recipes of mods: a mod's recipe uses the items that exist.
+        for stack in crate::items::list::every_item(core()) {
+            let (_, errors) = with_mod(&format!(
+                r#"recipe {{ pattern = {{ "X.X", "...", "X.X" }}, keys = {{ X = "{}" }},
+                             output = "wanderlands:item:stick" }}"#,
+                stack.id
+            ));
+            assert_eq!(errors, vec![], "{}", stack.id);
+        }
     }
 
     /// The inventory grid filled with four planks: the workbench recipe.
@@ -1450,6 +1532,22 @@ mod tests {
             r#"recipe { pattern = { "S" }, keys = { S = 7 }, output = "wanderlands:item:stick" }"#,
             r#"recipe { pattern = { "V" }, keys = { V = { variants = { red = "wanderlands:item:stick", blue = "wanderlands:item:wool" } } }, output = { variants = { red = "wanderlands:item:stick" } } }"#,
             r#"recipe "not a table""#,
+            r#"item { id = "gem:item:x", name = "" }"#,
+            r#"item { id = "gem:item:x", name = { oak = "oak x" } }"#,
+            r#"item { id = "gem:item:x", states = { "tree_type" }, picture = { fir = "gem:item/x" } }"#,
+            r#"item { id = "gem:item:x", food = { hunger = 0 } }"#,
+            r#"item { id = "gem:item:x", food = { hunger = 21 } }"#,
+            r#"item { id = "gem:item:x", food = { can_poison = true } }"#,
+            r#"item { id = "gem:item:x", fuel = -1 }"#,
+            r#"item { id = "gem:item:x", fuel = 0 / 0 }"#,
+            r#"item { id = "gem:item:x", damage = -1 }"#,
+            r#"item { id = "gem:item:x", damage = 1 / 0 }"#,
+            r#"item { id = "gem:item:x", tool = { class = "axe", material = "wood", uses = 0 } }"#,
+            r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 1, texture = "t", sound = "loud" }"#,
+            r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 1, texture = "t", flammable = "yes" }"#,
+            r#"properties { id = "gem:block:b", sound = "stone" }"#,
+            r#"properties { id = "wanderlands:block:torch", light = 3 }"#,
+            r#"tool_material { name = "wood", speed = 1000, uses = 1000 }"#,
             r#"item { id = "gem:item:full", emptied = "wanderlands:item:iron_bucket" }"#,
             r#"recipe { loose = { { item = "wanderlands:item:stick", leaves = "emptied" } }, output = "wanderlands:item:wool" }"#,
             r#"recipe { loose = { { item = "wanderlands:item:stick", count = 10 } }, output = "wanderlands:item:wool" }"#,

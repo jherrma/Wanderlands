@@ -32,7 +32,7 @@ use crate::controls::{Action, Controls};
 use crate::day_night::PlayTime;
 use crate::light::in_hand::TorchInHand;
 use crate::light::place::{PlaceLight, standing_place};
-use crate::light::{TORCH_LIGHT, open_sky_level};
+use crate::light::{open_sky_level, torch_light};
 use crate::player::movement::Body;
 use crate::render::flat_world::{CHUNK_SIDE, DrawnChunks, DrawnWorld};
 use crate::scripting::ScriptMemory;
@@ -393,7 +393,7 @@ fn update_text<W: SurveyedWorld>(
     *lit = Some((at, light));
     let open_sky = open_sky_level(sources.time.time_of_day());
     // A torch in hand gives its light at the player's own place.
-    let from_torch = sources.torch.place(&**world).map_or(0, |_| TORCH_LIGHT);
+    let from_torch = sources.torch.place(&**world).map_or(0, |_| torch_light());
     let light = light.map(|light| light.level(open_sky).max(from_torch));
     for (which, mut text) in &mut texts {
         let wanted = match which {
