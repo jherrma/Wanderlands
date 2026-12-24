@@ -14,7 +14,8 @@
 //! wanders and when it flees ([`fleeing`]); all others stand still.
 //!
 //! Creatures and the player push each other aside where they meet ([`apart`]).
-//! Hostile ones strike the player up close ([`strikes`]), the archer shoots
+//! Hostile ones strike the player up close ([`strikes`]), the murkling after a
+//! leap ([`leaping`]), the archer shoots
 //! ([`shooting`]), and the cackler laughs and blows itself up ([`cackling`]).
 //! Wolves strike the player who hurt them or, once tamed, what their player
 //! fights ([`wolves`]). What a wolf bites strikes back ([`fighting_back`]).
@@ -42,6 +43,7 @@ pub mod health;
 pub mod hunting;
 pub mod idle;
 pub mod kinds;
+mod leaping;
 pub mod places;
 pub mod saved;
 mod search;
@@ -65,6 +67,7 @@ use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::inventory::drops::tick_items;
 use crate::player::fall::{Fall, fall_damage};
 use crate::player::move_player;
+use crate::scripting::creatures::MurklingScript;
 use crate::sound::creatures::CreatureSound;
 use crate::worldgen::WorldSeed;
 use appearing::Appearing;
@@ -155,7 +158,8 @@ impl<W> Default for CreatureLifePlugin<W> {
 
 impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
     fn build(&self, app: &mut App) {
-        app.add_message::<summon::SummonCreature>()
+        app.init_non_send::<MurklingScript>()
+            .add_message::<summon::SummonCreature>()
             .add_message::<hunting::HurtByPlayer>()
             .add_message::<fleeing::HurtBy>()
             .add_message::<wolves::AttacksPlayer>()
@@ -177,6 +181,9 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     birds::live_as_birds::<W>,
                     idle::hold_heads,
                     ways::rest,
+                    // After whom it hunts or fights is known, and before those on
+                    // foot find their way.
+                    leaping::leap::<W>,
                     ways::find_ways::<W>,
                     move_bodies::<W>,
                     burn::<W>,

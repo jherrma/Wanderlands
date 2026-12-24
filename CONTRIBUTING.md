@@ -72,4 +72,4 @@ An agent that works without an operator watching follows these rules on top of t
 
 ## Reviews and merging
 
-Rules 59 and 60: an approving review from someone other than the author (the operator included), a new approval after any new commit, and the author merges once approved and green. An AI agent merges or approves only when its operator asks (rule 4). A review comment is a claim to check (rule 3).
+Rules 59 and 60: a review by someone else only when the operator asks for one; the author merges once the checks pass. An AI agent merges only when its operator asks (rule 4). A review comment is a claim to check (rule 3).

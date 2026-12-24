@@ -1653,6 +1653,12 @@ impl BuiltIn {
     /// Who the source is, for problem reports.
     pub const LABEL: &'static str = "built-in";
 
+    /// The script of the murkling's leap, as (name, source).
+    pub const MURKLING_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/murkling",
+        include_str!("../../data/scripts/core/murkling.lua"),
+    );
+
     /// The base game's content scripts, as (name, source), in the order they are run.
     pub fn scripts() -> &'static [(&'static str, &'static str)] {
         BUILT_IN_SCRIPTS

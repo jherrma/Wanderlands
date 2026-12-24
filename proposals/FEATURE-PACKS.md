@@ -20,7 +20,9 @@ Not to be confused with `PACKS.md`, which covers asset packs (textures, icons, m
 - A saved world that holds blocks or items of a feature pack that is turned off or missing keeps all their data. In the world and in the inventory they show as placeholders. Loading such a world never crashes and never deletes that data, so turning the feature pack back on brings the blocks and items back as they were.
 - World generation uses only the base game's block kinds, so the same seed gives the same world on every platform, with or without feature packs (`specification/WORLD.md`). A feature pack never changes how chunks that were already generated were made.
 - A feature pack must not give gameplay advantages in the base game that can only be earned by using it. The base game stays the same for every player.
-- Feature packs are data and rules, not code that the player runs. A feature pack cannot change how the game loads its world, saves it or talks to a server, beyond the rules its own file states.
+- A feature pack supplies the textures, icons, sounds and logic of its content. Its logic is scripts that run in the sandbox, never other code.
+- A feature pack's manifest names its id (which is its namespace), version, name, author, licence and the feature packs it depends on.
+- A feature pack cannot change how the game loads its world, saves it or talks to a server, beyond the rules its own file states.
 - Each feature pack follows the same clean-room rules as the base game (`AGENTS.md`): spec writers may study reference games for behaviour; implementers write from the feature pack's spec only.
 - In multiplayer, the server states which feature packs it runs, and a player who lacks a feature pack the server needs is told so before joining (open question below).
 

@@ -9,7 +9,7 @@ to 22.
 
 - Every asset MUST have its provenance recorded in the same change, as rule 21 and
   `ATTRIBUTION.md` (How to add a credit) say.
-- The engine is Bevy (`AGENTS.md` rule 25). Assets MUST be exported as plain files (PNG, glTF/GLB,
+- The engine is Bevy (Engine, below). Assets MUST be exported as plain files (PNG, glTF/GLB,
   OGG/WAV, SVG), never as engine-specific resources. Import settings belong to the engine work.
 - The editable source of an asset (the tool's project file) SHOULD be committed next to its export
   under `assets-src/`, so the asset can be changed later without redrawing it.
@@ -328,6 +328,18 @@ python3 -m venv .venv
   tools suit pixel work; GIMP's batch mode; Krita 6's command-line options (the manual checked was
   for 5.3).
 
+## Engine
+
+The game is built with Bevy, in Rust. The Bevy version is pinned in `Cargo.toml` (`AGENTS.md` rule 25).
+
+## Asset lookup
+
+The lookup is in `src/assets/`: code asks for every asset by its logical name, `namespace:kind/name` (for example `wanderlands:block/grass_block`, `wanderlands:sound/block/stone_step_1`, `wanderlands:font/latin`), never by file. Only the lookup's tables of built-in assets (textures, fonts, sounds) name files in `assets/`, so a new asset file gets a line there; `tests/no_built_in_asset_paths.rs` enforces this. A broken asset is reported by name and the next source is asked; a missing one never crashes (placeholder texture, silent sound, the engine's built-in font kept), and logs a warning that names it. The interface font takes the place of the engine's built-in font; a font of another script is accepted. Text gets its look from `interface_text`. Font files need their licence and attribution (`TOOLS.md`, Fonts; `tests/fonts_ship_with_their_licence.rs`). What counts as a broken sound or font is in the doc comments of `src/assets/` and `src/text/`.
+
+## Game tick and movement
+
+The code is in `src/player/`. The game tick (`game-mechanics/BREAKING-TIMES.md`, Time) runs on Bevy's `FixedUpdate`, independent of the frame rate; the camera is drawn between the last two ticks; the mouse turns the view every frame, outside the tick (platform details: `src/player/view.rs`). A tick MUST use only `f32` operations IEEE 754 defines to the bit (add, subtract, multiply, divide, square root, rounding, comparison, `next_up`, `next_down`) and sine and cosine from `bevy::math::ops` (made identical on every target by Bevy's `libm` feature). Never use the standard library's `sin`, `cos`, `powf` or other transcendental `f32` methods in a tick. A test replays a fixed input and compares the final position to the bit.
+
 ## Scripting
 
 A spike (issue 777), not yet a mod API. Scripts are Luau, run through the `mlua` crate (Luau,
@@ -350,6 +362,14 @@ furnace recipes are scripts in `data/scripts/core/`, built into the program
 block kinds (wood, leaves, the furnace and so on) keep their behaviour in Rust and are not yet
 scripts.
 
+**Behaviour scripts.** A behaviour script defines global functions that the game calls during
+play, each call within a work budget of its own. So far there is one, `murkling.lua` in
+`data/scripts/core/`: its `leap` says whether a murkling leaps, how high and how far up or down.
+The engine calls it only for a murkling that could leap, and does what needs the blocks: it finds
+out whether the way is clear, and moves the body. A behaviour script that fails is reported and
+not called again. A script called in a game tick uses only basic operations, as the tick does.
+Mods have no behaviour scripts yet.
+
 **Mods.** Every `.lua` file in the `mods` folder of the data folder is loaded when the game
 starts and adds items, blocks and recipes (crafting and furnace) to the base game's.
 `examples/mods/ruby.lua` is an example. A mod cannot use the namespace `wanderlands`, cannot
@@ -357,7 +377,7 @@ define an id that exists and can use only items that exist. A recipe may replace
 recipe by naming its id (`replaces`); two recipes that would match the same grid, or two furnace
 recipes that take the same input, are otherwise a load error that names both, and neither is
 used. A mod that fails is reported by its file name and left out. Loading scripts from packs stays
-deferred (rule 49).
+deferred.
 
 ## Not allowed
 

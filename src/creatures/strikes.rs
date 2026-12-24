@@ -8,8 +8,8 @@
 //!
 //! The gloomer, the murkling and the wolf strike. The archer shoots
 //! ([`super::shooting`]) and the cackler blows itself up ([`super::cackling`]).
-//! Not here yet: the murkling's leap (issue #254), of which no spec gives how far
-//! or how high it goes (issue #1178).
+//! A leap of the murkling ([`super::leaping`]) is a strike too, which begins as it
+//! jumps and hits as it lands.
 
 use bevy::prelude::*;
 
@@ -21,7 +21,8 @@ use super::ground::CreatureWorld;
 use super::health::Living;
 use super::hunting::Hunt;
 use super::kinds::kind;
-use super::sight::{is_behind_a_block, is_creature_behind_a_block};
+use super::leaping::Leaping;
+use super::sight::{is_behind_a_block, is_room_behind_a_block};
 use super::wolves::{AttacksPlayer, Fight, Foe};
 use super::{Creature, is_hostile};
 use crate::combat::damage::{Damage, Health, Source, Target};
@@ -33,7 +34,7 @@ use crate::save::OpenWorld;
 use crate::sound::creatures::{CreatureEvent, CreatureSound};
 
 /// How near its hit box is to the player or the creature it strikes, in blocks.
-const REACH: f32 = 0.5;
+pub(super) const REACH: f32 = 0.5;
 /// The hit lands this many ticks after the strike began: 0.4 seconds.
 pub const LANDS_AFTER: u32 = 8;
 
@@ -42,6 +43,8 @@ pub const LANDS_AFTER: u32 = 8;
 pub struct Striking {
     /// The ticks since the strike began.
     ticks: u32,
+    /// Whether it is a leap, whose hit lands with the creature.
+    leaps: bool,
 }
 
 impl Striking {
@@ -54,7 +57,10 @@ impl Striking {
     /// A strike that began `ticks` ticks ago.
     #[cfg(test)]
     pub(crate) fn begun(ticks: u32) -> Self {
-        Self { ticks }
+        Self {
+            ticks,
+            leaps: false,
+        }
     }
 }
 
@@ -66,7 +72,7 @@ pub(super) fn reaches(
     collision: impl Fn(IVec3) -> Collision,
 ) -> bool {
     body.hit_box().distance_to(other.creature_box()) <= REACH
-        && !is_creature_behind_a_block(body, other, collision)
+        && !is_room_behind_a_block(body, (other.feet, other.form.height), collision)
 }
 
 /// What striking reads and changes of a creature.
@@ -77,6 +83,7 @@ type Striker = (
     Option<&'static Hunt>,
     Option<&'static Fight>,
     Option<&'static mut Striking>,
+    Has<Leaping>,
 );
 
 /// The hit of a creature lands on another one.
@@ -112,7 +119,7 @@ pub(super) fn strike<W: CreatureWorld>(
     let mode = mode.as_deref().copied().unwrap_or_default();
     let difficulty = difficulty_of(open.as_deref());
     let collision = |pos: IVec3| world.collision(pos);
-    for (entity, creature, body, hunt, fight, striking) in &mut creatures {
+    for (entity, creature, body, hunt, fight, striking, leaping) in &mut creatures {
         let Some(strike) = kind(creature.kind).and_then(|kind| kind.strikes) else {
             continue;
         };
@@ -121,8 +128,12 @@ pub(super) fn strike<W: CreatureWorld>(
         let began = striking.is_some();
         if let Some(mut striking) = striking {
             striking.ticks += 1;
-            lands = striking.ticks == LANDS_AFTER;
-            ready = striking.ticks >= strike.every;
+            lands = if striking.leaps {
+                leaping && body.on_ground
+            } else {
+                striking.ticks == LANDS_AFTER
+            };
+            ready = striking.ticks >= strike.every && !leaping;
         }
         if !lands && !ready {
             continue;
@@ -152,11 +163,14 @@ pub(super) fn strike<W: CreatureWorld>(
             .min_by(|a, b| a.0.total_cmp(&b.0));
         if ready {
             let strikes = fight.is_some() || hunt.is_some_and(Hunt::sees);
-            if strikes && (in_reach.is_some() || prey.is_some()) {
-                if in_reach.is_some() {
+            if leaping || (strikes && (in_reach.is_some() || prey.is_some())) {
+                if foe == Some(Foe::Player) {
                     attacks.write(AttacksPlayer { creature: entity });
                 }
-                commands.entity(entity).insert(Striking::default());
+                commands.entity(entity).insert(Striking {
+                    ticks: 0,
+                    leaps: leaping,
+                });
                 sounds.write(CreatureSound {
                     kind: creature.kind,
                     event: CreatureEvent::Strike,
