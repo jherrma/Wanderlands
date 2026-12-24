@@ -1,7 +1,9 @@
 use super::*;
+use crate::app_state::AppState;
 use crate::blocks::kinds::stone::STONE_ID;
 use crate::creatures::hunting::HurtByPlayer;
 use crate::creatures::kinds::{BLACKBIRD, BLUE_TIT, OWL, ROBIN, SPARROW};
+use crate::creatures::saved::CreaturesToSave;
 use crate::creatures::tests::{Meadow, app_in_the_meadow};
 use crate::inventory::drops::ItemWorld;
 use crate::save::{SavedCreature, SavedCreatures};
@@ -43,11 +45,11 @@ fn app_at(tick: u32, trees: &[(i32, i32)], player: Vec3) -> (App, Entity) {
         plant(&mut app, x, z);
     }
     set_time(&mut app, tick);
-    // Every chunk has had its animals.
+    // Every chunk has had its animals: it is not a new world.
     let settled = app.world().resource::<Meadow>().settled_chunks();
-    app.world_mut()
-        .resource_mut::<crate::creatures::appearing::Appearing>()
-        .settle(settled);
+    let mut appearing = app.world_mut().resource_mut::<Appearing>();
+    appearing.settle(settled);
+    appearing.in_new_world = false;
     app.insert_resource(CreatureDraws::of(WorldSeed::chosen(4)));
     let player = app.world_mut().spawn(Body::at(player, 0.0)).id();
     (app, player)
@@ -96,11 +98,8 @@ const FAR_OFF: Vec3 = Vec3::new(0.5, 65.0, 40.5);
 #[test]
 fn day_birds_of_all_kinds_appear_at_dawn_in_the_trees_around_a_player() {
     // game-mechanics/BIRDS.md, Appearing and leaving.
-    let trees: Vec<(i32, i32)> = (-3..=3)
-        .flat_map(|x| (-3..=3).map(move |z| (x * 8, z * 8)))
-        .collect();
     let player = Vec3::new(0.5, 65.0, 0.5);
-    let (mut app, _) = app_at(DAWN, &trees, player);
+    let (mut app, _) = app_at(DAWN, &a_wood(), player);
     let mut kinds = std::collections::BTreeSet::new();
     let mut before = 0;
     for _ in 0..600 {
@@ -119,16 +118,96 @@ fn day_birds_of_all_kinds_appear_at_dawn_in_the_trees_around_a_player() {
     assert_eq!(before, 8, "eight are around the player");
     // Eight more, to see every kind.
     for _ in 0..3 {
-        let mut there = app.world_mut().query_filtered::<Entity, With<Bird>>();
-        let there: Vec<Entity> = there.iter(app.world()).collect();
-        for bird in there {
-            app.world_mut().despawn(bird);
-        }
+        take_all_birds(&mut app);
         watch(&mut app, Entity::PLACEHOLDER, 400);
         kinds.extend(birds(&mut app).iter().map(|(kind, _)| *kind));
     }
     let all = [&SPARROW, &ROBIN, &BLACKBIRD, &BLUE_TIT].map(|kind| kind.id);
     assert_eq!(kinds, all.into_iter().collect());
+}
+
+fn set_state(app: &mut App, state: AppState) {
+    app.world_mut()
+        .resource_mut::<NextState<AppState>>()
+        .set(state);
+    app.update();
+}
+
+/// The player leaves the world and enters, at the first tick of the day, one
+/// whose save held `saved`, or a new one.
+fn enter(app: &mut App, saved: Option<SavedCreatures>) {
+    set_state(app, AppState::MainMenu);
+    app.insert_resource(CreatureDraws::of(WorldSeed::chosen(4)));
+    app.world_mut().remove_resource::<SavedCreatures>();
+    if let Some(saved) = saved {
+        app.insert_resource(saved);
+    }
+    set_time(app, 0);
+    set_state(app, AppState::InGame);
+}
+
+/// `ticks` ticks in which the time goes on.
+fn live_on(app: &mut App, ticks: u32) {
+    for _ in 0..ticks {
+        app.world_mut().resource_mut::<PlayTime>().ticks += 1;
+        app.update();
+    }
+}
+
+fn take_all_birds(app: &mut App) {
+    let mut there = app.world_mut().query_filtered::<Entity, With<Bird>>();
+    let there: Vec<Entity> = there.iter(app.world()).collect();
+    for bird in there {
+        app.world_mut().despawn(bird);
+    }
+}
+
+fn a_wood() -> Vec<(i32, i32)> {
+    (-3..=3)
+        .flat_map(|x| (-3..=3).map(move |z| (x * 8, z * 8)))
+        .collect()
+}
+
+#[test]
+fn a_new_world_starts_with_its_day_birds() {
+    // game-mechanics/BIRDS.md, Appearing and leaving: they appear as at dawn, 8
+    // around the player.
+    let (mut app, _) = app_at(0, &a_wood(), Vec3::new(0.5, 65.0, 0.5));
+    enter(&mut app, None);
+    live_on(&mut app, 600);
+    let there = birds(&mut app);
+    assert_eq!(there.len(), 8);
+    assert!(there.iter().all(|(kind, _)| *kind != OWL.id), "{there:?}");
+}
+
+#[test]
+fn the_birds_of_the_start_come_no_longer_than_a_dawn_lasts() {
+    // game-mechanics/BIRDS.md: as at dawn; LIGHT.md: a dawn is 2,000 ticks.
+    let (mut app, _) = app_at(0, &a_wood(), Vec3::new(0.5, 65.0, 0.5));
+    enter(&mut app, None);
+    live_on(&mut app, 2_000);
+    take_all_birds(&mut app);
+    live_on(&mut app, 600);
+    assert_eq!(birds(&mut app), []);
+}
+
+#[test]
+fn a_world_entered_again_gets_no_birds_of_the_start() {
+    // specification/BIRDS.md, When they come and go; issue #1245: no more birds
+    // than the limit.
+    let (mut app, _) = app_at(0, &a_wood(), Vec3::new(0.5, 65.0, 0.5));
+    enter(&mut app, None);
+    live_on(&mut app, 600);
+    use bevy::ecs::system::RunSystemOnce;
+    let saved = app
+        .world_mut()
+        .run_system_once(|creatures: CreaturesToSave| creatures.snapshot());
+    enter(&mut app, saved.ok());
+    live_on(&mut app, 3);
+    assert_eq!(birds(&mut app).len(), 8, "those of the save");
+    take_all_birds(&mut app);
+    live_on(&mut app, 600);
+    assert_eq!(birds(&mut app), []);
 }
 
 #[test]
@@ -434,9 +513,7 @@ fn app_at_dusk(seed: u64) -> (App, Vec<Vec3>) {
     app.world_mut().despawn(first);
     app.world_mut().resource_mut::<Meadow>().loaded = 300;
     let settled = app.world().resource::<Meadow>().settled_chunks();
-    app.world_mut()
-        .resource_mut::<crate::creatures::appearing::Appearing>()
-        .settle(settled);
+    app.world_mut().resource_mut::<Appearing>().settle(settled);
     let mut players = Vec::new();
     for (x, z) in places {
         for (dx, dz) in (-2..=2).flat_map(|dx| (-2..=2).map(move |dz| (dx, dz))) {

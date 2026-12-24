@@ -76,6 +76,9 @@ pub struct Appearing {
     /// The players for whom a hostile creature is due, each with how many
     /// columns may still be tried for it.
     hostile_due: HashMap<Entity, u32>,
+    /// Whether the player has entered a new world, one whose land never had
+    /// creatures.
+    pub(super) in_new_world: bool,
 }
 
 impl Appearing {

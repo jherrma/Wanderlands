@@ -1,6 +1,6 @@
 //! The birds that live in the trees (`specification/BIRDS.md`,
-//! `game-mechanics/BIRDS.md`). Day birds appear at dawn on the leaves of trees
-//! near a player and leave at dusk; now and then an owl appears at dusk and
+//! `game-mechanics/BIRDS.md`). Day birds appear at dawn, and at the start of a new
+//! world, on the leaves of trees near a player and leave at dusk; now and then an owl appears at dusk and
 //! leaves at dawn. A bird sits for a while and then flies to
 //! another seat; it flies off when a player comes close, when it is hurt and
 //! when its seat is gone. One that finds no other seat flies away.
@@ -15,6 +15,7 @@ use bevy::math::ops;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
+use super::appearing::Appearing;
 use super::body::{CreatureBody, has_room, squares_in, yaw_along};
 use super::draws::{CreatureDraws, Draws};
 use super::gait::Stride;
@@ -404,11 +405,13 @@ fn birds_near(
 }
 
 /// The kinds that appear at the tick of the day `tick` and are about by night,
-/// or by day.
-fn kinds_that_appear(by_night: bool, tick: u32) -> Vec<&'static CreatureKind> {
+/// or by day. While `world_starts` those that are about then appear at any time.
+fn kinds_that_appear(by_night: bool, tick: u32, world_starts: bool) -> Vec<&'static CreatureKind> {
     let appears = |kind: &&CreatureKind| {
         kind.flies.is_some_and(|flier| {
-            flier.by_night == by_night && time_for(flier, tick) == Time::Active { appears: true }
+            let time = time_for(flier, tick);
+            flier.by_night == by_night
+                && matches!(time, Time::Active { appears } if appears || world_starts)
         })
     };
     all().iter().copied().filter(appears).collect()
@@ -438,12 +441,14 @@ fn newcomer<W: CreatureWorld>(
 }
 
 /// Day birds appear at dawn, one after another, in the trees around each player
-/// who has too few of them near.
+/// who has too few of them near. In a new world they appear in the same way
+/// from its start, for as long as a dawn lasts.
 pub(super) fn day_birds_appear<W: CreatureWorld>(
     mut commands: Commands,
     world: Res<W>,
     time: Option<Res<PlayTime>>,
     draws: Option<ResMut<CreatureDraws>>,
+    appearing: Res<Appearing>,
     players: Query<(&Body, Option<&Health>)>,
     birds: Query<(&Creature, &CreatureBody)>,
 ) {
@@ -451,7 +456,9 @@ pub(super) fn day_birds_appear<W: CreatureWorld>(
         return;
     };
     let draws = &mut draws.birds;
-    let kinds = kinds_that_appear(false, time.map_or(0, |time| time.time_of_day()));
+    let (tick, played) = time.map_or((0, 0), |time| (time.time_of_day(), time.ticks));
+    let world_starts = appearing.in_new_world && played < u64::from(TWILIGHT_TICKS);
+    let kinds = kinds_that_appear(false, tick, world_starts);
     if kinds.is_empty() {
         return;
     }
@@ -500,7 +507,7 @@ pub(super) fn owls_appear<W: CreatureWorld>(
         due.0.clear();
         return;
     };
-    let kinds = kinds_that_appear(true, tick);
+    let kinds = kinds_that_appear(true, tick, false);
     for (entity, body, health) in &players {
         let due = due.0.entry(entity).or_insert_with(|| {
             let comes = draws.below(rules.owl_one_in * TWILIGHT_TICKS) < left;
