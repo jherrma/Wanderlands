@@ -25,7 +25,7 @@ use super::cackling::Laughing;
 use super::ground::CreatureWorld;
 use super::health::Living;
 use super::kinds::{ARCHER, Hunter, kind};
-use super::shooting::aim;
+use super::shooting::{Mark, aim};
 use super::sight::sees;
 use super::steps::Squares;
 use super::ways::{Goal, Progress, Way};
@@ -132,7 +132,7 @@ pub(super) fn hunt<W: CreatureWorld>(
             // One in the air is followed on the ground below.
             let place = squares.ground_under(player.feet, WIDTH);
             let aim = (creature.kind == ARCHER.id)
-                .then(|| aim(body, player, |pos| world.collision(pos)))
+                .then(|| aim(body, Mark::Player(player), |pos| world.collision(pos)))
                 .flatten();
             let next = Hunt {
                 last_seen: place.unwrap_or(player.feet),

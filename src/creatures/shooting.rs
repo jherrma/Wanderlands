@@ -1,7 +1,8 @@
 //! The archer shoots at the player from a distance (`specification/MOBS.md`,
-//! Attacking; `game-mechanics/CREATURES.md`, The archer's shot, Arrows). One
-//! that has a clear line of flight to the player it hunts stands, draws its bow
-//! and lets the arrow go. It aims at where the player is as the arrow leaves,
+//! Attacking, Arrows; `game-mechanics/CREATURES.md`, The archer's shot, Arrows),
+//! and by the same rules at a creature it fights back against
+//! ([`super::fighting_back`]). One that has a clear line of flight stands, draws its bow
+//! and lets the arrow go. It aims at where its target is as the arrow leaves,
 //! high enough to make up for the fall. If it loses its line while it draws, it
 //! lowers the bow and starts over once it has one again.
 //!
@@ -11,12 +12,12 @@
 use bevy::prelude::*;
 
 use super::Creature;
-use super::arrows::{Flight, arrow, body_box, first_block};
+use super::arrows::{Flight, arrow, body_box, creature_met, first_block};
 use super::body::CreatureBody;
 use super::health::Living;
 use super::hunting::Hunt;
 use super::kinds::ARCHER;
-use super::wolves::AttacksPlayer;
+use super::wolves::{AttacksPlayer, Fight, Foe};
 use crate::combat::damage::Health;
 use crate::player::ground::Collision;
 use crate::player::movement::Body;
@@ -83,34 +84,66 @@ fn bow_of(body: &CreatureBody) -> Vec3 {
     body.feet + Vec3::Y * BOW_HEIGHT
 }
 
-/// The direction in which the creature of `body` has to shoot to hit `player`:
+/// What an archer shoots at.
+#[derive(Clone, Copy)]
+pub(super) enum Mark<'a> {
+    Player(&'a Body),
+    Creature(&'a CreatureBody),
+}
+
+impl Mark<'_> {
+    /// The places to aim at: the middle first, then the head.
+    fn places(self) -> [Vec3; 2] {
+        let (feet, middle, head) = match self {
+            Mark::Player(body) => (body.feet, body.height() / 2.0, body.eye_height()),
+            Mark::Creature(body) => {
+                let height = body.form.height;
+                (body.feet, height / 2.0, height * 0.9)
+            }
+        };
+        [middle, head].map(|height| feet + Vec3::Y * height)
+    }
+
+    /// Where the way from `from` by `way` enters it, as the share of the way
+    /// before it.
+    fn met(self, from: Vec3, way: Vec3) -> Option<f32> {
+        match self {
+            Mark::Player(body) => entry_distance(from, way, body_box(body)),
+            Mark::Creature(body) => creature_met(body, from, way),
+        }
+    }
+}
+
+/// The direction in which the creature of `body` has to shoot to hit `mark`:
 /// in the middle or, where a block is in the way of that, in the head. `None`
 /// where it has no clear line of flight.
 pub(super) fn aim(
     body: &CreatureBody,
-    player: &Body,
+    mark: Mark,
     collision: impl Fn(IVec3) -> Collision,
 ) -> Option<Vec3> {
     let from = bow_of(body);
-    [player.height() / 2.0, player.eye_height()]
+    mark.places()
         .into_iter()
-        .filter_map(|height| towards(from, player.feet + Vec3::Y * height))
-        .find(|&direction| arrives(from, direction, player, &collision))
+        .filter_map(|place| towards(from, place))
+        .find(|&direction| arrives(from, direction, mark, &collision))
 }
 
-/// Whether an arrow that leaves `from` along `direction` comes to `player`
+/// Whether an arrow that leaves `from` along `direction` comes to `mark`
 /// before it comes to a block.
 fn arrives(
     from: Vec3,
     direction: Vec3,
-    player: &Body,
+    mark: Mark,
     collision: impl Fn(IVec3) -> Collision,
 ) -> bool {
-    let target = body_box(player);
     let (mut place, mut velocity) = (from, direction * FLIGHT.speed);
     for _ in 0..LONGEST_FLIGHT {
         let block = first_block(place, velocity, &collision).map_or(1.0, |(share, _)| share);
-        if entry_distance(place, velocity, target).is_some_and(|share| share <= block) {
+        if mark
+            .met(place, velocity)
+            .is_some_and(|share| share <= block)
+        {
             return true;
         }
         if block < 1.0 {
@@ -129,6 +162,7 @@ type Archer = (
     &'static CreatureBody,
     &'static Health,
     Option<&'static Hunt>,
+    Option<&'static Fight>,
     Option<&'static mut Shooting>,
 );
 
@@ -139,11 +173,18 @@ pub(super) fn shoot(
     mut attacks: MessageWriter<AttacksPlayer>,
     mut sounds: MessageWriter<CreatureSound>,
 ) {
-    for (entity, creature, body, health, hunt, shooting) in &mut creatures {
+    for (entity, creature, body, health, hunt, fight, shooting) in &mut creatures {
         if creature.kind != ARCHER.id || health.is_gone() {
             continue;
         }
-        let aim = hunt.and_then(Hunt::aim);
+        let aim = match fight {
+            Some(fight) => fight.aim(),
+            None => hunt.and_then(Hunt::aim),
+        };
+        let foe = match fight.and_then(Fight::foe) {
+            Some(Foe::Creature(foe)) => Some(foe),
+            _ => None,
+        };
         let ticks = shooting.map(|mut shooting| {
             shooting.ticks += 1;
             shooting.ticks
@@ -153,7 +194,11 @@ pub(super) fn shoot(
             (Some(ticks), _) if (DRAW_TICKS + 1..EVERY).contains(&ticks) => {}
             (Some(1..DRAW_TICKS), Some(_)) => {}
             (Some(DRAW_TICKS), Some(direction)) => {
-                commands.spawn_batch(arrow(bow_of(body), direction, FLIGHT));
+                let shot = arrow(bow_of(body), direction, FLIGHT);
+                commands.spawn_batch(shot.map(|(arrow, end)| match foe {
+                    Some(foe) => (arrow.aimed_at(foe, entity), end),
+                    None => (arrow, end),
+                }));
                 sounds.write(CreatureSound {
                     kind: creature.kind,
                     event: CreatureEvent::Shoot,
@@ -162,7 +207,9 @@ pub(super) fn shoot(
             }
             (_, Some(_)) => {
                 commands.entity(entity).insert(Shooting::default());
-                attacks.write(AttacksPlayer { creature: entity });
+                if foe.is_none() {
+                    attacks.write(AttacksPlayer { creature: entity });
+                }
             }
             (Some(_), None) => {
                 commands.entity(entity).remove::<Shooting>();

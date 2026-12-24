@@ -103,6 +103,9 @@ pub struct Fight {
     against: Against,
     /// The way it turns to at the end of this tick, unless it walks.
     face: Option<f32>,
+    /// The direction in which an archer has to shoot to hit its foe, if it has a
+    /// clear line of flight.
+    aim: Option<Vec3>,
 }
 
 /// Whom a creature goes for now.
@@ -121,7 +124,19 @@ impl Fight {
                 unreached: 0,
             },
             face,
+            aim: None,
         }
+    }
+
+    /// The same fight of an archer that has to shoot along `aim`.
+    pub(super) fn aiming(self, aim: Option<Vec3>) -> Self {
+        Self { aim, ..self }
+    }
+
+    /// The direction in which an archer has to shoot to hit its foe, if it has a
+    /// clear line of flight.
+    pub(super) fn aim(&self) -> Option<Vec3> {
+        self.aim
     }
 
     /// Whom it fights now.
@@ -218,9 +233,12 @@ pub(super) fn fight<W: CreatureWorld>(
             within: near_enough(body, &foe),
         };
         let face = towards(body.feet, foe.feet);
-        commands
-            .entity(entity)
-            .insert((Fight { against, face }, goal));
+        let fight = Fight {
+            against,
+            face,
+            aim: None,
+        };
+        commands.entity(entity).insert((fight, goal));
     }
 }
 

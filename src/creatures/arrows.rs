@@ -11,14 +11,19 @@
 //! hit the player, or whose block is taken away, falls to the ground and lies
 //! there as a dropped item does ([`crate::inventory::drops`]).
 //!
-//! Not here yet: the sound of an arrow that hits, and what an arrow does to a
-//! creature in its way, which no spec says: it flies past.
+//! One shot at a creature hurts that creature by the same rules as the player. An
+//! arrow flies past every other creature.
+//!
+//! Not here yet: the sound of an arrow that hits.
 
 use bevy::prelude::*;
 
+use super::Creature;
 use super::appearing::difficulty_of;
-use super::body::CreatureBox;
+use super::body::{CreatureBody, CreatureBox};
+use super::fleeing::HurtBy;
 use super::ground::CreatureWorld;
+use super::health::Living;
 use crate::app_state::AppState;
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::push_back::pushed_back;
@@ -44,7 +49,7 @@ pub const RESTING_TICKS: u32 = 2400;
 /// blocks, so that rounding never puts it into the block.
 const CLEAR: f32 = 1.0 / 32.0;
 
-/// The health points an arrow takes from the player it hits
+/// The health points an arrow takes from the player or the creature it hits
 /// (`game-mechanics/CREATURES.md`, Hostile creatures: damage). On peaceful
 /// nothing hostile hurts the player.
 pub fn arrow_damage(difficulty: Difficulty) -> f32 {
@@ -76,6 +81,8 @@ pub struct Arrow {
     /// The unit vector it points along.
     pub direction: Vec3,
     state: State,
+    /// The creature it was shot at, if not at the player, and the one that shot.
+    aimed_at: Option<(Entity, Entity)>,
     /// The ticks since it came to rest, once it has.
     rested: Option<u32>,
 }
@@ -113,12 +120,21 @@ pub fn arrow(
             velocity,
             drop: flight.drop,
         },
+        aimed_at: None,
         rested: None,
     };
     Some((arrow, DespawnOnExit(AppState::InGame)))
 }
 
 impl Arrow {
+    /// The same arrow, shot by the creature `by` at the creature `creature`.
+    pub(super) fn aimed_at(self, creature: Entity, by: Entity) -> Self {
+        Self {
+            aimed_at: Some((creature, by)),
+            ..self
+        }
+    }
+
     /// Whether it no longer flies: it sticks in a block or lies as an item
     /// does.
     pub(super) fn has_landed(&self) -> bool {
@@ -239,17 +255,33 @@ pub(super) fn body_box(body: &Body) -> CreatureBox {
     }
 }
 
-/// One tick of every arrow: it flies on, into the player or a block if one is
-/// in its way, whichever comes first, or stays where it came to rest. It is
+/// Where the way from `from` by `way` enters the hit box of the creature of
+/// `body`, as the share of the way before it.
+pub(super) fn creature_met(body: &CreatureBody, from: Vec3, way: Vec3) -> Option<f32> {
+    let (from, way, area) = body.hit_box().from_inside(from, way);
+    entry_distance(from, way, area)
+}
+
+/// The creatures an arrow may hit: those alive.
+type Shot = (With<Creature>, Without<Body>, Living);
+
+/// One tick of every arrow: it flies on, into the player, the creature it was shot
+/// at or a block if one is in its way, whichever comes first, or stays where it came to rest. It is
 /// gone where the world is not loaded, and lava and fire destroy one that lies
 /// in them as they do any item on the ground.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system takes each resource it reads as its own argument"
+)]
 pub(crate) fn move_arrows<W: CreatureWorld>(
     mut commands: Commands,
     world: Res<W>,
     open: Option<Res<OpenWorld>>,
     mode: Option<Res<GameMode>>,
     mut arrows: Query<(Entity, &mut Arrow)>,
-    mut players: Query<(&mut Body, &mut Health)>,
+    mut players: Query<(&mut Body, &mut Health), Without<Creature>>,
+    mut creatures: Query<(&mut CreatureBody, &mut Health), Shot>,
+    mut hurts: MessageWriter<HurtBy>,
 ) {
     let mode = mode.as_deref().copied().unwrap_or_default();
     let amount = arrow_damage(difficulty_of(open.as_deref()));
@@ -268,11 +300,31 @@ pub(crate) fn move_arrows<W: CreatureWorld>(
                     (share <= free).then_some((share, body, health))
                 })
                 .min_by(|a, b| a.0.total_cmp(&b.0));
-            if let Some((share, mut body, mut health)) = hit {
-                let damage = Damage {
-                    source: Source::Hit,
-                    amount,
-                };
+            let free = hit.as_ref().map_or(free, |(share, ..)| *share);
+            let foe = arrow.aimed_at.and_then(|(creature, by)| {
+                let (body, health) = creatures.get_mut(creature).ok()?;
+                let share = creature_met(&body, arrow.place, velocity)?;
+                (share <= free && !health.is_gone()).then_some((share, creature, by, body, health))
+            });
+            let damage = Damage {
+                source: Source::Hit,
+                amount,
+            };
+            if let Some((share, creature, by, mut body, mut health)) = foe {
+                if health.take(Target::Creature, damage) {
+                    // Away from where the arrow came from.
+                    let from = body.feet - velocity;
+                    hurts.write(HurtBy {
+                        creature,
+                        by: Some(by),
+                        from,
+                    });
+                    let size = (body.form.width, body.form.height);
+                    body.feet = pushed_back(body.feet, size, from, body.yaw, collision);
+                }
+                arrow.place += velocity * share;
+                arrow.let_fall();
+            } else if let Some((share, mut body, mut health)) = hit {
                 if health.take(Target::Player(mode), damage) {
                     let size = (WIDTH, body.height());
                     // Away from where the arrow came from.
