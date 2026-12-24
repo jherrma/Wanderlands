@@ -23,6 +23,7 @@ pub mod movement;
 pub mod placing;
 pub mod pointing;
 pub mod poisoning;
+pub mod spawn;
 pub mod treading;
 pub mod using;
 pub mod view;
@@ -272,6 +273,14 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
                     .in_set(OpensOverlay)
                     .run_if(player_controls),
             )
+            // After the ticks, in which beds break, and before the player
+            // returns, or a chunk they broke a bed in is unloaded.
+            .add_systems(
+                Update,
+                spawn::forget_broken_bed::<G>
+                    .before(death::ReturnsToWorld)
+                    .run_if(in_state(AppState::InGame)),
+            )
             // A right click that placing used, on a usable block or to
             // plant, starts no eating.
             .add_systems(
@@ -294,8 +303,9 @@ fn forget_progress(mut progress: ResMut<BreakProgress>) {
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct EnterAt(pub Body);
 
-/// The player's health, hunger, air, poisoning and burning: what a saved world
-/// keeps of the player besides the body (`specification/WORLD.md`, Saves;
+/// The player's health, hunger, air, poisoning, burning and spawn point: what a
+/// saved world keeps of the player besides the body and the inventory
+/// (`specification/WORLD.md`, Saves; `specification/PLAYER.md`, Spawn point;
 /// `specification/FOOD-AND-HUNGER.md`, Hunger and Saturation;
 /// `specification/FLUIDS.md`, Air under water).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -305,11 +315,11 @@ pub struct Vitals {
     pub air: air::PlayerAir,
     pub poisoning: poisoning::Poisoning,
     pub burning: Burning,
+    pub bed: spawn::BedSpawn,
 }
 
-/// The health, hunger, air, poisoning and burning a saved world puts the
-/// player back in; without it the player enters as a new player. It is used
-/// once, when the player enters.
+/// What a saved world puts the player back in ([`Vitals`]); without it the
+/// player enters as a new player. It is used once, when the player enters.
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct EnterWith(pub Vitals);
 
@@ -327,8 +337,8 @@ fn spawn_player<G: Ground>(
         None => Body::at(shown.start_feet(), 0.0),
     };
     // A new player has full health, a full hunger bar, no saturation
-    // (`specification/FOOD-AND-HUNGER.md`) and full air, and is neither
-    // poisoned nor burning.
+    // (`specification/FOOD-AND-HUNGER.md`) and full air, is neither
+    // poisoned nor burning, and has used no bed.
     let vitals = match enter_with {
         Some(with) => {
             commands.remove_resource::<EnterWith>();
@@ -340,6 +350,7 @@ fn spawn_player<G: Ground>(
             air: air::PlayerAir::default(),
             poisoning: poisoning::Poisoning::default(),
             burning: Burning::default(),
+            bed: spawn::BedSpawn::default(),
         },
     };
     commands.spawn((
@@ -353,6 +364,7 @@ fn spawn_player<G: Ground>(
         eyes::EyesUnder::default(),
         vitals.poisoning,
         vitals.burning,
+        vitals.bed,
         KeyPresses::default(),
         PreviousFeet(body.feet),
         camera_transform(&body, body.feet, 0.0),

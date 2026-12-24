@@ -549,12 +549,12 @@ pub fn tick_in_fluids(
 
 /// The blocks a body `height` blocks high, with its feet at `feet`, covers,
 /// leaving out blocks it only touches.
-fn covered(feet: Vec3, height: f32) -> impl Iterator<Item = IVec3> {
+pub(crate) fn covered(feet: Vec3, height: f32) -> impl Iterator<Item = IVec3> {
     let low = feet - Vec3::new(HALF_WIDTH, 0.0, HALF_WIDTH);
     let high = feet + Vec3::new(HALF_WIDTH, height, HALF_WIDTH);
-    let xs = (low.x + CONTACT).floor() as i32..=(high.x - CONTACT).ceil() as i32 - 1;
-    let ys = low.y.floor() as i32..=(high.y - CONTACT).ceil() as i32 - 1;
-    let zs = (low.z + CONTACT).floor() as i32..=(high.z - CONTACT).ceil() as i32 - 1;
+    let xs = (low.x + CONTACT).floor() as i32..(high.x - CONTACT).ceil() as i32;
+    let ys = low.y.floor() as i32..(high.y - CONTACT).ceil() as i32;
+    let zs = (low.z + CONTACT).floor() as i32..(high.z - CONTACT).ceil() as i32;
     xs.flat_map(move |x| {
         let zs = zs.clone();
         ys.clone()
@@ -939,6 +939,20 @@ fn box_span(pos: IVec3, from: Vec3, to: Vec3, i: usize) -> (f32, f32) {
 fn overlaps_along(low: f32, high: f32, i: usize, pos: IVec3, from: Vec3, to: Vec3) -> bool {
     let (start, end) = box_span(pos, from, to, i);
     (i != 1 && from[i] == 0.0 && to[i] == 1.0) || (low + CONTACT < end && high - CONTACT > start)
+}
+
+/// Whether `body` overlaps what a block with the collision `shape` fills in
+/// the square at `pos`. Touching faces, such as standing on the block, is not
+/// overlapping.
+pub fn overlaps_block(body: &Body, pos: IVec3, shape: Collision) -> bool {
+    let low = body.feet - Vec3::new(HALF_WIDTH, 0.0, HALF_WIDTH);
+    let high = body.feet + Vec3::new(HALF_WIDTH, body.height(), HALF_WIDTH);
+    boxes_in_the_way(shape).any(|(from, to)| {
+        (0..3).all(|i| {
+            let (start, end) = box_span(pos, from, to, i);
+            low[i] + CONTACT < end && high[i] - CONTACT > start
+        })
+    })
 }
 
 /// Moves `feet` by `distance` along `axis`, stopping at the first face of a

@@ -7,7 +7,7 @@ use std::fmt;
 
 use std::f32::consts::FRAC_PI_2;
 
-use bevy::math::{IVec2, Vec3};
+use bevy::math::{IVec2, IVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::combat::burning::Burning;
@@ -22,6 +22,7 @@ use crate::player::air::{FULL_AIR, PlayerAir};
 use crate::player::health::MAX_HEALTH;
 use crate::player::hunger::PlayerHunger;
 use crate::player::poisoning::Poisoning;
+use crate::player::spawn::BedSpawn;
 use crate::worldgen::WorldSeed;
 
 use super::stack::StackJson;
@@ -220,6 +221,11 @@ struct VitalsJson {
     /// alight, which opens with none.
     #[serde(default)]
     burning: u32,
+    /// The square of the bed that holds the spawn point ([`BedSpawn`]).
+    /// Missing for the world's original spawn point, as in a save made
+    /// before a bed could hold it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bed: Option<[i32; 3]>,
 }
 
 fn full_air() -> u32 {
@@ -246,6 +252,7 @@ impl VitalsJson {
             poisoned: vitals.poisoning.left,
             risky_meals: vitals.poisoning.meals,
             burning: vitals.burning.left,
+            bed: vitals.bed.0.map(|square| square.to_array()),
         }
     }
 
@@ -255,7 +262,8 @@ impl VitalsJson {
     /// full, health is kept between 0 and the maximum, and the hunger's, the
     /// air's, the poisoning's and the burning's numbers within what play can
     /// reach ([`PlayerHunger::within_limits`], [`PlayerAir::within_limits`],
-    /// [`Poisoning::within_limits`], [`Burning::saved`]).
+    /// [`Poisoning::within_limits`], [`Burning::saved`],
+    /// [`BedSpawn::saved`]).
     fn vitals(&self) -> Vitals {
         // `as` turns a value beyond the range of f32 into infinity.
         let health = self.health as f32;
@@ -286,6 +294,7 @@ impl VitalsJson {
             }
             .within_limits(),
             burning: Burning::saved(self.burning),
+            bed: BedSpawn::saved(self.bed.map(IVec3::from_array)),
         }
     }
 }
@@ -395,6 +404,7 @@ impl Metadata {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::world::block_world::{HIGHEST_LEVEL, LOWEST_LEVEL};
 
     fn metadata() -> Metadata {
         Metadata {
@@ -439,6 +449,7 @@ mod tests {
             },
             poisoning: Poisoning { left: 60, meals: 3 },
             burning: Burning::saved(140),
+            bed: BedSpawn(Some(IVec3::new(-12, 70, 345))),
         }
     }
 
@@ -678,6 +689,38 @@ mod tests {
             vitals.remove("burning");
         }
         assert_eq!(read(&json), Ok(Some(0)), "missing");
+    }
+
+    // A save made before a bed could hold the spawn point opens with the
+    // world's original one (specification/PLAYER.md, Spawn point).
+    #[test]
+    fn a_save_with_no_bed_opens_with_the_original_spawn_point() {
+        let mut metadata = metadata();
+        metadata.settings.vitals = Some(some_vitals());
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
+        if let Some(vitals) = json["vitals"].as_object_mut() {
+            assert!(vitals.remove("bed").is_some(), "the bed was saved");
+        }
+        let read = Metadata::from_json(json.to_string().as_bytes())
+            .map(|m| m.settings.vitals.map(|vitals| vitals.bed));
+        assert_eq!(read, Ok(Some(BedSpawn(None))));
+    }
+
+    // AGENTS.md rule 28: a damaged bed square never stops a world from
+    // opening. No bed is above or below the world.
+    #[test]
+    fn a_damaged_bed_outside_the_world_is_left_out_not_a_failure() {
+        for y in [i32::MIN, LOWEST_LEVEL - 1, HIGHEST_LEVEL + 1, i32::MAX] {
+            let mut metadata = metadata();
+            metadata.settings.vitals = Some(some_vitals());
+            let mut json: serde_json::Value =
+                serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
+            json["vitals"]["bed"] = serde_json::json!([3, y, 5]);
+            let read = Metadata::from_json(json.to_string().as_bytes())
+                .map(|m| m.settings.vitals.map(|vitals| vitals.bed));
+            assert_eq!(read, Ok(Some(BedSpawn(None))), "a bed at level {y}");
+        }
     }
 
     // AGENTS.md rule 28: damaged air never stops a world from opening; it is

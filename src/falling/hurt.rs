@@ -2,7 +2,8 @@
 //! (`specification/FALLING-BLOCKS.md`, The player and falling blocks): a hit
 //! when it lands, and then a little more every few ticks while the player
 //! stays inside it. The block and the player overlap; the player is not
-//! pushed out. The numbers are those of `game-mechanics/FALLING-BLOCKS.md`,
+//! pushed out. A player who returns at a blocked bed is hurt in the same way
+//! ([`Buried::around`]). The numbers are those of `game-mechanics/FALLING-BLOCKS.md`,
 //! Landing damage. The player is hurt by the damage rule
 //! ([`crate::combat::damage`]), so in creative mode not at all.
 
@@ -11,7 +12,7 @@ use bevy::prelude::*;
 use super::{Ending, FallEnded, FallingWorld};
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::modes::GameMode;
-use crate::player::movement::{Body, WIDTH};
+use crate::player::movement::{Body, WIDTH, covered};
 
 /// The landing hit for each place fallen, in health points: 1 heart
 /// (`game-mechanics/FALLING-BLOCKS.md`, Landing damage).
@@ -44,7 +45,8 @@ pub fn inside(body: &Body, place: IVec3) -> bool {
     low.cmplt(block_high).all() && high.cmpgt(block_low).all()
 }
 
-/// The landed blocks the player is inside, and the ticks spent inside them.
+/// The landed blocks the player is inside, or the squares a player returned
+/// into, and the ticks spent inside them.
 #[derive(Component, Debug, Clone, Default, PartialEq)]
 pub struct Buried {
     places: Vec<IVec3>,
@@ -52,6 +54,16 @@ pub struct Buried {
 }
 
 impl Buried {
+    /// Every square `body` reaches into, for a player put where blocks may
+    /// be (`specification/PLAYER.md`, Spawn point). Those that hold nothing
+    /// the body overlaps are forgotten in the next tick.
+    pub fn around(body: &Body) -> Self {
+        Self {
+            places: covered(body.feet, body.height()).collect(),
+            ticks: 0,
+        }
+    }
+
     /// Adds the block that landed at `place` on the player.
     pub fn add(&mut self, place: IVec3) {
         if !self.places.contains(&place) {
@@ -59,7 +71,7 @@ impl Buried {
         }
     }
 
-    /// Whether the player is inside none of the blocks that landed on them.
+    /// Whether the player is inside none of these blocks.
     pub fn is_out(&self) -> bool {
         self.places.is_empty()
     }
@@ -110,7 +122,7 @@ pub(super) fn hurt_player<W: FallingWorld + Resource>(
         .collect();
     for (player, body, mut health, mut buried) in &mut players {
         if let Some(buried) = buried.as_deref_mut() {
-            let damage = buried.tick(body, |place| world.block_id(place).is_some());
+            let damage = buried.tick(body, |place| world.overlaps(place, body));
             health.take(Target::Player(mode), landed_block(damage));
         }
         let hits: Vec<(IVec3, u32)> = landings

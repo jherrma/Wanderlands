@@ -29,6 +29,7 @@ use crate::player::air::PlayerAir;
 use crate::player::hunger::PlayerHunger;
 use crate::player::movement::Body;
 use crate::player::poisoning::Poisoning;
+use crate::player::spawn::BedSpawn;
 use crate::storage::{DataFolder, StorageError, WorldId, write_replacing};
 use crate::world::streaming::{MadeWorld, chunk_of_feet};
 use crate::worldgen::WorldSeed;
@@ -218,7 +219,8 @@ pub struct WorldSaver<'w, 's> {
 }
 
 /// What a save reads of the player: the body, and the health, hunger, air,
-/// poisoning and burning that a player in play always has.
+/// poisoning and burning that a player in play always has, and the bed that
+/// holds their spawn point.
 type SavedPlayer = (
     &'static Body,
     Option<&'static Health>,
@@ -226,6 +228,7 @@ type SavedPlayer = (
     Option<&'static PlayerAir>,
     Option<&'static Poisoning>,
     Option<&'static Burning>,
+    Option<&'static BedSpawn>,
 );
 
 /// A save of the open world, copied out of the world and ready to be packed
@@ -275,13 +278,14 @@ impl WorldSaver<'_, '_> {
             yaw: body.yaw,
             pitch: body.pitch,
         });
-        let vitals = saved.and_then(|(_, health, hunger, air, poisoning, burning)| {
+        let vitals = saved.and_then(|(_, health, hunger, air, poisoning, burning, bed)| {
             Some(Vitals {
                 health: *health?,
                 hunger: *hunger?,
                 air: *air?,
                 poisoning: *poisoning?,
                 burning: *burning?,
+                bed: bed.copied().unwrap_or_default(),
             })
         });
         let settings = WorldSettings {

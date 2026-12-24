@@ -40,12 +40,13 @@
 //! however long it is held, and one that eats places nothing.
 //!
 //! A right click on a usable block uses it instead, in every game mode, and
-//! places nothing, whatever is in hand (`specification/CONTROLS.md`). Using a
-//! bed does nothing yet (issues #50, #190). The workbench, the furnace and the
-//! chest each open their screen, and the place of the used block is kept for
-//! the screen ([`UsedBlock`]; for a chest [`UsedChest`]); a chest under a solid
-//! full block stays shut (`specification/BLOCKS.md`, Chest); a door opens or
-//! closes, both its halves and the other door of a double door with it.
+//! places nothing, whatever is in hand (`specification/CONTROLS.md`). Using
+//! a bed sets the player's spawn point to it ([`BedSpawn`]). The workbench,
+//! the furnace and the chest each open their screen, and the place of the
+//! used block is kept for the screen ([`UsedBlock`]; for a chest
+//! [`UsedChest`]); a chest under a solid full block stays shut
+//! (`specification/BLOCKS.md`, Chest); a door opens or closes, both its
+//! halves and the other door of a double door with it.
 //!
 //! A wooden door is placed on a solid block and fills the place clicked and
 //! the place above it, both of which must be free of blocks, the player and
@@ -86,6 +87,7 @@ use crate::player::ground::{BlockEditor, Collision};
 use crate::player::lighter::Lighter;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::pointing::{Pointed, PointedAt, entered_face, entry_point, eye_and_view};
+use crate::player::spawn::BedSpawn;
 use crate::player::using::Using;
 use crate::player::wear::ToolWear;
 use crate::player::{bonemeal, buckets};
@@ -340,7 +342,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
     pointed: Res<PointedAt>,
     mode: Option<Res<GameMode>>,
     time: Option<Res<PlayTime>>,
-    players: Query<(&Body, Has<Eating>)>,
+    mut players: Query<(&Body, Has<Eating>, Option<&mut BedSpawn>)>,
     creatures: Query<&CreatureBody>,
     overlay: Option<ResMut<NextState<InGameOverlay>>>,
     inventory: Option<ResMut<Inventory>>,
@@ -355,7 +357,9 @@ pub(super) fn place_pointed<G: BlockEditor>(
         return;
     }
     let mode = mode.map_or_else(GameMode::default, |mode| *mode);
-    let (Pointed::Block(block), Some((body, eating))) = (pointed.0, players.iter().next()) else {
+    let (Pointed::Block(block), Some((body, eating, spawn))) =
+        (pointed.0, players.iter_mut().next())
+    else {
         return;
     };
     // The button held to eat goes on eating, wherever the player looks.
@@ -396,10 +400,15 @@ pub(super) fn place_pointed<G: BlockEditor>(
         }
         return;
     }
-    // A bed is usable, so nothing is placed on it and nothing eaten. What using
-    // it does comes with the spawn point (issue #50) and sleeping (issue #190).
+    // Using a bed sets the spawn point to it, by day and by night
+    // (`specification/PLAYER.md`, Spawn point and Sleeping). Sleeping in it
+    // is issue #190.
     if world.block_id(block) == Some(BED.id) {
-        using.uses_usable_block();
+        if using.uses_usable_block()
+            && let Some(mut spawn) = spawn
+        {
+            spawn.0 = Some(block);
+        }
         return;
     }
     let Some(mut inventory) = inventory else {

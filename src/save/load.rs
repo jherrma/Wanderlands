@@ -597,6 +597,7 @@ mod tests {
     use crate::player::hunger::PlayerHunger;
     use crate::player::movement::Body;
     use crate::player::poisoning::Poisoning;
+    use crate::player::spawn::BedSpawn;
     use crate::save::chunk::tests::sample_chunk;
     use crate::save::compress::compress;
     use crate::save::creatures::tests::some_creatures;
@@ -1802,6 +1803,27 @@ mod tests {
 
         leave_and_reopen(&mut app, &folder);
         let mut players = app.world_mut().query::<&Burning>();
+        let found: Vec<_> = players.iter(app.world()).copied().collect();
+        assert_eq!(found, [saved]);
+    }
+
+    // specification/PLAYER.md, Spawn point: the spawn point is part of the
+    // player and is saved with the world.
+    #[test]
+    fn a_saved_world_reopens_with_the_bed_that_holds_the_spawn_point() {
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player(&folder);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let saved = BedSpawn(Some(IVec3::new(-3, 70, 21)));
+        let mut players = app.world_mut().query::<&mut BedSpawn>();
+        for mut spawn in players.iter_mut(app.world_mut()) {
+            *spawn = saved;
+        }
+        save(&mut app);
+
+        leave_and_reopen(&mut app, &folder);
+        let mut players = app.world_mut().query::<&BedSpawn>();
         let found: Vec<_> = players.iter(app.world()).copied().collect();
         assert_eq!(found, [saved]);
     }

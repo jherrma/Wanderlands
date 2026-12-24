@@ -32,6 +32,7 @@ use crate::faces::FACES;
 use crate::items::stack::ItemStack;
 use crate::player::PlayerSuffers;
 use crate::player::breaking::drop_roll;
+use crate::player::movement::Body;
 
 /// Gravity on a falling block, in blocks per tick squared
 /// (`game-mechanics/FALLING-BLOCKS.md`, Fall speed).
@@ -54,6 +55,12 @@ pub trait FallingWorld: BlockAccess {
     /// The places that changed since the last call, each once, and forgets
     /// them. A freshly made world has no changed places.
     fn take_changed(&mut self) -> Vec<IVec3>;
+    /// Whether a block at `place`, a square `body` reaches into, overlaps
+    /// the body. A world that knows no shapes has full blocks only, which is
+    /// the default.
+    fn overlaps(&self, place: IVec3, _body: &Body) -> bool {
+        self.block_id(place).is_some()
+    }
 }
 
 /// One block while it falls: not in the grid, moving down its column.
