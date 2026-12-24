@@ -593,10 +593,13 @@ mod tests {
     use crate::combat::damage::Health;
     use crate::creatures::saved::CreaturesToSave;
     use crate::difficulty::Difficulty;
+    use crate::falling::FallingPlugin;
+    use crate::falling::hurt::Buried;
     use crate::modes::GameMode;
     use crate::player::hunger::PlayerHunger;
     use crate::player::movement::Body;
     use crate::player::poisoning::Poisoning;
+    use crate::player::spawn::BedSpawn;
     use crate::save::chunk::tests::sample_chunk;
     use crate::save::compress::compress;
     use crate::save::creatures::tests::some_creatures;
@@ -1654,6 +1657,11 @@ mod tests {
     /// the world as the game puts them in. No game time passes, so the
     /// player does not fall.
     fn app_with_player(folder: &DataFolder) -> App {
+        app_with_player_on::<StartGround>(folder)
+    }
+
+    /// [`app_with_player`] with the player on the ground `G`.
+    fn app_with_player_on<G: crate::player::ground::Ground>(folder: &DataFolder) -> App {
         use bevy::input::mouse::AccumulatedMouseMotion;
         use bevy::time::TimeUpdateStrategy;
         use bevy::window::PrimaryWindow;
@@ -1674,7 +1682,7 @@ mod tests {
             })
             .add_plugins((
                 crate::player::PlayerPlugin,
-                crate::player::GroundPlugin::<StartGround>::default(),
+                crate::player::GroundPlugin::<G>::default(),
                 ChunkStreamingPlugin,
                 SavePlugin,
             ));
@@ -1804,6 +1812,105 @@ mod tests {
         let mut players = app.world_mut().query::<&Burning>();
         let found: Vec<_> = players.iter(app.world()).copied().collect();
         assert_eq!(found, [saved]);
+    }
+
+    // specification/PLAYER.md, Spawn point: the spawn point is part of the
+    // player and is saved with the world.
+    #[test]
+    fn a_saved_world_reopens_with_the_bed_that_holds_the_spawn_point() {
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player(&folder);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let saved = BedSpawn(Some(IVec3::new(-3, 70, 21)));
+        let mut players = app.world_mut().query::<&mut BedSpawn>();
+        for mut spawn in players.iter_mut(app.world_mut()) {
+            *spawn = saved;
+        }
+        save(&mut app);
+
+        leave_and_reopen(&mut app, &folder);
+        let mut players = app.world_mut().query::<&BedSpawn>();
+        let found: Vec<_> = players.iter(app.world()).copied().collect();
+        assert_eq!(found, [saved]);
+    }
+
+    /// The health of a player who stood at `feet` on a stone, with stone in
+    /// `blocks`, when the world was saved, 25 ticks after it is open again.
+    /// `buried` is whether they were being hurt inside those blocks.
+    fn health_after_reopening_inside(feet: Vec3, blocks: [IVec3; 2], buried: bool) -> f32 {
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player_on::<MadeWorld>(&folder);
+        app.add_plugins(FallingPlugin::<MadeWorld>::default())
+            .insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let body = Body::at(feet, 0.0);
+        let mut players = app.world_mut().query::<(Entity, &mut Body)>();
+        let mut found = Vec::new();
+        for (player, mut at) in players.iter_mut(app.world_mut()) {
+            *at = body;
+            found.push(player);
+        }
+        for player in found {
+            if buried {
+                app.world_mut()
+                    .entity_mut(player)
+                    .insert(Buried::around(&body));
+            }
+        }
+        // The land around the new place is made.
+        app.update();
+        let floor = feet.floor().as_ivec3() - IVec3::Y;
+        for pos in [floor, blocks[0], blocks[1]] {
+            set_block(&mut app, pos, "wanderlands:block:stone");
+        }
+        save(&mut app);
+
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            crate::tick::TICK,
+        ));
+        leave_and_reopen(&mut app, &folder);
+        for _ in 0..23 {
+            app.update();
+        }
+        let bodies = the_body(&mut app);
+        assert_eq!(bodies.len(), 1, "one player");
+        assert_eq!(bodies[0].feet, feet, "still inside the blocks");
+        the_vitals(&mut app)[0].0.points
+    }
+
+    // specification/PLAYER.md, Spawn point (a player inside a block takes
+    // damage until they are out of it) and specification/WORLD.md, Saves
+    // (saved worlds load back exactly as they were saved): leaving and coming
+    // back is no way out. game-mechanics/FALLING-BLOCKS.md, Landing damage:
+    // 1 HP every 10 ticks.
+    #[test]
+    fn a_player_hurt_inside_blocks_is_still_hurt_after_reopening() {
+        let feet = middle_of(IVec2::new(2, 3)) + Vec3::new(0.5, 0.0, 0.5);
+        let at = feet.floor().as_ivec3();
+        let health = health_after_reopening_inside(feet, [at, at + IVec3::Y], true);
+        assert_eq!(health, crate::player::health::MAX_HEALTH - 2.0);
+    }
+
+    // The same rule, with the player inside blocks of the chunk beside their
+    // own, which is made a little later than their own.
+    #[test]
+    fn a_player_hurt_inside_blocks_of_the_next_chunk_is_still_hurt_after_reopening() {
+        let chunk = corner(IVec2::new(2, 3));
+        let feet = Vec3::new(chunk.x as f32 + 0.1, 200.0, chunk.y as f32 + 8.5);
+        let beside = feet.floor().as_ivec3() - IVec3::X;
+        let health = health_after_reopening_inside(feet, [beside, beside + IVec3::Y], true);
+        assert_eq!(health, crate::player::health::MAX_HEALTH - 2.0);
+    }
+
+    // The same rule: a player whom no block hurt, as in a grown tree, is not
+    // hurt after coming back either.
+    #[test]
+    fn a_player_not_hurt_inside_blocks_is_not_hurt_after_reopening() {
+        let feet = middle_of(IVec2::new(2, 3)) + Vec3::new(0.5, 0.0, 0.5);
+        let at = feet.floor().as_ivec3();
+        let health = health_after_reopening_inside(feet, [at, at + IVec3::Y], false);
+        assert_eq!(health, crate::player::health::MAX_HEALTH);
     }
 
     /// A new player's health and hunger (specification/FOOD-AND-HUNGER.md:

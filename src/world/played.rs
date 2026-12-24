@@ -43,6 +43,7 @@ use crate::light::BlockLight;
 use crate::light::place::{self, PlaceLight};
 use crate::light::world::{Cell, LitWorld};
 use crate::player::ground::{BlockEditor, Collision, Ground};
+use crate::player::movement::{Body, overlaps_block};
 use crate::player::pointing::Sight;
 use crate::render::clouds::CloudWorld;
 use crate::render::flat_world::{DrawnWorld, face_of};
@@ -250,6 +251,14 @@ impl FallingWorld for MadeWorld {
 
     fn take_changed(&mut self) -> Vec<IVec3> {
         self.take_touched()
+    }
+
+    fn overlaps(&self, place: IVec3, body: &Body) -> bool {
+        // Land that is not made yet, beside a player who has just come back
+        // to a saved world, may hold a block here. It is made long before
+        // staying inside a block hurts.
+        !self.is_made(BlockWorld::chunk_of(place))
+            || overlaps_block(body, place, Ground::collision(self, place))
     }
 }
 

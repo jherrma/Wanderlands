@@ -1,0 +1,341 @@
+//! The bed as the player's spawn point (`specification/PLAYER.md`, Spawn
+//! point; issue #50). Using a placed bed sets the spawn point to it
+//! (`super::placing`), and after death the player returns on top of the bed
+//! (`super::death`). Once the bed is broken, by whatever breaks it, the
+//! spawn point is the world's original one again, and a new bed in the same
+//! place has to be used first. A bed with blocks in the way stays the spawn
+//! point: the player then overlaps the blocks and is hurt as inside a landed
+//! falling block ([`Buried`]).
+//!
+//! Sleeping in the bed is issue #190.
+//!
+//! [`Buried`]: crate::falling::hurt::Buried
+
+use bevy::prelude::*;
+
+use crate::blocks::kinds::bed::BED;
+use crate::world::block_world::{HIGHEST_LEVEL, LOWEST_LEVEL};
+
+use super::ground::BlockEditor;
+
+/// The square of the bed the player used last, which holds their spawn
+/// point; `None` for the world's original spawn point.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct BedSpawn(pub Option<IVec3>);
+
+/// The farthest a saved bed can be from the world's middle, along x and z:
+/// farther than any player can get, and far enough from the end of the block
+/// coordinates that all the land around the bed can be made.
+const FARTHEST: i32 = i32::MAX / 2;
+
+impl BedSpawn {
+    /// The bed square a save holds. One above or below the world, or farther
+    /// out than [`FARTHEST`], is no bed (a damaged save) and is left out.
+    pub fn saved(bed: Option<IVec3>) -> Self {
+        let reached = -FARTHEST..=FARTHEST;
+        Self(bed.filter(|bed| {
+            (LOWEST_LEVEL..=HIGHEST_LEVEL).contains(&bed.y)
+                && reached.contains(&bed.x)
+                && reached.contains(&bed.z)
+        }))
+    }
+}
+
+/// Where the feet of a player who returns at the bed square `bed` are: on
+/// top of the bed, in the middle of the square.
+pub(super) fn feet_on(bed: IVec3) -> Vec3 {
+    bed.as_vec3() + Vec3::new(0.5, BED.collision_height, 0.5)
+}
+
+/// Forgets the spawn point of a player whose bed is broken. A bed in a chunk
+/// that is not made is still there: nothing breaks it before the chunk is
+/// made again.
+pub(super) fn forget_broken_bed<G: BlockEditor>(world: Res<G>, mut players: Query<&mut BedSpawn>) {
+    for mut spawn in &mut players {
+        if let Some(bed) = spawn.0
+            && world.holds(bed)
+            && world.block_id(bed) != Some(BED.id)
+        {
+            spawn.0 = None;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::input::mouse::AccumulatedMouseMotion;
+    use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
+    use bevy::window::PrimaryWindow;
+
+    use super::*;
+    use crate::app_state::{AppState, InGameOverlay, PauseState};
+    use crate::blocks::kinds::air::AIR_ID;
+    use crate::blocks::kinds::bed::{Bed, Half};
+    use crate::blocks::kinds::stairs::Facing;
+    use crate::combat::damage::Health;
+    use crate::falling::FallingPlugin;
+    use crate::player::death::ReturnToWorld;
+    use crate::player::health::MAX_HEALTH;
+    use crate::player::movement::Body;
+    use crate::player::{BlockEditingPlugin, GroundPlugin, PlayerPlugin};
+    use crate::world::simulation::{ChunkDistance, DistanceSettings};
+    use crate::world::streaming::{ChunkStreamingPlugin, MadeWorld, chunk_of_feet};
+    use crate::worldgen::WorldSeed;
+
+    const STONE: &str = "wanderlands:block:stone";
+    const TORCH: &str = "wanderlands:block:torch";
+
+    /// The middle of the top of the bed square `bed`: a bed fills the whole
+    /// height of its square (specification/BLOCKS.md, Crafted blocks: Bed).
+    fn on_top_of(bed: IVec3) -> Vec3 {
+        bed.as_vec3() + Vec3::new(0.5, 1.0, 0.5)
+    }
+
+    /// The player in the made world with chunk streaming, standing at the
+    /// world's original spawn point, and the near square of a bed two blocks
+    /// beside them. Each update is one tick.
+    fn app_with_a_bed() -> (App, IVec3) {
+        let world = MadeWorld::new_world(WorldSeed::chosen(9));
+        let bed = world.start_feet().floor().as_ivec3() + IVec3::X * 2;
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(crate::tick::TICK))
+            .init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_state::<AppState>()
+            .add_sub_state::<PauseState>()
+            .add_sub_state::<InGameOverlay>()
+            .insert_resource(DistanceSettings {
+                simulation: ChunkDistance::of_chunks(9),
+                view: ChunkDistance::of_chunks(9),
+            })
+            .insert_resource(world)
+            .add_plugins((
+                PlayerPlugin,
+                GroundPlugin::<MadeWorld>::default(),
+                BlockEditingPlugin::<MadeWorld>::default(),
+                FallingPlugin::<MadeWorld>::default(),
+                ChunkStreamingPlugin,
+            ));
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        put_bed(&mut app, bed);
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        (app, bed)
+    }
+
+    fn put(app: &mut App, pos: IVec3, id: &str) {
+        let mut world = app.world_mut().resource_mut::<MadeWorld>();
+        assert_eq!(world.set_block(pos, id), Ok(()), "{id} at {pos}");
+    }
+
+    /// Puts a bed with its near square at `pos`, on stone and with air over
+    /// both squares.
+    fn put_bed(app: &mut App, pos: IVec3) {
+        let facing = Facing::East;
+        for (square, half) in [(pos, Half::Near), (pos + facing.normal(), Half::Far)] {
+            put(app, square - IVec3::Y, STONE);
+            put(app, square + IVec3::Y, AIR_ID);
+            put(app, square + IVec3::Y * 2, AIR_ID);
+            let states = Bed { facing, half }.states();
+            let mut world = app.world_mut().resource_mut::<MadeWorld>();
+            assert_eq!(
+                world.set_block_with_states(square, BED.id, &states),
+                Ok(()),
+                "a bed at {square}"
+            );
+        }
+    }
+
+    /// Takes the whole bed with its near square at `pos` away.
+    fn break_bed(app: &mut App, pos: IVec3) {
+        put(app, pos, AIR_ID);
+        put(app, pos + Facing::East.normal(), AIR_ID);
+        app.update();
+    }
+
+    /// Looks at the top of the bed square `bed` and clicks the right mouse
+    /// button.
+    fn use_bed(app: &mut App, bed: IVec3) {
+        let point = on_top_of(bed);
+        let mut bodies = app.world_mut().query::<&mut Body>();
+        for mut body in bodies.iter_mut(app.world_mut()) {
+            let to = point - body.feet - Vec3::Y * body.eye_height();
+            body.yaw = (-to.x).atan2(-to.z);
+            body.pitch = to.y.atan2(to.x.hypot(to.z));
+        }
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Right);
+        app.update();
+        let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+        mouse.release(MouseButton::Right);
+        mouse.clear();
+        app.update();
+    }
+
+    /// Lets the player die, `away` from where they stand, and return to the
+    /// world.
+    fn die_and_return(app: &mut App, away: Vec3) {
+        let mut players = app.world_mut().query::<(&mut Body, &mut Health)>();
+        for (mut body, mut health) in players.iter_mut(app.world_mut()) {
+            *body = Body::at(body.feet + away, 0.0);
+            health.points = 0.0;
+        }
+        app.update();
+        app.update();
+        app.world_mut().write_message(ReturnToWorld);
+        app.update();
+    }
+
+    fn player(app: &mut App) -> (Vec3, f32) {
+        let mut players = app.world_mut().query::<(&Body, &Health)>();
+        let found: Vec<_> = players
+            .iter(app.world())
+            .map(|(body, health)| (body.feet, health.points))
+            .collect();
+        assert_eq!(found.len(), 1, "one player");
+        found[0]
+    }
+
+    fn original_spawn_point(app: &App) -> Vec3 {
+        app.world().resource::<MadeWorld>().start_feet()
+    }
+
+    // specification/PLAYER.md, Spawn point: using a placed bed sets the spawn
+    // point to that bed, so the player returns there when they die. That they
+    // stand on top of the square they used is our choice: the spec says "at
+    // the bed".
+    #[test]
+    fn after_using_a_bed_the_player_returns_on_top_of_it() {
+        let (mut app, bed) = app_with_a_bed();
+        use_bed(&mut app, bed);
+        die_and_return(&mut app, Vec3::Z * 5.0);
+        for _ in 0..5 {
+            app.update();
+        }
+        assert_eq!(player(&mut app).0, on_top_of(bed));
+    }
+
+    // The same rule, where the player dies so far away that the bed's chunk
+    // is not made any more.
+    #[test]
+    fn a_player_who_dies_far_away_still_returns_at_their_bed() {
+        let (mut app, bed) = app_with_a_bed();
+        use_bed(&mut app, bed);
+        let away = Vec3::new(4000.0, 60.0, 4000.0);
+        let mut bodies = app.world_mut().query::<&mut Body>();
+        for mut body in bodies.iter_mut(app.world_mut()) {
+            body.feet += away;
+        }
+        app.update();
+        let chunk = chunk_of_feet(on_top_of(bed));
+        assert!(
+            !app.world().resource::<MadeWorld>().is_made(chunk),
+            "the bed's chunk is unloaded"
+        );
+        die_and_return(&mut app, Vec3::ZERO);
+        assert_eq!(player(&mut app).0, on_top_of(bed));
+    }
+
+    // specification/PLAYER.md, Spawn point: when the bed has been broken, the
+    // player returns at the world's original spawn point.
+    #[test]
+    fn once_the_bed_is_broken_the_player_returns_at_the_original_spawn_point() {
+        let (mut app, bed) = app_with_a_bed();
+        use_bed(&mut app, bed);
+        break_bed(&mut app, bed);
+        die_and_return(&mut app, Vec3::Z * 5.0);
+        assert_eq!(player(&mut app).0, original_spawn_point(&app));
+    }
+
+    // The same rule: the bed that held the spawn point has been broken, and a
+    // new one in its place has not been used.
+    #[test]
+    fn a_new_bed_in_the_place_of_the_broken_one_is_not_the_spawn_point() {
+        let (mut app, bed) = app_with_a_bed();
+        use_bed(&mut app, bed);
+        break_bed(&mut app, bed);
+        put_bed(&mut app, bed);
+        die_and_return(&mut app, Vec3::Z * 5.0);
+        assert_eq!(player(&mut app).0, original_spawn_point(&app));
+    }
+
+    /// The player back at their bed, with `block` in both squares over the
+    /// square they used, and the bed square.
+    fn returned_under(block: &str) -> (App, IVec3) {
+        let (mut app, bed) = app_with_a_bed();
+        use_bed(&mut app, bed);
+        put(&mut app, bed + IVec3::Y, block);
+        put(&mut app, bed + IVec3::Y * 2, block);
+        die_and_return(&mut app, Vec3::Z * 5.0);
+        (app, bed)
+    }
+
+    // specification/PLAYER.md, Spawn point: a blocked bed still returns the
+    // player to it, even inside a block.
+    #[test]
+    fn a_player_returns_at_a_blocked_bed_inside_the_blocks() {
+        let (mut app, bed) = returned_under(STONE);
+        app.update();
+        assert_eq!(player(&mut app).0, on_top_of(bed));
+    }
+
+    // specification/PLAYER.md, Spawn point: the player inside a block takes
+    // damage as under a landed falling block, until they are out of it;
+    // game-mechanics/FALLING-BLOCKS.md, Landing damage: 1 HP every 10 ticks.
+    #[test]
+    fn the_player_in_a_blocked_bed_loses_health_until_they_are_out() {
+        let (mut app, _) = returned_under(STONE);
+        for _ in 0..25 {
+            app.update();
+        }
+        assert_eq!(player(&mut app).1, MAX_HEALTH - 2.0, "after 25 ticks");
+        let out = original_spawn_point(&app);
+        let mut bodies = app.world_mut().query::<&mut Body>();
+        for mut body in bodies.iter_mut(app.world_mut()) {
+            *body = Body::at(out, 0.0);
+        }
+        for _ in 0..25 {
+            app.update();
+        }
+        assert_eq!(player(&mut app).1, MAX_HEALTH - 2.0, "out of the blocks");
+    }
+
+    // AGENTS.md rule 28: a damaged save can name a bed anywhere in the range
+    // of block coordinates, its ends included; the player who dies plays on.
+    #[test]
+    fn a_saved_bed_at_the_end_of_the_coordinates_is_no_trouble() {
+        for far in [i32::MIN, -FARTHEST, FARTHEST, i32::MAX] {
+            let (mut app, _) = app_with_a_bed();
+            let bed = BedSpawn::saved(Some(IVec3::new(far, 70, far)));
+            let mut spawns = app.world_mut().query::<&mut BedSpawn>();
+            for mut spawn in spawns.iter_mut(app.world_mut()) {
+                *spawn = bed;
+            }
+            die_and_return(&mut app, Vec3::ZERO);
+            for _ in 0..5 {
+                app.update();
+            }
+            let (feet, _) = player(&mut app);
+            assert!(feet.is_finite(), "{feet} with a bed at {far}");
+        }
+    }
+
+    // The same rule: only a block the player overlaps hurts. A torch leaves
+    // the player room (specification/BLOCKS.md, Shape and collision).
+    #[test]
+    fn a_torch_over_the_bed_does_not_hurt_the_player_who_returns() {
+        let (mut app, _) = returned_under(TORCH);
+        for _ in 0..25 {
+            app.update();
+        }
+        assert_eq!(player(&mut app).1, MAX_HEALTH);
+    }
+}

@@ -10,7 +10,8 @@
 //! Every value comes from the game spec: `specification/BLOCKS.md` (Shape and
 //! collision, Crafted blocks: Bed), `game-mechanics/BLOCKS.md` (Ids,
 //! properties, drops and tools, shapes) and `game-mechanics/BREAKING-TIMES.md`.
-//! Setting the spawn point (#50) and sleeping (#190) are separate issues.
+//! Using it sets the player's spawn point (`crate::player::spawn`). Sleeping
+//! (#190) is a separate issue.
 
 use std::time::Duration;
 
@@ -35,7 +36,7 @@ pub struct BedDef {
     pub placeable: bool,
     /// The player and creatures cannot pass through it.
     pub solid: bool,
-    /// Using it does something (spawn point and sleep, separate issues).
+    /// Using it sets the spawn point (`crate::player::spawn`).
     pub usable: bool,
     /// The light level it gives (`game-mechanics/LIGHT.md`).
     pub light: u8,

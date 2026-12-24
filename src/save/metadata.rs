@@ -7,7 +7,7 @@ use std::fmt;
 
 use std::f32::consts::FRAC_PI_2;
 
-use bevy::math::{IVec2, Vec3};
+use bevy::math::{IVec2, IVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::combat::burning::Burning;
@@ -22,6 +22,7 @@ use crate::player::air::{FULL_AIR, PlayerAir};
 use crate::player::health::MAX_HEALTH;
 use crate::player::hunger::PlayerHunger;
 use crate::player::poisoning::Poisoning;
+use crate::player::spawn::BedSpawn;
 use crate::worldgen::WorldSeed;
 
 use super::stack::StackJson;
@@ -220,6 +221,16 @@ struct VitalsJson {
     /// alight, which opens with none.
     #[serde(default)]
     burning: u32,
+    /// The square of the bed that holds the spawn point ([`BedSpawn`]).
+    /// Missing for the world's original spawn point, as in a save made
+    /// before a bed could hold it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bed: Option<[i32; 3]>,
+    /// Whether the player is hurt inside a block that landed on them, or that
+    /// is in the way at their bed. Missing in a save made before this was
+    /// saved, which opens with no such hurt.
+    #[serde(default)]
+    buried: bool,
 }
 
 fn full_air() -> u32 {
@@ -246,6 +257,8 @@ impl VitalsJson {
             poisoned: vitals.poisoning.left,
             risky_meals: vitals.poisoning.meals,
             burning: vitals.burning.left,
+            bed: vitals.bed.0.map(|square| square.to_array()),
+            buried: vitals.buried,
         }
     }
 
@@ -255,7 +268,8 @@ impl VitalsJson {
     /// full, health is kept between 0 and the maximum, and the hunger's, the
     /// air's, the poisoning's and the burning's numbers within what play can
     /// reach ([`PlayerHunger::within_limits`], [`PlayerAir::within_limits`],
-    /// [`Poisoning::within_limits`], [`Burning::saved`]).
+    /// [`Poisoning::within_limits`], [`Burning::saved`],
+    /// [`BedSpawn::saved`]).
     fn vitals(&self) -> Vitals {
         // `as` turns a value beyond the range of f32 into infinity.
         let health = self.health as f32;
@@ -286,6 +300,8 @@ impl VitalsJson {
             }
             .within_limits(),
             burning: Burning::saved(self.burning),
+            bed: BedSpawn::saved(self.bed.map(IVec3::from_array)),
+            buried: self.buried,
         }
     }
 }
@@ -395,6 +411,7 @@ impl Metadata {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::world::block_world::{HIGHEST_LEVEL, LOWEST_LEVEL};
 
     fn metadata() -> Metadata {
         Metadata {
@@ -439,6 +456,8 @@ mod tests {
             },
             poisoning: Poisoning { left: 60, meals: 3 },
             burning: Burning::saved(140),
+            bed: BedSpawn(Some(IVec3::new(-12, 70, 345))),
+            buried: true,
         }
     }
 
@@ -678,6 +697,65 @@ mod tests {
             vitals.remove("burning");
         }
         assert_eq!(read(&json), Ok(Some(0)), "missing");
+    }
+
+    // A save made before a bed could hold the spawn point opens with the
+    // world's original one (specification/PLAYER.md, Spawn point).
+    #[test]
+    fn a_save_with_no_bed_opens_with_the_original_spawn_point() {
+        let mut metadata = metadata();
+        metadata.settings.vitals = Some(some_vitals());
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
+        if let Some(vitals) = json["vitals"].as_object_mut() {
+            assert!(vitals.remove("bed").is_some(), "the bed was saved");
+        }
+        let read = Metadata::from_json(json.to_string().as_bytes())
+            .map(|m| m.settings.vitals.map(|vitals| vitals.bed));
+        assert_eq!(read, Ok(Some(BedSpawn(None))));
+    }
+
+    // A save made before this was saved opens with a player who is not hurt
+    // inside a block (specification/PLAYER.md, Spawn point).
+    #[test]
+    fn a_save_from_before_the_hurt_inside_a_block_opens_without_it() {
+        let mut metadata = metadata();
+        metadata.settings.vitals = Some(some_vitals());
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
+        if let Some(vitals) = json["vitals"].as_object_mut() {
+            assert!(vitals.remove("buried").is_some(), "it was saved");
+        }
+        let read = Metadata::from_json(json.to_string().as_bytes())
+            .map(|m| m.settings.vitals.map(|vitals| vitals.buried));
+        assert_eq!(read, Ok(Some(false)));
+    }
+
+    // AGENTS.md rule 28: a bed square above or below the world or at the end
+    // of the block coordinates, where no bed is, never stops a world from
+    // opening. One that is not three whole numbers is an error when the file is
+    // read, as with the other vitals.
+    #[test]
+    fn a_damaged_bed_outside_the_world_is_left_out_not_a_failure() {
+        for bed in [
+            [3, i32::MIN, 5],
+            [3, LOWEST_LEVEL - 1, 5],
+            [3, HIGHEST_LEVEL + 1, 5],
+            [3, i32::MAX, 5],
+            [i32::MIN, 70, 5],
+            [i32::MAX, 70, 5],
+            [3, 70, i32::MIN],
+            [3, 70, i32::MAX],
+        ] {
+            let mut metadata = metadata();
+            metadata.settings.vitals = Some(some_vitals());
+            let mut json: serde_json::Value =
+                serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
+            json["vitals"]["bed"] = serde_json::json!(bed);
+            let read = Metadata::from_json(json.to_string().as_bytes())
+                .map(|m| m.settings.vitals.map(|vitals| vitals.bed));
+            assert_eq!(read, Ok(Some(BedSpawn(None))), "a bed at {bed:?}");
+        }
     }
 
     // AGENTS.md rule 28: damaged air never stops a world from opening; it is

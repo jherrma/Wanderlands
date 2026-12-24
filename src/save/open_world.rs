@@ -21,6 +21,7 @@ use crate::combat::damage::Health;
 use crate::creatures::saved::CreaturesToSave;
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
+use crate::falling::hurt::Buried;
 use crate::fluids::{FluidsFlow, SpreadingFluids};
 use crate::inventory::Inventory;
 use crate::modes::GameMode;
@@ -29,6 +30,7 @@ use crate::player::air::PlayerAir;
 use crate::player::hunger::PlayerHunger;
 use crate::player::movement::Body;
 use crate::player::poisoning::Poisoning;
+use crate::player::spawn::BedSpawn;
 use crate::storage::{DataFolder, StorageError, WorldId, write_replacing};
 use crate::world::streaming::{MadeWorld, chunk_of_feet};
 use crate::worldgen::WorldSeed;
@@ -218,7 +220,8 @@ pub struct WorldSaver<'w, 's> {
 }
 
 /// What a save reads of the player: the body, and the health, hunger, air,
-/// poisoning and burning that a player in play always has.
+/// poisoning and burning that a player in play always has, the bed that holds
+/// their spawn point, and the blocks they are hurt inside.
 type SavedPlayer = (
     &'static Body,
     Option<&'static Health>,
@@ -226,6 +229,8 @@ type SavedPlayer = (
     Option<&'static PlayerAir>,
     Option<&'static Poisoning>,
     Option<&'static Burning>,
+    Option<&'static BedSpawn>,
+    Option<&'static Buried>,
 );
 
 /// A save of the open world, copied out of the world and ready to be packed
@@ -275,15 +280,19 @@ impl WorldSaver<'_, '_> {
             yaw: body.yaw,
             pitch: body.pitch,
         });
-        let vitals = saved.and_then(|(_, health, hunger, air, poisoning, burning)| {
-            Some(Vitals {
-                health: *health?,
-                hunger: *hunger?,
-                air: *air?,
-                poisoning: *poisoning?,
-                burning: *burning?,
-            })
-        });
+        let vitals = saved.and_then(
+            |(_, health, hunger, air, poisoning, burning, bed, buried)| {
+                Some(Vitals {
+                    health: *health?,
+                    hunger: *hunger?,
+                    air: *air?,
+                    poisoning: *poisoning?,
+                    burning: *burning?,
+                    bed: bed.copied().unwrap_or_default(),
+                    buried: buried.is_some_and(|blocks| !blocks.is_out()),
+                })
+            },
+        );
         let settings = WorldSettings {
             name: open.name.clone(),
             seed: world.seed(),
