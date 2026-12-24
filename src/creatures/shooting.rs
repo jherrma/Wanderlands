@@ -1,10 +1,10 @@
-//! The archer, as every kind that shoots, does so at the player from a distance (`specification/MOBS.md`,
-//! Attacking, Arrows; `game-mechanics/CREATURES.md`, The archer's shot, Arrows),
-//! and by the same rules at a creature it fights back against
-//! ([`super::fighting_back`]). One that has a clear line of flight stands, draws its bow
-//! and lets the arrow go. It aims at where its target is as the arrow leaves,
-//! high enough to make up for the fall. If it loses its line while it draws, it
-//! lowers the bow and starts over once it has one again.
+//! Creatures that shoot, as the archer does, shoot at the player from a distance
+//! (`specification/MOBS.md`, Attacking, Arrows; `game-mechanics/CREATURES.md`,
+//! The archer's shot, Arrows), and by the same rules at a creature they fight
+//! back against ([`super::fighting_back`]). One that has a clear line of flight
+//! stands, draws its bow and lets the arrow go. It aims at where its target is
+//! as the arrow leaves, high enough to make up for the fall. If it loses its
+//! line while it draws, it lowers the bow and starts over once it has one again.
 //!
 //! What an arrow does after it left the bow is in [`super::arrows`]. Not here
 //! yet: the sound of an arrow that hits.
