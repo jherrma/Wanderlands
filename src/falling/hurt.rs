@@ -56,7 +56,8 @@ pub struct Buried {
 impl Buried {
     /// Every square `body` reaches into, for a player put where blocks may
     /// be (`specification/PLAYER.md`, Spawn point). Those that hold nothing
-    /// the body overlaps are forgotten in the next tick.
+    /// the body overlaps are forgotten in the next tick, or, on land that is
+    /// not made yet, in the first tick after it is made.
     pub fn around(body: &Body) -> Self {
         Self {
             places: covered(body.feet, body.height()).collect(),
