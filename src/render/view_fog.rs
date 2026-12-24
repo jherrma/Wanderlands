@@ -14,7 +14,9 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
 use super::flat_world::{CHUNK_SIDE, DrawnChunks, DrawnWorld};
+use super::sky::DAY_SKY;
 use super::underwater::{Immersion, WATER_FOG, water_fog_end};
+use crate::player::movement::Body;
 
 /// Where the fog begins, as a share of the distance to the edge
 /// (`game-mechanics/WORLD.md`, Distance fog: 3/5).
@@ -51,6 +53,20 @@ pub fn edge_fog(sky: Color) -> (EdgeFog, DistanceFog) {
             ..default()
         },
     )
+}
+
+/// Gives the camera of the player its sky and the fog that goes with it, both
+/// in the day's blue, as soon as the player is there. The sky then follows
+/// the time of day ([`super::sky`]).
+pub(super) fn give_the_sky(
+    entered: On<Add<Body>>,
+    mut commands: Commands,
+    mut cameras: Query<&mut Camera>,
+) {
+    if let Ok(mut camera) = cameras.get_mut(entered.entity) {
+        camera.clear_color = ClearColorConfig::Custom(DAY_SKY);
+        commands.entity(entered.entity).insert(edge_fog(DAY_SKY));
+    }
 }
 
 /// How far from the camera the sky of play is drawn, in blocks: beyond the
@@ -188,6 +204,7 @@ mod tests {
     use super::*;
     use crate::app_state::AppState;
     use crate::assets::lookup::AssetLookup;
+    use crate::light::world::LitWorld;
     use crate::render::flat_world::{ChunkDrawBudget, FlatWorldPlugin};
 
     /// The chunk width (`game-mechanics/WORLD.md`, Chunks).
@@ -274,13 +291,9 @@ mod tests {
         }
     }
 
-    impl DrawnWorld for Patch {
+    impl LitWorld for Patch {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            0
         }
 
         fn highest_level(&self) -> i32 {
@@ -290,6 +303,12 @@ mod tests {
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             let chunk = IVec2::new(pos.x, pos.z).div_euclid(IVec2::splat(CHUNK_SIDE));
             (pos.y == 0 && self.chunks.contains(&chunk)).then_some("wanderlands:block:stone")
+        }
+    }
+
+    impl DrawnWorld for Patch {
+        fn width(&self) -> i32 {
+            0
         }
 
         fn drawn_chunks(&self) -> Vec<IVec2> {
@@ -347,6 +366,31 @@ mod tests {
                 FogFalloff::Linear { start, end } => Some((start, end)),
                 _ => None,
             })
+    }
+
+    #[test]
+    fn the_fog_of_play_has_the_colour_of_the_sky() {
+        // game-mechanics/WORLD.md, Distance fog: the fog is always the colour
+        // of the sky, so the land fades into the sky.
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin, AssetPlugin::default()))
+            .init_state::<AppState>()
+            .add_plugins(FlatWorldPlugin::<Patch>::shown_in(AppState::InGame));
+        app.world_mut()
+            .spawn((Camera3d::default(), Body::at(Vec3::ZERO, 0.0)));
+        let mut cameras = app
+            .world_mut()
+            .query_filtered::<(&Camera, &DistanceFog), (With<Body>, With<EdgeFog>)>();
+        let found: Vec<_> = cameras
+            .iter(app.world())
+            .map(|(camera, fog)| (camera.clear_color, fog.color))
+            .collect();
+        assert_eq!(found.len(), 1, "the player's camera has the fog of play");
+        let (sky, fog) = found[0];
+        assert!(
+            matches!(sky, ClearColorConfig::Custom(sky) if sky == fog),
+            "the fog {fog:?} is not the sky {sky:?}"
+        );
     }
 
     #[test]

@@ -18,16 +18,12 @@ use bevy::prelude::*;
 
 use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
-use crate::inventory::drops::{ItemWorld, LyingItem};
+use crate::inventory::drops::{ITEM_SIZE, ItemWorld, LyingItem};
 use crate::worldgen::seed::SplitMix64;
 
 use super::falling::item_faces;
 use super::flat_world::{BlockLooks, DrawStores};
 use super::loose_light::LooseBlock;
-
-/// The edge of the small block a lying item is drawn as, in blocks.
-/// Placeholder: no spec gives the size of a lying item.
-pub const ITEM_SIZE: f32 = 0.25;
 
 /// The drawn entity of the lying item with this key.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]

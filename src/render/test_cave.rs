@@ -6,6 +6,7 @@ use bevy::prelude::*;
 
 use super::flat_world::DrawnWorld;
 use crate::blocks::family;
+use crate::light::world::LitWorld;
 
 /// A place in the room of the [`Cave`], beside its wall towards -x.
 pub(super) const IN_ROOM: IVec3 = IVec3::new(4, 1, 6);
@@ -29,13 +30,9 @@ impl Cave {
     }
 }
 
-impl DrawnWorld for Cave {
+impl LitWorld for Cave {
     fn is_solid(&self, pos: IVec3) -> bool {
         self.block_id(pos).is_some()
-    }
-
-    fn width(&self) -> i32 {
-        16
     }
 
     fn highest_level(&self) -> i32 {
@@ -54,6 +51,12 @@ impl DrawnWorld for Cave {
 
     fn see_through(&self, pos: IVec3) -> bool {
         self.block_id(pos).is_some_and(family::is_see_through)
+    }
+}
+
+impl DrawnWorld for Cave {
+    fn width(&self) -> i32 {
+        16
     }
 
     fn chunk_stamp(&self, _chunk: IVec2) -> u64 {

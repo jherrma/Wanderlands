@@ -303,10 +303,6 @@ pub struct Vitals {
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct EnterWith(pub Vitals);
 
-/// The sky the camera of play starts with, and its fog: the day's blue. The
-/// sky then follows the time of day (`crate::render::sky`).
-const DAY_SKY: Color = crate::render::sky::DAY_SKY;
-
 fn spawn_player<G: Ground>(
     mut commands: Commands,
     shown: Res<G>,
@@ -339,13 +335,6 @@ fn spawn_player<G: Ground>(
     commands.spawn((
         DespawnOnExit(AppState::InGame),
         Camera3d::default(),
-        Camera {
-            clear_color: ClearColorConfig::Custom(DAY_SKY),
-            ..default()
-        },
-        // The land fades into the sky before the edge of the shown world
-        // (`game-mechanics/WORLD.md`, Distance fog).
-        crate::render::view_fog::edge_fog(DAY_SKY),
         body,
         vitals.health,
         fall::Fall::at(body.feet.y),
@@ -541,27 +530,6 @@ mod tests {
         let found: Vec<_> = cursors.iter(app.world()).cloned().collect();
         assert_eq!(found.len(), 1, "one primary window");
         found[0].clone()
-    }
-
-    #[test]
-    fn the_fog_of_play_has_the_colour_of_the_sky() {
-        // game-mechanics/WORLD.md, Distance fog: the fog is always the colour
-        // of the sky, so the land fades into the sky.
-        let mut app = app_in_the_world();
-        let mut cameras = app.world_mut().query_filtered::<(&Camera, &DistanceFog), (
-            With<Body>,
-            With<crate::render::view_fog::EdgeFog>,
-        )>();
-        let found: Vec<_> = cameras
-            .iter(app.world())
-            .map(|(camera, fog)| (camera.clear_color, fog.color))
-            .collect();
-        assert_eq!(found.len(), 1, "the player's camera has the fog of play");
-        let (sky, fog) = found[0];
-        assert!(
-            matches!(sky, ClearColorConfig::Custom(sky) if sky == fog),
-            "the fog {fog:?} is not the sky {sky:?}"
-        );
     }
 
     #[test]

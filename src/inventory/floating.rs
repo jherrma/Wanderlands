@@ -10,15 +10,13 @@
 
 use bevy::prelude::*;
 
-use crate::fluids::water::FALLING;
+use crate::fluids::water::{self, FALLING};
 use crate::player::ground::Collision;
 use crate::player::movement::{FLOW_PUSH_PER_TICK, flow_of};
-use crate::render::dropped::ITEM_SIZE;
-use crate::render::flat_world::water_height_of;
 use crate::tick::TICKS_PER_SECOND;
 use crate::world::block_world::BlockWorld;
 
-use super::drops::{LyingItem, RESTING, fall, top_of};
+use super::drops::{ITEM_SIZE, LyingItem, RESTING, fall, top_of};
 
 /// How fast an item in water rises to the surface, in blocks per second
 /// (`game-mechanics/MISC.md`, Items in water).
@@ -66,7 +64,7 @@ pub fn fall_or_float(
 /// How high the water in the block at `pos` stands in it, 0 to 1; `None`
 /// where there is none.
 fn height_in(pos: IVec3, water: impl Fn(IVec3) -> Option<u8>) -> Option<f32> {
-    water_height_of(|at| water(at).map(Some), pos)
+    water::height(|at| water(at).map(Some), pos)
 }
 
 /// The water block that carries an item at `position`: the one it is in, or

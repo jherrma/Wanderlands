@@ -223,6 +223,7 @@ fn add_crack(
 
 #[cfg(test)]
 mod tests {
+    use crate::light::world::LitWorld;
     use std::collections::BTreeSet;
     use std::time::Duration;
 
@@ -248,13 +249,9 @@ mod tests {
     #[derive(Resource)]
     struct Pile;
 
-    impl DrawnWorld for Pile {
+    impl LitWorld for Pile {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.block_id(pos).is_some()
-        }
-
-        fn width(&self) -> i32 {
-            2
         }
 
         fn highest_level(&self) -> i32 {
@@ -267,6 +264,12 @@ mod tests {
                 (0, 1, 0) => Some("wanderlands:block:stone"),
                 _ => None,
             }
+        }
+    }
+
+    impl DrawnWorld for Pile {
+        fn width(&self) -> i32 {
+            2
         }
     }
 

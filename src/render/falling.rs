@@ -13,6 +13,7 @@ use crate::blocks::def::Face;
 use crate::blocks::state::BlockStates;
 use crate::falling::{FallingBlock, FallingBlocks};
 use crate::items::stack::ItemStack;
+use crate::light::world::LitWorld;
 
 use super::flat_world::{BlockLooks, DrawStores, DrawnWorld, Faces, Look, block_faces};
 use super::loose_light::LooseBlock;
@@ -26,13 +27,9 @@ pub(super) struct FallingLook(u64);
 #[derive(Resource)]
 struct Alone(String, BlockStates);
 
-impl DrawnWorld for Alone {
+impl LitWorld for Alone {
     fn is_solid(&self, pos: IVec3) -> bool {
         pos == IVec3::ZERO
-    }
-
-    fn width(&self) -> i32 {
-        1
     }
 
     fn highest_level(&self) -> i32 {
@@ -41,6 +38,12 @@ impl DrawnWorld for Alone {
 
     fn block_id(&self, pos: IVec3) -> Option<&str> {
         (pos == IVec3::ZERO).then_some(self.0.as_str())
+    }
+}
+
+impl DrawnWorld for Alone {
+    fn width(&self) -> i32 {
+        1
     }
 
     fn texture(&self, pos: IVec3, face: Face) -> Option<String> {

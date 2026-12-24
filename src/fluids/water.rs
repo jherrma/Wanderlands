@@ -18,7 +18,7 @@
 //! water moves one block per pace, never fills a space at once, and a
 //! freshly made world, where no place changed, stays at rest.
 
-use bevy::math::IVec3;
+use bevy::math::{IVec3, Vec3};
 use bevy::prelude::Resource;
 
 use crate::blocks::breaking::{LAVA_ID, WATER_ID, drop_stacks};
@@ -46,6 +46,36 @@ pub const REACH: u8 = 7;
 /// Ticks water takes to spread by one block (`game-mechanics/FLUIDS.md`,
 /// Water: one block every 5 ticks).
 pub const TICKS_PER_BLOCK: u32 = 5;
+
+/// How high the water at `pos` reaches within its block, from 0 to 1, or
+/// `None` where there is no water. Still water, falling water and water under
+/// water fill their block; flowing water is shallower the higher its level,
+/// the farther it is from its still water. `water` tells the water of each
+/// block: `None` where a block holds none, otherwise its fluid level.
+pub fn height(water: impl Fn(IVec3) -> Option<Option<u8>>, pos: IVec3) -> Option<f32> {
+    let level = water(pos)?;
+    if water(pos.saturating_add(IVec3::Y)).is_some() {
+        return Some(1.0);
+    }
+    Some(match level {
+        Some(level) if (1..=REACH).contains(&level) => {
+            f32::from(REACH + 1 - level) / f32::from(REACH + 1)
+        }
+        _ => 1.0,
+    })
+}
+
+/// Whether the eye at `eye` is under water: inside a water block and below
+/// the height its water reaches there (`specification/FLUIDS.md`, The
+/// player and water), with the water told as for [`height`]. Feet in water
+/// with the eye above it are not.
+pub fn eye_in_water(water: impl Fn(IVec3) -> Option<Option<u8>>, eye: Vec3) -> bool {
+    if !eye.is_finite() {
+        return false;
+    }
+    let pos = eye.floor().as_ivec3();
+    height(water, pos).is_some_and(|height| eye.y - pos.y as f32 <= height)
+}
 
 /// The water that waits to update, and the game tick it waits for.
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
