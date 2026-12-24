@@ -251,7 +251,7 @@ The rules of this section are for hostile creatures.
 - **Young creatures** drop nothing.
 - **Wolves** drop **bones** (`ITEMS.md`).
 - **Hostile creatures** drop **bones**, for now, and not every time. The **archer** drops **string** besides. How often and how many are data in `game-mechanics/CREATURES.md`.
-- Drops are the same whatever killed the creature: the hand, a tool, a weapon, a fall or drowning.
+- Drops are the same whatever killed the creature: the hand, a tool, a weapon, a fall or drowning. The one exception is a creature that dies while burning: it drops its meat cooked (`FIRE.md`).
 - Each drop names its item by the item's full id (`ITEMS.md`).
 
 ## Difficulty

@@ -8,7 +8,7 @@ The tools themselves, what each one breaks and the tool tiers are in `ITEMS.md`.
 
 These are goals; the full list and every number are data in `game-mechanics/README.md`.
 
-- **Tools.** The pickaxe, the shovel, the axe and the hoe, each in six materials: wood, stone, copper, iron, gold and diamond (`ITEMS.md`). Tools are for breaking blocks; the hoe is for working soil. Besides these, the scissors, made in iron only, take wool from a sheep without killing it, and the fishing rod catches fish (`ITEMS.md`).
+- **Tools.** The pickaxe, the shovel, the axe and the hoe, each in six materials: wood, stone, copper, iron, gold and diamond (`ITEMS.md`). Tools are for breaking blocks; the hoe is for working soil. Besides these, the scissors, made in iron only, take wool from a sheep without killing it, the lighter starts fire, and the fishing rod catches fish (`ITEMS.md`).
 - **Pickaxe tiers.** A pickaxe of a better material gives the drop of harder blocks (`ITEMS.md`, Tool tiers). The diamond pickaxe is the only tool that mines obsidian: broken with it, obsidian drops itself. The hand and every other tool, the other pickaxes included, break obsidian with no drop (`BLOCKS.md`, Breaking rules).
 - **Sword.** The one weapon of the MVP, in the same six materials. That is six swords. A sword is for hitting creatures. origin: reference (a crafted hand weapon in material tiers).
 - A sword used on blocks works like the hand. Every tool hurts a creature it hits, by its kind and material (see Hit damage). The axe hurts creatures too. The hoe is not a weapon: it hurts a creature no more than the hand does.
@@ -72,7 +72,7 @@ This rule holds for every living thing in the MVP: the player and every creature
 
 Tools and swords wear out with use. The fishing rod is the one exception: it is not worn out by use (`ITEMS.md`).
 
-- Every tool and sword wears a little with each use: a tool with each block it breaks, a hoe with each block it tills, scissors each time they take wool, a sword with each hit. A tool also wears when it hits a creature, and a sword when it breaks a block, each as much as from any other use.
+- Every tool and sword wears a little with each use: a tool with each block it breaks, a hoe with each block it tills, scissors each time they take wool, the lighter each time it starts a fire, a sword with each hit. A tool also wears when it hits a creature, and a sword when it breaks a block, each as much as from any other use.
 - In creative mode no tool or sword wears (`GAME-MODES.md`).
 - The player can see how worn a tool or sword is.
 - A tool or sword made of a better material lasts longer. Gold is the exception: a gold hoe wears out sooner than a wood hoe. A hoe tills alike in every material; its material changes only how long it lasts. How long each lasts is data in `game-mechanics/TOOLS-AND-WEAPONS.md`.

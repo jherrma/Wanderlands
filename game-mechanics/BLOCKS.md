@@ -110,7 +110,7 @@ How to read the table:
 | Water | no | open | passable; the player swims | a fluid with a level ([Water](FLUIDS.md)) | in part | yes | no | no | 0 | reference |
 | Lava | no | open | passable | a fluid with a level ([Lava](FLUIDS.md)) | open | open | no | no | 15 | reference |
 | Obsidian | yes | yes | solid | full | no | no | no | no | 0 | reference |
-| Fire | open | open | passable | open | open | open | no | no | 15 | reference |
+| Fire | yes: hitting it puts it out | no: started by the lighter, by lava or by spreading fire | passable | open | open | yes: a block placed in its place puts it out | no | no | 15 | reference |
 | Workbench | yes | yes | solid | full | no | no | yes: opens the 3 by 3 crafting grid | no | 0 | reference |
 | Furnace | yes | yes | solid | full | no | no | yes: opens its screen | yes: one input, one fuel and one output slot | 13 while it burns, 0 otherwise | reference |
 | Chest | yes | yes | solid | a box 14 of 16 wide and deep and 14 of 16 high; a large chest is one box over both places | no | no | yes: opens its screen | yes: 27 slots (9 by 3); a large chest 54 (9 by 6) | 0 | reference |
@@ -129,7 +129,6 @@ How to read the table:
 
 Open questions:
 - Can the player place a grass block, an ore block, grass or high grass? The goal states name no item of a grass block, grass or high grass. An ore block is a furnace input (`specification/RECIPES.md`), so an item of it exists, but no goal state says how a player in survival mode gets one, since a broken ore gives its ore item, not the block.
-- Can the player break fire, and place a block in its place (`specification/FIRE.md`, Open questions)? Can the player place fire at all (no tool lights fire yet)?
 - Are leaves solid, are they full, and are they replaceable? `specification/FLUIDS.md` says leaves stop water; no goal state says whether the player stands on them or walks through them.
 - The shape of tilled dirt, and whether it lets light through.
 - Are crops replaceable, and what shape do they have at each growth stage?
