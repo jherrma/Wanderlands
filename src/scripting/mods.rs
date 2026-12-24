@@ -2,8 +2,8 @@
 //! data folder is a definition script that adds items, blocks and crafting recipes to the base
 //! game (`super::content`). Nothing of a mod is compiled into the game.
 //!
-//! For now this is the one place scripts load from besides the tests (`AGENTS.md` rule 49 defers
-//! loading them from packs). A mod that fails is reported with its file's name and left out; the
+//! For now this is the one place scripts load from besides the tests; loading them from packs is
+//! deferred (`TOOLS.md`, Scripting). A mod that fails is reported with its file's name and left out; the
 //! game starts with the rest. A mod is named by its file's name without `.lua`.
 //!
 //! The scripts are held to the script memory setting (`specification/MENUS.md`, Settings): the

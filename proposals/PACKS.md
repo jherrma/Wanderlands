@@ -18,6 +18,8 @@ This file states what asset packs (texture, icon and music packs) can and cannot
 - Asset packs change how the game looks and sounds, and nothing else.
 - Asset packs never change gameplay or the world. They add no block or item kinds; only feature packs do that (`FEATURE-PACKS.md`).
 - An asset pack holds no code that runs in the game.
+- Every asset is looked up in the active asset packs in their order of priority, and falls back to that of the base game or feature pack that defines the kind.
+- A pack's manifest names its id, version, name, author, licence and the assets it replaces.
 - Two players with different asset packs can play in the same world on the same server.
 - A server never requires a player to use an asset pack.
 

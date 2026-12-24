@@ -64,7 +64,7 @@ One check command, and the harnesses for seed determinism across targets and thr
 
 ## 3. PAK: asset pack system
 
-The single asset lookup with asset packs in priority order and fallback to built-in assets (rule 48), the pack manifest (rule 49), and the report that names a broken asset or pack. Needs ENG-01. Every lane that loads an asset (REN, UI, AUD, ANI, I18N fonts) needs PAK-02. Goal states: `proposals/PACKS.md`.
+The single asset lookup with asset packs in priority order and fallback to built-in assets (rule 48), the pack manifest (`proposals/PACKS.md`), and the report that names a broken asset or pack. Needs ENG-01. Every lane that loads an asset (REN, UI, AUD, ANI, I18N fonts) needs PAK-02. Goal states: `proposals/PACKS.md`.
 
 | ID | Title | Role | Depends on | Blocked by | Parallel with | Paths |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -88,7 +88,7 @@ The game spec (`game-mechanics/`): blocks, items, recipes, creatures, player sta
 | SPC-04 | Game spec: recipes and crafting stations | spec writer | SPC-03 | none | all | `game-mechanics/RECIPES.md`, `game-mechanics/FURNACE.md` |
 | SPC-05 | Game spec: creatures (kinds, where they spawn, what they drop) | spec writer | SPC-03 | none | all | `game-mechanics/CREATURES.md`, `FEATURE-NAMES.md` |
 | SPC-06 | Game spec: player stats and game modes | spec writer | SPC-02 | none | all | `game-mechanics/PLAYER.md` |
-| SPC-07 | Game spec: game rules, including the admin-command rule (rule 32) | spec writer | SPC-02 | none | all | `game-mechanics/` |
+| SPC-07 | Game spec: game rules, including the admin-command rule (`specification/MULTIPLAYER.md`) | spec writer | SPC-02 | none | all | `game-mechanics/` |
 | SPC-08 | Game spec: difficulty levels (hostile creatures, damage, health regeneration and hunger numbers per level) | spec writer | SPC-05, SPC-06 | none | all | `game-mechanics/` |
 | SPC-09 | Game spec: biomes (our names, climate, terrain, plants, weather, creatures and resources per biome) | spec writer | SPC-02, SPC-05 | none | all | `game-mechanics/`, `FEATURE-NAMES.md` |
 
@@ -277,7 +277,7 @@ Menus, settings, the HUD, inventory and crafting screens, chat, the pack screen 
 
 ## 19. NET: multiplayer protocol and server authority
 
-The network model, messages with checked size, type and rate, joining, world and player sync, and server checks of every request (rule 31). Needs ENG-01; authority needs BLK-04, INV-03 and REC-03. Goal states: `specification/MULTIPLAYER.md`.
+The network model, messages with checked size, type and rate, joining, world and player sync, and server checks of every request (`specification/MULTIPLAYER.md`). Needs ENG-01; authority needs BLK-04, INV-03 and REC-03. Goal states: `specification/MULTIPLAYER.md`.
 
 | ID | Title | Role | Depends on | Blocked by | Parallel with | Paths |
 | --- | --- | --- | --- | --- | --- | --- |
