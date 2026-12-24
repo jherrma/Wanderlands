@@ -91,8 +91,9 @@ pub struct SavingText;
 
 /// A save of the world being packed and written while the game runs on.
 /// When it is done, the world is left for the main menu if the player chose
-/// Save and Quit, and the menu stays open if the player chose Save; the
-/// error text shows if the save failed.
+/// Save and Quit, and the menu stays open if the player chose Save; if the
+/// player closed the window meanwhile, the game closes. The error text shows if
+/// the save failed.
 #[derive(Resource)]
 pub struct SaveInProgress(pub Task<Result<Saved, SaveWorldError>>, pub AfterSave);
 
@@ -103,6 +104,9 @@ pub enum AfterSave {
     Stay,
     /// Save and Quit: the world is left for the main menu.
     Quit,
+    /// The player closed the window while the save was being written: the
+    /// game closes (`specification/MENUS.md`, Starting and leaving play).
+    CloseGame,
 }
 
 /// What a button of the in-game menu does when the player activates it.
@@ -174,7 +178,7 @@ pub struct PauseMenu;
 
 /// The panel of the in-game menu, with its buttons and what it says.
 #[derive(Component)]
-struct PausePanel;
+pub(super) struct PausePanel;
 
 pub struct PauseMenuPlugin;
 
@@ -434,12 +438,14 @@ fn show_saving(
 }
 
 /// Once the save is written, leaves the world for the main menu after Save
-/// and Quit, or keeps the menu open after Save; a save that failed keeps
-/// the world open and shows the error text.
-fn finish_save(
+/// and Quit, keeps the menu open after Save, or closes the game if the window
+/// was closed meanwhile; a save that failed keeps the world open and shows the
+/// error text.
+pub(super) fn finish_save(
     mut commands: Commands,
     mut saving: ResMut<SaveInProgress>,
     mut next_state: ResMut<NextState<AppState>>,
+    mut exit: MessageWriter<AppExit>,
     menus: Query<Entity, With<PausePanel>>,
     shown_errors: Query<(), With<CannotSaveText>>,
 ) {
@@ -449,7 +455,7 @@ fn finish_save(
     let after = saving.1;
     commands.remove_resource::<SaveInProgress>();
     match saved {
-        Ok(saved) => saved_then(saved, after, &mut next_state),
+        Ok(saved) => saved_then(saved, after, &mut next_state, &mut exit),
         Err(error) => show_save_error(&mut commands, &error, &menus, &shown_errors),
     }
 }
@@ -459,14 +465,22 @@ fn forget_save(mut commands: Commands) {
     commands.remove_resource::<SaveInProgress>();
 }
 
-/// Reports where the save went and, after Save and Quit, leaves the world
-/// for the main menu.
-fn saved_then(saved: Saved, after: AfterSave, next_state: &mut NextState<AppState>) {
+/// Reports where the save went and does what comes after it.
+fn saved_then(
+    saved: Saved,
+    after: AfterSave,
+    next_state: &mut NextState<AppState>,
+    exit: &mut MessageWriter<AppExit>,
+) {
     match saved {
         Saved::File(file) => info!("the world is saved to {}", file.display()),
     }
-    if after == AfterSave::Quit {
-        next_state.set(AppState::MainMenu);
+    match after {
+        AfterSave::Stay => {}
+        AfterSave::Quit => next_state.set(AppState::MainMenu),
+        AfterSave::CloseGame => {
+            exit.write(AppExit::Success);
+        }
     }
 }
 
@@ -519,6 +533,7 @@ fn on_pause_action(
     screen: Option<Res<State<PauseScreen>>>,
     mut next_screen: ResMut<NextState<PauseScreen>>,
     mut next_state: ResMut<NextState<AppState>>,
+    mut exit: MessageWriter<AppExit>,
     mut saver: WorldSaver,
     saving: Option<Res<SaveInProgress>>,
     menus: Query<Entity, With<PausePanel>>,
@@ -560,7 +575,7 @@ fn on_pause_action(
                     )),
                     // Without a pool to write on, the save is written here.
                     None => match job.write() {
-                        Ok(saved) => saved_then(saved, after, &mut next_state),
+                        Ok(saved) => saved_then(saved, after, &mut next_state, &mut exit),
                         Err(error) => show_save_error(&mut commands, &error, &menus, &shown_errors),
                     },
                 },
@@ -1767,14 +1782,8 @@ mod tests {
                 tap(&mut app, KeyCode::Escape);
             }
             let (id, folder) = id_and_folder(&app);
-            let window = app.world_mut().spawn_empty().id();
-            app.world_mut()
-                .write_message(bevy::window::WindowCloseRequested { window });
-            app.update();
-            let exits = app
-                .world()
-                .resource::<bevy::ecs::message::Messages<AppExit>>();
-            assert!(!exits.is_empty(), "the game closes, menu open: {paused}");
+            close_the_window(&mut app);
+            assert!(closes(&app), "the game closes, menu open: {paused}");
             assert!(!saving(&app), "no save starts, menu open: {paused}");
             let file = id.and_then(|id| folder.world_file(&id));
             assert!(
@@ -1836,15 +1845,24 @@ mod tests {
     /// A save that is not done until `release` is set: it stands for a
     /// world that takes long to write.
     fn held_save(release: &std::sync::Arc<std::sync::atomic::AtomicBool>) -> SaveInProgress {
+        held_save_ending(release, AfterSave::Quit, |file| Ok(Saved::File(file)))
+    }
+
+    /// [`held_save`], with what comes after it and how it ends.
+    fn held_save_ending(
+        release: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+        after: AfterSave,
+        end: fn(std::path::PathBuf) -> Result<Saved, SaveWorldError>,
+    ) -> SaveInProgress {
         let release = release.clone();
         SaveInProgress(
             AsyncComputeTaskPool::get().spawn(async move {
                 while !release.load(std::sync::atomic::Ordering::SeqCst) {
                     bevy::tasks::futures_lite::future::yield_now().await;
                 }
-                Ok(Saved::File(std::path::PathBuf::new()))
+                end(std::path::PathBuf::new())
             }),
-            AfterSave::Quit,
+            after,
         )
     }
 
@@ -1883,6 +1901,72 @@ mod tests {
                 AppState::MainMenu,
                 "the world is left once it is saved"
             );
+        }
+    }
+
+    /// Closes the window, as the player does.
+    fn close_the_window(app: &mut App) {
+        let window = app.world_mut().spawn_empty().id();
+        app.world_mut()
+            .write_message(bevy::window::WindowCloseRequested { window });
+        app.update();
+    }
+
+    /// Whether the game was told to close.
+    fn closes(app: &App) -> bool {
+        let exits = app
+            .world()
+            .resource::<bevy::ecs::message::Messages<AppExit>>();
+        !exits.is_empty()
+    }
+
+    // specification/MENUS.md, Starting and leaving play: a save the player has
+    // already started finishes first, and then the game closes.
+    save_test! {
+        fn closing_the_window_during_a_save_closes_the_game_once_it_is_written() {
+            use std::sync::Arc;
+            use std::sync::atomic::{AtomicBool, Ordering};
+
+            for after in [AfterSave::Stay, AfterSave::Quit] {
+                let mut app = app_in_a_new_world_with_time_and_hotbar();
+                tap(&mut app, KeyCode::Escape);
+                let release = Arc::new(AtomicBool::new(false));
+                let save = held_save_ending(&release, after, |file| Ok(Saved::File(file)));
+                app.insert_resource(save);
+                close_the_window(&mut app);
+                for _ in 0..5 {
+                    assert!(!closes(&app), "the save is not written yet, {after:?}");
+                    app.update();
+                }
+                release.store(true, Ordering::SeqCst);
+                finish_saving(&mut app).await;
+                assert!(closes(&app), "the world is saved, {after:?}");
+                assert_eq!(state(&app), AppState::InGame, "no main menu, {after:?}");
+            }
+        }
+    }
+
+    // specification/MENUS.md: the game closes once the world is saved, so not
+    // after a save that failed. The next close is one without a save.
+    save_test! {
+        fn a_save_that_fails_keeps_the_game_open_after_the_window_was_closed() {
+            use std::sync::Arc;
+            use std::sync::atomic::AtomicBool;
+
+            let mut app = app_in_a_new_world_with_time_and_hotbar();
+            tap(&mut app, KeyCode::Escape);
+            let release = Arc::new(AtomicBool::new(false));
+            let save = held_save_ending(&release, AfterSave::Stay, |_| {
+                Err(SaveWorldError::NoFolder)
+            });
+            app.insert_resource(save);
+            close_the_window(&mut app);
+            release.store(true, std::sync::atomic::Ordering::SeqCst);
+            finish_saving(&mut app).await;
+            assert!(!closes(&app), "the world is not saved");
+            assert!(texts(&mut app).contains(&CANNOT_SAVE_TEXT.to_owned()));
+            close_the_window(&mut app);
+            assert!(closes(&app), "no save is under way any more");
         }
     }
 

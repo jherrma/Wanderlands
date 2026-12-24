@@ -13,6 +13,7 @@ use super::fit::{fit_window, full_size};
 use super::navigation::{
     self, press_selected_on_confirm, select_hovered, selection_step, show_button_state, stepped,
 };
+use super::pause_menu::{AfterSave, SaveInProgress, finish_save};
 use super::settings_page::SETTINGS_LABEL;
 use super::world_list::{enter_saved_world, last_played_label};
 use crate::app_state::{AppState, WINDOW_TITLE};
@@ -246,7 +247,9 @@ impl Plugin for MainMenuPlugin {
                     .chain()
                     .run_if(in_state(MenuScreen::Column)),
             )
-            .add_systems(Update, ask_before_closing)
+            // A save that ends in this frame must know that the window was
+            // closed.
+            .add_systems(Update, ask_before_closing.before(finish_save))
             .add_observer(on_menu_action);
     }
 }
@@ -467,14 +470,15 @@ fn navigate_with_keys(
 }
 
 /// Closing the window on the main menu asks first, as **Quit** does. During
-/// play the game closes at once, without saving
-/// (`specification/MENUS.md`, Starting and leaving play).
+/// play the game closes at once, without saving, but a save under way is
+/// written first (`specification/MENUS.md`, Starting and leaving play).
 fn ask_before_closing(
     mut commands: Commands,
     mut requests: MessageReader<WindowCloseRequested>,
     state: Res<State<AppState>>,
     next_screen: Option<ResMut<NextState<MenuScreen>>>,
     mut selection: ResMut<MenuSelection>,
+    saving: Option<ResMut<SaveInProgress>>,
     mut exit: MessageWriter<AppExit>,
 ) {
     if requests.read().count() == 0 {
@@ -489,9 +493,12 @@ fn ask_before_closing(
             }
             open_quit_dialog(&mut commands, &mut selection);
         }
-        AppState::InGame => {
-            exit.write(AppExit::Success);
-        }
+        AppState::InGame => match saving {
+            Some(mut saving) => saving.1 = AfterSave::CloseGame,
+            None => {
+                exit.write(AppExit::Success);
+            }
+        },
     }
 }
 
