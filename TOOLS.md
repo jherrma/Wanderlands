@@ -359,18 +359,20 @@ built-in sandbox and an interrupt hook that stops a script that never ends.
 - Player movement and the game tick stay in Rust. Scripts never touch them.
 
 **Definition scripts.** A script calls `item{...}`, `block{...}`, `stone{...}`, `creature{...}`,
-`recipe{...}` and `furnace{...}`, which only record what it defines. All items of the base game
-(name, picture, food, fuel, tool, damage), its tool materials, the block table (dirt, grass block,
-tilled dirt, sand, gravel, workbench), the stone family, all creature kinds (health, sizes, speeds,
-attacks, drops, sounds, gaits), the numbers by which creatures appear and vanish, and all crafting
-and furnace recipes are scripts in `data/scripts/core/`, built into the program
+`recipe{...}`, `furnace{...}` and, in the base game only, `vein{...}`, which only record what it
+defines. All items of the base game (name, picture, food, fuel, tool, damage), its tool materials,
+the block table (dirt, grass block, tilled dirt, sand, gravel, workbench), the stone family, all
+creature kinds (health, sizes, speeds, attacks, drops, sounds, gaits), the numbers by which
+creatures appear and vanish, the ore veins and pockets of world generation, and all crafting and
+furnace recipes are scripts in `data/scripts/core/`, built into the program
 (`src/assets/built_in.rs`); those files use every format and are the reference for it. Other block
 kinds (wood, leaves, the furnace and so on) keep their shape and behaviour in Rust; what every block
 says (its sound, light, whether it burns and whether it survives a blast) is in the scripts for them
 too, with `properties{...}`. What a creature does is in Rust, but follows from its definition, never
-from which kind it is. Only the base game uses `properties`, `tool_material` and `spawning`: a mod
-says what `properties` says in its own `block` and `stone`, its tools are of the materials there
-are, and its creatures appear by the base game's numbers.
+from which kind it is. Only the base game uses `properties`, `tool_material`, `spawning` and `vein`:
+a mod says what `properties` says in its own `block` and `stone`, its tools are of the materials
+there are, its creatures appear by the base game's numbers, and it changes nothing world generation
+makes. Where the veins lie is worked out in Rust, from the seed.
 
 **Behaviour scripts.** A behaviour script defines global functions that the game calls during
 play, each call within a work budget of its own. So far there is one, `murkling.lua` in

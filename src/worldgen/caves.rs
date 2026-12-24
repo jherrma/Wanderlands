@@ -190,7 +190,7 @@ pub fn heading(index: u64) -> (f64, f64) {
 }
 
 /// A whole number from `range.0` to `range.1`, both included.
-fn draw_in(stream: &mut SeedStream, range: (u64, u64)) -> u64 {
+pub(super) fn draw_in(stream: &mut SeedStream, range: (u64, u64)) -> u64 {
     range.0 + stream.next_u64() % (range.1 - range.0 + 1)
 }
 

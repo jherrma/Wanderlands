@@ -99,13 +99,24 @@ fn list<T>(
 
 /// A range of whole numbers `{ least, most }`, from 1 on.
 fn counts(table: &Table, key: &str, most: u32) -> mlua::Result<Option<(u32, u32)>> {
+    range_in(table, key, (1, most))
+}
+
+/// A range of whole numbers `{ least, most }`, both within `bounds`.
+pub(super) fn range_in(
+    table: &Table,
+    key: &str,
+    (least, most): (u32, u32),
+) -> mlua::Result<Option<(u32, u32)>> {
     part(table, key, |range| {
         let at = |index: i32| {
             let number = number_of(range.get::<Value>(index)?, key)?;
-            if number.fract() == 0.0 && (1.0..=f64::from(most)).contains(&number) {
+            if number.fract() == 0.0 && (f64::from(least)..=f64::from(most)).contains(&number) {
                 Ok(number as u32)
             } else {
-                Err(bad(format!("{key} must be whole numbers from 1 to {most}")))
+                Err(bad(format!(
+                    "{key} must be whole numbers from {least} to {most}"
+                )))
             }
         };
         let (low, high) = (at(1)?, at(2)?);

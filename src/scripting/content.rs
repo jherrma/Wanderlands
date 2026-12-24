@@ -21,6 +21,7 @@ use super::defs::{
     BlockData, ItemDef, ToolMaterialDef, parse_block_data, parse_item, parse_properties,
     parse_tool_material,
 };
+use super::vein_defs::parse_vein;
 use super::{Script, ScriptError, ScriptMemory};
 use crate::assets::built_in::BuiltIn;
 use crate::blocks::def::{BlockDef, SideAndBottom};
@@ -35,6 +36,7 @@ use crate::creatures::spawning::Spawning;
 use crate::ids::{BASE_NAMESPACE, IdKind, intern, is_id_of, item_of_defined_block};
 use crate::inventory::STACK_LIMIT;
 use crate::items::tools::{Material, Tool, ToolClass};
+use crate::worldgen::features::ores::VeinKind;
 
 /// The most things one script may define, so that a script cannot fill the memory with
 /// definitions (the ids and names of definitions are kept for as long as the program runs).
@@ -69,6 +71,8 @@ pub struct Content {
     creature_by_id: HashMap<&'static str, &'static CreatureKind>,
     /// The numbers by which creatures appear and vanish.
     spawning: Option<Spawning>,
+    /// The ore veins and pockets world generation puts in the ground.
+    veins: Vec<VeinKind>,
 }
 
 /// One name and source of a definition script.
@@ -87,6 +91,7 @@ struct Draft {
     furnace: Vec<FurnaceRecipe>,
     creatures: Vec<CreatureKind>,
     spawning: Vec<Spawning>,
+    veins: Vec<VeinKind>,
 }
 
 impl Draft {
@@ -100,6 +105,7 @@ impl Draft {
             + self.furnace.len()
             + self.creatures.len()
             + self.spawning.len()
+            + self.veins.len()
     }
 }
 
@@ -184,7 +190,7 @@ pub(super) fn valid_id(id: &str, what: &str) -> mlua::Result<&'static str> {
 }
 
 /// `id` as a block id (see [`valid_id_of`]).
-fn valid_block_id(id: &str, what: &str) -> mlua::Result<&'static str> {
+pub(super) fn valid_block_id(id: &str, what: &str) -> mlua::Result<&'static str> {
     valid_id_of(id, IdKind::Block, what)
 }
 
@@ -719,6 +725,13 @@ fn run(memory: &ScriptMemory, name: &str, source: &str) -> Result<Draft, ScriptE
             "spawning",
             |d, spawning| d.spawning.push(spawning),
             parse_spawning,
+        )?;
+        define(
+            lua,
+            &draft,
+            "vein",
+            |d, vein| d.veins.push(vein),
+            parse_vein,
         )
     })?;
     Ok(draft.take())
@@ -872,6 +885,19 @@ impl Content {
             if added.spawning.replace(spawning).is_some() {
                 return Err("how creatures appear is already defined".to_owned());
             }
+        }
+        if !draft.veins.is_empty() && !trusted {
+            // `specification/WORLD.md`, Seeds and generation.
+            return Err("only the base game says what lies in the ground".to_owned());
+        }
+        for vein in draft.veins {
+            if !known.contains(vein.block) {
+                return Err(format!(
+                    "a vein is of `{}`, which is not a known block",
+                    vein.block
+                ));
+            }
+            added.veins.push(vein);
         }
         for recipe in &draft.recipes {
             for input in recipe.loose.iter().filter(|input| input.leaves) {
@@ -1041,6 +1067,12 @@ impl Content {
     /// The numbers by which creatures appear and vanish, if a script gives them.
     pub fn spawning(&self) -> Option<&Spawning> {
         self.spawning.as_ref()
+    }
+
+    /// The ore veins and pockets world generation puts in the ground, the first to take a
+    /// place first.
+    pub fn veins(&self) -> &[VeinKind] {
+        &self.veins
     }
 
     /// Every item the scripts define.
@@ -1531,6 +1563,40 @@ mod tests {
                 ),
                 "{source}: nothing was added"
             );
+        }
+    }
+
+    // specification/WORLD.md, Seeds and generation: a feature pack never changes what world
+    // generation places, so a mod defines no vein, not even of a block of the base game.
+    #[test]
+    fn only_the_base_game_says_what_lies_in_the_ground() {
+        let vein = r#"vein { block = "wanderlands:block:coal_ore", size = { 3, 8 },
+                             tries = { 1, 2 }, levels = { 0, 192 }, spread = "uniform" }"#;
+        let (content, errors) = with_mod(vein);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(content.veins(), core().veins());
+        // The same line is right in a script of the base game, and wrong with any of these.
+        let trusted = |source: &str| {
+            let blocks = r#"stone { id = "wanderlands:block:coal_ore", needs = "any_pickaxe",
+                                    drop = "wanderlands:item:coal", hardness = 3 }"#;
+            let scripts = [script("blocks", blocks), script("ores", source)];
+            let (content, errors) = Content::from_scripts(&scripts);
+            (content.veins().len(), errors.len())
+        };
+        assert_eq!(trusted(vein), (1, 0));
+        for (right, wrong) in [
+            ("coal_ore", "no_such_block"),
+            ("{ 3, 8 }", "{ 8, 3 }"),
+            ("{ 3, 8 }", "{ 3, 1e9 }"),
+            ("{ 1, 2 }", "{ 0, 2 }"),
+            ("{ 1, 2 }", "2"),
+            ("{ 0, 192 }", "{ -1, 192 }"),
+            ("{ 0, 192 }", "{ 0, 256 }"),
+            ("\"uniform\"", "\"everywhere\""),
+            ("spread", "chance = 101, spread"),
+        ] {
+            let source = vein.replace(right, wrong);
+            assert_eq!(trusted(&source), (0, 1), "`{source}` must be an error");
         }
     }
 

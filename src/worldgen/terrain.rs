@@ -502,18 +502,27 @@ impl Terrain {
         let (top, filler) = self.surface_blocks(column, land);
         let at = |y: i32| IVec3::new(column.x, y, column.y);
         for y in 1..=land.surface {
-            let id = if y == land.surface {
-                top
-            } else if y >= land.surface - FILLER_DEPTH {
-                filler
-            } else {
-                STONE_ID
-            };
-            put(at(y), id);
+            put(at(y), ground_block(land.surface - y, top, filler));
         }
         for y in land.surface + 1..=land.water_level {
             put(at(y), WATER_ID);
         }
+    }
+
+    /// Whether the land has stone at `pos`, before the caves are carved.
+    pub fn is_stone(&self, pos: IVec3) -> bool {
+        let column = IVec2::new(pos.x, pos.z);
+        let land = self.column(column);
+        let depth = land.surface - pos.y;
+        // Level 0 is the floor's.
+        if pos.y < 1 || depth < 0 {
+            return false;
+        }
+        if depth > FILLER_DEPTH {
+            return true;
+        }
+        let (top, filler) = self.surface_blocks(column, land);
+        ground_block(depth, top, filler) == STONE_ID
     }
 
     /// The top block of a column and the filler under it, for the land
@@ -559,6 +568,16 @@ impl Terrain {
             }
             _ => (GRASS_BLOCK_ID, DIRT_ID),
         }
+    }
+}
+
+/// The block of the land `depth` blocks under the surface, where `top` is the
+/// surface's block and `filler` the one under it.
+fn ground_block(depth: i32, top: &'static str, filler: &'static str) -> &'static str {
+    match depth {
+        0 => top,
+        1..=FILLER_DEPTH => filler,
+        _ => STONE_ID,
     }
 }
 
