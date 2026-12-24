@@ -321,7 +321,7 @@ impl CropWorld for MadeWorld {
     }
 
     fn light_of_torch(&self, place: IVec3) -> Option<BlockLight> {
-        place::light_of_torch(self, place)
+        place::light_of_torch(self, place, place::REACH).map(|torch| torch.light)
     }
 }
 

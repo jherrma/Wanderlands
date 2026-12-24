@@ -22,7 +22,7 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat, T
 
 use crate::blocks::kinds::plants::Plant;
 use crate::blocks::kinds::torch;
-use crate::light::TORCH_LIGHT;
+use crate::faces::FACES;
 use crate::light::in_hand::TorchInHand;
 use crate::light::place::REACH;
 
@@ -35,17 +35,6 @@ pub(super) const AROUND: i32 = REACH + 1;
 
 /// How many blocks the picture of the light holds along each axis.
 pub(super) const SIDE: i32 = 2 * AROUND + 1;
-
-/// The directions a face looks towards, in the order a texel keeps the light
-/// on them: four bits each, the first in the lowest.
-const SIDES: [IVec3; 6] = [
-    IVec3::X,
-    IVec3::NEG_X,
-    IVec3::Y,
-    IVec3::NEG_Y,
-    IVec3::Z,
-    IVec3::NEG_Z,
-];
 
 /// The handle of the picture that hands the light to the lighting steps. There
 /// is one, for the one player.
@@ -60,7 +49,7 @@ pub(super) struct HeldLight {
 /// The light of a torch in hand, and what it was worked out from.
 struct Carried {
     from: CarriedFrom,
-    /// `None` where it cannot be worked out ([`ChunkLight::of_one`]).
+    /// `None` where it cannot be worked out ([`ChunkLight::of_torch`]).
     light: Option<ChunkLight>,
 }
 
@@ -94,7 +83,7 @@ pub(super) fn carry_light<W: DrawnWorld>(
         return;
     }
     held.carried = from.map(|from| Carried {
-        light: ChunkLight::of_one(&*world, from.0, TORCH_LIGHT),
+        light: ChunkLight::of_torch(&*world, from.0),
         from,
     });
     let texels = held.carried.as_ref().and_then(|carried| {
@@ -112,7 +101,8 @@ pub(super) fn put_out(mut held: ResMut<HeldLight>, images: Option<ResMut<Assets<
 }
 
 /// The stamps of the chunks light from `place` can reach
-/// ([`DrawnWorld::chunk_stamp`]).
+/// ([`DrawnWorld::chunk_block_stamp`]): a chunk that only gains or loses a
+/// neighbour leaves the light as it is.
 fn stamps_around(world: &impl DrawnWorld, place: IVec3) -> Vec<u64> {
     let chunk = |side: i32| {
         let edge = place.xz().saturating_add(IVec2::splat(side));
@@ -121,7 +111,7 @@ fn stamps_around(world: &impl DrawnWorld, place: IVec3) -> Vec<u64> {
     let (first, last) = (chunk(-AROUND), chunk(AROUND));
     (first.y..=last.y)
         .flat_map(|z| (first.x..=last.x).map(move |x| IVec2::new(x, z)))
-        .map(|chunk| world.chunk_stamp(chunk))
+        .map(|chunk| world.chunk_block_stamp(chunk))
         .collect()
 }
 
@@ -176,7 +166,8 @@ fn index(at: IVec3) -> Option<usize> {
 
 /// What the picture shows of `light`, the light of a torch in hand at
 /// `place`: for each block around, the light level on its faces towards each
-/// of the [`SIDES`]. The last layer begins with the block of the first texel,
+/// of the [`FACES`], four bits each, the first in the lowest. The lighting steps
+/// count on that order. The last layer begins with the block of the first texel,
 /// as x, y and z, and a 1 that tells there is light.
 ///
 /// A pixel at the edge of a face can be looked up just beside the face, at a
@@ -208,9 +199,9 @@ fn texels(world: &impl DrawnWorld, light: &ChunkLight, place: IVec3) -> Vec<u32>
     };
     let mut texels = vec![0; count];
     for at in near() {
-        let sides = (0..SIDES.len()).map(|side| {
+        let sides = (0..FACES.len()).map(|side| {
             let beside = || {
-                SIDES
+                FACES
                     .iter()
                     .filter_map(|step| level(at + *step, side))
                     .max()
@@ -232,7 +223,7 @@ fn texels(world: &impl DrawnWorld, light: &ChunkLight, place: IVec3) -> Vec<u32>
 }
 
 /// The light level of `light` on the faces of the block at `pos` towards each
-/// of the [`SIDES`], as the drawn land lights them (`super::flat_world`);
+/// of the [`FACES`], as the drawn land lights them (`super::flat_world`);
 /// `None` for a side with no face.
 fn levels_on(world: &impl DrawnWorld, light: &ChunkLight, pos: IVec3) -> [Option<u8>; 6] {
     let Some(id) = world.block_id(pos).filter(|_| world.is_solid(pos)) else {
@@ -245,7 +236,7 @@ fn levels_on(world: &impl DrawnWorld, light: &ChunkLight, pos: IVec3) -> [Option
     // The faces of a block that does not fill its place, such as a door, can
     // be seen beside a full block too.
     let full = !world.see_through(pos);
-    SIDES.map(|side| {
+    FACES.map(|side| {
         let beside = pos.saturating_add(side);
         let covered = full && world.is_solid(beside) && !world.see_through(beside);
         (!covered).then(|| Lit::on_face(world, pos, side, Some(light)).blocks)
@@ -274,7 +265,7 @@ mod tests {
     use crate::blocks::kinds::stairs::Stairs;
     use crate::inventory::Inventory;
     use crate::items::stack::ItemStack;
-    use crate::light::BRIGHTEST;
+    use crate::light::{BRIGHTEST, TORCH_LIGHT};
     use crate::player::movement::Body;
 
     const DIRT: &str = "wanderlands:block:dirt";
@@ -286,7 +277,7 @@ mod tests {
         assert_eq!(head(3), 1, "there is light");
         let first = IVec3::new(head(0), head(1), head(2));
         let block = (point - normal.as_vec3() * 0.03).floor().as_ivec3();
-        let side = SIDES.iter().position(|side| *side == normal);
+        let side = FACES.iter().position(|side| *side == normal);
         // A plant's faces stand across its place; all its levels are alike.
         let side = side.unwrap_or_default();
         index(block - first).map_or(0, |at| (texels[at] >> (4 * side) & 15) as u8)
@@ -313,7 +304,7 @@ mod tests {
         ] {
             cave.set(pos, id);
         }
-        let light = ChunkLight::of_one(&cave, TORCH, TORCH_LIGHT);
+        let light = ChunkLight::of_torch(&cave, TORCH);
         let in_hand = light.map(|light| texels(&cave, &light, TORCH));
         let in_hand = in_hand.unwrap_or_default();
         cave.set(TORCH, torch::ID);
@@ -348,7 +339,7 @@ mod tests {
     fn the_edge_of_a_face_is_not_dark_where_it_is_looked_up_beside_it() {
         let mut cave = Cave::default();
         cave.set(IN_ROOM, DIRT);
-        let light = ChunkLight::of_one(&cave, TORCH, TORCH_LIGHT);
+        let light = ChunkLight::of_torch(&cave, TORCH);
         let texels = light.map(|light| texels(&cave, &light, TORCH));
         let texels = texels.unwrap_or_default();
         // The side of the dirt towards the torch, and just past its edge
