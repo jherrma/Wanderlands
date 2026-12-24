@@ -161,8 +161,11 @@ to 22.
   turns each take into the finished 16-bit WAV. Run it from the repository root:
   `python3 scripts/make_block_sounds.py [material ...]`. The designs of stone, planks and logs are in
   `scripts/solid_knocks.py`. The item sounds
-  (`assets/sounds/items/<name>_<n>.wav`, the eating bite and a tool that breaks) come the same way from
-  `python3 scripts/make_item_sounds.py`, the sounds of a wooden door opening and closing
+  (`assets/sounds/items/<name>_<n>.wav`, the eating bite, a tool that breaks and an item
+  picked up) come the same way from
+  `python3 scripts/make_item_sounds.py`, the sounds of the eyes going under water and coming out
+  (`assets/sounds/water/eyes_<under|out>_<n>.wav`) from
+  `python3 scripts/make_water_sounds.py`, the sounds of a wooden door opening and closing
   (`assets/sounds/blocks/wooden_door_<open|close>_<n>.wav`) from
   `python3 scripts/make_door_sounds.py`, those of a chest
   (`assets/sounds/blocks/chest_<open|close>_<n>.wav`) from

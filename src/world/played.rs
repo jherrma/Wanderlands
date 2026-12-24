@@ -1606,6 +1606,7 @@ mod tests {
         );
         let mut app = App::new();
         app.insert_resource(world);
+        app.add_message::<crate::sound::play::PlayerSound>();
         app.insert_resource(Inventory::default());
         app.world_mut()
             .spawn(Body::at(feet.as_vec3() + Vec3::new(0.5, 0.0, 0.5), 0.0));
@@ -1688,6 +1689,7 @@ mod tests {
         let from = world.items()[0].position;
         let mut app = App::new();
         app.insert_resource(world);
+        app.add_message::<crate::sound::play::PlayerSound>();
         for _ in 0..30 {
             assert!(
                 app.world_mut()

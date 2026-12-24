@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Builds the item sounds: the eating bite and a tool or sword that breaks,
-finished with SoundCraft.
+"""Builds the item sounds: the eating bite, a tool or sword that breaks and
+an item that is picked up, finished with SoundCraft.
 
 Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). No recording
 and no sample from others goes into these sounds: each one is synthesised
@@ -8,12 +8,13 @@ here from noise, the way the real event makes its sound. A bite is a soft
 crunch: a few small clusters of noise grains (the food breaking between the
 teeth) over a soft low thump (the jaw closing), with no tone in it. A tool
 that breaks is a dry snap (the handle giving way), a short ring of the struck
-head and a few pieces that knock down after it.
+head and a few pieces that knock down after it. A pickup is an item slipped
+into a bag: a short brush of cloth that ends in a soft, muted pat.
 
 The variants and the lengths are those of game-mechanics/SOUND.md, Loudness
 and length (eating bite: 3 variants, 0.1 to 0.2 s; tool or sword breaks: 1
-variant, 0.3 to 0.6 s). Each variant is drawn
-from a random generator seeded with the sound's name, so the same script
+variant, 0.3 to 0.6 s; pickup: 3 variants, 0.05 to 0.12 s). Each variant is
+drawn from a random generator seeded with the sound's name, so the same script
 always makes the same sounds. Each take is levelled like the block sounds
 (the loudest 50 ms at -18 dBFS RMS, peaks at most -1 dBFS); the game sets
 the loudness of the group.
@@ -32,6 +33,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import numpy as np
+
 import make_block_sounds as b
 
 OUT_DIR = Path("assets/sounds/items")
@@ -41,6 +44,8 @@ BITE_VARIANTS = 3
 BITE_LENGTH = (0.1, 0.2)
 TOOL_BREAK_VARIANTS = 1
 TOOL_BREAK_LENGTH = (0.3, 0.6)
+PICKUP_VARIANTS = 3
+PICKUP_LENGTH = (0.05, 0.12)
 
 
 def bite(rng, n):
@@ -65,10 +70,26 @@ def tool_break(rng, n):
     return b.norm(x)
 
 
+def pickup(rng, n):
+    """The raw take of one item picked up."""
+    t = b.seconds(n)
+    pat = rng.uniform(0.032, 0.04)
+    # The brush of cloth: it swells towards the pat and stops there.
+    swell = np.where(t < pat, (t / pat) ** 1.5, np.exp(-(t - pat) / 0.008))
+    brush = b.norm(b.band(rng.standard_normal(n), 900, rng.uniform(3200, 4200))) * swell
+    # The pat: the item meets the bottom of the bag, dull and soft.
+    x = 0.35 * brush
+    late = int(pat * b.SR)
+    x[late:] += b.thump(n - late, rng, rng.uniform(170, 230), 0.014, amp=0.9)
+    x += b.burst(n, rng, 250, 1100, 0.01, 0.5, start=pat, rise_ms=1.5)
+    return b.norm(x)
+
+
 # Name, variants, length limits and maker of each item sound.
 SOUNDS = [
     ("eating_bite", BITE_VARIANTS, BITE_LENGTH, bite),
     ("tool_break", TOOL_BREAK_VARIANTS, TOOL_BREAK_LENGTH, tool_break),
+    ("pickup", PICKUP_VARIANTS, PICKUP_LENGTH, pickup),
 ]
 
 

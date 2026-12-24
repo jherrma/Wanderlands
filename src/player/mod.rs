@@ -9,6 +9,7 @@ pub mod burning;
 pub mod cursor;
 pub mod death;
 pub mod eating;
+pub mod eyes;
 pub mod fall;
 pub(crate) mod felling;
 pub mod ground;
@@ -185,6 +186,7 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                         .in_set(PlayerBurns)
                         .before(poisoning::hurt),
                     air::breathe::<G>.after(hunger::starve).before(hunger::heal),
+                    eyes::hear_the_surface::<G>,
                 )
                     .chain()
                     .run_if(playing),
@@ -349,6 +351,7 @@ fn spawn_player<G: Ground>(
         fall::Fall::at(body.feet.y),
         vitals.hunger,
         vitals.air,
+        eyes::EyesUnder::default(),
         vitals.poisoning,
         vitals.burning,
         KeyPresses::default(),
