@@ -41,12 +41,13 @@ These are goals; the exact recipes, their arrangements and amounts are data in `
 - Sticks from planks (see Tree types in recipes).
 - The workbench from planks (see Tree types in recipes).
 - Scissors from iron ingots (see Scissors below).
+- Lighter from an iron ingot and a flint (see Lighter below).
 - Bonemeal from a single bone (see Bonemeal below).
 - Torches (see Torch below).
 
 ### Made at the workbench
 
-Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them can be made in the small grid. The scissors are the exception among the tools: they are made in the inventory grid (see Scissors below). The fishing rod is made at the workbench (see Fishing rod below).
+Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them can be made in the small grid. The scissors and the lighter are the exceptions among the tools: they are made in the inventory grid (see Scissors and Lighter below). The fishing rod is made at the workbench (see Fishing rod below).
 
 - Wood pickaxe, shovel, axe and hoe: from planks and sticks (see Tree types in recipes).
 - Stone pickaxe, shovel, axe and hoe: from cobblestone and sticks. Stone tools are made from cobblestone only.

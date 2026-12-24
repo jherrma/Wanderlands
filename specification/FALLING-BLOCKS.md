@@ -29,7 +29,7 @@ This file states which blocks fall, when they fall, how they land and stack, and
 
 ## Breaking falling blocks
 
-- Sand and gravel are broken like any other block: by hand, or faster with a shovel (`ITEMS.md`). Each drops itself.
+- Sand and gravel are broken like any other block: by hand, or faster with a shovel (`ITEMS.md`). Sand drops itself. Gravel drops itself or, now and then, a flint instead (`ITEMS.md`, Flint); the chance is in `game-mechanics/BLOCKS.md` (Blocks: drops and tools).
 - Breaking a block under a column makes the whole column above it fall by one or more places, as above.
 - A block cannot be broken while it is falling.
 
@@ -53,4 +53,4 @@ This file states which blocks fall, when they fall, how they land and stack, and
 
 ## Open questions
 
-- Does gravel ever drop something other than itself, such as a material for tools? (The MVP has no such material today.)
+- None open.
