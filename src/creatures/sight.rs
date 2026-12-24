@@ -65,14 +65,13 @@ pub fn is_behind_a_block(
 }
 
 /// Whether blocks stand between the creature of `body` and the top, the middle
-/// and the feet of the creature of `other`, whichever way it faces.
-pub fn is_creature_behind_a_block(
+/// and the feet of something `height` high at `feet`, whichever way it faces.
+pub fn is_room_behind_a_block(
     body: &CreatureBody,
-    other: &CreatureBody,
+    (feet, height): (Vec3, f32),
     collision: impl Fn(IVec3) -> Collision,
 ) -> bool {
-    let height = other.form.height;
-    let parts = [height, height / 2.0, 0.0].map(|height| other.feet + Vec3::Y * height);
+    let parts = [height, height / 2.0, 0.0].map(|height| feet + Vec3::Y * height);
     are_hidden(body, parts.into_iter(), collision)
 }
 
