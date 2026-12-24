@@ -23,7 +23,7 @@ This file states the game modes and what each one changes for the player. It is 
 
 In creative mode the player cannot lose health, food or air. Everything else is as in survival, except for the points below.
 
-- The player can fly. They start flying by pressing space twice quickly, and stop flying by pressing it twice quickly again (`CONTROLS.md`). While flying they rise with space, sink with control, move freely in the air, and land on any block. Entering water does not stop flying (`FLUIDS.md`).
+- The player can fly. They start flying by pressing space twice quickly, and stop flying by pressing it twice quickly again (`CONTROLS.md`). While flying they rise with space, sink with control, move freely in the air, and land on any block. Entering water or lava does not stop flying (`FLUIDS.md`).
 - The player has an unlimited inventory: they can take any item of the game, in any amount, at any time, by picking it from the item list next to the inventory (`ITEMS.md`). This is the one exception to the limited inventory and the stack limits in `ITEMS.md`.
 - The player cannot be hurt at all: no fall damage, no damage from running out of air under water, so the player cannot drown (`FLUIDS.md`), and no damage from creatures (`TOOLS-AND-WEAPONS.md`).
 - Air does not run down under water (`FLUIDS.md`).
