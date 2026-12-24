@@ -466,7 +466,12 @@ pub(super) fn play_sounds(
             start(&mut commands, &bank, &mut variety, sound, gain, Some(at));
         }
     }
+    let mut picked_up = false;
     for sound in own.read() {
+        // Whatever is picked up at once, lying items and arrows, is one sound.
+        if *sound == PlayerSound::Pickup && std::mem::replace(&mut picked_up, true) {
+            continue;
+        }
         let sound = Sound::Player(*sound);
         start(&mut commands, &bank, &mut variety, sound, 1.0, None);
     }
@@ -906,6 +911,17 @@ mod tests {
         for _ in 0..count {
             app.world_mut().write_message(PlayerSound::Bite);
         }
+    }
+
+    #[test]
+    fn the_player_picks_up_many_things_with_one_sound() {
+        // Issue #361: one sound for one or more items; the lying items and
+        // the arrows each report their own.
+        let mut app = app_in_a_world();
+        app.world_mut().write_message(PlayerSound::Pickup);
+        app.world_mut().write_message(PlayerSound::Pickup);
+        app.update();
+        assert_eq!(started_own(&mut app).len(), 1);
     }
 
     #[test]

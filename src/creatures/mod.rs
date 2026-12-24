@@ -161,6 +161,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
             .add_message::<wolves::AttacksPlayer>()
             .add_message::<strikes::Bite>()
             .add_message::<blast::Blast>()
+            .add_message::<crate::sound::play::PlayerSound>()
             .add_systems(
                 FixedUpdate,
                 (
