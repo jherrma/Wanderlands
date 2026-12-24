@@ -20,8 +20,8 @@ pub const ORIENTATION: &str = "orientation";
 /// The name of a log's grown state: whether it grew as part of a tree. A log
 /// without it, as one the player placed or one of an older save, did not.
 pub const GROWN: &str = "grown";
-/// The name of the facing state of stairs, the furnace and the wooden door, of
-/// the way a bed lies and of the side a torch is set on.
+/// The name of the facing state of stairs, the furnace, the chest and the
+/// wooden door, of the way a bed lies and of the side a torch is set on.
 pub const FACING: &str = "facing";
 /// The name of the furnace's lit state: whether it burns.
 pub const LIT: &str = "lit";

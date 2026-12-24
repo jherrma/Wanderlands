@@ -230,7 +230,7 @@ pub fn drop_stacks(
 
 /// Whether the player can place the block `id`, by the placeable flag of its
 /// table. A kind whose flag is open in the game spec is not placeable, and
-/// so is a kind whose placing is not answered here yet, such as the bed.
+/// so is a kind whose placing is not answered here yet, such as stairs.
 pub fn is_placeable(id: &str) -> bool {
     match family(id) {
         Family::Table(block) => block.placeable,

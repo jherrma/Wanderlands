@@ -396,9 +396,10 @@ pub(super) fn place_pointed<G: BlockEditor>(
         }
         return;
     }
-    // A bed is usable, so nothing is placed on it. What using it does comes
-    // with the spawn point (issue #50) and sleeping (issue #190).
+    // A bed is usable, so nothing is placed on it and nothing eaten. What using
+    // it does comes with the spawn point (issue #50) and sleeping (issue #190).
     if world.block_id(block) == Some(BED.id) {
+        using.uses_usable_block();
         return;
     }
     let Some(mut inventory) = inventory else {

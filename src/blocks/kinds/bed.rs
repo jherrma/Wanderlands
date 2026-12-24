@@ -39,8 +39,6 @@ pub struct BedDef {
     pub usable: bool,
     /// The light level it gives (`game-mechanics/LIGHT.md`).
     pub light: u8,
-    /// How many squares it takes along the direction it lies in.
-    pub length: i32,
     /// The height of its model, in blocks.
     pub model_height: f32,
     /// The height its collision fills, in blocks.
@@ -56,7 +54,6 @@ pub const BED: BedDef = BedDef {
     solid: true,
     usable: true,
     light: 0,
-    length: 2,
     model_height: 0.5,
     collision_height: 1.0,
 };

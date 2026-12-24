@@ -3768,14 +3768,25 @@ mod tests {
 
     #[test]
     fn a_bed_without_room_or_ground_for_its_far_square_stays_in_the_hand() {
-        // specification/BLOCKS.md, Bed: both squares are free and both stand
-        // on a solid block.
+        // specification/BLOCKS.md, Bed: both squares are free, also of
+        // creatures (specification/PLAYER.md, Breaking and placing), and both
+        // stand on a solid block.
         let (near, far) = (IVec3::new(2, 65, 0), IVec3::new(3, 65, 0));
         let taken = yard_with(far, "wanderlands:block:dirt");
         let mut hole = Yard::default();
         hole.set(far - IVec3::Y, None);
-        for (why, yard) in [("taken", taken), ("hole", hole)] {
+        for (why, yard) in [
+            ("taken", taken),
+            ("hole", hole),
+            ("creature", Yard::default()),
+        ] {
             let mut app = app_in_the_yard(GameMode::Survival, yard);
+            if why == "creature" {
+                let kind = crate::creatures::kinds::TEST_CUBE;
+                let feet = far.as_vec3() + Vec3::new(0.5, 0.0, 0.5);
+                app.world_mut()
+                    .spawn(crate::creatures::creature(&kind, false, feet, 0.0));
+            }
             holding(&mut app, &[(0, ItemStack::new(BED_ITEM, 1))], 0);
             look_at(&mut app, near - IVec3::Y);
             right_click(&mut app);
@@ -3796,6 +3807,35 @@ mod tests {
         right_click(&mut app);
         assert_eq!(hotbar_slot(&app, 0), Some(dirt));
         assert_eq!(block(&app, BED_NEAR - IVec3::X), None);
+    }
+
+    #[test]
+    fn bread_at_a_bed_is_not_eaten() {
+        // specification/CONTROLS.md, the right mouse button: pointing at a
+        // usable block, it eats nothing with food in hand.
+        let mut app = app_in_the_yard(GameMode::Survival, bed_yard());
+        set_hunger(&mut app, 10);
+        let bread = ItemStack::new(crate::food::BREAD_ID, 3);
+        holding(&mut app, &[(0, bread)], 0);
+        look_at(&mut app, BED_NEAR);
+        hold_right(&mut app, 0);
+        assert!(!is_eating(&mut app));
+    }
+
+    #[test]
+    fn a_button_held_on_from_a_bed_places_nothing_beside_it() {
+        // specification/CONTROLS.md: the press uses the bed, so holding on
+        // while looking away does nothing more, as at a door.
+        let mut app = app_in_the_yard(GameMode::Survival, bed_yard());
+        let dirt = ItemStack::of_block("wanderlands:block:dirt", 1);
+        holding(&mut app, &[(0, dirt.clone())], 0);
+        look_at(&mut app, BED_NEAR);
+        hold_right(&mut app, 0);
+        look_at(&mut app, IVec3::new(2, 64, 2));
+        for _ in 0..20 {
+            app.update();
+        }
+        assert_eq!(hotbar_slot(&app, 0), Some(dirt));
     }
 
     #[test]
