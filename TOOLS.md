@@ -398,6 +398,32 @@ asks it only for the player and creatures who touch fire or lava or burn, and ta
 the damage rule. A behaviour script that fails is reported and not called again. A script called in a
 game tick uses only basic operations, as the tick does. Mods have no behaviour scripts yet.
 
+**Creature behaviours.** One kind of behaviour script says what creatures do. It calls
+`behaviour(name, { before_move = function(me) ... end })` while it loads; `wandering.lua` in
+`data/scripts/core/` is the example. In every tick, after the players moved and before the
+creatures do, the game calls `before_move` for each creature (`src/scripting/creature_behaviours.rs`,
+`src/creatures/minds.rs`). It returns true if it keeps the creature busy; then the less important
+behaviours, named after it, are not asked and forget what they remembered. Scripts only decide.
+The game finds ways, moves bodies and looks at blocks.
+
+- `me` tells how the creature is: `x`, `y`, `z`; `moved_x`, `moved_z` (its last tick); `home_x`,
+  `home_z`; `kind` (`id`, `swims`, `wanders`, `area`); `way` (`"going"`, `"arrived"`, `"none"` for
+  no way there, or nil if it never had a goal); `tamed`.
+- `me.memory` is a table for whatever the behaviour remembers of this creature. It is not saved.
+- Draws: `me:whole(least, most)`, `me:number(least, most)`. They follow from the world's creature
+  seed, the creature's number, the tick and the behaviour's name.
+- Questions: `me:place_to_stand(x, y, z)` gives a place near there, or nil.
+- Wishes: `me:go(x, y, z, speed, within)`, `me:stop()`, `me:stand_at_ease()` (it may feed and look
+  about in this tick). A creature that no behaviour keeps busy stands.
+- The creatures are shared out by number over eight parts, each with its own Lua state, which run on
+  as many threads as there are. The number of threads never changes the result. So a script MUST NOT
+  keep anything about creatures outside `me.memory`: another creature may be in another part.
+- Limits are counted in steps (function calls and loop passes; a place to stand counts 200), never
+  in time: 20,000 for one call and 50,000 for a part in a tick. Creatures left over keep their goal
+  and are asked first in the next tick. No spec sets these numbers yet.
+- A behaviour that fails or does too much is off for all creatures until the player enters a world
+  again. The player reads it once.
+
 **Mods.** Every `.lua` file in the `mods` folder of the data folder is loaded when the game
 starts and adds items, blocks, creatures and recipes (crafting and furnace) to the base game's.
 `examples/mods/ruby.lua` is an example. A mod cannot use the namespace `wanderlands`, cannot

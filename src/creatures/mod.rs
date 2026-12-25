@@ -10,7 +10,7 @@
 //! A creature walks where its [`Steering`] says, which follows the way to its
 //! [`ways::Goal`], a murkling's up walls too; a hostile creature gets one when
 //! it is after a player
-//! ([`hunting`]) and when it wanders ([`wandering`]), and a friendly one when it
+//! ([`hunting`]) and when it wanders ([`wandering`], decided by a script: [`minds`]), and a friendly one when it
 //! wanders and when it flees ([`fleeing`]); all others stand still.
 //!
 //! Creatures and the player push each other aside where they meet ([`apart`]).
@@ -44,6 +44,7 @@ pub mod hunting;
 pub mod idle;
 pub mod kinds;
 mod leaping;
+mod minds;
 pub mod places;
 pub mod saved;
 mod search;
@@ -71,6 +72,7 @@ use crate::inventory::drops::tick_items;
 use crate::player::fall::{Fall, fall_damage};
 use crate::player::{PlayerMoves, PlayerSuffers, move_player};
 use crate::scripting::burning::BurningScript;
+use crate::scripting::creature_behaviours::Behaviours;
 use crate::scripting::creatures::MurklingScript;
 use crate::sound::creatures::CreatureSound;
 use crate::worldgen::WorldSeed;
@@ -90,13 +92,18 @@ use wandering::Home;
 /// were saved in. Where creatures act on the same thing in a tick, they do so
 /// in the order of their numbers, not in that in which the engine keeps them,
 /// which changes with whatever they do.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 #[component(on_add = take_number)]
 pub struct Number(u64);
 
 impl Number {
     pub fn value(self) -> u64 {
         self.0
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test(number: u64) -> Self {
+        Self(number)
     }
 }
 
@@ -196,6 +203,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
     fn build(&self, app: &mut App) {
         app.init_non_send::<MurklingScript>()
             .init_non_send::<BurningScript>()
+            .init_resource::<Behaviours>()
             .add_message::<summon::SummonCreature>()
             .add_message::<hunting::HurtByPlayer>()
             .add_message::<fleeing::HurtBy>()
@@ -216,7 +224,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     shooting::shoot,
                     wolves::fight::<W>,
                     fleeing::flee::<W>,
-                    wandering::wander::<W>,
+                    minds::decide::<W>,
                     birds::live_as_birds::<W>,
                     idle::hold_heads,
                     ways::rest,
@@ -312,15 +320,17 @@ fn start_draws(mut commands: Commands, chosen: Option<Res<CreatureDraws>>) {
     }
 }
 
-/// Forgets the seed, the numbers given and which land had its creatures: they
-/// end with the player's stay in the world.
+/// Forgets the seed, the numbers given, what creatures remember and which land
+/// had its creatures: they end with the player's stay in the world.
 fn forget_draws(
     mut commands: Commands,
     mut appearing: ResMut<Appearing>,
     mut numbers: ResMut<NextNumber>,
+    mut behaviours: ResMut<Behaviours>,
 ) {
     commands.remove_resource::<CreatureDraws>();
     *numbers = NextNumber::default();
+    *behaviours = Behaviours::default();
     *appearing = Appearing::default();
 }
 

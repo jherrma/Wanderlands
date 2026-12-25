@@ -13,7 +13,7 @@ use super::Asleep;
 use super::birds::Bird;
 use super::health::Dying;
 use super::kinds::CreatureKind;
-use super::wandering::Wandering;
+use super::minds::AtEase;
 
 /// What a creature does with its head now.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -119,7 +119,7 @@ impl Poise {
 /// What holding a head reads and changes of a creature.
 type Idling = (
     &'static mut Poise,
-    Option<&'static Wandering>,
+    Has<AtEase>,
     Option<&'static Bird>,
     Has<Dying>,
 );
@@ -127,9 +127,9 @@ type Idling = (
 /// One tick of the heads of creatures: those that stand about feed and look
 /// around, those that walk, flee or die do not.
 pub(super) fn hold_heads(mut creatures: Query<Idling, Without<Asleep>>) {
-    for (mut poise, wandering, bird, dying) in &mut creatures {
+    for (mut poise, at_ease, bird, dying) in &mut creatures {
         let sits = bird.is_some_and(Bird::sits);
-        let stands = (matches!(wandering, Some(Wandering::Stands(_))) || sits) && !dying;
+        let stands = (at_ease || sits) && !dying;
         let doing = if stands { poise.next() } else { Doing::Nothing };
         poise.tick(doing);
     }

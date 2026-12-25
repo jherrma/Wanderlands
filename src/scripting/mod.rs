@@ -9,12 +9,14 @@
 //! A script gives the same result every time and on every computer (`steady`).
 //!
 //! A definition script runs only while it is loaded: it defines content through the functions the
-//! game gives it (`content`). A behaviour script (`behaviour`) is asked during play, each time
-//! within a budget of its own ([`Script::call`]).
+//! game gives it (`content`). A behaviour script is asked during play, each time within a budget of
+//! its own: one that answers single questions through `behaviour`, one that says what creatures do
+//! through `creature_behaviours`.
 
 pub mod behaviour;
 pub mod burning;
 pub mod content;
+pub mod creature_behaviours;
 pub mod creature_defs;
 pub mod creatures;
 pub mod defs;
@@ -24,16 +26,14 @@ mod power_sign;
 mod steady;
 mod vein_defs;
 
-use std::cell::Cell;
 use std::fmt;
-use std::rc::Rc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use mlua::chunk::ChunkMode;
 use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, LuaOptions, StdLib, VmState};
 
-/// How much work one load of a script, or one call of it, may do, counted in the checks the Luau
+/// How much work one load of a script, or one call of it, may do, in steps: the checks the Luau
 /// interpreter makes at function calls and at the end of every loop pass. There is no
 /// specification for this number yet; it is a first guess for the spike.
 pub const WORK_BUDGET: u32 = 100_000;
@@ -67,7 +67,7 @@ impl ScriptError {
     }
 
     /// The error of the Lua error `error` in the script `name`, which had done `work`.
-    fn from_lua(name: &str, error: &mlua::Error, work: u32) -> ScriptError {
+    fn from_lua(name: &str, error: &mlua::Error, work: &Work) -> ScriptError {
         let out_of_memory = error.chain().any(|cause| {
             matches!(
                 cause.downcast_ref::<mlua::Error>(),
@@ -76,7 +76,7 @@ impl ScriptError {
         });
         let stop = if out_of_memory {
             Stop::OutOfMemory
-        } else if work > WORK_BUDGET {
+        } else if work.is_over() {
             Stop::OutOfTime
         } else {
             Stop::Error
@@ -168,6 +168,43 @@ pub fn bytes(count: u64) -> usize {
     usize::try_from(count).unwrap_or(usize::MAX)
 }
 
+/// The work a script does in one load or call, in steps. Clones count together.
+#[derive(Debug, Clone, Default)]
+struct Work(Arc<WorkDone>);
+
+#[derive(Debug, Default)]
+struct WorkDone {
+    steps: AtomicU32,
+    most: AtomicU32,
+}
+
+impl Work {
+    /// A load or call begins that may do at most `most` steps.
+    fn begin(&self, most: u32) {
+        self.0.steps.store(0, Ordering::Relaxed);
+        self.0.most.store(most, Ordering::Relaxed);
+    }
+
+    fn steps(&self) -> u32 {
+        self.0.steps.load(Ordering::Relaxed)
+    }
+
+    fn is_over(&self) -> bool {
+        self.steps() > self.0.most.load(Ordering::Relaxed)
+    }
+
+    /// Does `steps` more; an error once that is more than it may do.
+    fn spend(&self, steps: u32) -> mlua::Result<()> {
+        // Only the thread that runs the script writes it.
+        let done = self.steps().saturating_add(steps);
+        self.0.steps.store(done, Ordering::Relaxed);
+        if self.is_over() {
+            return Err(mlua::Error::runtime("ran too long"));
+        }
+        Ok(())
+    }
+}
+
 /// One loaded script with its own Lua state, so that it cannot see or change another script.
 pub struct Script {
     name: String,
@@ -175,7 +212,7 @@ pub struct Script {
     /// loaded is `held`.
     state: Lua,
     /// The work its load or its last call has done.
-    work: Rc<Cell<u32>>,
+    work: Work,
     memory: ScriptMemory,
     held: usize,
 }
@@ -193,11 +230,22 @@ impl Script {
         function: &str,
         args: impl IntoLuaMulti,
     ) -> Result<R, ScriptError> {
-        self.work.set(0);
+        self.work.begin(WORK_BUDGET);
         let function: mlua::Result<Function> = self.state.globals().get(function);
         function
             .and_then(|function| function.call(args))
-            .map_err(|error| ScriptError::from_lua(&self.name, &error, self.work.get()))
+            .map_err(|error| ScriptError::from_lua(&self.name, &error, &self.work))
+    }
+
+    /// Notes what the script holds by now, and lets it take a `share`th of what is left of the
+    /// script memory besides.
+    fn settle(&mut self, share: usize) -> mlua::Result<()> {
+        self.memory.release(self.held);
+        self.held = self.state.used_memory();
+        self.memory.hold(self.held);
+        let more = self.memory.available() / share.max(1);
+        self.state.set_memory_limit((self.held + more).max(1))?;
+        Ok(())
     }
 
     /// An error of this script that the game found in what it gave.
@@ -229,8 +277,8 @@ impl Script {
         source: &str,
         setup: impl FnOnce(&Lua) -> mlua::Result<()>,
     ) -> Result<Script, ScriptError> {
-        let work = Rc::new(Cell::new(0_u32));
-        let fail = |error: mlua::Error| ScriptError::from_lua(name, &error, work.get());
+        let work = Work::default();
+        let fail = |error: mlua::Error| ScriptError::from_lua(name, &error, &work);
         let libraries = StdLib::MATH | StdLib::STRING | StdLib::TABLE | StdLib::UTF8 | StdLib::BIT;
         let lua = Lua::new_with(libraries, LuaOptions::default()).map_err(fail)?;
         // A limit of zero would be no limit at all; one byte stops the first allocation.
@@ -238,18 +286,10 @@ impl Script {
             .map_err(fail)?;
         steady::make_steady(&lua).map_err(fail)?;
         setup(&lua).map_err(fail)?;
-        let counted = Rc::clone(&work);
-        lua.set_interrupt(move |_| {
-            let done = counted.get().saturating_add(1);
-            counted.set(done);
-            if done > WORK_BUDGET {
-                Err(mlua::Error::runtime("ran too long"))
-            } else {
-                Ok(VmState::Continue)
-            }
-        });
+        let counted = work.clone();
+        lua.set_interrupt(move |_| counted.spend(1).map(|()| VmState::Continue));
         lua.sandbox(true).map_err(fail)?;
-        work.set(0);
+        work.begin(WORK_BUDGET);
         // Only text: what is already compiled could not be looked through.
         let script = lua.load(source).set_name(name).set_mode(ChunkMode::Text);
         let run = script.into_function().map_err(fail)?;
@@ -262,7 +302,7 @@ impl Script {
         Ok(Script {
             name: name.to_owned(),
             state: lua,
-            work: Rc::clone(&work),
+            work: work.clone(),
             memory: memory.clone(),
             held,
         })
