@@ -20,7 +20,9 @@
 //! Wolves strike the player who hurt them or, once tamed, what their player
 //! fights ([`wolves`]). What a wolf bites strikes back ([`fighting_back`]).
 //!
-//! Birds live in the trees by rules of their own ([`birds`]).
+//! Birds live in the trees by rules of their own ([`birds`]). When creatures call
+//! is in [`calling`]; that and all else they are heard by is told in
+//! [`events::CreatureDid`].
 //!
 //! Not here yet: no creature breeds, and nothing tames a wolf. A creature of the
 //! land in water sinks instead of swimming (issue #239), so one in deep water
@@ -33,8 +35,10 @@ pub mod birds;
 pub mod blast;
 pub mod body;
 pub mod cackling;
+mod calling;
 pub mod draws;
 pub mod drops;
+pub mod events;
 mod fighting_back;
 pub mod fleeing;
 pub mod gait;
@@ -69,17 +73,18 @@ use crate::app_state::{AppState, playing};
 use crate::combat::burning::{Burning, Burns, Touching};
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::inventory::drops::tick_items;
+use crate::player::events::PlayerEvent;
 use crate::player::fall::{Fall, fall_damage};
 use crate::player::{PlayerMoves, PlayerSuffers, move_player};
 use crate::scripting::burning::BurningScript;
 use crate::scripting::creature_behaviours::Behaviours;
 use crate::scripting::creatures::MurklingScript;
-use crate::sound::creatures::CreatureSound;
 use crate::worldgen::WorldSeed;
 use appearing::Appearing;
 use body::{CreatureBody, Steering, squares_in};
 use draws::CreatureDraws;
 use drops::leave_drops;
+use events::CreatureDid;
 use gait::Stride;
 use ground::CreatureWorld;
 use health::{Dying, Living, Vitals, breathe, live, remove_dead};
@@ -184,7 +189,7 @@ pub struct CreaturesPlugin;
 impl Plugin for CreaturesPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<NextNumber>()
-            .add_message::<CreatureSound>()
+            .add_message::<CreatureDid>()
             .add_systems(FixedUpdate, (live, remove_dead).chain().run_if(playing));
     }
 }
@@ -210,7 +215,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
             .add_message::<wolves::AttacksPlayer>()
             .add_message::<strikes::Bite>()
             .add_message::<blast::Blast>()
-            .add_message::<crate::sound::play::PlayerSound>()
+            .add_message::<PlayerEvent>()
             .add_systems(
                 FixedUpdate,
                 // After the players have moved: creatures decide by where they
@@ -257,6 +262,14 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                 apart::keep_apart::<W>
                     .after(move_bodies::<W>)
                     .after(PlayerMoves)
+                    .run_if(playing)
+                    .run_if(resource_exists::<W>),
+            )
+            .add_systems(
+                FixedUpdate,
+                (calling::calls, calling::chitters)
+                    .chain()
+                    .after(move_bodies::<W>)
                     .run_if(playing)
                     .run_if(resource_exists::<W>),
             )
@@ -445,7 +458,6 @@ pub(crate) mod tests {
     use crate::items::stack::ItemStack;
     use crate::light::place::PlaceLight;
     use crate::player::ground::Collision;
-    use crate::save::OpenWorld;
     use crate::tick::{TICK, TICKS_PER_SECOND};
     use crate::world::block_kinds::collision_in;
     use crate::worldgen::Tuning;
@@ -654,12 +666,7 @@ pub(crate) mod tests {
                 start: 6_000,
                 ticks: 0,
             })
-            .insert_resource(OpenWorld {
-                id: None,
-                name: String::new(),
-                difficulty,
-                time_of_day: 0,
-            })
+            .insert_resource(difficulty)
             .add_plugins((CreaturesPlugin, CreatureLifePlugin::<Meadow>::default()));
         more(&mut app);
         app.update();

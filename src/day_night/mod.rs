@@ -5,7 +5,6 @@
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
-use crate::save::OpenWorld;
 
 /// Ticks in one day of a world (`game-mechanics/LIGHT.md`, Sky light and
 /// time of day). A world's time of day is a tick of the day, from 0 to one
@@ -26,7 +25,7 @@ impl Plugin for DayNightPlugin {
 /// The time of day in play, as the sun follows it (issue #569): the world's
 /// saved time of day when play started, and the game ticks run since. The
 /// ticks stop while the game is paused, as every tick does. A save keeps the
-/// time of day it tells ([`crate::save::WorldSaver`]). The world's own day
+/// time of day it tells (`crate::save::WorldSaver`). The world's own day
 /// clock (issue #187) will take its place.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PlayTime {
@@ -46,13 +45,24 @@ impl PlayTime {
     }
 }
 
+/// The tick of the day at which play in the world about to be entered starts:
+/// the time of day a saved world was saved at. It is used once, when play
+/// starts; without it play starts at the first tick of the day.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartsAt(pub u32);
+
 /// Starts the time of day of play at the time the world was saved at, or at
 /// the first tick of the day for a world with none.
-fn start_play_time(mut time: ResMut<PlayTime>, world: Option<Res<OpenWorld>>) {
+fn start_play_time(
+    mut commands: Commands,
+    mut time: ResMut<PlayTime>,
+    starts_at: Option<Res<StartsAt>>,
+) {
     *time = PlayTime {
-        start: world.map_or(0, |world| world.time_of_day % DAY_LENGTH_TICKS),
+        start: starts_at.map_or(0, |start| start.0 % DAY_LENGTH_TICKS),
         ticks: 0,
     };
+    commands.remove_resource::<StartsAt>();
 }
 
 /// One game tick moves the time of day of play on by one tick.
@@ -113,12 +123,7 @@ mod tests {
             .add_sub_state::<PauseState>()
             .add_plugins(DayNightPlugin);
         app.update();
-        app.insert_resource(OpenWorld {
-            id: None,
-            name: "test".into(),
-            difficulty: crate::difficulty::Difficulty::Easy,
-            time_of_day: saved,
-        });
+        app.insert_resource(StartsAt(saved));
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
             .set(AppState::InGame);

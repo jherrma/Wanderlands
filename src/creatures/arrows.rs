@@ -28,17 +28,17 @@ use super::kinds::Damages;
 use crate::app_state::AppState;
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::push_back::pushed_back;
+use crate::difficulty::Difficulty;
 use crate::inventory::Inventory;
 use crate::inventory::drops::{LyingItem, PICKUP_DISTANCE, distance_to_body, push_out};
 use crate::inventory::floating::fall_or_float;
 use crate::items::materials::ARROW_ID;
 use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
+use crate::player::events::PlayerEvent;
 use crate::player::ground::Collision;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::pointing::entry_distance;
-use crate::save::OpenWorld;
-use crate::sound::play::PlayerSound;
 use crate::world::block_world::BlockWorld;
 
 /// How many ticks an arrow stays after it came to rest, if nobody picks it
@@ -274,7 +274,7 @@ type Shot = (With<Creature>, Without<Body>, Living);
 pub(crate) fn move_arrows<W: CreatureWorld>(
     mut commands: Commands,
     world: Res<W>,
-    open: Option<Res<OpenWorld>>,
+    difficulty: Option<Res<Difficulty>>,
     mode: Option<Res<GameMode>>,
     mut arrows: Query<(Entity, &mut Arrow)>,
     mut players: Query<(&mut Body, &mut Health), Without<Creature>>,
@@ -282,7 +282,7 @@ pub(crate) fn move_arrows<W: CreatureWorld>(
     mut hurts: MessageWriter<HurtBy>,
 ) {
     let mode = mode.as_deref().copied().unwrap_or_default();
-    let difficulty = difficulty_of(open.as_deref());
+    let difficulty = difficulty_of(difficulty);
     let collision = |pos: IVec3| world.collision(pos);
     for (entity, mut arrow) in &mut arrows {
         arrow.before = arrow.place;
@@ -361,7 +361,7 @@ pub(crate) fn pick_up_arrows(
     mut inventory: Option<ResMut<Inventory>>,
     arrows: Query<(Entity, &Arrow)>,
     players: Query<(&Body, &Health)>,
-    mut sounds: MessageWriter<PlayerSound>,
+    mut events: MessageWriter<PlayerEvent>,
 ) {
     for (entity, arrow) in &arrows {
         let Some(rested) = arrow.rested else {
@@ -376,7 +376,7 @@ pub(crate) fn pick_up_arrows(
                 inventory.room_for(&one) > 0 && inventory.add(&one) > 0
             });
         if picked {
-            sounds.write(PlayerSound::Pickup);
+            events.write(PlayerEvent::Pickup);
         }
         if picked || rested >= RESTING_TICKS {
             commands.entity(entity).despawn();
@@ -390,7 +390,6 @@ mod tests {
     use crate::blocks::def::GRASS_BLOCK_ID;
     use crate::creatures::kinds::ARCHER;
     use crate::creatures::tests::{Meadow, app_in_the_meadow};
-    use crate::difficulty::Difficulty;
     use crate::inventory::STACK_LIMIT;
     use crate::player::health::{MAX_HEALTH, full_health};
 
@@ -421,7 +420,7 @@ mod tests {
     fn app_with(difficulty: Difficulty, mode: GameMode, wall: i32) -> App {
         let mut app = app_in_the_meadow();
         app.insert_resource(mode);
-        app.world_mut().resource_mut::<OpenWorld>().difficulty = difficulty;
+        app.insert_resource(difficulty);
         let mut meadow = app.world_mut().resource_mut::<Meadow>();
         for y in 65..70 {
             meadow.put(IVec3::new(wall, y, 0), GRASS_BLOCK_ID);
@@ -565,7 +564,7 @@ mod tests {
             run(&mut app, 2);
             assert_eq!(carried(&app), picked, "from {feet}, room: {room}");
             // specification/ITEMS.md: picking up an item makes a sound.
-            let sounds = app.world().get_resource::<Messages<PlayerSound>>();
+            let sounds = app.world().get_resource::<Messages<PlayerEvent>>();
             let heard = sounds.map_or(0, |sounds| sounds.get_cursor().read(sounds).count());
             assert_eq!(heard, picked as usize, "heard from {feet}, room: {room}");
             assert_eq!(arrow_of(&mut app).is_none(), picked > 0);

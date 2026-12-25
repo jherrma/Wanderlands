@@ -21,15 +21,16 @@ pub mod creature_defs;
 pub mod creatures;
 pub mod defs;
 pub mod fire;
-pub mod mods;
 mod power_sign;
 mod steady;
+pub mod stopped;
 mod vein_defs;
 
 use std::fmt;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
+use bevy::prelude::Resource;
 use mlua::chunk::ChunkMode;
 use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, LuaOptions, StdLib, VmState};
 
@@ -96,6 +97,13 @@ impl fmt::Display for ScriptError {
 
 impl std::error::Error for ScriptError {}
 
+/// One MiB, 1024 times 1024 bytes, the unit of the script memory
+/// (`game-mechanics/MISC.md`, Script memory).
+pub const MIB: u64 = 1024 * 1024;
+
+/// The script memory a new player starts with, in MiB.
+pub const STARTING_SCRIPT_MEMORY: u32 = 256;
+
 /// The memory all scripts may use together (`game-mechanics/MISC.md`, Script memory): one total
 /// for the scripts of the base game and of every mod added up. A script that is loaded holds what
 /// it uses until it is dropped; a script that loads may use what the others do not hold. Clones
@@ -122,11 +130,7 @@ impl ScriptMemory {
     /// the starting value of the setting.
     pub fn game() -> &'static ScriptMemory {
         static GAME: OnceLock<ScriptMemory> = OnceLock::new();
-        GAME.get_or_init(|| {
-            ScriptMemory::new(bytes(
-                u64::from(crate::settings::STARTING_SCRIPT_MEMORY) * crate::settings::MIB,
-            ))
-        })
+        GAME.get_or_init(|| ScriptMemory::new(bytes(u64::from(STARTING_SCRIPT_MEMORY) * MIB)))
     }
 
     /// The total, in bytes.
@@ -160,6 +164,17 @@ impl ScriptMemory {
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |held| {
                 Some(held.saturating_sub(used))
             });
+    }
+}
+
+/// The script memory the game's scripts are held to: [`ScriptMemory::game`] unless a test puts
+/// in its own.
+#[derive(Resource, Debug, Clone)]
+pub struct ScriptMemoryInUse(pub ScriptMemory);
+
+impl Default for ScriptMemoryInUse {
+    fn default() -> Self {
+        Self(ScriptMemory::game().clone())
     }
 }
 

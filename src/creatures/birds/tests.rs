@@ -1,13 +1,13 @@
 use super::*;
 use crate::app_state::AppState;
 use crate::blocks::kinds::stone::STONE_ID;
+use crate::creatures::events::{CreatureDid, CreatureEvent};
 use crate::creatures::hunting::HurtByPlayer;
 use crate::creatures::kinds::{BLACKBIRD, BLUE_TIT, OWL, ROBIN, SPARROW};
 use crate::creatures::saved::CreaturesToSave;
+use crate::creatures::saved::{SavedCreature, SavedCreatures};
 use crate::creatures::tests::{Meadow, app_in_the_meadow};
 use crate::inventory::drops::ItemWorld;
-use crate::save::{SavedCreature, SavedCreatures};
-use crate::sound::creatures::{CreatureEvent, CreatureSound, CreatureSoundsPlugin};
 use crate::worldgen::WorldSeed;
 
 const NOON: u32 = 6_000;
@@ -402,7 +402,6 @@ fn day_birds_leave_one_by_one_at_dusk_and_are_gone_far_from_the_player() {
 fn a_bird_calls_now_and_then_as_it_sits_and_never_as_it_flies() {
     // game-mechanics/BIRDS.md, Calls: a chance of 1 in 8 in each second.
     let (mut app, _) = app_at(NOON, &[(0, 0), (13, 0), (0, 13)], FAR_OFF);
-    app.add_plugins(CreatureSoundsPlugin::<Meadow>::default());
     let flock: Vec<Entity> = (-1..=1)
         .flat_map(|x| (-1..=1).map(move |z| (x, z)))
         .map(|(x, z)| put_bird(&mut app, &ROBIN, on_the_tree(x, z)))
@@ -411,7 +410,7 @@ fn a_bird_calls_now_and_then_as_it_sits_and_never_as_it_flies() {
     // Not so long that a new group of animals comes.
     for _ in 0..4700 {
         app.world_mut()
-            .resource_mut::<Messages<CreatureSound>>()
+            .resource_mut::<Messages<CreatureDid>>()
             .clear();
         app.update();
         let sitting: Vec<Vec3> = flock
@@ -421,7 +420,7 @@ fn a_bird_calls_now_and_then_as_it_sits_and_never_as_it_flies() {
             .collect();
         sat += sitting.len();
         flew += flock.len() - sitting.len();
-        let mut sounds = app.world_mut().resource_mut::<Messages<CreatureSound>>();
+        let mut sounds = app.world_mut().resource_mut::<Messages<CreatureDid>>();
         for sound in sounds.drain() {
             assert_eq!((sound.kind, sound.event), (ROBIN.id, CreatureEvent::Call));
             let from = |at: &Vec3| sound.at.distance(*at) < 0.5;
@@ -438,7 +437,7 @@ fn a_bird_calls_now_and_then_as_it_sits_and_never_as_it_flies() {
 }
 
 #[test]
-fn a_bird_that_is_hurt_or_killed_is_heard() {
+fn a_bird_tells_that_it_is_hurt_or_killed() {
     // specification/BIRDS.md, What the player hears.
     let (mut app, _) = app_at(NOON, &[(0, 0)], FAR_OFF);
     let bird = put_bird(&mut app, &SPARROW, on_the_tree(0, 0));
@@ -447,14 +446,12 @@ fn a_bird_that_is_hurt_or_killed_is_heard() {
             health.points = left;
         }
         app.world_mut()
-            .resource_mut::<Messages<CreatureSound>>()
+            .resource_mut::<Messages<CreatureDid>>()
             .clear();
         app.update();
-        let mut sounds = app.world_mut().resource_mut::<Messages<CreatureSound>>();
+        let mut sounds = app.world_mut().resource_mut::<Messages<CreatureDid>>();
         let heard: Vec<_> = sounds.drain().map(|it| (it.kind, it.event)).collect();
         assert_eq!(heard, [(SPARROW.id, event)]);
-        let made = CreatureSound::all().any(|sound| sound == (SPARROW.id, event));
-        assert!(made, "there is a sound for it");
     }
 }
 
@@ -600,16 +597,15 @@ fn an_owl_is_about_all_night_hoots_as_it_sits_and_leaves_at_dawn() {
     // second.
     let player = Vec3::new(0.5, 65.0, 30.5);
     let (mut app, _) = app_at(18_000, &[(0, 0), (12, 0)], player);
-    app.add_plugins(CreatureSoundsPlugin::<Meadow>::default());
     let owl = put_bird(&mut app, &OWL, on_the_tree(0, 0));
     let (mut sat, mut hoots, mut flew) = (0, 0, 0);
     for _ in 0..4700 {
         app.world_mut()
-            .resource_mut::<Messages<CreatureSound>>()
+            .resource_mut::<Messages<CreatureDid>>()
             .clear();
         app.update();
         let sits = sits(&app, owl);
-        let mut sounds = app.world_mut().resource_mut::<Messages<CreatureSound>>();
+        let mut sounds = app.world_mut().resource_mut::<Messages<CreatureDid>>();
         let heard = sounds.drain().filter(|sound| sound.kind == OWL.id).count();
         assert!(sits || heard == 0, "it flies");
         sat += usize::from(sits);

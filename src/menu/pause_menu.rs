@@ -44,7 +44,7 @@ use crate::controls::bindings::{MENU, MESSAGES, SLOTS};
 use crate::controls::{Action, Controls};
 use crate::difficulty::Difficulty;
 use crate::save::open_world::UnsavedWorld;
-use crate::save::{OpenWorld, SaveWorldError, Saved, WorldSaver};
+use crate::save::{SaveWorldError, Saved, WorldSaver};
 use crate::storage::DataFolder;
 use crate::text::font::{interface_text, painted_text};
 use crate::theme::{Paint, TextStyle};
@@ -291,10 +291,10 @@ fn spawn_pause_menu(
     mut commands: Commands,
     mut selection: ResMut<PauseSelection>,
     data_folder: Option<Res<DataFolder>>,
-    world: Option<Res<OpenWorld>>,
+    world: Option<Res<Difficulty>>,
 ) {
     *selection = PauseSelection::default();
-    let difficulty = difficulty_label(current_level(world.as_deref()));
+    let difficulty = difficulty_label(current_level(world));
     commands
         .spawn((
             PauseMenu,
@@ -359,11 +359,11 @@ fn show_menu(wanted: Visibility) -> impl Fn(Query<&mut Visibility, With<PauseMen
 /// The Difficulty button names the level the world has now, which the
 /// difficulty screen may have changed.
 fn show_level(
-    world: Option<Res<OpenWorld>>,
+    world: Option<Res<Difficulty>>,
     buttons: Query<(&PauseAction, &Children)>,
     mut labels: Query<&mut Text, With<ButtonLabel>>,
 ) {
-    let wanted = difficulty_label(current_level(world.as_deref()));
+    let wanted = difficulty_label(current_level(world));
     for (_, children) in buttons
         .iter()
         .filter(|(action, _)| **action == PauseAction::Difficulty)
@@ -591,9 +591,9 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
 
+    use crate::controls::bindings::BACK_KEY;
     use crate::controls::simulated;
     use crate::menu::settings_page::{SettingsPage, SettingsPagePlugin};
-    use crate::menu::submenu::BACK_KEY;
     use crate::save::OpenWorld;
     use crate::save::SavePlugin;
     use crate::tick::TICK;
@@ -693,6 +693,56 @@ mod tests {
     }
 
     #[test]
+    fn a_right_click_on_a_workbench_with_escape_leaves_no_screen_open_after_resume() {
+        // specification/CONTROLS.md: Escape opens the in-game menu during
+        // play and closes whatever screen is open. Issue #583: a right click
+        // on a workbench in the same frame left its screen open behind the
+        // menu.
+        use crate::modes::GameMode;
+        use crate::player::tests::{AHEAD, WORKBENCH, app_in_the_yard_with, look_east, yard_with};
+        let mut app = app_in_the_yard_with(
+            GameMode::Survival,
+            yard_with(AHEAD, WORKBENCH),
+            PauseMenuPlugin,
+        );
+        look_east(&mut app);
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Right);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Escape);
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .release(MouseButton::Right);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::Escape);
+        app.update();
+        assert_eq!(
+            *app.world().resource::<State<PauseState>>().get(),
+            PauseState::Paused,
+            "Escape opened the menu"
+        );
+        assert_eq!(
+            *app.world().resource::<State<InGameOverlay>>().get(),
+            InGameOverlay::None,
+            "no screen open behind the menu"
+        );
+        app.world_mut()
+            .resource_mut::<NextState<PauseState>>()
+            .set(PauseState::Playing);
+        app.update();
+        app.update();
+        assert_eq!(
+            *app.world().resource::<State<InGameOverlay>>().get(),
+            InGameOverlay::None,
+            "no screen open after Resume"
+        );
+    }
+
+    #[test]
     fn the_menu_button_opens_the_in_game_menu_and_closes_it() {
         // specification/CONTROLS.md, Default layout; issue #272: it closes the
         // same way, and the cancel button closes it as Escape does.
@@ -745,14 +795,14 @@ mod tests {
             // The settings start on Input, whose first setting is a slider; the
             // difficulty screen on the world's level.
             let settings = *app.world().resource::<crate::settings::Settings>();
-            let level = app.world().resource::<OpenWorld>().difficulty;
+            let level = *app.world().resource::<Difficulty>();
             for button in [Pad::DPadDown, Pad::DPadRight, Pad::South] {
                 simulated::tap(&mut app, pad, button);
             }
             let changed = if wanted == PauseScreen::Settings {
                 *app.world().resource::<crate::settings::Settings>() != settings
             } else {
-                app.world().resource::<OpenWorld>().difficulty != level
+                *app.world().resource::<Difficulty>() != level
             };
             assert!(changed, "{wanted:?} is used, not only seen");
             simulated::tap(&mut app, pad, Pad::East);
@@ -1398,8 +1448,8 @@ mod tests {
     /// The world's difficulty.
     fn difficulty(app: &App) -> Option<crate::difficulty::Difficulty> {
         app.world()
-            .get_resource::<OpenWorld>()
-            .map(|open| open.difficulty)
+            .get_resource::<crate::difficulty::Difficulty>()
+            .copied()
     }
 
     /// The levels the difficulty screen shows, and the level of each dot that

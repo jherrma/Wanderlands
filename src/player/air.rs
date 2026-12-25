@@ -427,12 +427,7 @@ mod tests {
         // with the breathing one, and the health runs out.
         let mut app = app_under_water(EMPTY);
         app.add_systems(FixedUpdate, crate::player::hunger::heal.run_if(playing));
-        app.insert_resource(crate::save::open_world::OpenWorld {
-            id: None,
-            name: "test".into(),
-            difficulty: crate::difficulty::Difficulty::Peaceful,
-            time_of_day: 0,
-        });
+        app.insert_resource(crate::difficulty::Difficulty::Peaceful);
         run_ticks(&mut app, DROWNING_TICKS);
         assert_eq!(health_of(&mut app), 18.0);
         run_ticks(&mut app, 10 * DROWNING_TICKS);

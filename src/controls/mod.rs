@@ -22,7 +22,6 @@ use bevy::input::mouse::{AccumulatedMouseMotion, MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, InGameOverlay, PauseState, overlay_open, player_controls};
-use crate::storage::DataFolder;
 
 pub mod bindings;
 pub mod names;
@@ -128,17 +127,14 @@ const DIRECTIONS: [Action; 4] = [
 
 /// Reads from the controllers what a single look at them does not tell: the
 /// steps of a held direction, the device in use, the buttons held over from a
-/// screen and the steps of the mouse wheel. It also loads the bindings: added
-/// after the storage plugin, whose data folder they are in.
+/// screen and the steps of the mouse wheel. Every key and button starts at its
+/// default unless the settings plugin, added before this one, read the player's.
 pub struct ControllerPlugin;
 
 impl Plugin for ControllerPlugin {
     fn build(&self, app: &mut App) {
-        if !app.world().contains_resource::<Bindings>() {
-            let bindings = bindings::load_bindings(app.world().get_resource::<DataFolder>());
-            app.insert_resource(bindings);
-        }
-        app.init_resource::<Step>()
+        app.init_resource::<Bindings>()
+            .init_resource::<Step>()
             .init_resource::<InputInUse>()
             .init_resource::<HeldOver>()
             .init_resource::<WheelSteps>()

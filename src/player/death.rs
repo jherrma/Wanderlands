@@ -12,7 +12,6 @@ use crate::app_state::InGameOverlay;
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::falling::hurt::Buried;
-use crate::sound::blocks::Footing;
 
 use super::air::PlayerAir;
 use super::eyes::EyesUnder;
@@ -30,6 +29,10 @@ use super::view::PreviousFeet;
 /// or key sends it.
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReturnToWorld;
+
+/// This dead player is back at their spawn point. They did not walk there.
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Returned(pub Entity);
 
 /// The return to the world, so that chunk streaming can follow the player to
 /// the spawn point in the same frame.
@@ -58,6 +61,7 @@ pub(super) fn die(
 pub(super) fn return_to_world<G: Ground>(
     mut commands: Commands,
     mut asked: MessageReader<ReturnToWorld>,
+    mut returned: MessageWriter<Returned>,
     shown: Res<G>,
     mut players: Query<ReturningPlayer>,
     next: Option<ResMut<NextState<InGameOverlay>>>,
@@ -77,7 +81,6 @@ pub(super) fn return_to_world<G: Ground>(
         burning,
         mut previous,
         mut presses,
-        footing,
         eyes,
     ) in &mut players
     {
@@ -102,11 +105,8 @@ pub(super) fn return_to_world<G: Ground>(
             *burning = Burning::default();
         }
         previous.0 = body.feet;
+        returned.write(Returned(player));
         *presses = KeyPresses::default();
-        if let Some(mut footing) = footing {
-            // The walk from the death site is no walk: no steps for it.
-            *footing = Footing::default();
-        }
         if let Some(mut eyes) = eyes {
             // The eyes leave no water on the way from the death site.
             *eyes = EyesUnder::default();
@@ -131,7 +131,6 @@ type ReturningPlayer = (
     Option<&'static mut Burning>,
     &'static mut PreviousFeet,
     &'static mut KeyPresses,
-    Option<&'static mut Footing>,
     Option<&'static mut EyesUnder>,
 );
 
@@ -147,7 +146,7 @@ mod tests {
     use crate::app_state::{AppState, PauseState};
     use crate::player::{GroundPlugin, PlayerPlugin};
     use crate::world::simulation::{ChunkDistance, DistanceSettings};
-    use crate::world::streaming::{ChunkStreamingPlugin, MadeWorld, chunk_of_feet};
+    use crate::world::streaming::{ChunkStreamingPlugin, KeepsNothing, MadeWorld, chunk_of_feet};
     use crate::worldgen::WorldSeed;
 
     /// A test world: solid at level 64 and below, everywhere, and under deep
@@ -193,7 +192,7 @@ mod tests {
             .add_plugins((
                 PlayerPlugin,
                 GroundPlugin::<MadeWorld>::default(),
-                ChunkStreamingPlugin,
+                ChunkStreamingPlugin::<KeepsNothing>::default(),
             ));
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app.update();
@@ -422,30 +421,10 @@ mod tests {
     }
 
     #[test]
-    fn returning_from_far_away_makes_no_footsteps() {
-        // game-mechanics/SOUND.md, Reach and timing: a step sounds for the
-        // distance walked; returning to the spawn point is no walk.
-        let mut app = app_with_a_dead_player();
-        let mut footing = Footing::default();
-        footing.tick(DIED_AT, true, false);
-        let mut players = app.world_mut().query_filtered::<Entity, With<Body>>();
-        let found: Vec<Entity> = players.iter(app.world()).collect();
-        assert_eq!(found.len(), 1, "one player");
-        app.world_mut().entity_mut(found[0]).insert(footing);
-        return_to_the_world(&mut app);
-        let mut feet = app.world_mut().query::<&mut Footing>();
-        let mut steps = Vec::new();
-        for mut footing in feet.iter_mut(app.world_mut()) {
-            steps.extend((0..3).filter_map(|_| footing.tick(Floor.start_feet(), true, false)));
-        }
-        assert!(steps.is_empty(), "{steps:?}");
-    }
-
-    #[test]
     fn returning_from_under_water_is_not_heard_as_coming_out_of_it() {
         // Our reading of specification/SOUND.md, Water: the eyes come out of
         // the water through its surface, not on the way to the spawn point.
-        use crate::sound::play::PlayerSound;
+        use crate::player::events::PlayerEvent;
         let mut app = app_in_the_world();
         let mut heard = Vec::new();
         let mut run = |app: &mut App| {
@@ -453,7 +432,7 @@ mod tests {
                 app.update();
                 heard.extend(
                     app.world_mut()
-                        .resource_mut::<Messages<PlayerSound>>()
+                        .resource_mut::<Messages<PlayerEvent>>()
                         .drain(),
                 );
             }
@@ -471,7 +450,7 @@ mod tests {
         app.world_mut().write_message(ReturnToWorld);
         run(&mut app);
         assert_eq!(player(&mut app).0.feet, Floor.start_feet(), "returned");
-        assert_eq!(heard, [PlayerSound::EyesUnder]);
+        assert_eq!(heard, [PlayerEvent::EyesUnder]);
     }
 
     #[test]

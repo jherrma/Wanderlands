@@ -12,9 +12,8 @@
 //! whichever comes first.
 //!
 //! [`ChunkStore`] keeps what the made world does not hold: the chunks of the
-//! save not read yet, the changed chunks that were unloaded, and, for every
-//! chunk, the items lying in it, its furnaces and chests, its fluid levels and the
-//! fluids still spreading in it. So a save of a loaded world holds all of
+//! save not read yet, the changed chunks that were unloaded with all they
+//! held, and the fluids still spreading in every chunk. So a save of a loaded world holds all of
 //! the world, not only the chunks around the player.
 
 use std::collections::{HashMap, HashSet};
@@ -24,26 +23,25 @@ use std::io::{self, Cursor};
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
-use crate::blocks::kinds::chest::{CHEST_SLOTS, Chest, ChestPlaces};
-use crate::blocks::kinds::furnace::Furnace;
+use crate::blocks::contents::{BlockContents, ChunkContents};
+use crate::day_night::StartsAt;
 use crate::fluids::SpreadingFluids;
-use crate::items::stack::ItemStack;
 use crate::player::movement::Body;
 use crate::player::{EnterAt, EnterWith};
 use crate::storage::{DataFolder, WorldId};
 use crate::world::block_world::BlockWorld;
 #[cfg(test)]
 use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
-use crate::world::streaming::{MadeWorld, chunk_of_feet};
+use crate::world::streaming::{KeepsChunks, MadeWorld, chunk_of_feet};
 use crate::worldgen::WorldSeed;
 
 use super::chunk::{ChunkSave, LocalPlace, PlacedChest, PlacedFurnace, SpreadingFluid};
-use super::creatures::SavedCreatures;
 use super::file::{Damage, LoadedChunk, OpenError, OpenedWorld, open_world};
 use super::made_world::{capture_chunk, restore_chunk};
 use super::metadata::Metadata;
 use super::open_world::OpenWorld;
 use super::version::FormatNotice;
+use crate::creatures::saved::SavedCreatures;
 
 /// Every place of a chunk, as places inside it.
 #[cfg(test)]
@@ -54,13 +52,12 @@ fn places() -> impl Iterator<Item = LocalPlace> {
     })
 }
 
-/// What a chunk holds beside its blocks: its furnaces, its chests and its
-/// fluids still spreading. Its fluid levels and the items lying in it are kept by the
+/// What a chunk holds beside its blocks: what its furnaces and chests hold and
+/// its fluids still spreading. Its fluid levels and the items lying in it are kept by the
 /// made world with its blocks.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 struct ChunkExtras {
-    furnaces: Vec<PlacedFurnace>,
-    chests: Vec<PlacedChest>,
+    contents: ChunkContents,
     spreading: Vec<SpreadingFluid>,
 }
 
@@ -69,25 +66,48 @@ impl ChunkExtras {
     /// the save's items, furnaces, chests and spreading fluids were damaged: they
     /// are lost, and the chunk has none.
     fn of(saved: &ChunkSave, extras_whole: bool) -> Self {
-        if !extras_whole {
+        let corner = BlockWorld::chunk_corner(saved.chunk());
+        let Some(corner) = corner.filter(|_| extras_whole) else {
             return Self::default();
-        }
+        };
+        let furnaces = saved.furnaces.iter();
+        let chests = saved.chests.iter();
         Self {
-            furnaces: saved.furnaces.clone(),
-            chests: saved.chests.clone(),
+            contents: ChunkContents {
+                furnaces: furnaces
+                    .map(|placed| (placed.place.in_world(corner), placed.furnace.clone()))
+                    .collect(),
+                chests: chests
+                    .map(|placed| (placed.place.in_world(corner), placed.chest.clone()))
+                    .collect(),
+            },
             spreading: saved.spreading.clone(),
         }
     }
 
     fn is_empty(&self) -> bool {
-        *self == Self::default()
+        self.contents.is_empty() && self.spreading.is_empty()
     }
 
     /// Adds these extras to `save`, the blocks of the chunk as the made
     /// world holds them now.
     fn add_to(&self, save: &mut ChunkSave) {
-        save.furnaces = self.furnaces.clone();
-        save.chests = self.chests.clone();
+        let furnaces = self.contents.furnaces.iter();
+        save.furnaces = furnaces
+            .filter_map(|(place, furnace)| {
+                let (_, place) = local_place(*place)?;
+                let furnace = furnace.clone();
+                Some(PlacedFurnace { place, furnace })
+            })
+            .collect();
+        let chests = self.contents.chests.iter();
+        save.chests = chests
+            .filter_map(|(place, chest)| {
+                let (_, place) = local_place(*place)?;
+                let chest = chest.clone();
+                Some(PlacedChest { place, chest })
+            })
+            .collect();
         save.spreading = self.spreading.clone();
     }
 }
@@ -106,7 +126,7 @@ fn local_place(place: IVec3) -> Option<(IVec2, LocalPlace)> {
 }
 
 /// The chunks of the world the player is in that the made world does not
-/// hold, and what every chunk holds beside its blocks.
+/// hold, and the fluids still spreading in every chunk.
 #[derive(Resource, Debug, Default)]
 pub struct ChunkStore {
     /// The world's seed, for chunks that are put together for a save
@@ -118,8 +138,8 @@ pub struct ChunkStore {
     pending: HashSet<IVec2>,
     /// Chunks that are not made now and differ from what the seed makes.
     kept: HashMap<IVec2, ChunkSave>,
-    /// What each chunk made now holds beside its blocks.
-    extras: HashMap<IVec2, ChunkExtras>,
+    /// The fluids still spreading in each chunk made now, until they go on.
+    spreading: HashMap<IVec2, Vec<SpreadingFluid>>,
     /// Every part of the save found damaged so far, when the world opened
     /// and as its chunks were read.
     damage: Vec<Damage>,
@@ -132,136 +152,140 @@ impl ChunkStore {
         &self.damage
     }
 
-    /// The furnace at `place` in a made chunk, if the store holds one.
-    pub fn furnace(&self, place: IVec3) -> Option<&Furnace> {
-        let (chunk, local) = local_place(place)?;
-        self.extras
-            .get(&chunk)?
-            .furnaces
-            .iter()
-            .find(|placed| placed.place == local)
-            .map(|placed| &placed.furnace)
+    /// Whether the store keeps fluids still spreading in a made chunk.
+    fn holds_spreading(&self) -> bool {
+        self.spreading.values().any(|fluids| !fluids.is_empty())
     }
 
-    /// The furnace at `place` in a made chunk, to change; an empty, cold
-    /// one when the store holds none there yet. `None` for a place outside
-    /// the world's height.
-    pub fn furnace_mut(&mut self, place: IVec3) -> Option<&mut Furnace> {
-        let (chunk, local) = local_place(place)?;
-        let furnaces = &mut self.extras.entry(chunk).or_default().furnaces;
-        let index = match furnaces.iter().position(|placed| placed.place == local) {
-            Some(index) => index,
-            None => {
-                furnaces.push(PlacedFurnace {
-                    place: local,
-                    furnace: Furnace::default(),
-                });
-                furnaces.len() - 1
+    /// Takes the fluids still spreading in the made chunks out of the store,
+    /// each place with the ticks left until its fluid spreads.
+    fn take_spreading(&mut self) -> Vec<(IVec3, u32)> {
+        let mut taken = Vec::new();
+        for (chunk, spreading) in self.spreading.drain() {
+            if let Some(corner) = BlockWorld::chunk_corner(chunk) {
+                taken.extend(
+                    (spreading.into_iter())
+                        .map(|fluid| (fluid.place.in_world(corner), fluid.ticks_left)),
+                );
             }
+        }
+        taken
+    }
+
+    /// Puts a chunk the store holds back into the made world: a kept chunk,
+    /// or the chunk as the save holds it, read and checked now. A chunk the
+    /// store does not hold, or one that cannot be put back, is left to be
+    /// made from the seed.
+    fn restore(&mut self, world: &mut MadeWorld, contents: &mut BlockContents, chunk: IVec2) {
+        let (saved, extras_whole) = if let Some(kept) = self.kept.remove(&chunk) {
+            (kept, true)
+        } else if let Some(loaded) = self.read_from_save(chunk) {
+            let extras_whole = !loaded.damage.contains(&Damage::ChunkExtras(chunk));
+            (loaded.chunk, extras_whole)
+        } else {
+            return;
         };
-        furnaces.get_mut(index).map(|placed| &mut placed.furnace)
+        if let Err(error) = restore_chunk(world, &saved) {
+            warn!("chunk {chunk} of the save is not put back: {error}");
+            return;
+        }
+        let extras = ChunkExtras::of(&saved, extras_whole);
+        if !extras.contents.is_empty() {
+            contents.put_chunk(chunk, extras.contents);
+        }
+        if !extras.spreading.is_empty() {
+            self.spreading.insert(chunk, extras.spreading);
+        }
     }
 
-    /// Takes the furnace at `place` out of the store: the furnace block
-    /// there is gone.
-    pub fn take_furnace(&mut self, place: IVec3) -> Option<Furnace> {
-        let (chunk, local) = local_place(place)?;
-        let furnaces = &mut self.extras.get_mut(&chunk)?.furnaces;
-        let index = furnaces.iter().position(|placed| placed.place == local)?;
-        Some(furnaces.remove(index).furnace)
+    /// Takes what a made chunk holds beside its blocks, as it is unloaded.
+    fn take_extras(&mut self, contents: &mut BlockContents, chunk: IVec2) -> ChunkExtras {
+        ChunkExtras {
+            contents: contents.take_chunk(chunk),
+            spreading: self.spreading.remove(&chunk).unwrap_or_default(),
+        }
     }
 
-    /// The chest at `place` in a made chunk, if the store holds one. A chest
-    /// that was never clicked in has none; one without an entry is empty.
-    pub fn chest(&self, place: IVec3) -> Option<&Chest> {
-        let (chunk, local) = local_place(place)?;
-        self.extras
-            .get(&chunk)?
-            .chests
-            .iter()
-            .find(|placed| placed.place == local)
-            .map(|placed| &placed.chest)
-    }
-
-    /// The chest at `place` in a made chunk, to change; an empty one when the
-    /// store holds none there yet. `None` for a place outside the world's
-    /// height.
-    pub fn chest_mut(&mut self, place: IVec3) -> Option<&mut Chest> {
-        let (chunk, local) = local_place(place)?;
-        let chests = &mut self.extras.entry(chunk).or_default().chests;
-        let index = match chests.iter().position(|placed| placed.place == local) {
-            Some(index) => index,
-            None => {
-                chests.push(PlacedChest {
-                    place: local,
-                    chest: Chest::default(),
-                });
-                chests.len() - 1
+    /// Reads and checks a chunk of the save that was not read yet; the
+    /// damage found is added to the store's list.
+    fn read_from_save(&mut self, chunk: IVec2) -> Option<LoadedChunk> {
+        if !self.pending.remove(&chunk) {
+            return None;
+        }
+        let loaded = self.save.as_mut()?.load_chunk(chunk)?;
+        for damage in &loaded.damage {
+            if !self.damage.contains(damage) {
+                self.damage.push(damage.clone());
             }
-        };
-        chests.get_mut(index).map(|placed| &mut placed.chest)
+        }
+        Some(loaded)
     }
 
-    /// What the slot `slot` of the chest at `places` holds, counted over both
-    /// halves of a large one, the upper rows first.
-    pub fn chest_slot(&self, places: ChestPlaces, slot: usize) -> Option<&ItemStack> {
-        let place = places.iter().nth(slot / CHEST_SLOTS)?;
-        self.chest(place)?.slots.get(slot % CHEST_SLOTS)?.as_ref()
-    }
-
-    /// Changes the slots of the chest at `places` with `change`, which gets
-    /// those of both halves of a large one, the upper rows first. Does nothing
-    /// for a place outside the world's height.
-    pub fn change_chest(
+    /// Every chunk of the world for a save: the made chunks as they are now,
+    /// the kept chunks, and the chunks of the save that were not read yet.
+    /// A chunk of the save that was damaged is saved as it is put into the
+    /// world: its damaged bands as placeholder blocks.
+    pub fn chunks_for_save(
         &mut self,
-        places: ChestPlaces,
-        change: impl FnOnce(&mut [Option<ItemStack>]),
-    ) {
-        let mut slots = Vec::with_capacity(places.slots());
-        for place in places.iter() {
-            // The halves of a large chest are at one height, so either both
-            // have slots or neither has.
-            let Some(chest) = self.chest_mut(place) else {
-                return;
+        world: &MadeWorld,
+        contents: &BlockContents,
+    ) -> Vec<ChunkSave> {
+        let mut pending: Vec<IVec2> = self.pending.iter().copied().collect();
+        pending.sort_by_key(|chunk| (chunk.y, chunk.x));
+        for chunk in pending {
+            let Some(loaded) = self.read_from_save(chunk) else {
+                continue;
             };
-            slots.extend(std::mem::take(&mut chest.slots));
-        }
-        change(&mut slots);
-        let mut slots = slots.into_iter();
-        for place in places.iter() {
-            if let Some(chest) = self.chest_mut(place) {
-                for (slot, stack) in chest.slots.iter_mut().zip(slots.by_ref()) {
-                    *slot = stack;
-                }
+            let settled = if loaded.damage.is_empty() {
+                Some(loaded.chunk)
+            } else {
+                self.settle(&loaded)
+            };
+            if let Some(settled) = settled {
+                self.kept.insert(chunk, settled);
             }
         }
-    }
-
-    /// Takes the chest at `place` out of the store: the chest block there is
-    /// gone.
-    pub fn take_chest(&mut self, place: IVec3) -> Option<Chest> {
-        let (chunk, local) = local_place(place)?;
-        let chests = &mut self.extras.get_mut(&chunk)?.chests;
-        let index = chests.iter().position(|placed| placed.place == local)?;
-        Some(chests.remove(index).chest)
-    }
-
-    /// Every furnace in the made chunks, with its place in the world.
-    pub fn furnaces_mut(&mut self) -> impl Iterator<Item = (IVec3, &mut Furnace)> {
-        self.extras.iter_mut().flat_map(|(&chunk, extras)| {
-            let corner = BlockWorld::chunk_corner(chunk);
-            extras.furnaces.iter_mut().filter_map(move |placed| {
-                Some((placed.place.in_world(corner?), &mut placed.furnace))
+        let mut chunks: Vec<ChunkSave> = world
+            .made_chunks()
+            .filter_map(|chunk| {
+                let mut save = capture_chunk(world, chunk)?;
+                let extras = ChunkExtras {
+                    contents: contents.chunk(chunk).cloned().unwrap_or_default(),
+                    spreading: self.spreading.get(&chunk).cloned().unwrap_or_default(),
+                };
+                extras.add_to(&mut save);
+                Some(save)
             })
-        })
+            .collect();
+        chunks.extend(
+            self.kept
+                .iter()
+                .filter(|(chunk, _)| !world.is_made(**chunk))
+                .map(|(_, save)| save.clone()),
+        );
+        chunks
     }
 
+    /// A damaged chunk of the save as it would be put into the world: its
+    /// damaged bands filled with placeholder blocks.
+    fn settle(&self, loaded: &LoadedChunk) -> Option<ChunkSave> {
+        let chunk = loaded.chunk.chunk();
+        let mut scratch = MadeWorld::new(self.seed?);
+        restore_chunk(&mut scratch, &loaded.chunk).ok()?;
+        let mut save = capture_chunk(&scratch, chunk)?;
+        let extras_whole = !loaded.damage.contains(&Damage::ChunkExtras(chunk));
+        ChunkExtras::of(&loaded.chunk, extras_whole).add_to(&mut save);
+        Some(save)
+    }
+}
+
+impl KeepsChunks for ChunkStore {
     /// Takes the fluids still spreading in the made chunks `wanted` accepts
     /// out of `fluids` and keeps them with their chunks, for a save or
     /// because the chunk is about to be unloaded. In a chunk that stays, they
     /// go on at the next tick as if nothing had happened
     /// ([`ChunkStore::take_spreading`]).
-    pub fn hold_spreading(
+    fn hold_spreading(
         &mut self,
         world: &MadeWorld,
         fluids: &mut SpreadingFluids,
@@ -273,47 +297,29 @@ impl ChunkStore {
         });
         for (pos, ticks_left) in taken {
             if let Some((chunk, place)) = local_place(pos) {
-                let extras = self.extras.entry(chunk).or_default();
-                extras.spreading.push(SpreadingFluid { place, ticks_left });
+                let spreading = self.spreading.entry(chunk).or_default();
+                spreading.push(SpreadingFluid { place, ticks_left });
             }
         }
-    }
-
-    /// Whether the store keeps fluids still spreading in a made chunk.
-    fn holds_spreading(&self) -> bool {
-        self.extras
-            .values()
-            .any(|extras| !extras.spreading.is_empty())
-    }
-
-    /// Takes the fluids still spreading in the made chunks out of the store,
-    /// each place with the ticks left until its fluid spreads.
-    fn take_spreading(&mut self) -> Vec<(IVec3, u32)> {
-        let mut taken = Vec::new();
-        for (&chunk, extras) in &mut self.extras {
-            if let Some(corner) = BlockWorld::chunk_corner(chunk) {
-                let spreading = extras.spreading.drain(..);
-                taken.extend(
-                    spreading.map(|fluid| (fluid.place.in_world(corner), fluid.ticks_left)),
-                );
-            }
-        }
-        self.extras.retain(|_, extras| !extras.is_empty());
-        taken
     }
 
     /// Makes every chunk of `wanted` that is not made yet and unloads every
     /// made chunk that is not in `wanted`, as [`MadeWorld::follow`] does. A
     /// changed chunk is kept when it is unloaded, and a chunk the store
     /// holds is put back as it was when it is made again.
-    pub fn follow(&mut self, world: &mut MadeWorld, wanted: &HashSet<IVec2>) {
+    fn follow(
+        &mut self,
+        world: &mut MadeWorld,
+        contents: &mut BlockContents,
+        wanted: &HashSet<IVec2>,
+    ) {
         let mut gone: Vec<IVec2> = world
             .made_chunks()
             .filter(|chunk| !wanted.contains(chunk))
             .collect();
         gone.sort_by_key(|chunk| (chunk.y, chunk.x));
         for chunk in gone {
-            let extras = self.extras.remove(&chunk).unwrap_or_default();
+            let extras = self.take_extras(contents, chunk);
             let has_items = world.items_in(chunk).next().is_some();
             if (world.is_changed(chunk) || has_items || !extras.is_empty())
                 && let Some(mut save) = capture_chunk(world, chunk)
@@ -337,98 +343,9 @@ impl ChunkStore {
             .collect();
         world.follow(&staying);
         for chunk in new {
-            self.restore(world, chunk);
+            self.restore(world, contents, chunk);
         }
         world.follow(wanted);
-    }
-
-    /// Puts a chunk the store holds back into the made world: a kept chunk,
-    /// or the chunk as the save holds it, read and checked now. A chunk the
-    /// store does not hold, or one that cannot be put back, is left to be
-    /// made from the seed.
-    fn restore(&mut self, world: &mut MadeWorld, chunk: IVec2) {
-        let (saved, extras_whole) = if let Some(kept) = self.kept.remove(&chunk) {
-            (kept, true)
-        } else if let Some(loaded) = self.read_from_save(chunk) {
-            let extras_whole = !loaded.damage.contains(&Damage::ChunkExtras(chunk));
-            (loaded.chunk, extras_whole)
-        } else {
-            return;
-        };
-        if let Err(error) = restore_chunk(world, &saved) {
-            warn!("chunk {chunk} of the save is not put back: {error}");
-            return;
-        }
-        let extras = ChunkExtras::of(&saved, extras_whole);
-        if !extras.is_empty() {
-            self.extras.insert(chunk, extras);
-        }
-    }
-
-    /// Reads and checks a chunk of the save that was not read yet; the
-    /// damage found is added to the store's list.
-    fn read_from_save(&mut self, chunk: IVec2) -> Option<LoadedChunk> {
-        if !self.pending.remove(&chunk) {
-            return None;
-        }
-        let loaded = self.save.as_mut()?.load_chunk(chunk)?;
-        for damage in &loaded.damage {
-            if !self.damage.contains(damage) {
-                self.damage.push(damage.clone());
-            }
-        }
-        Some(loaded)
-    }
-
-    /// Every chunk of the world for a save: the made chunks as they are now,
-    /// the kept chunks, and the chunks of the save that were not read yet.
-    /// A chunk of the save that was damaged is saved as it is put into the
-    /// world: its damaged bands as placeholder blocks.
-    pub fn chunks_for_save(&mut self, world: &MadeWorld) -> Vec<ChunkSave> {
-        let mut pending: Vec<IVec2> = self.pending.iter().copied().collect();
-        pending.sort_by_key(|chunk| (chunk.y, chunk.x));
-        for chunk in pending {
-            let Some(loaded) = self.read_from_save(chunk) else {
-                continue;
-            };
-            let settled = if loaded.damage.is_empty() {
-                Some(loaded.chunk)
-            } else {
-                self.settle(&loaded)
-            };
-            if let Some(settled) = settled {
-                self.kept.insert(chunk, settled);
-            }
-        }
-        let mut chunks: Vec<ChunkSave> = world
-            .made_chunks()
-            .filter_map(|chunk| {
-                let mut save = capture_chunk(world, chunk)?;
-                if let Some(extras) = self.extras.get(&chunk) {
-                    extras.add_to(&mut save);
-                }
-                Some(save)
-            })
-            .collect();
-        chunks.extend(
-            self.kept
-                .iter()
-                .filter(|(chunk, _)| !world.is_made(**chunk))
-                .map(|(_, save)| save.clone()),
-        );
-        chunks
-    }
-
-    /// A damaged chunk of the save as it would be put into the world: its
-    /// damaged bands filled with placeholder blocks.
-    fn settle(&self, loaded: &LoadedChunk) -> Option<ChunkSave> {
-        let chunk = loaded.chunk.chunk();
-        let mut scratch = MadeWorld::new(self.seed?);
-        restore_chunk(&mut scratch, &loaded.chunk).ok()?;
-        let mut save = capture_chunk(&scratch, chunk)?;
-        let extras_whole = !loaded.damage.contains(&Damage::ChunkExtras(chunk));
-        ChunkExtras::of(&loaded.chunk, extras_whole).add_to(&mut save);
-        Some(save)
     }
 }
 
@@ -479,6 +396,7 @@ pub struct OpeningWorld {
     open: OpenWorld,
     world: MadeWorld,
     store: ChunkStore,
+    contents: BlockContents,
     creatures: SavedCreatures,
 }
 
@@ -495,8 +413,6 @@ impl OpeningWorld {
         let open = OpenWorld {
             id: Some(id),
             name: settings.name.clone(),
-            difficulty: settings.difficulty,
-            time_of_day: settings.time_of_day,
         };
         let creatures = opened.creatures().clone();
         let store = ChunkStore {
@@ -511,6 +427,7 @@ impl OpeningWorld {
             open,
             world: MadeWorld::new(settings.seed),
             store,
+            contents: BlockContents::default(),
             creatures,
             metadata,
         })
@@ -550,7 +467,8 @@ impl OpeningWorld {
             .map_or_else(|| self.world.start_feet(), |place| place.feet);
         for chunk in [settings.player_chunk, chunk_of_feet(feet)] {
             self.world.make_chunk(chunk);
-            self.store.restore(&mut self.world, chunk);
+            self.store
+                .restore(&mut self.world, &mut self.contents, chunk);
         }
         if let Some(place) = settings.player {
             world.insert_resource(EnterAt(Body {
@@ -570,9 +488,12 @@ impl OpeningWorld {
         // one.
         world.insert_resource(settings.inventory.clone().unwrap_or_default());
         world.insert_resource(self.open);
+        world.insert_resource(settings.difficulty);
+        world.insert_resource(StartsAt(settings.time_of_day));
         world.insert_resource(self.metadata.settings.game_mode);
         world.insert_resource(self.world);
         world.insert_resource(self.store);
+        world.insert_resource(self.contents);
         world.insert_resource(self.creatures);
         if let Some(mut next) = world.get_resource_mut::<NextState<AppState>>() {
             next.set(AppState::InGame);
@@ -597,12 +518,15 @@ mod tests {
     use bevy::state::app::StatesPlugin;
 
     use super::*;
+    use crate::blocks::kinds::chest::ChestPlaces;
     use crate::combat::burning::Burning;
     use crate::combat::damage::Health;
     use crate::creatures::saved::CreaturesToSave;
+    use crate::day_night::PlayTime;
     use crate::difficulty::Difficulty;
     use crate::falling::FallingPlugin;
     use crate::falling::hurt::Buried;
+    use crate::items::stack::ItemStack;
     use crate::modes::GameMode;
     use crate::player::hunger::PlayerHunger;
     use crate::player::movement::Body;
@@ -666,7 +590,7 @@ mod tests {
                 view: ChunkDistance::of_chunks(9),
             })
             .init_resource::<GameMode>()
-            .add_plugins((ChunkStreamingPlugin, SavePlugin));
+            .add_plugins((ChunkStreamingPlugin::<ChunkStore>::default(), SavePlugin));
         app.update();
         app
     }
@@ -764,9 +688,12 @@ mod tests {
         {
             let mut open = app.world_mut().resource_mut::<OpenWorld>();
             open.name = "Riverside".to_owned();
-            open.difficulty = Difficulty::Hard;
-            open.time_of_day = 13_000;
         }
+        app.insert_resource(Difficulty::Hard)
+            .insert_resource(PlayTime {
+                start: 13_000,
+                ticks: 0,
+            });
         app.insert_resource(GameMode::Creative);
         let pos = IVec3::new(3, 140, 4);
         set_block(&mut app, pos, FURNACE);
@@ -794,6 +721,14 @@ mod tests {
             Some(&expected_open)
         );
         assert_eq!(world_id(&app), id, "the same world, under its id");
+        assert_eq!(
+            app.world().get_resource::<Difficulty>(),
+            Some(&Difficulty::Hard)
+        );
+        assert_eq!(
+            app.world().get_resource::<StartsAt>(),
+            Some(&StartsAt(13_000))
+        );
         assert_eq!(
             app.world().get_resource::<GameMode>(),
             Some(&GameMode::Creative)
@@ -1029,8 +964,9 @@ mod tests {
 
         let (mut world, chunks) = changed_world();
         let mut store = ChunkStore::default();
+        let mut contents = BlockContents::default();
         let here: HashSet<IVec2> = chunks.iter().copied().collect();
-        store.follow(&mut world, &here);
+        store.follow(&mut world, &mut contents, &here);
         let snapshot = |world: &MadeWorld| -> Vec<_> {
             chunks
                 .iter()
@@ -1056,13 +992,13 @@ mod tests {
         let _ = world.take_fluid_touched();
 
         let away: HashSet<IVec2> = chunks.iter().map(|&c| c + IVec2::new(40, 40)).collect();
-        store.follow(&mut world, &away);
+        store.follow(&mut world, &mut contents, &away);
         assert!(
             chunks.iter().all(|&c| !world.is_made(c)),
             "the chunks are unloaded"
         );
         let made_before = world.made_from_seed();
-        store.follow(&mut world, &here);
+        store.follow(&mut world, &mut contents, &here);
         assert_eq!(
             world.made_from_seed() - made_before,
             unchanged,
@@ -1079,8 +1015,8 @@ mod tests {
         );
 
         // And once more, so a chunk put back is kept again when it leaves.
-        store.follow(&mut world, &away);
-        store.follow(&mut world, &here);
+        store.follow(&mut world, &mut contents, &away);
+        store.follow(&mut world, &mut contents, &here);
         assert!(snapshot(&world) == before, "kept and put back twice");
     }
 
@@ -1211,7 +1147,7 @@ mod tests {
         let stacks = [(3, 5), (30, 9)]
             .map(|(slot, count)| (slot, ItemStack::new("wanderlands:item:coal", count)));
         app.world_mut()
-            .resource_mut::<ChunkStore>()
+            .resource_mut::<BlockContents>()
             .change_chest(places, |slots| {
                 for (slot, stack) in stacks.clone() {
                     slots[slot] = Some(stack);
@@ -1225,9 +1161,9 @@ mod tests {
         for place in [left, right] {
             assert_eq!(ChestPlaces::at(world, place), places, "{place}");
         }
-        let store = app.world().resource::<ChunkStore>();
+        let contents = app.world().resource::<BlockContents>();
         let held: Vec<_> = (0..places.slots())
-            .filter_map(|slot| Some((slot, store.chest_slot(places, slot)?.clone())))
+            .filter_map(|slot| Some((slot, contents.chest_slot(places, slot)?.clone())))
             .collect();
         assert_eq!(held, stacks);
     }
@@ -1691,7 +1627,7 @@ mod tests {
             .add_plugins((
                 crate::player::PlayerPlugin,
                 crate::player::GroundPlugin::<G>::default(),
-                ChunkStreamingPlugin,
+                ChunkStreamingPlugin::<ChunkStore>::default(),
                 SavePlugin,
             ));
         app.world_mut().spawn((Window::default(), PrimaryWindow));

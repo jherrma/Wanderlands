@@ -11,10 +11,12 @@ pub mod creatures;
 pub mod crossed_faces;
 pub mod dropped;
 pub mod falling;
+mod field_of_view;
 pub mod flat_world;
 pub mod graphics;
 mod held_light;
 mod loose_light;
+mod made_world;
 mod merge;
 pub mod resolution;
 pub mod shading;
@@ -36,7 +38,7 @@ use crate::app_state::{AppState, playing};
 /// moon, which follow the time of day, and the
 /// look of creatures, of arrows and of falling blocks, and applies the graphics
 /// settings to every 3D camera, in the menus too. The blocks need the world they
-/// are drawn from, so the world area adds them
+/// are drawn from, so the start adds them
 /// (`flat_world::FlatWorldPlugin`).
 pub struct RenderPlugin;
 
@@ -45,6 +47,7 @@ impl Plugin for RenderPlugin {
         app.init_resource::<flat_world::BlockLooks>()
             .add_plugins(block_light::BlockLightPlugin)
             .add_plugins(clouds::CloudLookPlugin)
+            .add_plugins(field_of_view::FieldOfViewPlugin)
             .add_plugins(MaterialPlugin::<flat_world::OutOfDepthMaterial>::default())
             .add_plugins((
                 sky_bodies::SkyBodiesPlugin,

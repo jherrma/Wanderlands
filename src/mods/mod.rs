@@ -1,6 +1,6 @@
 //! Loading mods at run time (issue 777, a spike): every `.lua` file in the `mods` folder of the
 //! data folder is a definition script that adds items, blocks and crafting recipes to the base
-//! game (`super::content`). Nothing of a mod is compiled into the game.
+//! game (`crate::scripting::content`). Nothing of a mod is compiled into the game.
 //!
 //! For now this is the one place scripts load from besides the tests; loading them from packs is
 //! deferred (`TOOLS.md`, Scripting). A mod that fails is reported with its file's name and left out; the
@@ -18,14 +18,12 @@ use std::path::Path;
 use bevy::log::{error, info};
 use bevy::prelude::*;
 
-use super::content::{self, Content, ScriptSource};
-use super::{ScriptError, ScriptMemory, Stop, bytes};
 use crate::messages::MessageLog;
+use crate::scripting::content::{self, Content, ScriptSource};
+use crate::scripting::stopped::{MODS_FOLDER, stopped_message};
+use crate::scripting::{ScriptError, ScriptMemory, ScriptMemoryInUse, bytes};
 use crate::settings::Settings;
 use crate::storage::DataFolder;
-
-/// The folder of mods, inside the data folder.
-pub const MODS_FOLDER: &str = "mods";
 
 /// The most mod files that load; the rest are reported and left out.
 pub const MAX_MOD_FILES: usize = 100;
@@ -82,57 +80,6 @@ pub fn load_mods_within(memory: &ScriptMemory, folder: &Path) -> (Content, Vec<S
     (content, errors)
 }
 
-/// Who a script of the name `script` belongs to, as the player reads it: a mod, named by its
-/// file, or the base game.
-fn owner(script: &str) -> String {
-    match script
-        .strip_prefix(MODS_FOLDER)
-        .and_then(|rest| rest.strip_prefix('/'))
-    {
-        Some(file) => format!("The mod \"{}\"", file.strip_suffix(".lua").unwrap_or(file)),
-        None if script == MODS_FOLDER => "The mods folder".to_owned(),
-        None => "The base game".to_owned(),
-    }
-}
-
-/// The longest part of an error's own text that a message shows, in characters.
-const MOST_DETAIL: usize = 120;
-
-/// The message the player reads about the script error `error`: whose script it was, what
-/// happened to it, and that the rest of the game keeps running.
-pub fn stopped_message(error: &ScriptError) -> String {
-    let who = owner(&error.script);
-    let what = match error.stop {
-        Stop::OutOfMemory => "a script was stopped because the scripts ran out of script memory. \
-             The script memory setting (Settings, Mods) can raise the limit."
-            .to_owned(),
-        Stop::OutOfTime => "a script was stopped because it ran too long.".to_owned(),
-        Stop::Error => {
-            let detail: String = error
-                .message
-                .lines()
-                .next()
-                .unwrap_or_default()
-                .chars()
-                .take(MOST_DETAIL)
-                .collect();
-            format!("a script was stopped by an error and left out ({detail}).")
-        }
-    };
-    format!("{who}: {what} The rest of the game keeps running.")
-}
-
-/// The script memory the game's scripts are held to: [`ScriptMemory::game`] unless a test puts
-/// in its own.
-#[derive(Resource, Debug, Clone)]
-pub struct ScriptMemoryInUse(pub ScriptMemory);
-
-impl Default for ScriptMemoryInUse {
-    fn default() -> Self {
-        Self(ScriptMemory::game().clone())
-    }
-}
-
 /// Holds the scripts to the script memory the settings ask for.
 fn apply_script_memory(settings: Res<Settings>, memory: Res<ScriptMemoryInUse>) {
     if settings.is_changed() {
@@ -143,9 +90,9 @@ fn apply_script_memory(settings: Res<Settings>, memory: Res<ScriptMemoryInUse>) 
 /// Loads the mods when the game starts and makes the result the content the game runs with. The
 /// scripts are held to the script memory of the settings, which the settings plugin, added
 /// before this one, reads; a change to the setting applies at once.
-pub struct ScriptingPlugin;
+pub struct ModsPlugin;
 
-impl Plugin for ScriptingPlugin {
+impl Plugin for ModsPlugin {
     fn build(&self, app: &mut App) {
         let memory = app
             .world_mut()
@@ -199,6 +146,7 @@ mod tests {
 
     use super::*;
     use crate::crafting::recipes::{Grid, Item, craft_in};
+    use crate::scripting::Stop;
 
     /// A new, empty folder of its own for one test.
     fn folder(test: &str) -> PathBuf {
@@ -367,7 +315,7 @@ mod tests {
                 folder: None,
                 reason: "test".into(),
             })
-            .add_plugins(ScriptingPlugin);
+            .add_plugins(ModsPlugin);
         app.update();
         let load = || Script::load_within(&memory, "forty", &keeping(40), |_| Ok(())).err();
         assert_eq!(

@@ -24,7 +24,6 @@ use crate::items::stack::ItemStack;
 use crate::light::world::LitWorld;
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::pointing::Sight;
-use crate::render::flat_world::DrawnWorld;
 
 use super::block_kinds::collision_of;
 use super::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
@@ -394,21 +393,5 @@ impl LitWorld for ShownWorld {
     fn see_through(&self, pos: IVec3) -> bool {
         self.is_water(pos)
             || ShownWorld::block_id(self, pos).is_some_and(|id| Plant::from_id(id).is_some())
-    }
-}
-
-/// The shown square is what is drawn.
-impl DrawnWorld for ShownWorld {
-    fn width(&self) -> i32 {
-        self.width
-    }
-
-    /// A chunk is drawn again after a change that touched it.
-    fn chunk_stamp(&self, chunk: IVec2) -> u64 {
-        self.stamps.get(&chunk).copied().unwrap_or(0)
-    }
-
-    fn same_kind(&self, a: IVec3, b: IVec3) -> bool {
-        self.kind_at(a) == self.kind_at(b)
     }
 }

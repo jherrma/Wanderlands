@@ -113,7 +113,6 @@ mod tests {
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
     use crate::player::movement::Body;
-    use crate::save::OpenWorld;
 
     const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
     /// Enough health to be hit many times.
@@ -123,7 +122,7 @@ mod tests {
     /// -Z, a tamed wolf 3 blocks behind it and a player 12 blocks behind it.
     fn app_with(kind: &CreatureKind) -> (App, Entity, Entity, Entity) {
         let mut app = app_in_the_meadow();
-        app.world_mut().resource_mut::<OpenWorld>().difficulty = Difficulty::Medium;
+        app.insert_resource(Difficulty::Medium);
         let player = (Body::at(START + Vec3::Z * 12.0, 0.0), Health::of(MUCH));
         let player = app.world_mut().spawn(player).id();
         let creature = put_strong(&mut app, kind, Vec3::ZERO);
@@ -248,7 +247,7 @@ mod tests {
         ] {
             for mode in [GameMode::Survival, GameMode::Creative] {
                 let (mut app, archer, wolf, player) = app_with(&ARCHER);
-                app.world_mut().resource_mut::<OpenWorld>().difficulty = difficulty;
+                app.insert_resource(difficulty);
                 app.insert_resource(mode);
                 set_wolves_on(&mut app, archer);
                 let mut hits = Vec::new();

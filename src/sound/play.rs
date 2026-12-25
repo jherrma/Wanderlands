@@ -10,9 +10,11 @@ use bevy::audio::{
 };
 use bevy::prelude::*;
 
-use super::creatures::{CreatureEvent, CreatureSound};
-use super::material::Material;
+use super::creatures::creature_sounds;
 use crate::assets::lookup::AssetLookup;
+use crate::blocks::material::Material;
+use crate::creatures::events::{CreatureDid, CreatureEvent};
+use crate::player::events::PlayerEvent;
 use crate::player::movement::Body;
 use crate::settings::{MAX_VOLUME, Settings};
 use crate::worldgen::seed::SplitMix64;
@@ -141,46 +143,16 @@ pub struct BlockSound {
     pub at: Vec3,
 }
 
-/// A sound that is the player's own, heard at the same loudness wherever the
-/// player looks (`specification/SOUND.md`, Goals).
-#[derive(Message, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum PlayerSound {
-    /// One bite while the player eats (`specification/SOUND.md`, Which events
-    /// make a sound, Items).
-    Bite,
-    /// A tool or sword wears out and breaks (`specification/SOUND.md`, Which
-    /// events make a sound, Items).
-    ToolBreaks,
-    /// The player picks up an item, or several at once
-    /// (`specification/SOUND.md`, Which events make a sound, Items).
-    Pickup,
-    /// The player's eyes go under the water's surface
-    /// (`specification/SOUND.md`, Which events make a sound, Water).
-    EyesUnder,
-    /// The player's eyes come back out of the water
-    /// (`specification/SOUND.md`, Which events make a sound, Water).
-    EyesOut,
-}
-
-impl PlayerSound {
-    /// Every sound of the player's own.
-    pub const ALL: [PlayerSound; 5] = [
-        PlayerSound::Bite,
-        PlayerSound::ToolBreaks,
-        PlayerSound::Pickup,
-        PlayerSound::EyesUnder,
-        PlayerSound::EyesOut,
-    ];
-
+impl PlayerEvent {
     /// The part of its sounds' names that says what they are kept with, and
     /// the part that names them.
     pub fn key(self) -> &'static str {
         match self {
-            PlayerSound::Bite => "item/eating_bite",
-            PlayerSound::ToolBreaks => "item/tool_break",
-            PlayerSound::Pickup => "item/pickup",
-            PlayerSound::EyesUnder => "water/eyes_under",
-            PlayerSound::EyesOut => "water/eyes_out",
+            PlayerEvent::Bite => "item/eating_bite",
+            PlayerEvent::ToolBreaks => "item/tool_break",
+            PlayerEvent::Pickup => "item/pickup",
+            PlayerEvent::EyesUnder => "water/eyes_under",
+            PlayerEvent::EyesOut => "water/eyes_out",
         }
     }
 
@@ -188,8 +160,8 @@ impl PlayerSound {
     /// length).
     pub fn variants(self) -> u32 {
         match self {
-            PlayerSound::Bite | PlayerSound::Pickup => 3,
-            PlayerSound::ToolBreaks | PlayerSound::EyesUnder | PlayerSound::EyesOut => 1,
+            PlayerEvent::Bite | PlayerEvent::Pickup => 3,
+            PlayerEvent::ToolBreaks | PlayerEvent::EyesUnder | PlayerEvent::EyesOut => 1,
         }
     }
 
@@ -197,9 +169,9 @@ impl PlayerSound {
     /// (`game-mechanics/SOUND.md`, Loudness and length).
     pub fn loudness(self) -> f32 {
         match self {
-            PlayerSound::Bite => -10.0,
-            PlayerSound::ToolBreaks => -4.0,
-            PlayerSound::Pickup | PlayerSound::EyesUnder | PlayerSound::EyesOut => -12.0,
+            PlayerEvent::Bite => -10.0,
+            PlayerEvent::ToolBreaks => -4.0,
+            PlayerEvent::Pickup | PlayerEvent::EyesUnder | PlayerEvent::EyesOut => -12.0,
         }
     }
 }
@@ -212,7 +184,7 @@ pub enum Sound {
     /// The player uses a block.
     Use(UseSound),
     /// The player's own.
-    Player(PlayerSound),
+    Player(PlayerEvent),
     /// A creature of the kind with this full id does this.
     Creature(&'static str, CreatureEvent),
 }
@@ -224,8 +196,8 @@ impl Sound {
             .into_iter()
             .flat_map(|material| BlockEvent::ALL.map(|event| Sound::Block(material, event)))
             .chain(UseSound::ALL.map(Sound::Use))
-            .chain(PlayerSound::ALL.map(Sound::Player))
-            .chain(CreatureSound::all().map(|(kind, event)| Sound::Creature(kind, event)))
+            .chain(PlayerEvent::ALL.map(Sound::Player))
+            .chain(creature_sounds().map(|(kind, event)| Sound::Creature(kind, event)))
     }
 
     /// The logical name of its variant `variant`, from 1.
@@ -441,10 +413,10 @@ pub(super) fn add_ears(
 )]
 pub(super) fn play_sounds(
     mut commands: Commands,
-    mut creatures: MessageReader<CreatureSound>,
+    mut creatures: MessageReader<CreatureDid>,
     mut blocks: MessageReader<BlockSound>,
     mut uses: MessageReader<UseSoundAt>,
-    mut own: MessageReader<PlayerSound>,
+    mut own: MessageReader<PlayerEvent>,
     bank: Option<Res<SoundBank>>,
     mut variety: ResMut<Variety>,
     ears: Query<&GlobalTransform, With<SpatialListener>>,
@@ -469,7 +441,7 @@ pub(super) fn play_sounds(
     let mut picked_up = false;
     for sound in own.read() {
         // Whatever is picked up at once, lying items and arrows, is one sound.
-        if *sound == PlayerSound::Pickup && std::mem::replace(&mut picked_up, true) {
+        if *sound == PlayerEvent::Pickup && std::mem::replace(&mut picked_up, true) {
             continue;
         }
         let sound = Sound::Player(*sound);
@@ -599,13 +571,13 @@ mod tests {
         let mut sources = Assets::default();
         let bank = SoundBank::load(&AssetLookup::default(), &mut sources);
         let rows = [
-            (PlayerSound::Bite, -10.0, 0.1..=0.2, 3),
-            (PlayerSound::ToolBreaks, -4.0, 0.3..=0.6, 1),
-            (PlayerSound::Pickup, -12.0, 0.05..=0.12, 3),
-            (PlayerSound::EyesUnder, -12.0, 0.3..=0.5, 1),
-            (PlayerSound::EyesOut, -12.0, 0.3..=0.5, 1),
+            (PlayerEvent::Bite, -10.0, 0.1..=0.2, 3),
+            (PlayerEvent::ToolBreaks, -4.0, 0.3..=0.6, 1),
+            (PlayerEvent::Pickup, -12.0, 0.05..=0.12, 3),
+            (PlayerEvent::EyesUnder, -12.0, 0.3..=0.5, 1),
+            (PlayerEvent::EyesOut, -12.0, 0.3..=0.5, 1),
         ];
-        assert_eq!(rows.len(), PlayerSound::ALL.len(), "every one has a row");
+        assert_eq!(rows.len(), PlayerEvent::ALL.len(), "every one has a row");
         for (sound, loudness, seconds, variants) in rows {
             assert_eq!(sound.loudness(), loudness, "{sound:?}");
             assert_eq!(sound.variants(), variants, "{sound:?}");
@@ -909,7 +881,7 @@ mod tests {
 
     fn write_bites(app: &mut App, count: usize) {
         for _ in 0..count {
-            app.world_mut().write_message(PlayerSound::Bite);
+            app.world_mut().write_message(PlayerEvent::Bite);
         }
     }
 
@@ -918,8 +890,8 @@ mod tests {
         // Issue #361: one sound for one or more items; the lying items and
         // the arrows each report their own.
         let mut app = app_in_a_world();
-        app.world_mut().write_message(PlayerSound::Pickup);
-        app.world_mut().write_message(PlayerSound::Pickup);
+        app.world_mut().write_message(PlayerEvent::Pickup);
+        app.world_mut().write_message(PlayerEvent::Pickup);
         app.update();
         assert_eq!(started_own(&mut app).len(), 1);
     }

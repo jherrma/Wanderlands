@@ -16,6 +16,7 @@ use bevy::prelude::*;
 use super::appearing::difficulty_of;
 use super::arrows::body_box;
 use super::body::CreatureBody;
+use super::events::{CreatureDid, CreatureEvent};
 use super::fleeing::HurtBy;
 use super::ground::CreatureWorld;
 use super::health::Living;
@@ -27,11 +28,10 @@ use super::wolves::{AttacksPlayer, Fight, Foe};
 use super::{Creature, Number, is_hostile};
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::push_back::pushed_back;
+use crate::difficulty::Difficulty;
 use crate::modes::GameMode;
 use crate::player::ground::Collision;
 use crate::player::movement::{Body, WIDTH};
-use crate::save::OpenWorld;
-use crate::sound::creatures::{CreatureEvent, CreatureSound};
 
 /// How near its hit box is to the player or the creature it strikes, in blocks.
 pub(super) const REACH: f32 = 0.5;
@@ -108,17 +108,17 @@ pub(super) struct Bite {
 pub(super) fn strike<W: CreatureWorld>(
     mut commands: Commands,
     world: Res<W>,
-    open: Option<Res<OpenWorld>>,
+    difficulty: Option<Res<Difficulty>>,
     mode: Option<Res<GameMode>>,
     mut creatures: Query<Striker, Living>,
     mut players: Query<(&mut Body, &mut Health), Without<Creature>>,
     foes: Query<&CreatureBody, (With<Creature>, Living)>,
-    mut sounds: MessageWriter<CreatureSound>,
+    mut events: MessageWriter<CreatureDid>,
     mut attacks: MessageWriter<AttacksPlayer>,
     mut bites: MessageWriter<Bite>,
 ) {
     let mode = mode.as_deref().copied().unwrap_or_default();
-    let difficulty = difficulty_of(open.as_deref());
+    let difficulty = difficulty_of(difficulty);
     let collision = |pos: IVec3| world.collision(pos);
     // Whose hit lands first counts: the next is held off for a moment.
     let creatures = creatures.iter_mut().sort::<&Number>();
@@ -174,7 +174,7 @@ pub(super) fn strike<W: CreatureWorld>(
                     ticks: 0,
                     leaps: leaping,
                 });
-                sounds.write(CreatureSound {
+                events.write(CreatureDid {
                     kind: creature.kind,
                     event: CreatureEvent::Strike,
                     at: body.feet + Vec3::Y * body.form.height,
@@ -246,7 +246,6 @@ mod tests {
     use crate::blocks::state::{BlockStates, FACING};
     use crate::creatures::kinds::{ARCHER, CACKLER, CreatureKind, GLOOMER, MURKLING};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
-    use crate::difficulty::Difficulty;
 
     const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
 
@@ -254,7 +253,7 @@ mod tests {
     /// before a player with much health.
     fn app_with(kind: &CreatureKind, difficulty: Difficulty) -> App {
         let mut app = app_in_the_meadow();
-        app.world_mut().resource_mut::<OpenWorld>().difficulty = difficulty;
+        app.insert_resource(difficulty);
         let player = Body::at(START + Vec3::NEG_Z, 0.0);
         app.world_mut().spawn((player, Health::of(1000.0)));
         put(&mut app, kind, START);
@@ -279,7 +278,7 @@ mod tests {
         // the second is held off, so the player is pushed away from the first.
         for elsewhere in [0, 1] {
             let mut app = app_in_the_meadow();
-            app.world_mut().resource_mut::<OpenWorld>().difficulty = Difficulty::Easy;
+            app.insert_resource(Difficulty::Easy);
             let player = Body::at(START, 0.0);
             app.world_mut().spawn((player, Health::of(1000.0)));
             // Both look at the player, the first from the west, the other from the east.
@@ -316,10 +315,10 @@ mod tests {
         let mut before = points(app);
         for tick in 0..ticks {
             app.world_mut()
-                .resource_mut::<Messages<CreatureSound>>()
+                .resource_mut::<Messages<CreatureDid>>()
                 .clear();
             app.update();
-            let mut sounds = app.world_mut().resource_mut::<Messages<CreatureSound>>();
+            let mut sounds = app.world_mut().resource_mut::<Messages<CreatureDid>>();
             let strikes = sounds
                 .drain()
                 .filter(|it| it.event == CreatureEvent::Strike);

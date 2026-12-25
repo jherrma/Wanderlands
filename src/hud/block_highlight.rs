@@ -74,7 +74,7 @@ const FLAT: f32 = 0.999;
 const NEAREST: f32 = 0.02;
 
 /// Draws the highlight in the world `G`, whose blocks hide the faces they
-/// cover. The world area adds it for the world it shows.
+/// cover. The start adds it for the world it shows.
 pub struct BlockHighlightPlugin<G>(PhantomData<fn() -> G>);
 
 impl<G> Default for BlockHighlightPlugin<G> {

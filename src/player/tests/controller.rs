@@ -137,9 +137,10 @@ fn the_turn_speed_setting_sets_how_fast_the_right_stick_turns_the_view_at_once()
     push_stick(&mut app, pad, RIGHT, Vec2::X);
     app.update();
     for speed in [60, 360] {
-        let mut settings = crate::settings::Settings::default();
-        settings.set_controller_turn_speed(speed);
-        app.insert_resource(settings);
+        app.insert_resource(TurnSpeeds {
+            stick: (speed as f32).to_radians(),
+            ..default()
+        });
         // A quarter of a second, with the stick held all the while.
         let before = player_body(&mut app).yaw;
         update(&mut app, 5);

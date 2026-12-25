@@ -40,10 +40,11 @@ use crate::app_state::AppState;
 use crate::controls::{Action, Controls};
 use crate::difficulty::Difficulty;
 use crate::modes::GameMode;
-use crate::save::open_world::{NewWorldSettings, default_name};
+use crate::save::open_world::default_name;
 use crate::save::{WorldNameError, checked_world_name, fits_world_name};
 use crate::text::font::painted_text;
 use crate::theme::{PANEL_PADDING, Paint, TextStyle};
+use crate::world::new_world::NewWorldSettings;
 use crate::worldgen::WorldSeed;
 
 /// The labels of the fields and the choices. The words are recorded in
@@ -550,10 +551,11 @@ mod tests {
     use super::*;
     use bevy::state::app::StatesPlugin;
 
+    use crate::controls::bindings::BACK_KEY;
     use crate::menu::main_menu::{MainMenuPlugin, MenuAction, MenuSelection};
-    use crate::menu::submenu::{BACK_KEY, Submenu};
+    use crate::menu::submenu::Submenu;
     use crate::menu::{inside, laid_out_menu, place_of};
-    use crate::save::{MAX_WORLD_NAME_CHARS, OpenWorld, SavePlugin};
+    use crate::save::{ChunkStore, MAX_WORLD_NAME_CHARS, OpenWorld, SavePlugin};
     use crate::world::streaming::{ChunkStreamingPlugin, MadeWorld};
     use bevy::input::{ButtonState, keyboard::Key};
 
@@ -632,9 +634,7 @@ mod tests {
     fn world_made(app: &App) -> (Option<GameMode>, Option<Difficulty>) {
         (
             app.world().get_resource::<GameMode>().copied(),
-            app.world()
-                .get_resource::<OpenWorld>()
-                .map(|open| open.difficulty),
+            app.world().get_resource::<Difficulty>().copied(),
         )
     }
 
@@ -826,7 +826,7 @@ mod tests {
         // specification/WORLD.md, Seeds and generation: a new world starts
         // from the chosen seed.
         let mut app = app_with_the_screen_open();
-        app.add_plugins(ChunkStreamingPlugin);
+        app.add_plugins(ChunkStreamingPlugin::<ChunkStore>::default());
         clear_name(&mut app);
         type_text(&mut app, "Zoë's hill");
         tap(&mut app, KeyCode::ArrowDown);

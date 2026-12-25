@@ -80,7 +80,7 @@ mod tests {
     use crate::player::movement::Body;
     use crate::player::{BlockEditingPlugin, GroundPlugin, PlayerPlugin};
     use crate::world::simulation::{ChunkDistance, DistanceSettings};
-    use crate::world::streaming::{ChunkStreamingPlugin, MadeWorld, chunk_of_feet};
+    use crate::world::streaming::{ChunkStreamingPlugin, KeepsNothing, MadeWorld, chunk_of_feet};
     use crate::worldgen::WorldSeed;
 
     const STONE: &str = "wanderlands:block:stone";
@@ -117,7 +117,7 @@ mod tests {
                 GroundPlugin::<MadeWorld>::default(),
                 BlockEditingPlugin::<MadeWorld>::default(),
                 FallingPlugin::<MadeWorld>::default(),
-                ChunkStreamingPlugin,
+                ChunkStreamingPlugin::<KeepsNothing>::default(),
             ));
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         put_bed(&mut app, bed);

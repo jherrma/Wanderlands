@@ -6,7 +6,7 @@
 //! `game-mechanics/BLOCKS.md` (ids and states, properties, drops and tools)
 //! and `game-mechanics/BREAKING-TIMES.md` (Breaking times). The items of the
 //! placed chests are kept with the chunks they stand in
-//! (`crate::save::load::ChunkStore`), and the screen is in
+//! (`crate::blocks::contents::BlockContents`), and the screen is in
 //! `crate::hud::inventory_screen`.
 //!
 //! A large chest is two chest blocks side by side, each with its own 27 slots

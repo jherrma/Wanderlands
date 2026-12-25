@@ -4,14 +4,11 @@
 //! An action has at most one key, mouse button or turn of the wheel and one
 //! controller button that the player can change. No two actions that can happen
 //! at the same moment share one: giving an action what another one has swaps
-//! the two. The bindings are kept in a file of their own at the top level of
-//! the data folder (`game-mechanics/SAVING.md`, Save locations). A damaged file
-//! is reported in the log and gives the defaults, never a crash.
+//! the two. The bindings are kept as JSON ([`Bindings::to_json`]); damaged ones give
+//! an error, never a crash.
 
 use std::collections::{BTreeMap, HashMap};
 use std::hash::Hash;
-use std::io;
-use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use bevy::prelude::*;
@@ -20,14 +17,18 @@ use serde::{Deserialize, Serialize};
 use super::names::{BUTTONS, KEYS};
 use super::{Action, DIRECTIONS};
 use crate::inventory::HOTBAR_KEYS;
-use crate::storage::{DataFolder, write_replacing};
-
-/// The name of the bindings file at the top level of the data folder.
-pub const BINDINGS_FILE: &str = "key_bindings.json";
 
 /// The version of the file's layout.
 const BINDINGS_VERSION: u32 = 1;
 
+/// The key that shows and hides the debug overlay for a new player.
+pub const DEBUG_OVERLAY_KEY: KeyCode = KeyCode::F3;
+/// The keys that press the selected button.
+pub const CONFIRM_KEYS: [KeyCode; 3] = [KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space];
+/// The key that closes a submenu and goes back one step. No spec names it;
+/// Escape, the key that opens the in-game menu (`specification/CONTROLS.md`),
+/// already closes it, so it closes every submenu.
+pub const BACK_KEY: KeyCode = KeyCode::Escape;
 /// Something of the keyboard or the mouse that triggers an action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Trigger {
@@ -184,9 +185,9 @@ impl Action {
             Self::PreviousSlot => Trigger::WheelUp,
             Self::NextSlot => Trigger::WheelDown,
             Self::Slot(slot) => Trigger::Key(*HOTBAR_KEYS.get(usize::from(slot))?),
-            Self::OpenMessages => Trigger::Key(crate::messages::MESSAGES_KEY),
-            Self::DebugOverlay => Trigger::Key(crate::hud::debug_overlay::TOGGLE_KEY),
-            Self::FullScreen => Trigger::Key(crate::settings::display::FULL_SCREEN_KEY),
+            Self::OpenMessages => Trigger::Key(KeyCode::Enter),
+            Self::DebugOverlay => Trigger::Key(DEBUG_OVERLAY_KEY),
+            Self::FullScreen => Trigger::Key(KeyCode::F11),
             _ => return None,
         })
     }
@@ -239,9 +240,9 @@ impl Action {
             Self::MenuDown => &[Key::ArrowDown],
             Self::MenuLeft => &[Key::ArrowLeft],
             Self::MenuRight => &[Key::ArrowRight],
-            Self::Confirm => &crate::menu::navigation::CONFIRM_KEYS,
+            Self::Confirm => &CONFIRM_KEYS,
             Self::ConfirmWithoutSpace => &[Key::Enter, Key::NumpadEnter],
-            Self::Cancel => &[crate::menu::submenu::BACK_KEY],
+            Self::Cancel => &[BACK_KEY],
             _ => &[],
         }
     }
@@ -393,6 +394,20 @@ impl Bindings {
     }
 }
 
+impl Bindings {
+    /// The bindings written as [`Bindings::to_json`] writes them.
+    pub fn from_json(json: &[u8]) -> Result<Self, BindingsError> {
+        serde_json::from_slice::<Written>(json)
+            .map_err(BindingsError::Format)?
+            .bindings()
+    }
+
+    /// The bindings as JSON, to keep them.
+    pub fn to_json(&self) -> Result<Vec<u8>, BindingsError> {
+        serde_json::to_vec_pretty(&Written::of(self)).map_err(BindingsError::Format)
+    }
+}
+
 /// Gives `action` what it is to have, `new`, and what it had to those that had
 /// `new` and can happen at the same moment. One of those may meet a third
 /// action that had the same as `action` all along, as a button of a menu and of
@@ -431,21 +446,18 @@ struct Written {
     printed: BTreeMap<String, char>,
 }
 
-/// Why the bindings file could not be used.
+/// Why written bindings could not be used.
 #[derive(Debug)]
 pub enum BindingsError {
-    /// The file exists but cannot be read.
-    Read(io::Error),
-    /// The file is not laid out as a bindings file.
+    /// They are not laid out as bindings.
     Format(serde_json::Error),
-    /// It holds something no player could have chosen.
+    /// They hold something no player could have chosen.
     Damaged(String),
 }
 
 impl std::fmt::Display for BindingsError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Read(error) => write!(f, "the key bindings cannot be read: {error}"),
             Self::Format(error) => write!(f, "the key bindings are damaged: {error}"),
             Self::Damaged(what) => write!(f, "the key bindings are damaged: {what}"),
         }
@@ -518,51 +530,4 @@ fn take<T>(
         *place = value;
     }
     Ok(())
-}
-
-/// The bindings file in the data folder `folder`.
-pub fn bindings_file(folder: &Path) -> PathBuf {
-    folder.join(BINDINGS_FILE)
-}
-
-/// Reads the bindings from `file`. A file that does not exist is a new player.
-pub fn read_bindings(file: &Path) -> Result<Bindings, BindingsError> {
-    let bytes = match std::fs::read(file) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Bindings::default()),
-        Err(error) => return Err(BindingsError::Read(error)),
-    };
-    serde_json::from_slice::<Written>(&bytes)
-        .map_err(BindingsError::Format)?
-        .bindings()
-}
-
-/// The bindings in the data folder, or the defaults when there are none or they
-/// cannot be used, which is reported in the log.
-pub(super) fn load_bindings(folder: Option<&DataFolder>) -> Bindings {
-    let Some(folder) = folder.and_then(DataFolder::folder) else {
-        return Bindings::default();
-    };
-    read_bindings(&bindings_file(folder)).unwrap_or_else(|error| {
-        warn!("{error}; every key and button starts at its default");
-        Bindings::default()
-    })
-}
-
-/// Writes `bindings` to the data folder, if there is one that can be written. A
-/// failure is reported in the log; the bindings still apply for this run.
-pub fn store_bindings(folder: Option<&DataFolder>, bindings: &Bindings) {
-    let Some(folder) = folder.and_then(DataFolder::folder) else {
-        return;
-    };
-    let file = bindings_file(folder);
-    let stored = serde_json::to_vec_pretty(&Written::of(bindings))
-        .map_err(io::Error::other)
-        .and_then(|bytes| write_replacing(&file, |out| out.write_all(&bytes)));
-    if let Err(error) = stored {
-        warn!(
-            "the key bindings are not saved to {}: {error}",
-            file.display()
-        );
-    }
 }

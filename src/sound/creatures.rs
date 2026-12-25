@@ -1,10 +1,7 @@
-//! When creatures are heard (`specification/SOUND.md`, Steps and Creatures;
-//! `game-mechanics/SOUND.md`): the sound of its own that each kind makes now
-//! and then, the murkling's chitter as it hunts, and the steps and landings of
-//! creatures on the blocks they walk on. The sounds of being hurt and of dying are written by
-//! [`crate::creatures::health`], those of striking by
-//! [`crate::creatures::strikes`], and the cackler's laugh by
-//! [`crate::creatures::cackling`].
+//! How creatures are heard (`specification/SOUND.md`, Steps and Creatures;
+//! `game-mechanics/SOUND.md`): the sounds of what each kind does
+//! ([`CreatureEvent`]), and the steps and landings of creatures on the blocks
+//! they walk on.
 
 use std::marker::PhantomData;
 
@@ -13,47 +10,14 @@ use bevy::prelude::*;
 use super::blocks::{Footing, material_under};
 use super::play::BlockSound;
 use crate::app_state::playing;
-use crate::creatures::birds::Bird;
 use crate::creatures::body::CreatureBody;
-use crate::creatures::draws::CreatureDraws;
+use crate::creatures::events::{CreatureDid, CreatureEvent};
 use crate::creatures::ground::CreatureWorld;
-use crate::creatures::health::Living;
-use crate::creatures::hunting::Hunt;
 use crate::creatures::kinds::{all, kind};
-use crate::creatures::{self, Asleep, Creature, Number, move_bodies};
+use crate::creatures::{self, Asleep, Creature, move_bodies};
 use crate::ids::{BASE_NAMESPACE, parse_id};
 
-/// What a creature does that makes a sound of its kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum CreatureEvent {
-    /// The sound it makes now and then.
-    Call,
-    /// It is hurt.
-    Hurt,
-    /// It dies.
-    Death,
-    /// It strikes up close; only of the kinds that do.
-    Strike,
-    /// The cackler laughs before its blast.
-    Laugh,
-    /// The archer shoots an arrow.
-    Shoot,
-    /// The murkling chitters while it hunts.
-    Chitter,
-}
-
 impl CreatureEvent {
-    /// Every event that makes a creature sound.
-    pub const ALL: [CreatureEvent; 7] = [
-        CreatureEvent::Call,
-        CreatureEvent::Hurt,
-        CreatureEvent::Death,
-        CreatureEvent::Strike,
-        CreatureEvent::Laugh,
-        CreatureEvent::Shoot,
-        CreatureEvent::Chitter,
-    ];
-
     /// How many variants each kind has of it (`game-mechanics/SOUND.md`,
     /// Loudness and length).
     pub fn variants(self) -> u32 {
@@ -96,40 +60,23 @@ impl CreatureEvent {
     }
 }
 
-/// Whether the kind with the full id `id` is a bird of the trees.
-fn is_bird(id: &str) -> bool {
-    kind(id).is_some_and(|kind| kind.flies.is_some())
+/// Every sound of every kind.
+pub fn creature_sounds() -> impl Iterator<Item = (&'static str, CreatureEvent)> {
+    all().iter().flat_map(|kind| {
+        let makes = |event: &CreatureEvent| match event {
+            CreatureEvent::Strike => kind.strikes.is_some(),
+            CreatureEvent::Laugh => kind.blasts.is_some(),
+            CreatureEvent::Shoot => kind.shoots.is_some(),
+            CreatureEvent::Chitter => kind.chitters.is_some(),
+            CreatureEvent::Call => kind.calls.is_some(),
+            CreatureEvent::Hurt | CreatureEvent::Death => true,
+        };
+        let events = CreatureEvent::ALL.into_iter().filter(makes);
+        events.map(|event| (kind.id, event)).collect::<Vec<_>>()
+    })
 }
 
-/// A creature's sound to play where the creature is.
-#[derive(Message, Debug, Clone, Copy, PartialEq)]
-pub struct CreatureSound {
-    /// The full id of its kind.
-    pub kind: &'static str,
-    pub event: CreatureEvent,
-    /// Where it is, in blocks.
-    pub at: Vec3,
-}
-
-impl CreatureSound {
-    /// Every sound of every kind.
-    pub fn all() -> impl Iterator<Item = (&'static str, CreatureEvent)> {
-        all().iter().flat_map(|kind| {
-            let makes = |event: &CreatureEvent| match event {
-                CreatureEvent::Strike => kind.strikes.is_some(),
-                CreatureEvent::Laugh => kind.blasts.is_some(),
-                CreatureEvent::Shoot => kind.shoots.is_some(),
-                CreatureEvent::Chitter => kind.chitters.is_some(),
-                CreatureEvent::Call => kind.calls.is_some(),
-                CreatureEvent::Hurt | CreatureEvent::Death => true,
-            };
-            let events = CreatureEvent::ALL.into_iter().filter(makes);
-            events.map(|event| (kind.id, event)).collect::<Vec<_>>()
-        })
-    }
-}
-
-/// The creatures of the world `W` are heard. The world area adds it for the
+/// The creatures of the world `W` are heard. The start adds it for the
 /// world it shows.
 pub struct CreatureSoundsPlugin<W>(PhantomData<fn() -> W>);
 
@@ -142,66 +89,15 @@ impl<W> Default for CreatureSoundsPlugin<W> {
 impl<W: CreatureWorld> Plugin for CreatureSoundsPlugin<W> {
     fn build(&self, app: &mut App) {
         app.add_message::<BlockSound>()
-            .add_message::<CreatureSound>()
+            .add_message::<CreatureDid>()
             .add_systems(
                 FixedUpdate,
-                (give_footing, steps_and_landings::<W>, calls, chitters)
+                (give_footing, steps_and_landings::<W>)
                     .chain()
                     .after(move_bodies::<W>)
                     .run_if(playing)
                     .run_if(resource_exists::<W>),
             );
-    }
-}
-
-/// Every creature that is awake and not dying makes its sound at random, as often as its kind
-/// says; a bird only as it sits.
-fn calls(
-    draws: Option<Res<CreatureDraws>>,
-    creatures: Query<(&Number, &Creature, &CreatureBody, Option<&Bird>), Living>,
-    mut sounds: MessageWriter<CreatureSound>,
-) {
-    let Some(draws) = draws else { return };
-    for (&number, creature, body, bird) in &creatures {
-        // A bird is no bird yet in the tick in which it comes.
-        let silent = match bird {
-            Some(bird) => !bird.sits(),
-            None => is_bird(creature.kind),
-        };
-        let calls = kind(creature.kind).and_then(|kind| kind.calls);
-        let Some(calls) = calls.filter(|_| !silent) else {
-            continue;
-        };
-        if draws
-            .of_its_own("creatures/calls", number)
-            .one_in(calls.every)
-        {
-            sounds.write(CreatureSound {
-                kind: creature.kind,
-                event: CreatureEvent::Call,
-                at: body.feet + Vec3::Y * body.form.height,
-            });
-        }
-    }
-}
-
-/// Every creature that hunts and whose kind chitters does so at random besides.
-fn chitters(
-    draws: Option<Res<CreatureDraws>>,
-    hunters: Query<(&Number, &Creature, &CreatureBody), (Living, With<Hunt>)>,
-    mut sounds: MessageWriter<CreatureSound>,
-) {
-    let Some(draws) = draws else { return };
-    for (&number, creature, body) in &hunters {
-        let chitters = kind(creature.kind).and_then(|kind| kind.chitters);
-        let mut draws = draws.of_its_own("creatures/chitters", number);
-        if chitters.is_some_and(|every| draws.one_in(every)) {
-            sounds.write(CreatureSound {
-                kind: creature.kind,
-                event: CreatureEvent::Chitter,
-                at: body.feet + Vec3::Y * body.form.height,
-            });
-        }
     }
 }
 
@@ -241,19 +137,13 @@ fn steps_and_landings<W: CreatureWorld>(
 
 #[cfg(test)]
 mod tests {
-    use super::super::material::Material;
     use super::super::play::{BlockEvent, Sound, SoundBank};
     use super::*;
     use crate::assets::lookup::AssetLookup;
-    use crate::blocks::kinds::stone::STONE_ID;
+    use crate::blocks::material::Material;
     use crate::creatures::body::Steering;
-    use crate::creatures::kinds::{COW, FISH, GLOOMER, MURKLING, OWL};
+    use crate::creatures::kinds::{COW, FISH, OWL};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
-    use crate::difficulty::Difficulty;
-    use crate::modes::GameMode;
-    use crate::player::movement::Body;
-    use crate::save::OpenWorld;
-    use crate::worldgen::WorldSeed;
 
     #[test]
     fn every_kind_has_its_own_sound_as_long_as_the_spec_says() {
@@ -265,7 +155,7 @@ mod tests {
         let mut sources = Assets::default();
         let bank = SoundBank::load(&AssetLookup::default(), &mut sources);
         let mut heard = std::collections::HashSet::new();
-        for (kind, event) in CreatureSound::all() {
+        for (kind, event) in creature_sounds() {
             let (shortest, longest) = match event {
                 // game-mechanics/BIRDS.md, Calls.
                 CreatureEvent::Call if kind == OWL.id => (0.8, 2.0),
@@ -288,6 +178,18 @@ mod tests {
                 let seconds = sound.bytes.len() as f32 / (2.0 * 44_100.0);
                 let long_enough = (shortest - 0.01..=longest + 0.01).contains(&seconds);
                 assert!(long_enough, "{name}: {seconds} s");
+            }
+        }
+    }
+
+    #[test]
+    fn every_kind_has_a_sound_for_being_hurt_and_for_dying() {
+        // specification/SOUND.md, Creatures; specification/BIRDS.md, What the
+        // player hears.
+        for kind in all() {
+            for event in [CreatureEvent::Hurt, CreatureEvent::Death] {
+                let made = creature_sounds().any(|sound| sound == (kind.id, event));
+                assert!(made, "{} {event:?}", kind.id);
             }
         }
     }
@@ -317,68 +219,6 @@ mod tests {
         let mut app = app_in_the_meadow();
         app.add_plugins(CreatureSoundsPlugin::<Meadow>::default());
         app
-    }
-
-    #[test]
-    fn a_creature_is_heard_now_and_then_from_where_it_is() {
-        // game-mechanics/SOUND.md, Reach and timing: on average once every 8
-        // seconds, so about 20 times in 160 seconds.
-        let mut app = app();
-        app.insert_resource(CreatureDraws::of(WorldSeed::chosen(7)));
-        // A place that is not settled, so that no other creature appears.
-        app.world_mut().resource_mut::<Meadow>().loaded = 16;
-        let cow = put(&mut app, &COW, Vec3::new(0.5, 65.0, 0.5));
-        let mut calls = Vec::new();
-        for _ in 0..3_200 {
-            // It wanders meanwhile.
-            for call in heard::<CreatureSound>(&mut app, 1) {
-                let cow = app.world().get::<CreatureBody>(cow);
-                let apart = cow.map(|cow| call.at.distance(cow.feet));
-                assert!(apart.is_some_and(|apart| apart < 2.0), "{apart:?}");
-                calls.push(call);
-            }
-        }
-        assert!((8..=36).contains(&calls.len()), "{} calls", calls.len());
-        assert!(calls.iter().all(|call| call.kind == COW.id));
-    }
-
-    #[test]
-    fn a_murkling_chitters_while_it_hunts_and_no_other_creature_does() {
-        // game-mechanics/SOUND.md, Reach and timing: on average once every 1.5
-        // seconds, so about 40 times in a minute. Nothing hunts a player in
-        // creative mode.
-        for (kind, mode, times) in [
-            (&MURKLING, GameMode::Survival, 20..=65),
-            (&MURKLING, GameMode::Creative, 0..=0),
-            (&GLOOMER, GameMode::Survival, 0..=0),
-        ] {
-            let mut app = app();
-            app.insert_resource(CreatureDraws::of(WorldSeed::chosen(7)));
-            app.insert_resource(mode);
-            // Too small for others to appear, and with a roof, under which it
-            // does not fade in the daylight.
-            let mut meadow = app.world_mut().resource_mut::<Meadow>();
-            meadow.loaded = 16;
-            for (x, z) in (-15..=15).flat_map(|x| (-15..=15).map(move |z| (x, z))) {
-                meadow.put(IVec3::new(x, 75, z), STONE_ID);
-            }
-            app.world_mut().resource_mut::<OpenWorld>().difficulty = Difficulty::Easy;
-            let start = Vec3::new(0.5, 65.0, 0.5);
-            app.world_mut()
-                .spawn(Body::at(start + Vec3::NEG_Z * 4.0, 0.0));
-            let creature = put(&mut app, kind, start);
-            let sounds = heard::<CreatureSound>(&mut app, 1_200);
-            assert!(app.world().get::<Creature>(creature).is_some(), "it stays");
-            let chitters = sounds
-                .iter()
-                .filter(|it| it.event == CreatureEvent::Chitter);
-            let chitters = chitters.count();
-            assert!(
-                times.contains(&chitters),
-                "{} {mode:?}: {chitters}",
-                kind.id
-            );
-        }
     }
 
     #[test]

@@ -1,9 +1,17 @@
 //! Difficulty levels (`specification/DIFFICULTY.md`).
 
+use bevy::prelude::Resource;
+
 /// The four difficulty levels, from easiest to hardest. Each world has one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+///
+/// As a resource, it is the difficulty of the world the player is in, chosen on
+/// the new world screen, changed in the in-game menu and kept in the world's
+/// save. The default is the starting choice of a new world
+/// (`game-mechanics/MISC.md`, New world: starting choices).
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Difficulty {
     Peaceful,
+    #[default]
     Easy,
     Medium,
     Hard,

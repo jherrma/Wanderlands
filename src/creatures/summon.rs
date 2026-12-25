@@ -15,7 +15,6 @@ use super::ground::CreatureWorld;
 use super::kinds::{Nature, kind};
 use super::{CreatureBundle, creature};
 use crate::difficulty::Difficulty;
-use crate::save::OpenWorld;
 
 /// The command: puts a creature into the world.
 #[derive(Message, Debug, Clone, PartialEq)]
@@ -85,9 +84,9 @@ pub(super) fn summon<W: CreatureWorld>(
     mut commands: Commands,
     mut wanted: MessageReader<SummonCreature>,
     world: Res<W>,
-    open: Option<Res<OpenWorld>>,
+    difficulty: Option<Res<Difficulty>>,
 ) {
-    let difficulty = difficulty_of(open.as_deref());
+    let difficulty = difficulty_of(difficulty);
     for wanted in wanted.read() {
         match summoned(wanted, &*world, difficulty) {
             Ok(creature) => {

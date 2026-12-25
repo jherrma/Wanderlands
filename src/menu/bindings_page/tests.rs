@@ -1,11 +1,11 @@
 use bevy::time::TimeUpdateStrategy;
 
 use super::*;
-use crate::controls::bindings::{bindings_file, read_bindings};
 use crate::controls::simulated::{connect, set_key, set_mouse_button, tap as tap_button};
 use crate::menu::main_menu::MenuAction;
 use crate::menu::settings_page::{SettingsAction, SettingsSelection};
 use crate::menu::{inside, place_of};
+use crate::settings::bindings::{bindings_file, read_bindings};
 
 /// The screen, opened from the main menu through the settings with a controller
 /// connected. A frame takes a tenth of a second.

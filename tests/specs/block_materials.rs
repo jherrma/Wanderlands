@@ -6,7 +6,7 @@
 use std::fs;
 use std::path::Path;
 
-use wanderlands::sound::material::{Material, material};
+use wanderlands::blocks::material::{Material, material};
 
 /// The rows of the Block materials table: the material's name and its block
 /// kinds, as written.

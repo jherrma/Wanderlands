@@ -30,7 +30,7 @@ use crate::combat::damage::Health;
 use crate::messages::MessageLog;
 use crate::player::movement::{Body, CONTACT, GRAVITY, jump_speed};
 use crate::scripting::creatures::{BeforeLeap, Leap, MurklingScript};
-use crate::scripting::mods::stopped_message;
+use crate::scripting::stopped::stopped_message;
 use crate::tick::TICKS_PER_SECOND;
 
 /// A flight that takes more ticks than this is no leap. No rule of the game: it ends
@@ -215,7 +215,6 @@ mod tests {
     use crate::creatures::wolves::{AttacksPlayer, tame};
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
-    use crate::save::OpenWorld;
 
     /// Where the creature of each test stands, facing -Z.
     const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
@@ -229,7 +228,7 @@ mod tests {
     /// from there.
     fn app_with(kind: &CreatureKind, at: Vec3) -> (App, Entity, Entity) {
         let mut app = app_in_the_meadow();
-        app.world_mut().resource_mut::<OpenWorld>().difficulty = Difficulty::Easy;
+        app.insert_resource(Difficulty::Easy);
         let player = (Body::at(START + at, 0.0), Health::of(MUCH));
         let player = app.world_mut().spawn(player).id();
         let creature = put(&mut app, kind, START);

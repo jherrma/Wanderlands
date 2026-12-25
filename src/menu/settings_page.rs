@@ -65,11 +65,11 @@ use crate::settings::display::{
     FRAME_RATE_LIMITS, RENDER_RESOLUTIONS, ScreenMode, nearest_frame_rate, nearest_resolution,
 };
 use crate::settings::{
-    ColourScheme, DISTANCE_CHOICES, FIELD_OF_VIEW_STEP, MAX_FIELD_OF_VIEW, MAX_SENSITIVITY,
-    MAX_TURN_SPEED, MAX_VOLUME, MIN_FIELD_OF_VIEW, MIN_SENSITIVITY, MIN_TURN_SPEED, Quality,
-    QualitySetting, RECOMMENDED_SCRIPT_MEMORY, SENSITIVITY_STEP, Settings, TURN_SPEED_STEP,
-    VOLUME_STEP, largest_script_memory, nearest_field_of_view, nearest_script_memory,
-    nearest_sensitivity, nearest_turn_speed, nearest_volume, script_memory_choices, store_settings,
+    ColourScheme, FIELD_OF_VIEW_STEP, MAX_FIELD_OF_VIEW, MAX_SENSITIVITY, MAX_TURN_SPEED,
+    MAX_VOLUME, MIN_FIELD_OF_VIEW, MIN_SENSITIVITY, MIN_TURN_SPEED, Quality, QualitySetting,
+    RECOMMENDED_SCRIPT_MEMORY, SENSITIVITY_STEP, Settings, TURN_SPEED_STEP, VOLUME_STEP,
+    largest_script_memory, nearest_field_of_view, nearest_script_memory, nearest_sensitivity,
+    nearest_turn_speed, nearest_volume, script_memory_choices, store_settings,
 };
 use crate::storage::DataFolder;
 use crate::text::font::{interface_text, painted_text, text_font};
@@ -77,6 +77,7 @@ use crate::theme::{
     CONTENT_WIDTH, Dimmed, Edge, Fill, Ink, Paint, ROW_HEIGHT, SLOT_CORNER, SPACE_TINY, TextStyle,
     display_if, focus_ring,
 };
+use crate::world::simulation::DISTANCE_CHOICES;
 
 /// The name of the settings page, and the label of the buttons that open
 /// it.
@@ -1874,8 +1875,9 @@ mod tests {
     use bevy::state::app::StatesPlugin;
 
     use crate::app_state::AppState;
+    use crate::controls::bindings::BACK_KEY;
     use crate::menu::main_menu::{MainMenuPlugin, MenuAction};
-    use crate::menu::submenu::{BACK_KEY, Submenu};
+    use crate::menu::submenu::Submenu;
 
     /// A main menu app with the settings page opened by **Settings**, and
     /// `folder` as its data folder.
