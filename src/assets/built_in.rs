@@ -1741,6 +1741,18 @@ impl BuiltIn {
         include_str!("../../data/scripts/core/using.lua"),
     );
 
+    /// The script of how crops grow, as (name, source).
+    pub const CROPS_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/crops",
+        include_str!("../../data/scripts/core/crops.lua"),
+    );
+
+    /// The script of how tilled dirt turns wet and dry, as (name, source).
+    pub const TILLED_DIRT_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/tilled_dirt",
+        include_str!("../../data/scripts/core/tilled_dirt.lua"),
+    );
+
     /// The base game's content scripts, as (name, source), in the order they are run.
     pub fn scripts() -> &'static [(&'static str, &'static str)] {
         BUILT_IN_SCRIPTS

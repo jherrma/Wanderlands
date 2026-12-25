@@ -361,8 +361,9 @@ mod tests {
         let dry_state = DrawnWorld::look_state(&world, near);
         for (fluid, wet) in [(WATER_ID, true), (AIR_ID, false)] {
             assert!(world.set_block(water, fluid).is_ok());
-            for _ in 0..640 {
-                crate::blocks::soil_water::tick(&mut world);
+            let mut script = crate::scripting::crops::SoilScript::default();
+            for now in 0..640 {
+                assert!(crate::blocks::soil_water::tick(&mut world, &mut script, now).is_ok());
             }
             assert_eq!(brightness(&world, near) < dry, wet, "darker when wet");
             assert_eq!(

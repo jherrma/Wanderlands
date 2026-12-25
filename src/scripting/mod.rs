@@ -15,6 +15,7 @@
 
 pub mod air;
 pub mod behaviour;
+pub mod block_changes;
 pub mod breaking;
 pub mod breaking_defs;
 pub mod burning;
@@ -23,6 +24,7 @@ pub mod creature_behaviours;
 pub mod creature_defs;
 pub mod creature_life;
 pub mod creatures;
+pub mod crops;
 pub mod defs;
 pub mod falls;
 pub mod fire;

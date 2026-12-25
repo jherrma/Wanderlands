@@ -117,11 +117,7 @@ pub struct Fires {
 /// Gives random numbers from 0 up to 1 for the fire or lava at `pos` at the
 /// tick `now`.
 fn draws(seed: WorldSeed, pos: IVec3, now: u64) -> impl FnMut() -> f64 {
-    // World coordinates lie within 28 bits and heights within 8, so each
-    // place has a number of its own.
-    let across = |along: i32| u64::from(along as u32 & 0x0FFF_FFFF);
-    let place = across(pos.x) << 36 | across(pos.z) << 8 | u64::from(pos.y as u32 & 0xFF);
-    let mut stream = seed.stream_for(DRAWS, place, now);
+    let mut stream = seed.stream_of_block(DRAWS, pos, now);
     // The 53 bits an f64 holds exactly.
     move || (stream.next_u64() >> 11) as f64 / (1u64 << 53) as f64
 }

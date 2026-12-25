@@ -434,6 +434,36 @@ NOT keep anything about a player from one call to the next.
 A behaviour script that fails is reported and not called again. A script called in a
 game tick uses only basic operations, as the tick does. Mods have no behaviour scripts yet.
 
+**Blocks over time.** One kind of behaviour script says how a kind of block changes by itself;
+`crops.lua` and `tilled_dirt.lua` in `data/scripts/core/` are the examples, and
+`src/scripting/block_changes.rs` is what each new one is built on. The script is not asked in every
+tick. It gives a wait, the game counts it, and the script is asked again when it is over.
+
+- `wait(block)` gives the ticks the block waits, at least 1, or nil for one that waits for nothing.
+  It is asked when a block starts to wait and again when what the wait depends on changes.
+- `becomes(block)` gives a table of the states the block gets now that its wait is over, or nil for
+  one that stays as it is. A state it does not name stays.
+- `block:id(x, y, z)` gives the id of the block that far away, nil for none, and
+  `block:state(name, x, y, z)` one of its states: a number for a state that `blocks.lua` declares as
+  one, otherwise text, nil where it has none. Without `x, y, z` they tell of the block itself. All
+  blocks are as they were before any of those asked about in the same tick changed.
+- `block:draw(count)` gives a random whole number from 0 up to, but not including, `count`: another
+  one at each call and each tick. `block:own_draw(count)` always gives the same one for a place. Both
+  follow from the world's seed, the place and the name of the script's stream, `draw` from the tick
+  too, never from a thread or from the order of the blocks.
+- What the engine alone knows comes as a second table, such as the times water has lain near tilled
+  dirt. What must hold in every tick for the wait to go on, such as the light a crop needs
+  (`grows_where`) and how far away water counts (`water_within`), is a rule the script gives once;
+  the engine checks it.
+- Limits are counted in steps, as for creatures: 20,000 for one block and 200,000 for all that are
+  asked about at once. Blocks left over are asked about in the next tick; their wait counts on. No
+  spec sets these numbers yet.
+- A script MUST NOT keep anything about a block from one call to the next. Once it failed, its blocks
+  stay as they are.
+
+The engine counts, finds the light and the water (and keeps what it found until a block near changes),
+changes the blocks and saves the waits.
+
 **Creature behaviours.** One kind of behaviour script says what creatures do. It calls
 `behaviour(name, { before_move = function(me) ... end })` while it loads; `fleeing.lua` and
 `wandering.lua` in `data/scripts/core/` are the examples. In every tick, after the players moved and before the

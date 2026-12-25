@@ -844,7 +844,7 @@ impl MadeWorld {
     pub fn soil_waits_in(&self, chunk: IVec2) -> impl Iterator<Item = (IVec3, SoilWait)> + '_ {
         self.soils
             .iter()
-            .map(|(&pos, soil)| (IVec3::from(pos), soil.wait))
+            .map(|(&pos, soil)| (IVec3::from(pos), soil.wait()))
             .filter(move |&(pos, wait)| {
                 wait != SoilWait::default() && BlockWorld::chunk_of(pos) == chunk
             })
@@ -855,7 +855,7 @@ impl MadeWorld {
     /// damaged save could name, is left out.
     pub fn load_soil_wait(&mut self, pos: IVec3, wait: SoilWait) {
         if let Some(soil) = self.soils.get_mut(&pos.into()) {
-            soil.wait = wait;
+            soil.load_wait(wait);
         }
     }
 

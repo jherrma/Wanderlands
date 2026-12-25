@@ -38,19 +38,6 @@ pub const WHEAT_ID: &str = "wanderlands:item:wheat";
 /// planted to 7 (`game-mechanics/CROPS.md`, Crops).
 pub const GROWN_STAGE: u8 = 7;
 
-/// How far water wets tilled dirt, in blocks (`game-mechanics/CROPS.md`,
-/// Crops).
-pub const WETTING_DISTANCE: i32 = 4;
-
-/// The shortest time a crop takes from planting to grown, in ticks: 10
-/// minutes at 20 ticks a second (`game-mechanics/CROPS.md`, Crops).
-pub const LEAST_GROWTH_TICKS: u64 = 10 * 60 * 20;
-/// The longest time: 15 minutes.
-pub const MOST_GROWTH_TICKS: u64 = 15 * 60 * 20;
-
-/// The least light level a crop grows at (`game-mechanics/CROPS.md`, Crops).
-pub const LEAST_LIGHT_TO_GROW: u8 = 9;
-
 /// The three crops of the MVP.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Crop {
@@ -142,15 +129,6 @@ pub fn stage_states(stage: u8) -> BlockStates {
     states
 }
 
-/// How many ticks a crop waits at each stage before the next, for one
-/// random draw: its whole growth, from planting to grown, lies between
-/// [`LEAST_GROWTH_TICKS`] and [`MOST_GROWTH_TICKS`], and each of its seven
-/// steps takes the same time.
-pub fn ticks_per_stage(draw: u64) -> u64 {
-    let total = LEAST_GROWTH_TICKS + draw % (MOST_GROWTH_TICKS - LEAST_GROWTH_TICKS + 1);
-    total / u64::from(GROWN_STAGE)
-}
-
 /// Whether tilled dirt with the states `states` is wet. It is dry when the
 /// states do not say, as in a save made before they did.
 pub fn is_wet(states: &BlockStates) -> bool {
@@ -165,13 +143,17 @@ pub fn with_wet(states: &BlockStates, wet: bool) -> BlockStates {
     states
 }
 
-/// For each distance from 1 block to [`WETTING_DISTANCE`], nearest first,
-/// whether water that can wet the tilled dirt at `soil` lies that far away:
+/// For each distance from 1 block to `within`, at most [`DISTANCES`], nearest
+/// first, whether water that can wet the tilled dirt at `soil` lies that far away:
 /// at its own level only, the distance being the larger of the two sideways
 /// distances (`game-mechanics/CROPS.md`, Crops). `is_water` tells whether a
 /// place holds water.
-pub fn water_near(soil: IVec3, is_water: impl Fn(IVec3) -> bool) -> [bool; DISTANCES] {
-    let reach = WETTING_DISTANCE;
+pub fn water_near(
+    soil: IVec3,
+    within: usize,
+    is_water: impl Fn(IVec3) -> bool,
+) -> [bool; DISTANCES] {
+    let reach = within.min(DISTANCES) as i32;
     let mut near = [false; DISTANCES];
     for dx in -reach..=reach {
         for dz in -reach..=reach {
@@ -281,7 +263,7 @@ mod tests {
             IVec3::new(-4, 0, 3),
             IVec3::new(4, 0, -4),
         ] {
-            let near = water_near(soil, |pos| pos == soil + at);
+            let near = water_near(soil, DISTANCES, |pos| pos == soil + at);
             assert_eq!(near, [false, false, false, true], "water at {at}");
         }
         for at in [
@@ -290,7 +272,7 @@ mod tests {
             IVec3::new(1, 1, 0),
             IVec3::new(0, -1, 1),
         ] {
-            let near = water_near(soil, |pos| pos == soil + at);
+            let near = water_near(soil, DISTANCES, |pos| pos == soil + at);
             assert_eq!(near, [false; DISTANCES], "water at {at}");
         }
     }

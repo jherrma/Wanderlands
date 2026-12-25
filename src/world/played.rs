@@ -13,7 +13,7 @@ use crate::blocks::crop_growth::CropWorld;
 use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::bed;
-use crate::blocks::kinds::crops::{self, TILLED_DIRT_ID};
+use crate::blocks::kinds::crops::TILLED_DIRT_ID;
 use crate::blocks::kinds::plants::Plant;
 use crate::blocks::kinds::snow;
 use crate::blocks::leaf_decay::LeafWorld;
@@ -296,9 +296,8 @@ impl CropWorld for MadeWorld {
         MadeWorld::crop_places(self)
     }
 
-    fn set_stage(&mut self, pos: IVec3, id: &str, stage: u8) -> bool {
-        self.set_block_with_states(pos, id, &crops::stage_states(stage))
-            .is_ok()
+    fn set_crop(&mut self, pos: IVec3, id: &str, states: &BlockStates) -> bool {
+        self.set_block_with_states(pos, id, states).is_ok()
     }
 
     fn light_stamp(&self, chunk: IVec2) -> u64 {
@@ -345,6 +344,10 @@ impl FireWorld for MadeWorld {
 
 /// Tilled dirt turns wet and dry in the made world.
 impl SoilWorld for MadeWorld {
+    fn seed(&self) -> WorldSeed {
+        MadeWorld::seed(self)
+    }
+
     fn loaded_stamp(&self, pos: IVec3) -> Option<u64> {
         let chunk = BlockWorld::chunk_of(pos);
         self.is_made(chunk)
@@ -360,11 +363,10 @@ impl SoilWorld for MadeWorld {
     }
 
     /// The block stays what it is, so neither falling nor the fluids wake.
-    fn set_wet(&mut self, pos: IVec3, wet: bool) {
+    fn set_soil(&mut self, pos: IVec3, states: &BlockStates) {
         if MadeWorld::block_id(self, pos) == Some(TILLED_DIRT_ID) {
-            let states = crops::with_wet(MadeWorld::block_states(self, pos), wet);
             // The place holds this block already, so it can be put there.
-            let _ = self.load_block(pos, TILLED_DIRT_ID, &states, None);
+            let _ = self.load_block(pos, TILLED_DIRT_ID, states, None);
         }
     }
 }
@@ -484,10 +486,11 @@ impl LitWorld for MadeWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::blocks::crop_growth::{self, CropGrowth};
-    use crate::blocks::kinds::crops::Crop;
+    use crate::blocks::crop_growth::{self, CropGrowth, Sources};
+    use crate::blocks::kinds::crops::{self, Crop};
     use crate::blocks::kinds::wood::WoodKind;
     use crate::blocks::state::{FACING, TREE_TYPE};
+    use crate::scripting::crops::CropScript;
 
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::blocks::kinds::torch::ID as TORCH_ID;
@@ -700,10 +703,15 @@ mod tests {
             Ok(())
         );
         let mut growth = CropGrowth::default();
-        let wait = crop_growth::wait_at(world.seed(), crop);
+        let wait = crop_growth::wait_at(&world, crop);
         let grow = |world: &mut MadeWorld, growth: &mut CropGrowth| {
-            for _ in 0..=wait {
-                crop_growth::tick(world, growth, 15, None);
+            let mut script = CropScript::default();
+            let sources = Sources {
+                open_sky: 15,
+                torch: None,
+            };
+            for now in 0..=wait {
+                assert!(crop_growth::tick(world, growth, &mut script, sources, now).is_ok());
             }
             crops::stage(world.block_states(crop))
         };
@@ -744,10 +752,15 @@ mod tests {
             Ok(())
         );
         let mut growth = CropGrowth::default();
-        let wait = crop_growth::wait_at(world.seed(), crop);
+        let wait = crop_growth::wait_at(&world, crop);
         let grow = |world: &mut MadeWorld, growth: &mut CropGrowth| {
-            for _ in 0..=wait {
-                crop_growth::tick(world, growth, 15, None);
+            let mut script = CropScript::default();
+            let sources = Sources {
+                open_sky: 15,
+                torch: None,
+            };
+            for now in 0..=wait {
+                assert!(crop_growth::tick(world, growth, &mut script, sources, now).is_ok());
             }
             crops::stage(world.block_states(crop))
         };
