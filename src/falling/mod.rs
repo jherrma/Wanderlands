@@ -23,6 +23,7 @@ use crate::app_state::{AppState, playing};
 use crate::blocks::access::BlockAccess;
 use crate::blocks::breaking::{WATER_ID, drop_stack};
 use crate::blocks::def::falls;
+use crate::blocks::kinds::bed::BED;
 use crate::blocks::kinds::door;
 use crate::blocks::kinds::plants::{is_passable_plant, placing_replaces};
 use crate::blocks::kinds::torch;
@@ -189,8 +190,8 @@ pub enum Ending {
         id: String,
         fallen: u32,
     },
-    /// The first block it could not pass was passable, such as a sapling or a torch:
-    /// it did not land but broke at `place`, leaving `drop` as an item
+    /// The first block it could not pass was a bed, or passable, such as a
+    /// sapling or a torch: it did not land but broke at `place`, leaving `drop` as an item
     /// (`specification/FALLING-BLOCKS.md`, How a block lands).
     Broke {
         place: IVec3,
@@ -238,15 +239,15 @@ fn pass(world: &mut (impl FallingWorld + ?Sized), pos: IVec3) {
 }
 
 /// Ends the fall of `block` at `level` of its column, the free place above
-/// the first block it cannot pass. If that block is passable, such as a
-/// sapling or a torch, the falling block breaks into its drop and that block
-/// stays. Its drop is left lying there as an item.
+/// the first block it cannot pass. If that block is a bed, or passable, such
+/// as a sapling or a torch, the falling block breaks into its drop and that
+/// block stays. Its drop is left lying there as an item.
 /// Otherwise it is put back in the grid there, removing the water or
 /// replaceable block that was there.
 fn land(world: &mut (impl FallingWorld + ?Sized), block: &FallingBlock, level: i32) -> Ending {
     let place = block.place(level);
     let below = world.block_id(block.place(level - 1));
-    if below.is_some_and(|id| is_passable_plant(id) || id == torch::ID) {
+    if below.is_some_and(|id| id == BED.id || is_passable_plant(id) || id == torch::ID) {
         // As if the player had broken it by hand (`BLOCKS.md`): its drop
         // lies where it broke.
         let roll = drop_roll(place, block.serial);
@@ -835,6 +836,34 @@ pub(crate) mod tests {
             }],
             "it broke above the sapling into the drop breaking gives"
         );
+    }
+
+    #[test]
+    fn sand_and_gravel_falling_onto_a_bed_break_and_the_bed_stays() {
+        // specification/FALLING-BLOCKS.md, How a block lands; also when the
+        // player leaves while the block falls (Rules).
+        for id in [SAND, GRAVEL] {
+            for leaves in [false, true] {
+                let bed = IVec3::new(0, 4, 0);
+                let mut blocks = ground(3);
+                blocks.push((bed, BED.id));
+                let mut world = TestWorld::made(&blocks);
+                let mut falling = FallingBlocks::default();
+                assert!(world.put_block(bed + IVec3::Y * 10, id));
+                tick(&mut world, &mut falling);
+                if leaves {
+                    settle_all(&mut world, &mut falling);
+                } else {
+                    for _ in 0..200 {
+                        tick(&mut world, &mut falling);
+                    }
+                }
+                assert_eq!(world.at(bed), Some(BED.id), "{id}: the bed stays");
+                assert_eq!(world.count(id), 0, "{id}: no block of it anywhere");
+                assert_eq!(world.items.len(), 1, "{id}: one item is left");
+                assert_eq!(world.items[0].0, bed + IVec3::Y, "{id}: on the bed");
+            }
+        }
     }
 
     #[test]
