@@ -107,12 +107,14 @@ impl Plugin for DeathScreenPlugin {
                 Update,
                 (
                     take_away_the_start,
-                    take_clicks_after_a_moment,
                     // The pointer rests where it was held in play, maybe on a
                     // button. The first look only notes where that is: no
                     // button is hovered yet in the frame the screen opens.
                     select_hovered::<DeathSelection>.run_if(pointer_moved),
                     navigate_with_keys,
+                    // After the keys: a press read in this frame is from
+                    // before it, for the controller as for the mouse.
+                    take_clicks_after_a_moment,
                     show_button_state::<DeathSelection>,
                 )
                     .chain()
@@ -176,6 +178,8 @@ fn spawn_death_screen(
                         content.spawn(buttons).with_children(|buttons| {
                             let button = |to, label| {
                                 let button = death_button(ReturnButton(to), label);
+                                // Dimmed too, as every control that takes no
+                                // clicks (`specification/INTERFACE.md`).
                                 (button, InteractionDisabled)
                             };
                             buttons.spawn(button(ReturnToWorld::AtSpawnPoint, RETURN_LABEL));
@@ -511,7 +515,6 @@ mod tests {
         let pad = connect(&mut app);
         wait(&mut app, 690);
         set_button(&mut app, pad, GamepadButton::South, true);
-        app.update();
         wait(&mut app, 10);
         app.update();
         assert_eq!(asked(&app), []);
