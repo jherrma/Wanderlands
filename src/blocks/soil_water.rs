@@ -1,9 +1,8 @@
 //! Tilled dirt turns wet and dry (issue #940; `specification/BLOCKS.md`,
-//! Tilled dirt; `game-mechanics/CROPS.md`, Crops): wetness spreads outward
-//! from the water one block every 8 seconds, and dryness from where the water
-//! was at the same pace. Tilled dirt made where water already lies near also
-//! turns wet 8 seconds after tilled dirt beside it is wet, if that comes
-//! first.
+//! Tilled dirt; `game-mechanics/CROPS.md`, Crops). When it turns is said by
+//! the script `data/scripts/core/tilled_dirt.lua`; this area finds the water
+//! and the wet tilled dirt near each, counts the ticks, and asks the script
+//! only when what is near a tilled dirt changes and when its wait is over.
 //!
 //! Whether tilled dirt is wet is a state of its block. The ticks it has
 //! waited to turn are kept by the world beside the block, saved with its
@@ -18,16 +17,19 @@ use bevy::prelude::*;
 
 use crate::blocks::access::BlockAccess;
 use crate::blocks::breaking::WATER_ID;
-use crate::blocks::kinds::crops::{self, TILLED_DIRT_ID, WETTING_DISTANCE};
-use crate::tick::TICKS_PER_SECOND;
+use crate::blocks::kinds::crops::{self, TILLED_DIRT_ID};
+use crate::blocks::state::BlockStates;
+use crate::day_night::PlayTime;
+use crate::messages::MessageLog;
+use crate::scripting::ScriptError;
+use crate::scripting::block_changes::{Around, BlockScript};
+use crate::scripting::crops::{SoilFacts, SoilScript};
+use crate::scripting::stopped::answer;
+use crate::worldgen::WorldSeed;
 
-/// The ticks wetness and dryness take for each block of distance: 8 seconds
-/// (`game-mechanics/CROPS.md`, Crops).
-pub const TICKS_PER_BLOCK: u16 = 8 * TICKS_PER_SECOND as u16;
-
-/// How many distances water can wet tilled dirt from: 1 block to
-/// [`WETTING_DISTANCE`].
-pub const DISTANCES: usize = WETTING_DISTANCE as usize;
+/// The most distances water can wet tilled dirt from, from 1 block on: a save
+/// holds a time for each.
+pub const DISTANCES: usize = 4;
 
 /// For each distance, nearest first, whether water lies that far from a
 /// tilled dirt.
@@ -50,61 +52,102 @@ pub struct SoilWait {
     pub beside: Option<u16>,
 }
 
+/// What is near one tilled dirt, and whether it is wet: as long as this stays
+/// the same, the ticks run on evenly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Near {
+    wet: bool,
+    water: WaterNear,
+    /// Whether tilled dirt beside it is wet and wets it.
+    beside: bool,
+}
+
 impl SoilWait {
-    /// One tick of a tilled dirt that is `wet` or dry, with the water
-    /// `near`, and with wet tilled dirt beside it or not. Returns whether it
-    /// is now wet, if that changed.
-    fn step(&mut self, wet: bool, near: WaterNear, wet_beside: bool) -> Option<bool> {
-        if let Some(nearest) = near.iter().position(|&water| water) {
-            self.last = nearest as u8 + 1;
-            self.gone = 0;
-            if wet {
-                self.coming = [0; DISTANCES];
-                return None;
+    /// Sets back the ticks of what is not `near` (any more).
+    fn set_back(&mut self, near: Near) {
+        let Some(nearest) = near.water.iter().position(|&water| water) else {
+            if !near.wet {
+                *self = Self::default();
             }
-            let mut arrived = false;
-            for ((ticks, water), blocks) in self.coming.iter_mut().zip(near).zip(1u16..) {
-                *ticks = if water { ticks.saturating_add(1) } else { 0 };
-                arrived |= *ticks >= blocks * TICKS_PER_BLOCK;
+            return;
+        };
+        self.last = nearest as u8 + 1;
+        self.gone = 0;
+        for (ticks, water) in self.coming.iter_mut().zip(near.water) {
+            if near.wet || !water {
+                *ticks = 0;
             }
-            if let Some(ticks) = &mut self.beside {
-                *ticks = if wet_beside {
-                    ticks.saturating_add(1)
-                } else {
-                    0
-                };
-                arrived |= *ticks >= TICKS_PER_BLOCK;
-            }
-            if arrived {
-                self.coming = [0; DISTANCES];
-                self.beside = None;
-            }
-            return arrived.then_some(true);
         }
+        if !near.wet && !near.beside {
+            self.beside = self.beside.map(|_| 0);
+        }
+    }
+
+    /// Counts a tick of what is `near`.
+    fn count(&mut self, near: Near) {
+        let watered = near.water.contains(&true);
+        if near.wet {
+            if !watered {
+                self.gone = self.gone.saturating_add(1);
+            }
+            return;
+        }
+        for (ticks, water) in self.coming.iter_mut().zip(near.water) {
+            if water {
+                *ticks = ticks.saturating_add(1);
+            }
+        }
+        if near.beside {
+            self.beside = self.beside.map(|ticks| ticks.saturating_add(1));
+        }
+    }
+
+    /// Sets back the ticks of a tilled dirt that just turned `wet` or dry.
+    fn turned(&mut self, wet: bool) {
         if wet {
-            self.gone = self.gone.saturating_add(1);
-            // Wet with no water it ever saw, as a damaged save could have
-            // it: it dries as from the farthest water.
-            let blocks = match self.last {
-                0 => WETTING_DISTANCE as u16,
-                last => u16::from(last),
-            };
-            if self.gone < blocks.saturating_mul(TICKS_PER_BLOCK) {
-                return None;
-            }
+            self.coming = [0; DISTANCES];
+            self.beside = None;
+        } else {
+            *self = Self::default();
         }
-        *self = Self::default();
-        wet.then_some(false)
+    }
+
+    /// What the script is told of a tilled dirt with this `near`.
+    fn facts(&self, near: Near) -> SoilFacts {
+        let watered = near.water.contains(&true);
+        SoilFacts {
+            wet: near.wet,
+            lain: std::array::from_fn(|at| near.water[at].then_some(self.coming[at])),
+            gone: (!watered).then_some(self.gone),
+            last: (self.last > 0).then_some(self.last),
+            beside: self.beside.filter(|_| near.beside),
+        }
     }
 }
 
 /// One tilled dirt of a world: its wait, and the water last found near it.
 #[derive(Debug, Clone, Default)]
 pub struct Soil {
-    pub wait: SoilWait,
+    wait: SoilWait,
     /// The water near it, and the stamps of the chunks around it when it was
     /// looked for: it is looked for again only once a stamp has changed.
     seen: Option<([u64; 4], WaterNear)>,
+    /// What the script said when it was last asked: in how many ticks it
+    /// turns, `None` for never, as long as this is near.
+    turns: Option<(Near, Option<u32>)>,
+}
+
+impl Soil {
+    /// How far it is on its way to turning wet or dry.
+    pub fn wait(&self) -> SoilWait {
+        self.wait
+    }
+
+    /// Puts back how far it is, as a save held it.
+    pub fn load_wait(&mut self, wait: SoilWait) {
+        self.wait = wait;
+        self.turns = None;
+    }
 }
 
 /// The tilled dirt of a world by place, as (x, y, z).
@@ -113,6 +156,8 @@ pub type Soils = BTreeMap<(i32, i32, i32), Soil>;
 /// The world tilled dirt lies in. The code that holds the blocks implements
 /// it.
 pub trait SoilWorld: BlockAccess {
+    /// The seed of the world, for the draws of the script.
+    fn seed(&self) -> WorldSeed;
     /// A number that changes whenever a block of the chunk that holds `pos`
     /// changes; `None` while that chunk is not loaded.
     fn loaded_stamp(&self, pos: IVec3) -> Option<u64>;
@@ -121,14 +166,14 @@ pub trait SoilWorld: BlockAccess {
     fn take_soils(&mut self) -> Soils;
     /// Gives back what [`SoilWorld::take_soils`] took.
     fn put_soils(&mut self, soils: Soils);
-    /// Makes the tilled dirt at `pos` wet or dry.
-    fn set_wet(&mut self, pos: IVec3, wet: bool);
+    /// Gives the tilled dirt at `pos` the states `states`.
+    fn set_soil(&mut self, pos: IVec3, states: &BlockStates);
 }
 
 /// The stamps of the chunks water near the tilled dirt at `soil` can lie in;
 /// `None` while one of them is not loaded.
 fn stamps_around<W: SoilWorld>(world: &W, soil: IVec3) -> Option<[u64; 4]> {
-    let reach = WETTING_DISTANCE;
+    let reach = DISTANCES as i32;
     let mut stamps = [0; 4];
     for (stamp, (x, z)) in stamps.iter_mut().zip([
         (-reach, -reach),
@@ -152,44 +197,131 @@ fn is_wet_beside(world: &impl BlockAccess, soil: IVec3) -> bool {
         })
 }
 
-/// One tick of the tilled dirt in `world`. Returns whether any turned wet or
-/// dry.
-pub fn tick<W: SoilWorld>(world: &mut W) -> bool {
+/// One tick, the tick `now`, of the tilled dirt in `world`, which turns as
+/// `script` says. Returns whether any turned. The error of a script that
+/// fails is given once; all tilled dirt then stays as it is.
+pub fn tick<W: SoilWorld>(
+    world: &mut W,
+    script: &mut SoilScript,
+    now: u64,
+) -> Result<bool, ScriptError> {
+    let Some((within, script)) = script.ready()? else {
+        return Ok(false);
+    };
     let mut soils = world.take_soils();
-    let mut turned = Vec::new();
-    for (&place, soil) in &mut soils {
+    let turned = turn(&*world, &mut soils, within, script, now);
+    world.put_soils(soils);
+    let turned = turned?;
+    for (pos, states) in &turned {
+        debug_assert_eq!(world.block_id(*pos), Some(TILLED_DIRT_ID));
+        world.set_soil(*pos, states);
+    }
+    Ok(!turned.is_empty())
+}
+
+/// Counts a tick of `soils`. Returns those that turn, each with its new
+/// states.
+fn turn<W: SoilWorld>(
+    world: &W,
+    soils: &mut Soils,
+    within: usize,
+    script: &mut BlockScript,
+    now: u64,
+) -> Result<Vec<(IVec3, BlockStates)>, ScriptError> {
+    let around = Around {
+        world,
+        seed: world.seed(),
+        now,
+    };
+    let mut counted = Vec::with_capacity(soils.len());
+    let mut asks = Vec::new();
+    for (&place, soil) in soils.iter_mut() {
         let pos = IVec3::from(place);
         let Some(stamps) = stamps_around(world, pos) else {
             continue;
         };
-        let near = match soil.seen {
-            Some((at, near)) if at == stamps => near,
-            _ => crops::water_near(pos, |at| world.block_id(at) == Some(WATER_ID)),
+        if let (Some((at, _)), Some((near, _))) = (soil.seen, soil.turns)
+            && at == stamps
+        {
+            // No block near it changed, so everything goes on as before.
+            counted.push((pos, near, soil));
+            continue;
+        }
+        let water = match soil.seen {
+            Some((at, water)) if at == stamps => water,
+            _ => crops::water_near(pos, within, |at| world.block_id(at) == Some(WATER_ID)),
         };
         let wet = crops::is_wet(&world.block_states(pos));
         // Never looked at and with no wait from a save: it is just made.
         let new = soil.seen.is_none() && soil.wait == SoilWait::default();
-        if new && !wet && near.contains(&true) {
+        if new && !wet && water.contains(&true) {
             soil.wait.beside = Some(0);
         }
-        soil.seen = Some((stamps, near));
-        let wet_beside = soil.wait.beside.is_some() && is_wet_beside(world, pos);
-        if let Some(wet) = soil.wait.step(wet, near, wet_beside) {
-            turned.push((pos, wet));
+        soil.seen = Some((stamps, water));
+        let near = Near {
+            wet,
+            water,
+            beside: soil.wait.beside.is_some() && is_wet_beside(world, pos),
+        };
+        soil.wait.set_back(near);
+        if soil.turns.is_none_or(|(then, _)| then != near) {
+            soil.turns = None;
+            asks.push((counted.len(), pos, soil.wait.facts(near)));
+        }
+        counted.push((pos, near, soil));
+    }
+    let asked = asks.iter().map(|&(_, pos, facts)| (pos, facts));
+    let Some(waits) = script.waits(around, asked)? else {
+        return Ok(Vec::new());
+    };
+    for (&(at, ..), wait) in asks.iter().zip(waits) {
+        let (_, near, soil) = &mut counted[at];
+        soil.turns = Some((*near, wait));
+    }
+    let mut due = Vec::new();
+    for (pos, near, soil) in &mut counted {
+        soil.wait.count(*near);
+        if let Some((_, Some(left))) = &mut soil.turns {
+            *left = left.saturating_sub(1);
+            if *left == 0 {
+                // If it is left over, it is due again in the next tick.
+                *left = 1;
+                due.push((*pos, *near, &mut **soil));
+            }
         }
     }
-    world.put_soils(soils);
-    for &(pos, wet) in &turned {
-        debug_assert_eq!(world.block_id(pos), Some(TILLED_DIRT_ID));
-        world.set_wet(pos, wet);
+    let asked = due
+        .iter()
+        .map(|(pos, near, soil)| (*pos, soil.wait.facts(*near)));
+    let Some(answers) = script.becomes(around, asked)? else {
+        return Ok(Vec::new());
+    };
+    let mut turned = Vec::new();
+    for ((pos, near, soil), states) in due.into_iter().zip(answers) {
+        soil.turns = None;
+        let Some(states) = states else {
+            continue;
+        };
+        let wet = crops::is_wet(&states);
+        if wet != near.wet {
+            soil.wait.turned(wet);
+        }
+        turned.push((pos, states));
     }
-    !turned.is_empty()
+    Ok(turned)
 }
 
 /// One tick of the tilled dirt. The world counts as changed only when some
 /// turns wet or dry, so it is not drawn again on every tick.
-pub(super) fn soak<W: SoilWorld + Resource<Mutability = Mutable>>(mut world: ResMut<W>) {
-    if tick(world.bypass_change_detection()) {
+pub(super) fn soak<W: SoilWorld + Resource<Mutability = Mutable>>(
+    mut world: ResMut<W>,
+    mut script: ResMut<SoilScript>,
+    time: Option<Res<PlayTime>>,
+    mut messages: Option<ResMut<MessageLog>>,
+) {
+    let now = time.map_or(0, |time| time.now());
+    let ran = tick(world.bypass_change_detection(), &mut script, now);
+    if answer(ran.map(Some), &mut messages) == Some(true) {
         world.set_changed();
     }
 }
@@ -229,8 +361,9 @@ mod tests {
     }
 
     fn run(world: &mut MadeWorld, ticks: u32) {
-        for _ in 0..ticks {
-            tick(world);
+        let mut script = SoilScript::default();
+        for now in 0..ticks {
+            assert!(tick(world, &mut script, now.into()).is_ok());
         }
     }
 
@@ -238,8 +371,9 @@ mod tests {
     /// as `to` says; `None` for those that do not in a minute.
     fn turns(world: &mut MadeWorld, soils: &[IVec3], to: bool) -> Vec<Option<u32>> {
         let mut turned = vec![None; soils.len()];
+        let mut script = SoilScript::default();
         for ticks in 1..=60 * 20 {
-            tick(world);
+            assert!(tick(world, &mut script, ticks.into()).is_ok());
             for (turned, &soil) in turned.iter_mut().zip(soils) {
                 if turned.is_none() && wet(world, soil) == to {
                     *turned = Some(ticks);
@@ -411,6 +545,29 @@ mod tests {
         assert!(wet(&world, soil));
         world.follow(&[IVec2::ZERO].into_iter().collect());
         assert_eq!(turns(&mut world, &[soil], false), [None]);
+    }
+
+    #[test]
+    fn tilled_dirt_stays_as_it_is_and_known_once_its_script_failed() {
+        // AGENTS.md rules 28 and 35: the error is given once.
+        let mut world = world();
+        let soil = WATER + IVec3::X;
+        put(&mut world, soil, TILLED_DIRT_ID);
+        put(&mut world, WATER, WATER_ID);
+        run(&mut world, EIGHT_SECONDS - 1);
+        for broken in [
+            "function water_within() return 5 end",
+            "function water_within() return 4 end function wait() error('no') end",
+        ] {
+            let mut script = SoilScript::of(("test", broken));
+            assert!(tick(&mut world, &mut script, 0).is_err(), "{broken}");
+            for now in 1..10 {
+                assert_eq!(tick(&mut world, &mut script, now), Ok(false), "{broken}");
+            }
+            assert!(!wet(&world, soil), "{broken}");
+        }
+        run(&mut world, 1);
+        assert!(wet(&world, soil), "the time it had waited is still there");
     }
 
     #[test]

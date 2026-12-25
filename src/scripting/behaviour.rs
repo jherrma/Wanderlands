@@ -12,6 +12,11 @@ impl Behaviour {
         Self(Some(Script::load(name, source)))
     }
 
+    /// Whether the script failed, so that it is not asked any more.
+    pub fn is_off(&self) -> bool {
+        self.0.is_none()
+    }
+
     /// What `question` gets from the script; `None` once the script failed. The error of the
     /// script, or of `question`, is given once.
     pub fn ask<R>(

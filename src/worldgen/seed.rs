@@ -17,6 +17,8 @@
 use std::error::Error;
 use std::fmt;
 
+use bevy::math::IVec3;
+
 /// The seed of a world. It decides everything world generation makes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct WorldSeed(u64);
@@ -59,6 +61,16 @@ impl WorldSeed {
     pub fn stream_for(self, name: &str, number: u64, time: u64) -> SeedStream {
         let whose = mix(stream_key(self.0, name) ^ mix(number));
         SeedStream::new(mix(whose ^ mix(time)))
+    }
+
+    /// The random stream with this name for the block at `pos`, at the time
+    /// `time`.
+    pub fn stream_of_block(self, name: &str, pos: IVec3, time: u64) -> SeedStream {
+        // World coordinates lie within 28 bits and heights within 8, so each
+        // place has a number of its own.
+        let across = |along: i32| u64::from(along as u32 & 0x0FFF_FFFF);
+        let place = across(pos.x) << 36 | across(pos.z) << 8 | u64::from(pos.y as u32 & 0xFF);
+        self.stream_for(name, place, time)
     }
 }
 

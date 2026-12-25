@@ -43,6 +43,11 @@ impl PlayTime {
         // Below a day, so it fits.
         now as u32
     }
+
+    /// The game ticks since the first tick of the day at which play started.
+    pub fn now(&self) -> u64 {
+        u64::from(self.start).saturating_add(self.ticks)
+    }
 }
 
 /// The tick of the day at which play in the world about to be entered starts:

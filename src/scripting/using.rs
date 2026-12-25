@@ -5,7 +5,7 @@
 
 use std::cell::Cell;
 
-use mlua::{Lua, Table};
+use mlua::{Lua, Table, Value};
 
 use super::ScriptError;
 use super::behaviour::Behaviour;
@@ -243,7 +243,7 @@ fn place(lua: &Lua, found: &Found) -> mlua::Result<Table> {
 }
 
 /// The states of the block `id` that are numbers.
-fn number_states(id: Option<&str>) -> &'static [NumberState] {
+pub(super) fn number_states(id: Option<&str>) -> &'static [NumberState] {
     id.and_then(|id| active().block_data(id))
         .map_or(&[], |data| &data.states)
 }
@@ -309,22 +309,30 @@ fn known_item(wish: &Table, key: &str) -> mlua::Result<Option<String>> {
     Ok(id)
 }
 
-/// The states `given` of the block `id`: numbers for those of its states that are numbers.
-fn states_of(id: &str, given: Option<Table>) -> mlua::Result<BlockStates> {
+/// The states `given` of the block `id`: numbers for those of its states that are numbers, text for
+/// others.
+pub(super) fn states_of(id: &str, given: Option<Table>) -> mlua::Result<BlockStates> {
     let mut states = BlockStates::new();
     let Some(given) = given else {
         return Ok(states);
     };
-    for state in given.pairs::<String, u32>() {
-        let (name, number) = state?;
-        let known = number_states(Some(id))
-            .iter()
-            .any(|state| state.name == name && (state.least..=state.most).contains(&number));
-        if !known {
-            return Err(bad(format!("`{id}` has no state {name} of {number}")));
-        }
+    let numbers = number_states(Some(id));
+    for state in given.pairs::<String, Value>() {
+        let (name, value) = state?;
+        let of_numbers = numbers.iter().find(|state| state.name == name);
+        let value = match (&value, of_numbers) {
+            (Value::String(text), None) => text.to_str()?.to_owned(),
+            _ => {
+                let number = value.as_u32().filter(|number| {
+                    of_numbers.is_some_and(|state| (state.least..=state.most).contains(number))
+                });
+                number
+                    .ok_or_else(|| bad(format!("`{id}` has no state {name} of {value:?}")))?
+                    .to_string()
+            }
+        };
         states
-            .set(&name, &number.to_string())
+            .set(&name, &value)
             .map_err(|error| bad(error.to_string()))?;
     }
     Ok(states)
