@@ -5,11 +5,7 @@
 use bevy::prelude::*;
 
 use super::world::LitWorld;
-use super::{
-    BRIGHTEST, BlockLight, Gives, LightPlace, dimming, gives, lets_light_through, light_level,
-    sky_level, torch_light,
-};
-use crate::blocks::kinds::snow::SNOW_ID;
+use super::{BRIGHTEST, BlockLight, LightPlace, light_level, sky_level, torch_light};
 use crate::world::block_world::CHUNK_WIDTH;
 
 /// How many blocks from a place light can come from: the reach of the
@@ -159,16 +155,7 @@ pub fn read_places(world: &impl LitWorld, min: IVec3, max: IVec3) -> Vec<LightPl
                 (place, follows_state)
             }
             _ => {
-                let gives = gives(id);
-                let place = LightPlace {
-                    gives: match gives {
-                        Gives::Always(level) => level,
-                        Gives::Nothing | Gives::WhileLit(_) => 0,
-                    },
-                    passes: lets_light_through(id),
-                    dims: dimming(id),
-                };
-                let follows_state = matches!(gives, Gives::WhileLit(_)) || id == SNOW_ID;
+                let (place, follows_state) = LightPlace::of_kind(id);
                 last = Some((id, place, follows_state));
                 (place, follows_state)
             }
@@ -184,9 +171,7 @@ pub fn read_places(world: &impl LitWorld, min: IVec3, max: IVec3) -> Vec<LightPl
         let pos = min + IVec3::new((column % sx) as i32, y as i32, (column / sx) as i32);
         if let Some(place) = places.get_mut(at) {
             place.gives = world.light_given(pos);
-            // Snow as high as a full block lets no light pass
-            // (`game-mechanics/LIGHT.md`, Light sources).
-            place.passes &= world.top_height(pos) < 1.0;
+            place.passes = world.lets_light_through(pos);
         }
     }
     places
@@ -202,7 +187,7 @@ pub fn block_at(world: &impl LitWorld, pos: IVec3) -> LightPlace {
 mod tests {
     use super::*;
     use crate::blocks::breaking::LAVA_ID;
-    use crate::blocks::kinds::snow::{MOST_LAYERS, layer_states};
+    use crate::blocks::kinds::snow::{MOST_LAYERS, SNOW_ID, layer_states};
     use crate::blocks::kinds::{door, torch};
     use crate::world::streaming::MadeWorld;
     use crate::worldgen::WorldSeed;

@@ -15,7 +15,8 @@ use bevy::prelude::*;
 use crate::blocks::access::BlockAccess;
 use crate::blocks::breaking::{LAVA_ID, WATER_ID};
 use crate::blocks::def::GRASS_BLOCK_ID;
-use crate::blocks::kinds::plants::{Plant, placing_replaces};
+use crate::blocks::kinds::plants::Plant;
+use crate::blocks::place::is_replaceable;
 use crate::blocks::shape::{Shape, shape_at};
 use crate::falling::FallingWorld;
 use crate::fluids::water::{STILL, eye_in_water};
@@ -181,12 +182,10 @@ impl ShownWorld {
     /// Puts the block `id` at a place inside the square that holds air,
     /// water or a replaceable block; the block takes the place of the water
     /// (`specification/FLUIDS.md`, The player and water) or of the
-    /// replaceable block ([`placing_replaces`]). Returns whether it was
+    /// replaceable block ([`is_replaceable`]). Returns whether it was
     /// put there.
     pub fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
-        let free = self.kind_at(pos) == AIR
-            || self.is_water(pos)
-            || self.block_id(pos).is_some_and(placing_replaces);
+        let free = self.kind_at(pos) == AIR || self.block_id(pos).is_some_and(is_replaceable);
         if !self.holds(pos) || !free {
             return false;
         }

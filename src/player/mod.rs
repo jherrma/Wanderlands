@@ -537,7 +537,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::blocks::access::BlockAccess;
     use crate::blocks::kinds::chest::{self, ChestPlaces, Joined, UsedChest};
-    use crate::blocks::kinds::plants::placing_replaces;
+    use crate::blocks::place::is_replaceable;
     use crate::blocks::state::{BlockStates, ORIENTATION};
     use crate::fire::FIRE_ID;
     use crate::items::stack::ItemStack;
@@ -1599,7 +1599,7 @@ pub(crate) mod tests {
         }
 
         fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
-            if !self.at(pos).is_none_or(placing_replaces) {
+            if !self.at(pos).is_none_or(is_replaceable) {
                 return false;
             }
             self.set(pos, Some(id));

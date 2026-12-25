@@ -22,12 +22,12 @@ use bevy::prelude::Resource;
 
 use crate::blocks::breaking::LAVA_ID;
 use crate::blocks::kinds::obsidian::OBSIDIAN_ID;
-use crate::blocks::kinds::plants::placing_replaces;
 use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
+use crate::blocks::place::is_replaceable;
 
 use super::schedule::{Schedule, near};
 use super::water::{is_water, level_at};
-use super::{FluidWorld, SIDES, is_loaded_around};
+use super::{FluidWorld, SIDES, is_fluid, is_loaded_around};
 
 // Lava spreads by the rules of water (`specification/FLUIDS.md`, How lava
 // spreads), so its levels are the levels of water.
@@ -146,9 +146,12 @@ pub(super) fn is_lava(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
 
 /// Whether lava can spread into `pos`: a place of the world that holds air
 /// or a replaceable block (`specification/FLUIDS.md`, How lava spreads).
-/// Glass, panes, obsidian and every other block stop it.
+/// What lava does to water is another rule. Glass, panes, obsidian and every other block stop it.
 fn is_open(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
-    world.holds(pos) && world.block_id(pos).is_none_or(placing_replaces)
+    world.holds(pos)
+        && world
+            .block_id(pos)
+            .is_none_or(|id| is_replaceable(id) && !is_fluid(id))
 }
 
 /// Whether the lava at `pos` flows down: the place below it is open, or holds

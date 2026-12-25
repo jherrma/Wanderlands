@@ -379,7 +379,14 @@ furnace recipes are scripts in `data/scripts/core/`, built into the program
 kinds (wood, leaves, the furnace and so on) keep their shape and behaviour in Rust; what every block
 says (its sound, light, whether it burns and whether it survives a blast, how hard it is to break,
 which tools it takes, what it gives by which chances and states, and whether those joined to it come
-down with it, as a tree does) is in the scripts for them too, with `properties{...}`. How long a block
+down with it, as a tree does) is in the scripts for them too, with `properties{...}`. So is where it
+can be: whether the player can place it, what it stands on and whether it breaks with that, whether
+another block, a tree, water or a falling block takes its place, the space kept free over it, whether
+it is solid, and whether light and sight pass it and how much light that takes. This is only data:
+light, collision and drawing read it for every block, on many threads, and never call a script. The
+game finds out what stands where (`src/blocks/place.rs`) and holds what depends on a shape: how high a
+solid block is, which way a placed one faces, and how doors, beds, chests, stairs and fences fill
+their places and join. How long a block
 of some hardness takes to break is the function `break_time` in `breaking.lua`; the game asks it once
 for every case when the scripts are loaded and keeps the answers with the definitions, so breaking a
 block calls no script. The random bits of a drop come from the place and the time, in Rust. What a creature does is in Rust, but follows from its definition, never

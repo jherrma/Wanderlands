@@ -21,10 +21,6 @@ pub const ID: &str = "wanderlands:block:glass";
 /// face, for the asset lookup.
 pub const TEXTURE: &str = "wanderlands:block/glass";
 
-/// Whether the player can place glass (`game-mechanics/BLOCKS.md`,
-/// Blocks: properties, column Placeable).
-pub const PLACEABLE: bool = true;
-
 #[cfg(test)]
 mod tests {
     use std::time::Duration;

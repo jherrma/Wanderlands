@@ -13,10 +13,6 @@
 pub struct CloudDef {
     /// The full id, `namespace:kind:descriptor` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
-    /// The player can place it from the inventory.
-    pub placeable: bool,
-    /// The player and creatures stand on it and cannot pass through it.
-    pub solid: bool,
     /// The logical name of its face texture, the same on every face, for the
     /// asset lookup.
     pub texture: &'static str,
@@ -25,8 +21,6 @@ pub struct CloudDef {
 /// The cloud block (`game-mechanics/BLOCKS.md`, row Cloud of each table).
 pub const CLOUD: CloudDef = CloudDef {
     id: "wanderlands:block:cloud",
-    placeable: false,
-    solid: false,
     texture: "wanderlands:block/cloud",
 };
 

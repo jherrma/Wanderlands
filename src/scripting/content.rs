@@ -11,10 +11,13 @@
 //!
 //! The definition formats are written in `data/scripts/core/`, which uses every one of them.
 
+use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::iter;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{OnceLock, PoisonError, RwLock};
 
+use bevy::platform::collections::HashMap as QuickMap;
 use mlua::{Lua, Table, Value};
 
 use super::breaking::{BreakCase, BreakTimes, break_times};
@@ -66,7 +69,7 @@ pub struct Content {
     item_at: HashMap<&'static str, usize>,
     tool_materials: Vec<ToolMaterialDef>,
     /// What every block kind says, by its id.
-    block_data: HashMap<&'static str, BlockData>,
+    block_data: QuickMap<&'static str, BlockData>,
     /// How long breaking the blocks takes.
     break_times: BreakTimes,
     blocks: Vec<&'static BlockDef>,
@@ -247,18 +250,7 @@ fn parse_breakable(table: &Table, id: &'static str) -> mlua::Result<(Breaking, B
 /// A block of the stone family: stone, an ore, obsidian. It needs a pickaxe to give its drop.
 fn parse_stone(table: &Table) -> mlua::Result<(StoneDef, BlockData)> {
     let id = valid_block_id(&required_string(table, "id")?, "the block")?;
-    let stone = StoneDef {
-        id,
-        solid: optional_bool(table, "solid", true)?,
-        opaque: optional_bool(table, "opaque", true)?,
-        // Where the game spec leaves it open whether the player can place it, a script leaves
-        // `placeable` out.
-        placeable: match table.get::<Value>("placeable")? {
-            Value::Nil => None,
-            Value::Boolean(flag) => Some(flag),
-            _ => return Err(bad("placeable must be true or false")),
-        },
-    };
+    let stone = StoneDef { id };
     if !table.contains_key("drop")? && !table.contains_key("drops")? {
         return Err(bad("drop is missing"));
     }
@@ -287,14 +279,13 @@ fn parse_block(table: &Table) -> mlua::Result<(BlockDef, BlockData)> {
     };
     let block = BlockDef {
         id,
-        solid: optional_bool(table, "solid", true)?,
-        opaque: optional_bool(table, "opaque", true)?,
-        placeable: optional_bool(table, "placeable", true)?,
         falls: optional_bool(table, "falls", false)?,
         texture: Some(texture),
         faces,
     };
-    let (breaking, data) = parse_breakable(table, id)?;
+    let (breaking, mut data) = parse_breakable(table, id)?;
+    // The player can place it, unless it says that they cannot.
+    data.place.placeable.get_or_insert(true);
     if breaking.faster_with.is_none() {
         return Err(bad("tool is missing"));
     }
@@ -924,6 +915,15 @@ impl Content {
                 ));
             }
         }
+        for data in data() {
+            let grounds = data.place.stands_on.iter().flat_map(|on| on.named());
+            if let Some(ground) = grounds.into_iter().find(|ground| !known.contains(ground)) {
+                return Err(format!(
+                    "`{}` stands on `{ground}`, which is not a known block",
+                    data.id
+                ));
+            }
+        }
         for creature in &draft.creatures {
             if let Some(drop) = creature
                 .drops
@@ -1273,11 +1273,29 @@ pub fn core_errors() -> &'static [ScriptError] {
 
 static ACTIVE: RwLock<Option<&'static Content>> = RwLock::new(None);
 
+/// How often [`ACTIVE`] was set.
+static INSTALLED: AtomicU64 = AtomicU64::new(0);
+
+thread_local! {
+    /// The content this thread was given last, and how often [`ACTIVE`] was set before. Light and
+    /// drawing ask for the content for every block on many threads at once, which would wait for
+    /// each other at the lock.
+    static KNOWN: Cell<Option<(u64, &'static Content)>> = const { Cell::new(None) };
+}
+
 /// The content the game runs with: the base game's, or the base game's with the mods loaded when
 /// the game started ([`install`]).
 pub fn active() -> &'static Content {
-    let installed = *ACTIVE.read().unwrap_or_else(PoisonError::into_inner);
-    installed.unwrap_or_else(core)
+    let installed = INSTALLED.load(Ordering::Acquire);
+    if let Some((at, content)) = KNOWN.get()
+        && at == installed
+    {
+        return content;
+    }
+    let content = *ACTIVE.read().unwrap_or_else(PoisonError::into_inner);
+    let content = content.unwrap_or_else(core);
+    KNOWN.set(Some((installed, content)));
+    content
 }
 
 /// Makes `content` the content the game runs with. The game does this once, when it has loaded
@@ -1285,6 +1303,7 @@ pub fn active() -> &'static Content {
 pub fn install(content: Content) {
     let content: &'static Content = Box::leak(Box::new(content));
     *ACTIVE.write().unwrap_or_else(PoisonError::into_inner) = Some(content);
+    INSTALLED.fetch_add(1, Ordering::Release);
 }
 
 #[cfg(test)]
@@ -1474,8 +1493,13 @@ mod tests {
         let block = content
             .block("gem:block:ruby_block")
             .expect("the block is defined");
+        let place = &content.block_data(block.id).expect("defined").place;
         assert_eq!(
-            (block.solid, block.placeable, drops_of(&content, block.id)),
+            (
+                place.solid,
+                place.can_be_placed(),
+                drops_of(&content, block.id)
+            ),
             (true, true, vec!["gem:item:ruby_block"])
         );
         let grid = {
@@ -1506,7 +1530,8 @@ mod tests {
         let ore = content
             .stone("gem:block:ruby_ore")
             .expect("the ore is defined");
-        assert_eq!(ore.placeable, None);
+        let about = content.block_data(ore.id).expect("defined");
+        assert_eq!(about.place.placeable, None);
         let given = |material| {
             let tool = Tool {
                 class: ToolClass::Pickaxe,
@@ -1619,6 +1644,74 @@ mod tests {
             ));
             assert_eq!(errors.len(), 1, "{drops}");
             assert!(content.block("gem:block:b").is_none(), "{drops}");
+        }
+    }
+
+    #[test]
+    fn a_mod_block_says_where_it_can_be_and_what_passes_through_it() {
+        // data/scripts/core/blocks.lua, What it stands on, what gives way to it and what passes
+        // through it; proposals/MODDING.md, Goals.
+        let (content, errors) = with_mod(
+            r#"block { id = "gem:block:moss", tool = "hoe", hardness = 0, texture = "t",
+                       solid = false, opaque = false, dims = 2, replaceable = true,
+                       states = { height = { 1, 4 } }, opaque_when = { height = 4 },
+                       stands_on = { "wanderlands:block:sapling", solid = true,
+                                     except = { "gem:block:slick" } },
+                       breaks_with_support = true }
+               block { id = "gem:block:slick", tool = "axe", hardness = 1, texture = "t",
+                       placeable = false }"#,
+        );
+        assert_eq!(errors, vec![]);
+        let place = |id| &content.block_data(id).expect("defined").place;
+        let moss = place("gem:block:moss");
+        assert!(!moss.solid && moss.replaceable && moss.breaks_with_support);
+        assert!(moss.can_be_placed(), "as every `block` that says nothing");
+        assert_eq!(moss.dims, 2);
+        let on = moss.stands_on.as_ref().expect("it says so");
+        for (ground, solid, takes) in [
+            (Some("wanderlands:block:stone"), true, true),
+            (Some("wanderlands:block:stone"), false, false),
+            (Some("wanderlands:block:sapling"), false, true),
+            (Some("gem:block:slick"), true, false),
+            (None, false, false),
+        ] {
+            assert_eq!(on.takes(ground, solid), takes, "{ground:?}, solid: {solid}");
+        }
+        for (height, passes) in [("1", true), ("3", true), ("4", false), ("9", true)] {
+            let states = BlockStates::new().with("height", height).expect("a state");
+            assert_eq!(moss.lets_light_through(&states), passes, "{height} high");
+        }
+
+        let slick = place("gem:block:slick");
+        assert!(slick.solid && !slick.can_be_placed());
+        assert!(!slick.lets_light_through(&BlockStates::new()));
+    }
+
+    #[test]
+    fn what_a_block_says_of_its_place_that_makes_no_sense_is_an_error() {
+        // AGENTS.md rules 28 and 35.
+        for about in [
+            "solid = 1",
+            "placeable = 'yes'",
+            "dims = 16",
+            "dims = -1",
+            "space_over = 5",
+            "stands_on = 'soil'",
+            "stands_on = 7",
+            "stands_on = {}",
+            "stands_on = { 'wanderlands:item:dirt' }",
+            "stands_on = { 'gem:block:nothing' }",
+            "stands_on = { solid = true, except = { 'gem:block:nothing' } }",
+            "breaks_with_support = true",
+            "opaque_when = { size = 3 }, states = { size = { 0, 3 } }",
+            "opaque = false, opaque_when = { size = 3 }",
+            "opaque = false, opaque_when = { size = 4 }, states = { size = { 0, 3 } }",
+        ] {
+            let (content, errors) = with_mod(&format!(
+                r#"block {{ id = "gem:block:b", tool = "axe", hardness = 1, texture = "t", {about} }}"#
+            ));
+            assert_eq!(errors.len(), 1, "{about}");
+            assert!(content.block("gem:block:b").is_none(), "{about}");
         }
     }
 

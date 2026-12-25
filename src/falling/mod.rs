@@ -23,10 +23,7 @@ use crate::app_state::{AppState, playing};
 use crate::blocks::access::BlockAccess;
 use crate::blocks::breaking::{WATER_ID, drop_roll, drop_stacks};
 use crate::blocks::def::falls;
-use crate::blocks::kinds::bed::BED;
-use crate::blocks::kinds::door;
-use crate::blocks::kinds::plants::{is_passable_plant, placing_replaces};
-use crate::blocks::kinds::torch;
+use crate::blocks::place::{break_resting_on, is_replaceable, place_of};
 use crate::blocks::state::BlockStates;
 use crate::combat::burning::PlayerBurns;
 use crate::faces::FACES;
@@ -129,10 +126,7 @@ pub struct FallingBlocks {
 /// a replaceable block such as grass (`specification/FALLING-BLOCKS.md`,
 /// When a block falls). A place outside the world holds it up.
 pub fn lets_fall(world: &(impl FallingWorld + ?Sized), pos: IVec3) -> bool {
-    world.holds(pos)
-        && world
-            .block_id(pos)
-            .is_none_or(|id| id == WATER_ID || placing_replaces(id))
+    world.holds(pos) && world.block_id(pos).is_none_or(is_replaceable)
 }
 
 impl FallingBlocks {
@@ -167,8 +161,7 @@ impl FallingBlocks {
                 // drop (`game-mechanics/BLOCKS.md`, Blocks: shapes). So does
                 // a door standing on it (`specification/BLOCKS.md`, Wooden
                 // door).
-                torch::break_set_on(world, place);
-                door::break_resting_on(world, place);
+                break_resting_on(world, place);
                 let serial = self.next_serial;
                 self.next_serial = self.next_serial.wrapping_add(1);
                 self.blocks.push(FallingBlock::starting(serial, &id, place));
@@ -247,7 +240,7 @@ fn pass(world: &mut (impl FallingWorld + ?Sized), pos: IVec3) {
 fn land(world: &mut (impl FallingWorld + ?Sized), block: &FallingBlock, level: i32) -> Ending {
     let place = block.place(level);
     let below = world.block_id(block.place(level - 1));
-    if below.is_some_and(|id| id == BED.id || is_passable_plant(id) || id == torch::ID) {
+    if below.is_some_and(|id| place_of(id).breaks_falling) {
         // As if the player had broken it by hand (`BLOCKS.md`): its drop
         // lies where it broke.
         let roll = drop_roll(place, block.serial);
@@ -388,6 +381,8 @@ pub(crate) mod tests {
     use std::collections::{BTreeSet, HashMap};
 
     use super::*;
+    use crate::blocks::kinds::bed::BED;
+    use crate::blocks::kinds::torch;
     use crate::crafting::recipes::FLINT_ID;
 
     const SAND: &str = "wanderlands:block:sand";
@@ -743,6 +738,25 @@ pub(crate) mod tests {
                 "a torch on another block stays"
             );
         }
+    }
+
+    #[test]
+    fn a_plant_on_sand_that_starts_to_fall_breaks_and_drops_its_item() {
+        // game-mechanics/BLOCKS.md, Blocks: plants: a plant needs the block under it.
+        let mut blocks = ground(3);
+        let support = IVec3::new(0, 10, 0);
+        let plant = support + IVec3::Y;
+        blocks.extend([
+            (support - IVec3::Y, DIRT),
+            (support, SAND),
+            (plant, "wanderlands:block:poppy"),
+        ]);
+        let mut world = TestWorld::made(&blocks);
+        assert!(world.remove_block(support - IVec3::Y));
+        run_to_rest(&mut world, &mut FallingBlocks::default(), 200);
+        assert_eq!(world.at(plant), None, "it does not hang in the air");
+        let poppy = "wanderlands:item:poppy".to_owned();
+        assert_eq!(world.items, [(plant, poppy, 1)], "its item lies there");
     }
 
     #[test]

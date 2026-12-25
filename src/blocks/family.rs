@@ -1,7 +1,7 @@
 //! The family a block kind belongs to, found once from its full id.
 //!
-//! Whether a block kind can be placed, which texture a face shows and how the
-//! body collides with it is answered by a match over its family, so a new
+//! Which texture a face shows and which shape a block has
+//! is answered by a match over its family, so a new
 //! family is added to the lookup here and then to each match, which the
 //! compiler points out.
 
@@ -23,7 +23,7 @@ use crate::blocks::kinds::stairs::Stairs;
 use crate::blocks::kinds::stone::{self, StoneDef};
 use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::WoodKind;
-use crate::blocks::shape::is_built_of_boxes;
+use crate::blocks::place::place_of;
 use crate::fire::FIRE_ID;
 
 /// The family of a block kind, with the family's own definition where it
@@ -107,21 +107,12 @@ pub fn family(id: &str) -> Family {
     }
 }
 
-/// Whether the faces behind a block of the kind `id` stay visible: behind
-/// water, leaves, plants, glass, the torch, the wooden door, a thin panel, and
-/// the blocks built of boxes that do not fill their square
-/// (`game-mechanics/BLOCKS.md`, Blocks: plants, properties and shapes). Drawing asks this of every block, so it checks the ids
-/// directly rather than through [`family`]; a test holds the two to the same
-/// answer.
+/// Whether the faces behind a block of the kind `id` stay visible, as the scripts
+/// define it: behind water, leaves, plants, glass, the torch, the wooden door, a thin
+/// panel, and the blocks built of boxes that do not fill their square
+/// (`game-mechanics/BLOCKS.md`, Blocks: plants, properties and shapes).
 pub fn is_see_through(id: &str) -> bool {
-    id == WATER_ID
-        || id == leaves::ID
-        || id == glass::ID
-        || id == snow::SNOW_ID
-        || id == torch::ID
-        || id == door::ID
-        || is_built_of_boxes(id)
-        || Plant::from_id(id).is_some()
+    place_of(id).see_through
 }
 
 #[cfg(test)]

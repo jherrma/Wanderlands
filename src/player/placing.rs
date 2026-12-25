@@ -67,11 +67,13 @@ use crate::blocks::kinds::bed::BED;
 use crate::blocks::kinds::chest::{self, ChestPlaces, UsedChest};
 use crate::blocks::kinds::crops::{self, Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::door;
-use crate::blocks::kinds::plants::{Plant, placing_replaces};
 use crate::blocks::kinds::snow;
-use crate::blocks::kinds::torch::{self, Mount};
+use crate::blocks::kinds::torch::Mount;
 use crate::blocks::kinds::wood::{LogAxis, WoodKind};
 use crate::blocks::kinds::{bed, furnace, workbench};
+use crate::blocks::place::{
+    can_stand_on, is_replaceable, is_set_on_sides, is_space_over, place_of,
+};
 use crate::blocks::state::{BlockStates, FACING, ORIENTATION};
 use crate::crafting::recipes::BONEMEAL_ID;
 use crate::creatures::body::{CreatureBody, CreatureBox};
@@ -174,7 +176,7 @@ pub fn placed_states(
     target: IVec3,
     against: IVec3,
 ) -> Option<BlockStates> {
-    if id == torch::ID {
+    if is_set_on_sides(id) {
         let mount = Mount::from_face(target - against)?;
         return item.clone().with(FACING, mount.state_value()).ok();
     }
@@ -236,7 +238,8 @@ fn farm<G: BlockEditor>(
         return tilled.then(|| (pointed, TILLED_DIRT_ID.to_owned(), false));
     }
     let crop = Crop::planted_from(&held.id)?;
-    if !crop.stands_on(&ground) || world.light(above).level(open_sky) < crops::LEAST_LIGHT_TO_PLANT
+    if !is_ground_for(world, crop.id(), pointed)
+        || world.light(above).level(open_sky) < crops::LEAST_LIGHT_TO_PLANT
     {
         return None;
     }
@@ -250,19 +253,16 @@ fn farm<G: BlockEditor>(
 /// of the creatures, and not in the space over a bed.
 fn is_free<G: BlockEditor>(world: &G, body: &Body, others: &[CreatureBox], pos: IVec3) -> bool {
     world.holds(pos)
-        && world
-            .block_id(pos)
-            .is_none_or(|here| here == breaking::WATER_ID || placing_replaces(here))
-        && !bed::is_space_over(world, pos)
+        && world.block_id(pos).is_none_or(is_replaceable)
+        && !is_space_over(world, pos)
         && !fills_part_of(body_box(body), pos)
         && others.iter().all(|&area| !fills_part_of(area, pos))
 }
 
-/// Whether the block at `pos` is a solid one a door or a bed stands on. A door
-/// is not: only its thin panel is solid (`game-mechanics/BLOCKS.md`, Blocks:
-/// properties).
-fn is_ground<G: BlockEditor>(world: &G, pos: IVec3) -> bool {
-    world.collision(pos) != Collision::Passable && world.block_id(pos) != Some(door::ID)
+/// Whether the block `id` can stand on the block at `pos` ([`can_stand_on`]).
+fn is_ground_for<G: BlockEditor>(world: &G, id: &str, pos: IVec3) -> bool {
+    let solid = world.collision(pos) != Collision::Passable;
+    can_stand_on(id, world.block_id(pos), solid)
 }
 
 /// Places a wooden door with its lower half at `target` for the player with
@@ -279,7 +279,7 @@ fn place_door<G: BlockEditor>(
     pointed: IVec3,
 ) -> bool {
     let free = |pos| is_free(world, body, others, pos);
-    let solid = |pos| is_ground(world, pos);
+    let solid = |pos| is_ground_for(world, door::ID, pos);
     let aimed = aimed_half(body, pointed);
     let Ok(placed) = door::place(&*world, target, body.yaw, aimed, free, solid) else {
         return false;
@@ -311,7 +311,7 @@ fn place_bed<G: BlockEditor>(
     target: IVec3,
 ) -> bool {
     let free = |pos| is_free(world, body, others, pos);
-    let solid = |pos| is_ground(world, pos);
+    let solid = |pos| is_ground_for(world, BED.id, pos);
     let open = |pos| world.holds(pos) && !world.block_id(pos).is_some_and(stops_player);
     let Ok(placed) = bed::place(target, body.yaw, free, solid, open) else {
         return false;
@@ -476,7 +476,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
         return;
     }
     let others: Vec<CreatureBox> = creatures.iter().map(|c| c.creature_box()).collect();
-    let gives_way = world.block_id(block).is_some_and(placing_replaces);
+    let gives_way = world.block_id(block).is_some_and(is_replaceable);
     let Some(target) = place_target(body, block, gives_way, others.iter().copied()) else {
         return;
     };
@@ -499,36 +499,27 @@ pub(super) fn place_pointed<G: BlockEditor>(
     }
     // The space over a bed is kept free for the player who returns there
     // (`specification/BLOCKS.md`, Space over a bed).
-    if stops_player(&block_id) && bed::is_space_over(&*world, target) {
+    if stops_player(&block_id) && is_space_over(&*world, target) {
         return;
     }
-    // A plant is placed only on the ground it stands on: a flower on soil,
-    // a sapling on a grass block or dirt (`specification/BLOCKS.md`, Plants;
-    // Sapling).
-    if let Some(plant) = Plant::from_id(&block_id)
-        && !world
-            .block_id(target - IVec3::Y)
-            .is_some_and(|ground| plant.stands_on(ground))
-    {
-        return;
-    }
-    // Snow lies only on a block that stops the player
-    // (`specification/BLOCKS.md`, Snow).
-    if block_id == snow::SNOW_ID && world.collision(target - IVec3::Y) == Collision::Passable {
-        return;
-    }
-    // A torch is set only against a block that stops the player
-    // (`specification/BLOCKS.md`, Torch).
-    if block_id == torch::ID && world.collision(block) == Collision::Passable {
+    // What a block stands on is in the scripts: a flower on soil, a sapling on a
+    // grass block or dirt, snow on a solid block, a torch on the solid block it
+    // is set on (`specification/BLOCKS.md`, Plants; Sapling; Snow; Torch).
+    let support = if is_set_on_sides(&block_id) {
+        block
+    } else {
+        target - IVec3::Y
+    };
+    if !is_ground_for(&*world, &block_id, support) {
         return;
     }
     let Some(states) = placed_states(&block_id, &held.states, body, target, block) else {
         return;
     };
-    if block_id == torch::ID && world.block_id(target) == Some(breaking::WATER_ID) {
-        // Water destroys the torch into a torch item
+    if place_of(&block_id).breaks_in_water && world.block_id(target) == Some(breaking::WATER_ID) {
+        // Water destroys a torch into a torch item
         // (`specification/BLOCKS.md`, Torch); no block is put there.
-        world.drop_item(target, ItemStack::of_block(torch::ID, 1));
+        world.drop_item(target, ItemStack::of_block(&block_id, 1));
     } else if world.put_block_with_states(target, &block_id, &states) {
         if block_id == chest::CHEST_ID && !body.ducking {
             chest::join_placed(&mut *world, target);

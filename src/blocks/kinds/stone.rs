@@ -12,13 +12,6 @@ use crate::scripting::content::active;
 pub struct StoneDef {
     /// The full block id, `namespace:block:descriptor` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
-    /// The player stands on it and cannot walk through it.
-    pub solid: bool,
-    /// Light and sight do not pass through it.
-    pub opaque: bool,
-    /// Whether the player can place it; `None` where the game spec leaves it
-    /// open (the ores, `game-mechanics/BLOCKS.md`, Blocks: properties).
-    pub placeable: Option<bool>,
 }
 
 /// The id of cobblestone (`game-mechanics/BLOCKS.md`, Ids).

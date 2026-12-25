@@ -12,6 +12,7 @@ pub mod kinds;
 pub mod leaf_decay;
 pub mod material;
 pub mod open_screen;
+pub mod place;
 pub mod shape;
 pub mod soil_water;
 pub mod state;

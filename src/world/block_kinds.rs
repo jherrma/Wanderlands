@@ -3,13 +3,12 @@
 
 use bevy::math::IVec3;
 
-use crate::blocks::family::{Family, family};
 use crate::blocks::kinds::chest;
-use crate::blocks::kinds::cloud::CLOUD;
 use crate::blocks::kinds::door::{self, Door};
 use crate::blocks::kinds::fence::{COLLISION_HEIGHT, FENCE_GATE_ID, FENCE_ID, GateState};
 use crate::blocks::kinds::sapling::TreeSite;
-use crate::blocks::kinds::stairs::Facing;
+use crate::blocks::kinds::stairs::{Facing, Stairs};
+use crate::blocks::place::place_of;
 use crate::player::ground::Collision;
 
 use super::block_world::BlockWorld;
@@ -29,27 +28,22 @@ impl TreeSite for BlockWorld {
 }
 
 /// What a block of the kind `id` holds for the player's body to bump into
-/// (`game-mechanics/BLOCKS.md`, Blocks: shapes): the fence and the fence gate
+/// (`game-mechanics/BLOCKS.md`, Blocks: shapes): nothing where the scripts do not
+/// call it solid; the fence and the fence gate
 /// reach 1.5 blocks high, stairs are walked up, the chest is a little smaller
 /// than its square, and every other block fills its square. A kind on its own has no states, so a gate is closed, as a placed
-/// gate starts, a chest is a single one, and stairs face north; [`collision_in`] follows the states. Water, lava, fire and the small plants
-/// (grass, high grass, flowers, saplings), the torch and the cloud are passable
-/// (`game-mechanics/BLOCKS.md`, Blocks: properties).
+/// gate starts, a chest is a single one, and stairs face north; [`collision_in`] follows the states.
 pub fn collision_of(id: &str) -> Collision {
-    match family(id) {
-        // Whether snow stops the player is open in the game spec; it is
-        // passable at every number of layers for now.
-        Family::Water | Family::Lava | Family::Fire | Family::Torch | Family::Snow => {
-            Collision::Passable
-        }
-        Family::Cloud if !CLOUD.solid => Collision::Passable,
-        Family::Plant(plant) if !plant.is_solid() => Collision::Passable,
-        Family::Fence(fence) if fence.id == FENCE_ID => Collision::of_height(COLLISION_HEIGHT),
-        Family::Fence(_) => Collision::of_height(GateState::default().collision_height()),
-        Family::WoodenStairs | Family::StoneStairs => Collision::Stairs {
+    if !place_of(id).solid {
+        return Collision::Passable;
+    }
+    match id {
+        FENCE_ID => Collision::of_height(COLLISION_HEIGHT),
+        FENCE_GATE_ID => Collision::of_height(GateState::default().collision_height()),
+        Stairs::WOODEN_ID | Stairs::STONE_ID => Collision::Stairs {
             facing: Facing::North,
         },
-        Family::Chest => {
+        chest::CHEST_ID => {
             let (low, high) = chest::BOX;
             Collision::Part { low, high }
         }
@@ -71,6 +65,10 @@ pub fn stops_player(id: &str) -> bool {
 /// the side away from where they face (`game-mechanics/BLOCKS.md`, Blocks:
 /// properties; Blocks: shapes).
 pub fn collision_in(id: &str, states: &crate::blocks::state::BlockStates) -> Collision {
+    let of_kind = collision_of(id);
+    if of_kind == Collision::Passable {
+        return of_kind;
+    }
     if id == door::ID {
         let (low, high) = Door::from_states(states).panel();
         return Collision::Part { low, high };
@@ -82,7 +80,7 @@ pub fn collision_in(id: &str, states: &crate::blocks::state::BlockStates) -> Col
         let (low, high) = chest::box_in(states);
         return Collision::Part { low, high };
     }
-    match collision_of(id) {
+    match of_kind {
         Collision::Stairs { .. } => Collision::Stairs {
             facing: Facing::from_states(states),
         },
@@ -94,11 +92,12 @@ pub fn collision_in(id: &str, states: &crate::blocks::state::BlockStates) -> Col
 mod tests {
     use super::*;
     use crate::blocks::breaking::{LAVA_ID, WATER_ID};
+    use crate::blocks::kinds::cloud::CLOUD;
     use crate::blocks::kinds::leaves;
-    use crate::blocks::kinds::plants::{Plant, placing_replaces};
-    use crate::blocks::kinds::sapling::{SAPLING_ID, grow_tree, is_replaceable_id};
-    use crate::blocks::kinds::stairs::Stairs;
+    use crate::blocks::kinds::plants::Plant;
+    use crate::blocks::kinds::sapling::{SAPLING_ID, grow_tree};
     use crate::blocks::kinds::stone::STONE_ID;
+    use crate::blocks::place::{gives_way_to_trees, is_replaceable};
     use crate::fire::FIRE_ID;
     use crate::world::block_world::HIGHEST_LEVEL;
     use crate::world::registry::{AIR, BlockRegistry};
@@ -140,7 +139,7 @@ mod tests {
 
     impl Grove {
         fn replaceable(&self) -> impl Fn(BlockKind) -> bool + '_ {
-            |kind| self.registry.id(kind).is_some_and(is_replaceable_id)
+            |kind| self.registry.id(kind).is_some_and(gives_way_to_trees)
         }
 
         /// A test shape, the same for every tree type: a trunk of three logs
@@ -162,7 +161,7 @@ mod tests {
         fn grow(&mut self, at: IVec3) -> usize {
             let shape = self.shape();
             let registry = self.registry.clone();
-            let replaceable = |kind| registry.id(kind).is_some_and(is_replaceable_id);
+            let replaceable = |kind| registry.id(kind).is_some_and(gives_way_to_trees);
             grow_tree(&mut self.world, at, &shape, replaceable)
         }
 
@@ -258,7 +257,7 @@ mod tests {
         // (game-mechanics/BLOCKS.md, Blocks: plants).
         let replaceable = Plant::ALL
             .into_iter()
-            .filter(|plant| plant.is_replaceable());
+            .filter(|plant| [Plant::Grass, Plant::HighGrass].contains(plant));
         for (i, plant) in replaceable.enumerate() {
             let pos = IVec3::new(i32::try_from(i).unwrap_or_default(), 64, 0);
             let Ok(kind) = registry.register(plant.id()) else {
@@ -267,7 +266,7 @@ mod tests {
             assert_eq!(world.set(pos, kind), Ok(()));
             let here = world.get(pos).ok().and_then(|k| registry.id(k));
             assert!(
-                here.is_some_and(placing_replaces),
+                here.is_some_and(is_replaceable),
                 "a block can be placed where {plant:?} stands"
             );
             assert_eq!(world.set(pos, stone), Ok(()));

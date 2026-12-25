@@ -20,7 +20,6 @@
 use bevy::math::{IVec3, Vec3};
 
 use crate::blocks::access::BlockAccess;
-use crate::blocks::breaking::{drop_roll, drop_stacks};
 use crate::blocks::kinds::stairs::Facing;
 use crate::blocks::state::{BlockStates, FACING, HALF, HINGE, NO, OPEN, YES};
 
@@ -334,30 +333,6 @@ pub fn other_half(
 ) -> Option<IVec3> {
     let other = pos + Door::from_states(states).to_other_half();
     door_at(world, other).is_some().then_some(other)
-}
-
-/// Breaks the door standing on the block at `support` once that block is
-/// gone other than by the player, as sand that starts to fall: both halves
-/// go and one door lies where the lower half stood
-/// (`specification/BLOCKS.md`, Wooden door). Returns the places emptied.
-pub fn break_resting_on(world: &mut (impl BlockAccess + ?Sized), support: IVec3) -> Vec<IVec3> {
-    let lower = support + IVec3::Y;
-    if door_at(&*world, lower).is_none_or(|door| door.half != Half::Lower) {
-        return Vec::new();
-    }
-    let mut emptied = Vec::new();
-    let states = world.block_states(lower);
-    if world.remove_block(lower) {
-        emptied.push(lower);
-        for stack in drop_stacks(ID, &states, None, drop_roll(lower, 0)) {
-            world.drop_item(lower, stack);
-        }
-    }
-    let upper = lower + IVec3::Y;
-    if door_at(&*world, upper).is_some() && world.remove_block(upper) {
-        emptied.push(upper);
-    }
-    emptied
 }
 
 #[cfg(test)]

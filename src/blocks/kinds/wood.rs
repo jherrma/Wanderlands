@@ -83,11 +83,6 @@ impl WoodBlock {
         }
     }
 
-    /// Logs and planks can be placed (`game-mechanics/BLOCKS.md`, Blocks: properties).
-    pub fn is_placeable(self) -> bool {
-        true
-    }
-
     /// The logical name of the texture that stands for the whole block where
     /// one picture is needed, for the asset lookup (`src/assets.rs`): the
     /// planks face, or the bark of a log. The faces of a placed log are

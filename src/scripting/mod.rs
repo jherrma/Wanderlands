@@ -27,6 +27,7 @@ pub mod defs;
 pub mod falls;
 pub mod fire;
 pub mod hunger;
+pub mod place_defs;
 pub mod poisoning;
 mod power_sign;
 mod steady;

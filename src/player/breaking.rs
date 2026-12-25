@@ -21,10 +21,9 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 
-use crate::blocks::kinds::door::{self, Half};
-use crate::blocks::kinds::plants::Plant;
-use crate::blocks::kinds::torch;
+use crate::blocks::kinds::door;
 use crate::blocks::kinds::{bed, chest};
+use crate::blocks::place::resting_on;
 use crate::blocks::state::BlockStates;
 use crate::blocks::{breaking, times};
 use crate::controls::{Action, Controls};
@@ -225,7 +224,7 @@ pub(crate) fn break_with_attached<G: BlockEditor>(
     };
     let mut broken = vec![done];
     for from in places {
-        for place in attached_to(world, from) {
+        for place in resting_on(world, from) {
             if let Some(id) = world.block_id(place).map(str::to_owned)
                 && let Some(done) = break_whole(world, place, id, tool, now)
             {
@@ -251,26 +250,10 @@ pub(crate) fn places_of<G: BlockEditor>(world: &G, pos: IVec3) -> Vec<IVec3> {
     std::iter::once(pos).chain(other_half(world, pos)).collect()
 }
 
-/// The places of the blocks that need the block at `pos`: the plant on top of
-/// it, the torches set on it and the door standing on it. The block itself may
-/// be gone already.
-pub(crate) fn attached_to<G: BlockEditor>(world: &G, pos: IVec3) -> Vec<IVec3> {
-    let mut attached = torch::set_on(world, pos);
-    let above = pos + IVec3::Y;
-    if world
-        .block_id(above)
-        .is_some_and(|id| Plant::from_id(id).is_some())
-        || door::door_at(world, above).is_some_and(|door| door.half == Half::Lower)
-    {
-        attached.push(above);
-    }
-    attached
-}
-
 /// Breaks what needs the block that was at `pos`, once something other than the player
-/// destroyed it ([`attached_to`]). Each gives its drop. `now` is as for [`break_whole`].
+/// destroyed it ([`resting_on`]). Each gives its drop. `now` is as for [`break_whole`].
 pub(crate) fn break_attached_to<G: BlockEditor>(world: &mut G, pos: IVec3, now: u64) {
-    for attached in attached_to(world, pos) {
+    for attached in resting_on(world, pos) {
         if let Some(id) = world.block_id(attached).map(str::to_owned) {
             let tool = breaking::right_tool(&id);
             break_whole(world, attached, id, tool, now);

@@ -12,14 +12,6 @@
 pub struct BedrockDef {
     /// The full id, `namespace:kind:descriptor` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
-    /// The player can place it from the inventory.
-    pub placeable: bool,
-    /// The player and creatures stand on it and cannot pass through it.
-    pub solid: bool,
-    /// Light and sight do not pass through it.
-    pub opaque: bool,
-    /// The light level it gives (`game-mechanics/LIGHT.md`).
-    pub light: u8,
     /// The logical name of its face texture, the same on every face, for the
     /// asset lookup.
     pub texture: &'static str,
@@ -28,9 +20,5 @@ pub struct BedrockDef {
 /// Bedrock (`game-mechanics/BLOCKS.md`, row Bedrock of each table).
 pub const BEDROCK: BedrockDef = BedrockDef {
     id: "wanderlands:block:bedrock",
-    placeable: false,
-    solid: true,
-    opaque: true,
-    light: 0,
     texture: "wanderlands:block/bedrock",
 };
