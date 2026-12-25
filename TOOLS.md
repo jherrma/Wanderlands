@@ -436,9 +436,10 @@ gives, `eating_lasts` how long eating takes and who can start it, and `eat` what
 `poisoning.lua`, `ate` says whether a meal poisons and for how long, and `tick` how much that hurts.
 In `falls.lua`, `fall` says how much a fall hurts the player or a creature, `fall_in_lava` what a
 tick in lava leaves of a fall, `block_lands` how much a block hurts the player it lands on, and
-`buried` how much being inside it does. The level of hunger at which running ends stays a number in
-Rust, as movement reads it. In `using.lua`, `use_block` says what a click does on a block that can be
-used, such as a door or a bed, `use_item` what the item in hand does on a block besides being placed
+`buried` how much being inside it does. In `returning.lua`, `good_place` says what makes a place near
+the world's original spawn point good to return at. The level of hunger at which running ends stays a
+number in Rust, as movement reads it. In `using.lua`, `use_block` says what a click does on a block
+that can be used, such as a door or a bed, `use_item` what the item in hand does on a block besides being placed
 (tilling, planting, piling up snow, bonemeal, buckets), and `tread` what falling onto a block or
 running across it does to it. `use_item` gets a table with what the engine knows of the player, the
 item, the block and the places above and beside it, with functions for what takes long to find out,

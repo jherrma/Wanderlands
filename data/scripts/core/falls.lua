@@ -30,7 +30,7 @@ function block_lands(blocks)
 end
 
 -- Asked in each tick for a player inside a block that landed on them, or inside
--- blocks at their bed: how much does it hurt now, and how long is the last hurt ago?
+-- blocks at the place they returned at: how much does it hurt now, and how long is the last hurt ago?
 --
 -- since: how long ago the last hurt was, or the player got inside
 function buried(since)

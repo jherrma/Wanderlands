@@ -14,7 +14,7 @@ use crate::blocks::access::BlockAccess;
 use crate::blocks::kinds::chest::UsedChest;
 use crate::blocks::material::{Material, material};
 use crate::player::breaking::{BlockBroken, BreakProgress, break_pointed};
-use crate::player::death::{Arrives, Returned};
+use crate::player::death::{Arrives, Returned, Returning};
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::movement::{Body, HEIGHT, WIDTH, rests_on_something, stands_on_something};
 use crate::player::placing::{BlockPlaced, DoorUsed};
@@ -187,7 +187,7 @@ fn start_footing_anew(mut returned: MessageReader<Returned>, mut players: Query<
 /// the block stood on, under the feet.
 fn steps_and_landings<G: BlockEditor>(
     world: Res<G>,
-    mut players: Query<(&Body, &mut Footing)>,
+    mut players: Query<(&Body, &mut Footing), Without<Returning>>,
     mut sounds: MessageWriter<BlockSound>,
 ) {
     for (body, mut footing) in &mut players {
@@ -401,6 +401,13 @@ mod tests {
         use crate::player::{GroundPlugin, PlayerPlugin};
         use bevy::input::mouse::AccumulatedMouseMotion;
         use bevy::window::PrimaryWindow;
+        // Enough ground for a player to return on (specification/PLAYER.md,
+        // Spawn point).
+        let ground = (-2..=2)
+            .flat_map(|x| (-2..=2).map(move |z| IVec3::new(x, 0, z)))
+            .fold(Patch::default(), |ground, pos| {
+                ground.with(pos, "wanderlands:block:dirt")
+            });
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .insert_resource(TimeUpdateStrategy::ManualDuration(crate::tick::TICK))
@@ -410,7 +417,7 @@ mod tests {
             .init_state::<AppState>()
             .add_sub_state::<PauseState>()
             .add_sub_state::<InGameOverlay>()
-            .insert_resource(Patch::default().with(IVec3::ZERO, "wanderlands:block:stone"))
+            .insert_resource(ground)
             .add_plugins((
                 PlayerPlugin,
                 GroundPlugin::<Patch>::default(),
@@ -443,6 +450,36 @@ mod tests {
         let feet: Vec<Vec3> = bodies.iter(app.world()).map(|body| body.feet).collect();
         assert_eq!(feet, [Vec3::new(0.5, 1.0, 0.5)], "back on the ground");
         assert_eq!(heard, []);
+    }
+
+    /// What is heard of a player who gets 3 blocks farther along the ground,
+    /// with `on_the_way` as what else the player has.
+    fn heard_along_the_ground(on_the_way: impl Bundle) -> Vec<BlockEvent> {
+        let ground = (0..4).fold(Patch::default(), |ground, x| {
+            ground.with(IVec3::new(x, 0, 0), "wanderlands:block:dirt")
+        });
+        let mut world = World::new();
+        world.insert_resource(ground);
+        world.init_resource::<Messages<BlockSound>>();
+        let body = Body::at(Vec3::new(0.5, 1.0, 0.5), 0.0);
+        let player = world.spawn((body, Footing::default(), on_the_way)).id();
+        for _ in 0..4 {
+            let _ = world.run_system_once(steps_and_landings::<Patch>);
+            if let Some(mut body) = world.get_mut::<Body>(player) {
+                body.feet.x += 1.0;
+            }
+        }
+        let sounds = world.resource::<Messages<BlockSound>>();
+        let sounds = sounds.iter_current_update_messages();
+        sounds.map(|sound| sound.event).collect()
+    }
+
+    #[test]
+    fn the_places_on_the_way_back_make_no_footsteps() {
+        // The same rule: on the way to the spawn point the player is put from
+        // one place to the next, which is no walk.
+        assert_eq!(heard_along_the_ground(()), [BlockEvent::Step]);
+        assert_eq!(heard_along_the_ground(Returning::ToBed(IVec3::ZERO)), []);
     }
 
     /// The sound of a fall from `height` blocks onto the ground at 0.

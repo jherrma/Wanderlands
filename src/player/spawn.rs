@@ -61,22 +61,27 @@ mod tests {
 
     use super::*;
     use crate::app_state::{AppState, InGameOverlay, PauseState};
+    use crate::blocks::breaking::WATER_ID;
     use crate::blocks::kinds::air::AIR_ID;
     use crate::blocks::kinds::bed::{Bed, Half};
+    use crate::blocks::kinds::crops::TILLED_DIRT_ID;
     use crate::blocks::kinds::stairs::Facing;
     use crate::combat::damage::Health;
     use crate::falling::FallingPlugin;
     use crate::player::death::ReturnToWorld;
+    use crate::player::events::PlayerEvent;
     use crate::player::health::MAX_HEALTH;
     use crate::player::movement::Body;
     use crate::player::view::PreviousFeet;
     use crate::player::{BlockEditingPlugin, GroundPlugin, PlayerPlugin};
+    use crate::world::block_world::BlockWorld;
     use crate::world::simulation::{ChunkDistance, DistanceSettings};
-    use crate::world::streaming::{ChunkStreamingPlugin, KeepsNothing, MadeWorld};
+    use crate::world::streaming::{ChunkStreamingPlugin, KeepsNothing, MadeWorld, chunk_of_feet};
     use crate::worldgen::WorldSeed;
 
     const STONE: &str = "wanderlands:block:stone";
     const TORCH: &str = "wanderlands:block:torch";
+    const HIGH_GRASS: &str = "wanderlands:block:high_grass";
 
     /// The middle of the top of the bed square `bed`: a bed fills the whole
     /// height of its square (specification/BLOCKS.md, Crafted blocks: Bed).
@@ -155,6 +160,15 @@ mod tests {
             put(app, square - IVec3::Y, STONE);
             put(app, square, block);
             put(app, square + IVec3::Y, block);
+        }
+    }
+
+    /// Fills `chunk` with stone around the level `level`.
+    fn fill_with_stone(app: &mut App, chunk: IVec2, level: i32) {
+        for column in BlockWorld::chunk_columns(chunk).unwrap_or_default() {
+            for y in level - 10..level + 15 {
+                put(app, IVec3::new(column.x, y, column.y), STONE);
+            }
         }
     }
 
@@ -255,6 +269,102 @@ mod tests {
         put_bed(&mut app, bed);
         die_and_return(&mut app, Vec3::Z * 5.0);
         assert_eq!(player(&mut app).0, original_spawn_point(&app));
+    }
+
+    // specification/PLAYER.md, Spawn point: water, grass and torches leave the
+    // original spawn point a good place.
+    #[test]
+    fn water_grass_or_a_torch_on_the_original_spawn_point_changes_nothing() {
+        for block in [WATER_ID, HIGH_GRASS, TORCH] {
+            let (mut app, _) = app_with_a_bed();
+            let start = original_spawn_point(&app);
+            put(&mut app, start.floor().as_ivec3(), block);
+            die_and_return(&mut app, Vec3::Z * 5.0);
+            assert_eq!(player(&mut app).0, start, "with {block}");
+        }
+    }
+
+    // The same rule: when the original spawn point is built over, the player
+    // returns at the nearest good place, unhurt.
+    #[test]
+    fn beside_the_original_spawn_point_that_is_built_over() {
+        let (mut app, _) = app_with_a_bed();
+        let start = original_spawn_point(&app);
+        for up in 0..4 {
+            put(&mut app, start.floor().as_ivec3() + IVec3::Y * up, STONE);
+        }
+        die_and_return(&mut app, Vec3::Z * 5.0);
+        for _ in 0..25 {
+            app.update();
+        }
+        let (feet, health) = player(&mut app);
+        let away = feet.distance(start);
+        assert!((1.0..2.0).contains(&away), "{away} from the spawn point");
+        assert_eq!(health, MAX_HEALTH);
+    }
+
+    // The same rule: with nothing but stone in its chunk, the nearest good
+    // place is in another one, where the player goes while the land is made.
+    #[test]
+    fn in_the_next_chunk_when_that_of_the_original_spawn_point_is_stone() {
+        let (mut app, _) = app_with_a_bed();
+        let start = original_spawn_point(&app);
+        let chunk = chunk_of_feet(start);
+        fill_with_stone(&mut app, chunk, start.y as i32);
+        die_and_return(&mut app, Vec3::Z * 5.0);
+        let (feet, health) = player(&mut app);
+        assert_ne!(chunk_of_feet(feet), chunk, "on to where land is made");
+        assert_eq!(health, 0.0, "still on the way");
+        for _ in 0..20 {
+            app.update();
+        }
+        let (feet, health) = player(&mut app);
+        assert_ne!(chunk_of_feet(feet), chunk);
+        let away = (chunk_of_feet(feet) - chunk).abs();
+        assert!(away.max_element() <= 1, "{away} chunks away");
+        assert_eq!(health, MAX_HEALTH, "arrived");
+    }
+
+    // specification/PLAYER.md, Spawn point: the player returns at the spawn
+    // point. They do not walk or fall there, so nothing on the way is trodden
+    // on or heard, also when the way leads over several chunks.
+    #[test]
+    fn nothing_is_trodden_on_or_heard_on_the_way_back_over_several_chunks() {
+        let (mut app, _) = app_with_a_bed();
+        let start = original_spawn_point(&app);
+        fill_with_stone(&mut app, chunk_of_feet(start), start.y as i32);
+        // The player dies under water and high up.
+        let away = Vec3::new(0.0, 30.0, 5.0);
+        for up in -1..=3 {
+            let square = (start + away).floor().as_ivec3() + IVec3::Y * up;
+            put(&mut app, square, WATER_ID);
+        }
+        die_and_return(&mut app, away);
+        let (stop, health) = player(&mut app);
+        assert_eq!(health, 0.0, "still on the way");
+        // A field where the player is put on the way.
+        let square = stop.floor().as_ivec3();
+        put(&mut app, square - IVec3::Y, TILLED_DIRT_ID);
+        put(&mut app, square, AIR_ID);
+        put(&mut app, square + IVec3::Y, AIR_ID);
+        // What was heard before the way is not asked about.
+        app.world_mut()
+            .resource_mut::<Messages<PlayerEvent>>()
+            .clear();
+
+        let mut events = Vec::new();
+        for _ in 0..20 {
+            app.update();
+            let mut heard = app.world_mut().resource_mut::<Messages<PlayerEvent>>();
+            events.extend(heard.drain());
+        }
+        assert_eq!(player(&mut app).1, MAX_HEALTH, "arrived");
+        let field = app
+            .world()
+            .resource::<MadeWorld>()
+            .block_id(square - IVec3::Y);
+        assert_eq!(field, Some(TILLED_DIRT_ID), "trodden on");
+        assert_eq!(events, [], "heard of the player");
     }
 
     /// The player back at their bed, with stone in every square around it

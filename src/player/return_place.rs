@@ -24,7 +24,7 @@ const AROUND: [IVec3; 8] = [
     IVec3::new(1, 0, -1),
 ];
 
-/// Where a player comes back at a bed.
+/// Where a player comes back.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Arrival {
     pub body: Body,
@@ -79,7 +79,7 @@ fn body_at(world: &impl Ground, square: IVec3) -> Option<Body> {
 /// Where the feet of a player in the middle of `square` rest: on the top of
 /// the block right under it. `None` where that block does not carry them, or
 /// reaches up into the square as a fence does.
-fn ground_under(world: &impl Ground, square: IVec3) -> Option<Vec3> {
+pub(super) fn ground_under(world: &impl Ground, square: IVec3) -> Option<Vec3> {
     let (from, to) = (0.5 - WIDTH / 2.0, 0.5 + WIDTH / 2.0);
     let below = square - IVec3::Y;
     let top = world
@@ -92,8 +92,16 @@ fn ground_under(world: &impl Ground, square: IVec3) -> Option<Vec3> {
 }
 
 /// Whether no block is in the way of `body`.
-fn fits(world: &impl Ground, body: &Body) -> bool {
-    !covered(body.feet, body.height()).any(|pos| overlaps_block(body, pos, world.collision(pos)))
+pub(super) fn fits(world: &impl Ground, body: &Body) -> bool {
+    in_the_way(world, body).next().is_none()
+}
+
+/// The places of the blocks that are in the way of `body`.
+pub(super) fn in_the_way(world: &impl Ground, body: &Body) -> impl Iterator<Item = IVec3> {
+    // From one square under the body: what a block there fills, as a fence
+    // does, may reach up into it.
+    covered(body.feet - Vec3::Y, body.height() + 1.0)
+        .filter(|&pos| overlaps_block(body, pos, world.collision(pos)))
 }
 
 #[cfg(test)]

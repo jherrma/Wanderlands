@@ -189,4 +189,14 @@ impl Drops {
         }
         stacks
     }
+
+    /// Whether a block in the states `states` gives something to `tool` (`None` is the hand)
+    /// whatever the draws are.
+    pub fn always_given(&self, states: &BlockStates, tool: Option<Tool>) -> bool {
+        self.list.iter().any(|drop| {
+            drop.chance.is_none()
+                && drop.needs.as_ref().is_none_or(|needs| needs.met_by(tool))
+                && drop.when.iter().all(|(state, is)| state.of(states) == *is)
+        })
+    }
 }
