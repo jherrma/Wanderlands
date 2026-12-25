@@ -333,11 +333,20 @@ Sound effects and music (lane SND).
 | `assets/sounds/items/pickup_*.wav` (3 files: an item picked up) | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-24: synthesised from filtered noise (a brush of cloth) and a short low thump by our own script `scripts/make_item_sounds.py` (no recording and no sample from others) and converted to 16-bit WAV with SoundCraft (`soundcraft-cli convert`, TOOLS.md). |
 | `assets/sounds/water/eyes_under_1.wav`, `assets/sounds/water/eyes_out_1.wav` (the eyes going under water and coming back out) | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-24: synthesised from filtered noise and short decaying sine waves (a swish of water, splashing and drops) by our own script `scripts/make_water_sounds.py` (no recording and no sample from others) and converted to 16-bit WAV with SoundCraft (`soundcraft-cli convert`, TOOLS.md). |
 | `assets/sounds/creatures/<kind>_<call|hurt|death|strike|laugh|shoot|chitter>_<n>.wav` (79 files: the sounds each of the 11 creature kinds makes now and then, when it is hurt and when it dies, those of the gloomer, the murkling and the wolf as they strike, the cackler's laugh, the archer's shot and the murkling's chitter as it hunts) | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: synthesised from pulse trains, noise and decaying sine waves shaped by resonances by our own script `scripts/make_creature_sounds.py` (no recording and no sample from others) and converted to 16-bit WAV with SoundCraft (`soundcraft-cli convert`, TOOLS.md). |
-| `assets/sounds/creatures/<bird>_<call|hurt|death>_<n>.wav` (30 files: the sounds of the sparrow, the robin, the blackbird, the blue tit and the owl as they call, are hurt and die) | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: synthesised from drawn whistles, notes on SoundCraft's own synthesiser and noise by our own script `scripts/make_bird_sounds.py` (no recording and no sample from others), with the space of a tree's crown and the conversion to 16-bit WAV by SoundCraft (`soundcraft-cli`, TOOLS.md). |
+| `assets/sounds/creatures/<bird>_<hurt|death>_<n>.wav` (15 files: the sounds of the sparrow, the robin, the blackbird, the blue tit and the owl as they are hurt and die; their calls are under From others) | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-23: synthesised from drawn whistles and noise by our own script `scripts/make_bird_sounds.py` (no recording and no sample from others), with the space of a tree's crown and the conversion to 16-bit WAV by SoundCraft (`soundcraft-cli`, TOOLS.md). |
 
 ### From others
 
-None yet.
+The calls of the birds are pieces of field recordings, cut, filtered, faded and levelled by our own script `scripts/make_bird_calls.py`; the pieces it reads are `assets-src/sounds/birds/<bird>_call_<n>.flac`. The licence text, `CC0-1.0.txt`, is in both folders.
+
+| Asset | Author | Version | Source | Licence |
+|---|---|---|---|---|
+| `assets/sounds/creatures/sparrow_call_*.wav` (3 files: a sparrow's calls), with their pieces in `assets-src/sounds/birds/` | Philippe Grange | XC1152146 | https://xeno-canto.org/1152146 | CC0-1.0 |
+| `assets/sounds/creatures/blue_tit_call_*.wav` (3 files: a blue tit's calls), with their pieces in `assets-src/sounds/birds/` | Christian Kahle | XC973366 | https://xeno-canto.org/973366 | CC0-1.0 |
+| `assets/sounds/creatures/robin_call_1.wav` (a robin's call), with its piece in `assets-src/sounds/birds/` | Philippe Grange | XC1185224 | https://xeno-canto.org/1185224 | CC0-1.0 |
+| `assets/sounds/creatures/robin_call_2.wav`, `assets/sounds/creatures/robin_call_3.wav` (a robin's calls), with their pieces in `assets-src/sounds/birds/` | Philippe Grange | XC1185223 | https://xeno-canto.org/1185223 | CC0-1.0 |
+| `assets/sounds/creatures/blackbird_call_*.wav` (3 files: a blackbird's calls), with their pieces in `assets-src/sounds/birds/` | Philippe Grange | XC1078474 | https://xeno-canto.org/1078474 | CC0-1.0 |
+| `assets/sounds/creatures/owl_call_*.wav` (3 files: an owl's calls), with their pieces in `assets-src/sounds/birds/` | Grégoire Chauvot | XC835723 | https://xeno-canto.org/835723 | CC0-1.0 |
 
 ## Models
 
