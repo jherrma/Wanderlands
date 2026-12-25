@@ -4,7 +4,8 @@
 //! drops are the same whatever killed it, but one that dies while it burns
 //! leaves its meat cooked (`specification/FIRE.md`, Fire, the player and
 //! creatures). A young creature leaves nothing, and neither does one that
-//! vanishes ([`super::vanishing`]), as that is no death.
+//! vanishes ([`super::vanishing`]), as that is no death. What is left is said by
+//! the script `data/scripts/core/creature_life.lua` ([`CreatureLifeScript`]).
 //!
 //! Not here yet: the leather of the cow and the saddle of the horse, which are
 //! no items yet (issue #1086). Every sheep has its wool on, as nothing shears
@@ -13,37 +14,23 @@
 use bevy::prelude::*;
 
 use super::body::CreatureBody;
-use super::draws::{CreatureDraws, Draws};
+use super::draws::CreatureDraws;
 use super::ground::CreatureWorld;
 use super::health::Dying;
 use super::kinds::kind;
 use super::{Creature, Number};
 use crate::combat::burning::Burning;
-use crate::items::stack::ItemStack;
-
-/// What `creature` leaves this time, its meat cooked if it was `burning`.
-fn rolled(creature: &Creature, burning: bool, draws: &mut Draws) -> Vec<ItemStack> {
-    if creature.young {
-        return Vec::new();
-    }
-    let drops = kind(creature.kind).map_or(&[][..], |kind| kind.drops);
-    drops
-        .iter()
-        .filter_map(|drop| {
-            if draws.below(100) >= drop.chance {
-                return None;
-            }
-            let item = drop.cooked.filter(|_| burning).unwrap_or(drop.item);
-            Some(ItemStack::new(item, draws.between(drop.count)))
-        })
-        .collect()
-}
+use crate::messages::MessageLog;
+use crate::scripting::creature_life::CreatureLifeScript;
+use crate::scripting::stopped::answer;
 
 /// Every creature that has faded away after its death leaves its drops where
 /// it lies.
 pub(super) fn leave_drops<W: CreatureWorld>(
     mut world: ResMut<W>,
     draws: Option<Res<CreatureDraws>>,
+    mut script: NonSendMut<CreatureLifeScript>,
+    mut messages: Option<ResMut<MessageLog>>,
     dying: Query<(&Number, &Creature, &CreatureBody, &Burning, &Dying)>,
 ) {
     let Some(draws) = draws else { return };
@@ -52,7 +39,10 @@ pub(super) fn leave_drops<W: CreatureWorld>(
             continue;
         }
         let mut draws = draws.of_its_own("creatures/drops", number);
-        for stack in rolled(creature, burning.left > 0, &mut draws) {
+        let drops = kind(creature.kind).map_or(&[][..], |kind| kind.drops);
+        let how = (creature.young, burning.left > 0);
+        let left = script.leaves(drops, how, &mut draws);
+        for stack in answer(left, &mut messages).unwrap_or_default() {
             world.put_item(body.feet, stack, true);
         }
     }
@@ -62,6 +52,7 @@ pub(super) fn leave_drops<W: CreatureWorld>(
 mod tests {
     use super::*;
     use crate::combat::damage::Health;
+    use crate::creatures::draws::Draws;
     use crate::creatures::kinds::CreatureKind;
     use crate::creatures::tests::{Meadow, app_in_the_meadow, creatures};
     use crate::creatures::{creature, kinds};
@@ -74,11 +65,13 @@ mod tests {
 
     /// The least and the most of each item that 300 creatures of `kind`
     /// left, and how many of them left it.
-    fn seen(kind: &'static str) -> Vec<(String, u32, u32, u32)> {
+    fn seen(kind: &CreatureKind) -> Vec<(String, u32, u32, u32)> {
         let mut draws = Draws::named(WorldSeed::chosen(3), "test");
+        let mut script = CreatureLifeScript::default();
         let mut seen: Vec<(String, u32, u32, u32)> = Vec::new();
         for _ in 0..300 {
-            for stack in rolled(&Creature { kind, young: false }, false, &mut draws) {
+            let left = script.leaves(kind.drops, (false, false), &mut draws);
+            for stack in left.ok().flatten().unwrap_or_default() {
                 match seen.iter_mut().find(|line| line.0 == stack.id) {
                     Some((_, least, most, times)) => {
                         *least = stack.count.min(*least);
@@ -123,7 +116,7 @@ mod tests {
             (&kinds::CACKLER, &[(bone, 1, 2, 50)]),
         ];
         for (kind, expected) in table {
-            let seen = seen(kind.id);
+            let seen = seen(kind);
             assert_eq!(seen.len(), expected.len(), "{}: {seen:?}", kind.id);
             for ((item, least, most, times), wanted) in seen.iter().zip(expected) {
                 assert_eq!(

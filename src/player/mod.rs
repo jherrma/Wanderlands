@@ -45,6 +45,7 @@ use crate::combat::burning::{Burning, PlayerBurns};
 use crate::controls::{Action, Controls};
 use crate::falling::hurt::Buried;
 use crate::modes::GameMode;
+use crate::scripting::air::AirScript;
 use crate::scripting::burning::BurningScript;
 use crate::tick::TICKS_PER_SECOND;
 use breaking::{BlockBroken, BreakProgress};
@@ -164,6 +165,7 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
         wear::add_messages(app);
         app.init_resource::<hitting::Hitting>()
             .init_non_send::<BurningScript>()
+            .init_non_send::<AirScript>()
             .add_message::<treading::Trodden>()
             .add_message::<crate::creatures::hunting::HurtByPlayer>()
             .add_systems(OnEnter(AppState::InGame), spawn_player::<G>)

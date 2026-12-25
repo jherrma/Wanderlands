@@ -13,11 +13,13 @@
 //! its own: one that answers single questions through `behaviour`, one that says what creatures do
 //! through `creature_behaviours`.
 
+pub mod air;
 pub mod behaviour;
 pub mod burning;
 pub mod content;
 pub mod creature_behaviours;
 pub mod creature_defs;
+pub mod creature_life;
 pub mod creatures;
 pub mod defs;
 pub mod fire;
