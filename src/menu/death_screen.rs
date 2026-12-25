@@ -13,7 +13,8 @@ use bevy::ui_widgets::Activate;
 
 use super::buttons::death_button;
 use super::navigation::{
-    MenuSelection, press_selected, select_hovered, selection_step, show_button_state, stepped,
+    MenuSelection, pointer_moved, press_selected, select_hovered, selection_step,
+    show_button_state, stepped,
 };
 use super::submenu::{panel_over, world_screen};
 use crate::app_state::InGameOverlay;
@@ -94,7 +95,10 @@ impl Plugin for DeathScreenPlugin {
                 Update,
                 (
                     take_away_the_start,
-                    select_hovered::<DeathSelection>,
+                    // The pointer rests where it was held in play, maybe on a
+                    // button. The first look only notes where that is: no
+                    // button is hovered yet in the frame the screen opens.
+                    select_hovered::<DeathSelection>.run_if(pointer_moved),
                     navigate_with_keys,
                     show_button_state::<DeathSelection>,
                 )
@@ -223,7 +227,9 @@ fn on_return(
 
 #[cfg(test)]
 mod tests {
+    use bevy::picking::hover::Hovered;
     use bevy::state::app::StatesPlugin;
+    use bevy::window::PrimaryWindow;
 
     use super::super::buttons::ControlState;
     use super::*;
@@ -436,6 +442,32 @@ mod tests {
         }
         app.update();
         assert_eq!(focused(&mut app), [AtSpawnPoint]);
+    }
+
+    // The same section: a pointer that rests on the second button as the screen
+    // opens does not take the focus from the first; one that moves there does.
+    #[test]
+    fn a_resting_pointer_leaves_the_focus_on_the_first_button() {
+        let mut app = app_with_a_dead_player(BED);
+        let mut window = Window::default();
+        window.set_cursor_position(Some(Vec2::new(640.0, 430.0)));
+        let window = app.world_mut().spawn((window, PrimaryWindow)).id();
+        for overlay in [InGameOverlay::None, InGameOverlay::Death] {
+            app.world_mut()
+                .resource_mut::<NextState<InGameOverlay>>()
+                .set(overlay);
+            app.update();
+        }
+        let second = buttons(&mut app)[1].0;
+        app.world_mut().entity_mut(second).insert(Hovered(true));
+        app.update();
+        app.update();
+        assert_eq!(focused(&mut app), [AtSpawnPoint]);
+        if let Some(mut window) = app.world_mut().get_mut::<Window>(window) {
+            window.set_cursor_position(Some(Vec2::new(641.0, 430.0)));
+        }
+        app.update();
+        assert_eq!(focused(&mut app), [AtWorldStart]);
     }
 
     // The same section: if the bed goes while the screen is open, the second

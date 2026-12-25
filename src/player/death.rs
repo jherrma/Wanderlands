@@ -3,7 +3,8 @@
 //! (`crate::menu::death_screen`) and the player's items are dropped where
 //! they died (`crate::inventory::drops`). Returning puts the player at their
 //! spawn point, the bed they used last ([`BedSpawn`]) or else the world's
-//! own, with full health, a full hunger bar and full air, neither
+//! own, or at the world's own although a bed holds theirs, when they choose
+//! that. They have full health, a full hunger bar and full air, and are neither
 //! poisoned nor burning. For a short time after that nothing hurts them, and
 //! they cannot start burning or be poisoned ([`Health::safe_for`]); how long
 //! is in the script `data/scripts/core/returning.lua` ([`ReturningScript`]).
@@ -53,7 +54,8 @@ pub enum ReturnToWorld {
     AtWorldStart,
 }
 
-/// This dead player is back at their spawn point. They did not walk there.
+/// This dead player is back in the world, at the place they chose to return
+/// at. They did not walk there.
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Returned(pub Entity);
 
