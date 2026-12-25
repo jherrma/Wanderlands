@@ -54,17 +54,18 @@ impl Fading {
 }
 
 /// On peaceful every hostile creature vanishes at once, also while the
-/// in-game menu, where the difficulty is set, is open.
+/// in-game menu, where the difficulty is set, is open. One with no health left
+/// has died and does not vanish: its death gives drops.
 pub(super) fn vanish_on_peaceful(
     mut commands: Commands,
     difficulty: Option<Res<Difficulty>>,
-    creatures: Query<(Entity, &Creature)>,
+    creatures: Query<(Entity, &Creature, &Health)>,
 ) {
     if difficulty_of(difficulty) != Difficulty::Peaceful {
         return;
     }
-    for (entity, creature) in &creatures {
-        if is_hostile(creature) {
+    for (entity, creature, health) in &creatures {
+        if is_hostile(creature) && !health.is_gone() {
             commands.entity(entity).despawn();
         }
     }
@@ -397,5 +398,24 @@ mod tests {
         app.insert_resource(Difficulty::Peaceful);
         app.update();
         assert_eq!(creatures(&mut app), 1, "the cow stays");
+    }
+
+    #[test]
+    fn a_hostile_creature_that_has_died_stays_when_the_world_turns_peaceful() {
+        // specification/MOBS.md, Where creatures vanish: only death gives
+        // drops, and this one died before the world was set to peaceful.
+        let mut app = app_in_the_meadow();
+        app.insert_resource(Difficulty::Hard);
+        let gloomer = put(&mut app, &GLOOMER, Vec3::new(0.5, 65.0, 0.5));
+        app.world_mut().entity_mut(gloomer).insert(Health::of(0.0));
+        set_pause(&mut app, PauseState::Paused);
+        app.insert_resource(Difficulty::Peaceful);
+        app.update();
+        assert!(is_there(&app, gloomer), "it has not begun to fade");
+        set_pause(&mut app, PauseState::Playing);
+        app.update();
+        assert!(app.world().get::<Dying>(gloomer).is_some());
+        app.update();
+        assert!(is_there(&app, gloomer), "it goes on fading");
     }
 }
