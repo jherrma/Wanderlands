@@ -401,6 +401,13 @@ mod tests {
         use crate::player::{GroundPlugin, PlayerPlugin};
         use bevy::input::mouse::AccumulatedMouseMotion;
         use bevy::window::PrimaryWindow;
+        // Enough ground for a player to return on (specification/PLAYER.md,
+        // Spawn point).
+        let ground = (-2..=2)
+            .flat_map(|x| (-2..=2).map(move |z| IVec3::new(x, 0, z)))
+            .fold(Patch::default(), |ground, pos| {
+                ground.with(pos, "wanderlands:block:dirt")
+            });
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .insert_resource(TimeUpdateStrategy::ManualDuration(crate::tick::TICK))
@@ -410,7 +417,7 @@ mod tests {
             .init_state::<AppState>()
             .add_sub_state::<PauseState>()
             .add_sub_state::<InGameOverlay>()
-            .insert_resource(Patch::default().with(IVec3::ZERO, "wanderlands:block:stone"))
+            .insert_resource(ground)
             .add_plugins((
                 PlayerPlugin,
                 GroundPlugin::<Patch>::default(),

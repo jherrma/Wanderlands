@@ -88,6 +88,14 @@ pub fn drop_stacks(
     }
 }
 
+/// Whether breaking the block `id` in the states `states` by hand gives
+/// something whatever chance says.
+pub fn drops_by_hand(id: &str, states: &BlockStates) -> bool {
+    active().breaking(id).is_some_and(|breaking| {
+        breaking.collected_by(None) && breaking.drops.always_given(states, None)
+    })
+}
+
 /// Every stack the block `id` in the states `states` gives when it goes by
 /// itself, as leaves that decay: what the right tool gets of it
 /// (`game-mechanics/MISC.md`, Trees: leaves and saplings). `next` gives the draws

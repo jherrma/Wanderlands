@@ -61,6 +61,7 @@ mod tests {
 
     use super::*;
     use crate::app_state::{AppState, InGameOverlay, PauseState};
+    use crate::blocks::breaking::WATER_ID;
     use crate::blocks::kinds::air::AIR_ID;
     use crate::blocks::kinds::bed::{Bed, Half};
     use crate::blocks::kinds::stairs::Facing;
@@ -71,12 +72,14 @@ mod tests {
     use crate::player::movement::Body;
     use crate::player::view::PreviousFeet;
     use crate::player::{BlockEditingPlugin, GroundPlugin, PlayerPlugin};
+    use crate::world::block_world::BlockWorld;
     use crate::world::simulation::{ChunkDistance, DistanceSettings};
-    use crate::world::streaming::{ChunkStreamingPlugin, KeepsNothing, MadeWorld};
+    use crate::world::streaming::{ChunkStreamingPlugin, KeepsNothing, MadeWorld, chunk_of_feet};
     use crate::worldgen::WorldSeed;
 
     const STONE: &str = "wanderlands:block:stone";
     const TORCH: &str = "wanderlands:block:torch";
+    const HIGH_GRASS: &str = "wanderlands:block:high_grass";
 
     /// The middle of the top of the bed square `bed`: a bed fills the whole
     /// height of its square (specification/BLOCKS.md, Crafted blocks: Bed).
@@ -255,6 +258,65 @@ mod tests {
         put_bed(&mut app, bed);
         die_and_return(&mut app, Vec3::Z * 5.0);
         assert_eq!(player(&mut app).0, original_spawn_point(&app));
+    }
+
+    // specification/PLAYER.md, Spawn point: water, grass and torches leave the
+    // original spawn point a good place.
+    #[test]
+    fn water_grass_or_a_torch_on_the_original_spawn_point_changes_nothing() {
+        for block in [WATER_ID, HIGH_GRASS, TORCH] {
+            let (mut app, _) = app_with_a_bed();
+            let start = original_spawn_point(&app);
+            put(&mut app, start.floor().as_ivec3(), block);
+            die_and_return(&mut app, Vec3::Z * 5.0);
+            assert_eq!(player(&mut app).0, start, "with {block}");
+        }
+    }
+
+    // The same rule: when the original spawn point is built over, the player
+    // returns at the nearest good place, unhurt.
+    #[test]
+    fn beside_the_original_spawn_point_that_is_built_over() {
+        let (mut app, _) = app_with_a_bed();
+        let start = original_spawn_point(&app);
+        for up in 0..4 {
+            put(&mut app, start.floor().as_ivec3() + IVec3::Y * up, STONE);
+        }
+        die_and_return(&mut app, Vec3::Z * 5.0);
+        for _ in 0..25 {
+            app.update();
+        }
+        let (feet, health) = player(&mut app);
+        let away = feet.distance(start);
+        assert!((1.0..2.0).contains(&away), "{away} from the spawn point");
+        assert_eq!(health, MAX_HEALTH);
+    }
+
+    // The same rule: with nothing but stone in its chunk, the nearest good
+    // place is in another one, where the player goes while the land is made.
+    #[test]
+    fn in_the_next_chunk_when_that_of_the_original_spawn_point_is_stone() {
+        let (mut app, _) = app_with_a_bed();
+        let start = original_spawn_point(&app);
+        let chunk = chunk_of_feet(start);
+        let level = start.y as i32;
+        for column in BlockWorld::chunk_columns(chunk).unwrap_or_default() {
+            for y in level - 10..level + 15 {
+                put(&mut app, IVec3::new(column.x, y, column.y), STONE);
+            }
+        }
+        die_and_return(&mut app, Vec3::Z * 5.0);
+        let (feet, health) = player(&mut app);
+        assert_ne!(chunk_of_feet(feet), chunk, "on to where land is made");
+        assert_eq!(health, 0.0, "still on the way");
+        for _ in 0..20 {
+            app.update();
+        }
+        let (feet, health) = player(&mut app);
+        assert_ne!(chunk_of_feet(feet), chunk);
+        let away = (chunk_of_feet(feet) - chunk).abs();
+        assert!(away.max_element() <= 1, "{away} chunks away");
+        assert_eq!(health, MAX_HEALTH, "arrived");
     }
 
     /// The player back at their bed, with stone in every square around it

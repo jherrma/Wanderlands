@@ -26,6 +26,7 @@ pub mod pointing;
 pub mod poisoning;
 mod return_place;
 pub mod spawn;
+mod start_place;
 pub mod treading;
 pub mod using;
 pub mod view;

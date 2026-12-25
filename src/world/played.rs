@@ -8,7 +8,7 @@
 use bevy::prelude::*;
 
 use crate::blocks::access::BlockAccess;
-use crate::blocks::breaking::{LAVA_ID, WATER_ID};
+use crate::blocks::breaking::{self, LAVA_ID, WATER_ID};
 use crate::blocks::crop_growth::CropWorld;
 use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::air::AIR_ID;
@@ -131,6 +131,11 @@ impl Ground for MadeWorld {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    fn drops_by_hand(&self, pos: IVec3) -> bool {
+        self.block_id(pos)
+            .is_some_and(|id| breaking::drops_by_hand(id, self.block_states(pos)))
     }
 
     fn start_feet(&self) -> Vec3 {
@@ -516,6 +521,43 @@ mod tests {
         }
         assert!(world.replace(pos, Some(STONE_ID), None));
         assert!(!world.is_still_fluid(pos), "stone is no fluid");
+    }
+
+    // specification/BLOCKS.md, Breaking rules: soft blocks give their drop by
+    // hand, the others only to a tool or not at all.
+    #[test]
+    fn only_soft_blocks_drop_by_hand() {
+        let mut world = world();
+        let pos = world.start_feet().floor().as_ivec3() + IVec3::Y * 20;
+        assert!(!world.drops_by_hand(pos), "an empty place");
+        let mut wrong = Vec::new();
+        for (id, drops) in [
+            ("wanderlands:block:grass_block", true),
+            ("wanderlands:block:dirt", true),
+            ("wanderlands:block:sand", true),
+            // It gives itself or, now and then, a flint.
+            ("wanderlands:block:gravel", true),
+            ("wanderlands:block:log", true),
+            ("wanderlands:block:chest", true),
+            (STONE_ID, false),
+            ("wanderlands:block:cobblestone", false),
+            ("wanderlands:block:coal_ore", false),
+            ("wanderlands:block:leaves", false),
+            // Only now and then wheat seeds.
+            ("wanderlands:block:high_grass", false),
+            // Not grown yet.
+            ("wanderlands:block:potato_crop", false),
+            ("wanderlands:block:snow_block", false),
+            ("wanderlands:block:glass", false),
+            ("wanderlands:block:bedrock", false),
+            (WATER_ID, false),
+        ] {
+            assert!(world.replace(pos, Some(id), None), "{id}");
+            if world.drops_by_hand(pos) != drops {
+                wrong.push(id);
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:?}");
     }
 
     // specification/FLUIDS.md, Lava: still and flowing lava alike are lava

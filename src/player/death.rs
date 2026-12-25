@@ -11,9 +11,10 @@
 //! has two steps: the player goes to the spawn point ([`return_to_world`]),
 //! chunk streaming makes the land around them, and then they arrive at the
 //! place picked on it ([`arrive`]), all in one frame. While the in-game menu
-//! pauses the world no land is made, so they arrive once play goes on. Only
-//! when no bed turns out to be there do they go on to the world's original
-//! spawn point, and arrive there in the next frame.
+//! pauses the world no land is made, so they arrive once play goes on. They
+//! arrive in a later frame only when no bed turns out to be there, and they
+//! go on to the world's original spawn point, or when no good place is near
+//! that one (`super::start_place`), and they go on to the next chunk.
 
 use bevy::prelude::*;
 
@@ -31,8 +32,9 @@ use super::hunger::PlayerHunger;
 use super::input::KeyPresses;
 use super::movement::Body;
 use super::poisoning::Poisoning;
-use super::return_place;
+use super::return_place::{self, Arrival};
 use super::spawn::BedSpawn;
+use super::start_place::{Found, Search};
 use super::view::PreviousFeet;
 
 /// The dead player asks to return to the world: the death screen's button
@@ -54,10 +56,14 @@ pub struct ReturnsToWorld;
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Arrives;
 
-/// The player is on the way back into the world: at the bed they return at,
-/// or `None` for the world's original spawn point.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Returning(Option<IVec3>);
+/// The player is on the way back into the world.
+#[derive(Component, Debug, Clone, PartialEq)]
+pub(super) enum Returning {
+    /// To the bed that has a square here.
+    ToBed(IVec3),
+    /// To the good place nearest to the world's original spawn point.
+    ToStart(Search),
+}
 
 /// The player whose health ran out dies: the death screen opens.
 pub(super) fn die(
@@ -86,13 +92,15 @@ pub(super) fn return_to_world<G: Ground>(
         return;
     }
     for (player, spawn, mut body, mut previous) in &mut players {
-        let bed = spawn.and_then(|spawn| spawn.0);
-        *body = Body::at(
-            bed.map_or_else(|| shown.start_feet(), |bed| bed.as_vec3()),
-            0.0,
-        );
-        previous.0 = body.feet;
-        commands.entity(player).insert(Returning(bed));
+        let (feet, returning) = if let Some(bed) = spawn.and_then(|spawn| spawn.0) {
+            (bed.as_vec3(), Returning::ToBed(bed))
+        } else {
+            let start = shown.start_feet();
+            (start, Returning::ToStart(Search::from(start)))
+        };
+        *body = Body::at(feet, 0.0);
+        previous.0 = feet;
+        commands.entity(player).insert(returning);
     }
 }
 
@@ -106,8 +114,8 @@ type PlayerToReturn = (
 
 /// Lets the player who returns arrive at a place of their spawn point in the
 /// world `G`, with full health, a full hunger bar and full air, neither
-/// poisoned nor burning, and closes the death screen. At a bed without any
-/// room they arrive inside blocks, and are hurt there
+/// poisoned nor burning, and closes the death screen. Where there is no room
+/// at all they arrive inside blocks, and are hurt there
 /// (`specification/PLAYER.md`, Spawn point).
 pub(super) fn arrive<G: Ground>(
     mut commands: Commands,
@@ -131,25 +139,33 @@ pub(super) fn arrive<G: Ground>(
         eyes,
     ) in &mut players
     {
-        let body = if let Some(bed) = returning.0 {
-            let Some(arrival) = return_place::at_bed(&*shown, &shown.bed_squares(bed)) else {
-                // The land shows that no bed is there, as in a damaged save:
-                // on to the world's original spawn point, where the land is
-                // made in the next frame.
-                returning.0 = None;
-                *at = Body::at(shown.start_feet(), 0.0);
-                previous.0 = at.feet;
-                continue;
-            };
-            if arrival.inside {
-                commands
-                    .entity(player)
-                    .insert(Buried::around(&arrival.body));
+        let found = match &mut *returning {
+            Returning::ToBed(bed) => {
+                match return_place::at_bed(&*shown, &shown.bed_squares(*bed)) {
+                    Some(arrival) => Found::Place(arrival),
+                    // The land shows that no bed is there, as in a damaged
+                    // save.
+                    None => {
+                        let start = shown.start_feet();
+                        *returning = Returning::ToStart(Search::from(start));
+                        Found::NextChunk(Body::at(start, 0.0))
+                    }
+                }
             }
-            arrival.body
-        } else {
-            Body::at(shown.start_feet(), 0.0)
+            Returning::ToStart(search) => search.look(&*shown),
         };
+        let Arrival { body, inside } = match found {
+            Found::Place(arrival) => arrival,
+            // The land there is made in the next frame.
+            Found::NextChunk(body) => {
+                *at = body;
+                previous.0 = body.feet;
+                continue;
+            }
+        };
+        if inside {
+            commands.entity(player).insert(Buried::around(&body));
+        }
         commands.entity(player).remove::<Returning>();
         *at = body;
         *health = full_health();
