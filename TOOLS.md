@@ -392,7 +392,13 @@ for every case when the scripts are loaded and keeps the answers with the defini
 block calls no script. In the same way it asks `meets` in `falling.lua` once for every kind of block
 what a falling block does there: whether it falls through and leaves or crushes the block, breaks or
 lands. So blocks that fall call no script either; which ones fall, and how fast, are `falls` in
-`blocks.lua` and the engine's gravity. The random bits of a drop come from the place and the time, in Rust. What a creature does is in Rust, but follows from its definition, never
+`blocks.lua` and the engine's gravity. How furnaces work is asked in the same way, in `smelting.lua`:
+`rules` says once how long smelting takes, what a player can put into each slot and whether a new
+input starts over, and `work` says for every case (whether it burns, has something to smelt, room for
+the output and fuel, and whether the game is in creative mode) what a furnace does in a tick: whether
+it lights fuel, burns down and smelts on, and whether fuel and input are used up. However many
+furnaces there are, they call no script while they work; the engine counts their ticks and moves
+their items. The random bits of a drop come from the place and the time, in Rust. What a creature does is in Rust, but follows from its definition, never
 from which kind it is. Only the base game uses `properties`, `tool_material`, `spawning` and `vein`:
 a mod says what `properties` says in its own `block` and `stone`, its tools are of the materials
 there are, its creatures appear by the base game's numbers, and it changes nothing world generation

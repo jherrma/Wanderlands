@@ -34,6 +34,7 @@ pub mod leaf_decay;
 pub mod place_defs;
 pub mod poisoning;
 mod power_sign;
+pub mod smelting;
 mod steady;
 pub mod stopped;
 pub mod using;

@@ -1765,6 +1765,12 @@ impl BuiltIn {
         include_str!("../../data/scripts/core/falling.lua"),
     );
 
+    /// The script of how the furnace works, as (name, source).
+    pub const SMELTING_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/smelting",
+        include_str!("../../data/scripts/core/smelting.lua"),
+    );
+
     /// The base game's content scripts, as (name, source), in the order they are run.
     pub fn scripts() -> &'static [(&'static str, &'static str)] {
         BUILT_IN_SCRIPTS
