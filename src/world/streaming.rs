@@ -1581,9 +1581,9 @@ fn forget_made_world(mut commands: Commands) {
 /// only into one of the eight around it, and the one move that jumps, the
 /// return to the spawn point after death, runs before this system
 /// (`ReturnsToWorld`). The place there is picked after it (`Arrives`), within
-/// the nine chunks made here; when no bed is there, the player is put at the
-/// original spawn point and arrives in the next frame, once this system has
-/// made the land there.
+/// the nine chunks made here; a player who has to go on, as no bed is there
+/// or the search around the original spawn point leads to another chunk, does
+/// so in the next frame, once this system has made the land there.
 #[allow(
     clippy::too_many_arguments,
     reason = "a system: each argument is one thing it reads or changes"

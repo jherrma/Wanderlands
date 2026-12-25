@@ -1729,6 +1729,12 @@ impl BuiltIn {
         include_str!("../../data/scripts/core/falls.lua"),
     );
 
+    /// The script of returning after death, as (name, source).
+    pub const RETURNING_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/returning",
+        include_str!("../../data/scripts/core/returning.lua"),
+    );
+
     /// The script of how long blocks take to break, as (name, source).
     pub const BREAKING_SCRIPT: (&'static str, &'static str) = (
         "wanderlands:core/breaking",

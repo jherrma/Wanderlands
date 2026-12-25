@@ -26,6 +26,7 @@ pub mod pointing;
 pub mod poisoning;
 mod return_place;
 pub mod spawn;
+pub(crate) mod start_place;
 pub mod treading;
 pub mod using;
 pub mod view;
@@ -52,6 +53,7 @@ use crate::scripting::burning::BurningScript;
 use crate::scripting::falls::FallsScript;
 use crate::scripting::hunger::HungerScript;
 use crate::scripting::poisoning::PoisoningScript;
+use crate::scripting::returning::ReturningScript;
 use crate::scripting::stopped::answer;
 use crate::scripting::using::UseScript;
 use crate::tick::TICKS_PER_SECOND;
@@ -177,6 +179,7 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
             .init_non_send::<AirScript>()
             .init_non_send::<FallsScript>()
             .init_non_send::<HungerScript>()
+            .init_non_send::<ReturningScript>()
             .add_message::<treading::Trodden>()
             .add_message::<crate::creatures::hunting::HurtByPlayer>()
             .add_systems(OnEnter(AppState::InGame), spawn_player::<G>)
@@ -342,7 +345,7 @@ pub struct Vitals {
     pub burning: Burning,
     pub bed: spawn::BedSpawn,
     /// How many ticks ago the player was last hurt inside a landed block, or
-    /// inside the blocks at their bed; `None` when they are inside none
+    /// inside the blocks where they returned; `None` when they are inside none
     /// ([`Buried::since_hit`]).
     pub buried: Option<u32>,
 }
@@ -444,7 +447,7 @@ pub(crate) fn move_player<G: Ground>(
     shown: Res<G>,
     mode: Res<GameMode>,
     overlay: Option<Res<State<InGameOverlay>>>,
-    mut players: Query<MovingPlayer>,
+    mut players: Query<MovingPlayer, Without<death::Returning>>,
     mut trodden: MessageWriter<treading::Trodden>,
     mut hungry: NonSendMut<HungerScript>,
     mut falls: NonSendMut<FallsScript>,

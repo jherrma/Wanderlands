@@ -244,7 +244,7 @@ struct VitalsJson {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bed: Option<[i32; 3]>,
     /// Whether the player is hurt inside a block that landed on them, or that
-    /// is in the way at their bed. Missing in a save made before this was
+    /// is in the way where they returned. Missing in a save made before this was
     /// saved, which opens with no such hurt.
     #[serde(default)]
     buried: bool,
