@@ -29,7 +29,7 @@ use super::loose_light::LooseBlock;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DroppedItem(pub u64);
 
-/// Draws the items lying in the world `W`. The world area adds it for the
+/// Draws the items lying in the world `W`. The start adds it for the
 /// world it shows.
 pub struct DroppedLooksPlugin<W>(PhantomData<fn() -> W>);
 

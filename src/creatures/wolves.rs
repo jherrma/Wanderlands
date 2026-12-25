@@ -288,7 +288,6 @@ mod tests {
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
-    use crate::save::OpenWorld;
     use crate::scripting::creature_behaviours::Behaviours;
     use crate::worldgen::WorldSeed;
 
@@ -300,7 +299,7 @@ mod tests {
     /// player `away` from there, behind it.
     fn app_on(difficulty: Difficulty, away: f32) -> (App, Entity, Entity) {
         let mut app = app_in_the_meadow();
-        app.world_mut().resource_mut::<OpenWorld>().difficulty = difficulty;
+        app.insert_resource(difficulty);
         let player = (Body::at(START + Vec3::Z * away, 0.0), Health::of(MUCH));
         let player = app.world_mut().spawn(player).id();
         let wolf = put(&mut app, &WOLF, START);

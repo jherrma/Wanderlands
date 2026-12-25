@@ -27,7 +27,6 @@ use super::movement::Body;
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::difficulty::Difficulty;
 use crate::modes::GameMode;
-use crate::save::open_world::OpenWorld;
 use crate::tick::TICKS_PER_SECOND;
 
 /// How many points a full hunger bar holds (`game-mechanics/FOOD.md`, Food).
@@ -209,11 +208,11 @@ impl PlayerHunger {
 /// difficulty from, the difficulty is not peaceful.
 pub(super) fn exhaust(
     mode: Res<GameMode>,
-    world: Option<Res<OpenWorld>>,
+    difficulty: Option<Res<Difficulty>>,
     mut players: Query<&mut PlayerHunger>,
 ) {
     let falls = *mode != GameMode::Creative
-        && world.is_none_or(|world| world.difficulty != Difficulty::Peaceful);
+        && difficulty.is_none_or(|level| *level != Difficulty::Peaceful);
     for mut hunger in &mut players {
         let work = std::mem::take(&mut hunger.work);
         if falls {
@@ -241,10 +240,10 @@ fn starving_floor(difficulty: Difficulty) -> Option<f32> {
 /// there is no difficulty to read, so nothing hurts.
 pub(super) fn starve(
     mode: Res<GameMode>,
-    world: Option<Res<OpenWorld>>,
+    difficulty: Option<Res<Difficulty>>,
     mut players: Query<(&mut PlayerHunger, &mut Health)>,
 ) {
-    let floor = world.and_then(|world| starving_floor(world.difficulty));
+    let floor = difficulty.and_then(|level| starving_floor(*level));
     for (mut hunger, mut health) in &mut players {
         if hunger.points > 0 {
             hunger.starving = 0;
@@ -294,10 +293,10 @@ fn healing_period(difficulty: Option<Difficulty>, hunger: &PlayerHunger) -> Opti
 /// empty under water nothing heals, on every difficulty
 /// (`game-mechanics/PLAYER.md`, Player: falls, air and drowning).
 pub(super) fn heal(
-    world: Option<Res<OpenWorld>>,
+    difficulty: Option<Res<Difficulty>>,
     mut players: Query<(&mut PlayerHunger, &mut Health, Option<&PlayerAir>)>,
 ) {
-    let difficulty = world.map(|world| world.difficulty);
+    let difficulty = difficulty.as_deref().copied();
     for (mut hunger, mut health, air) in &mut players {
         let drowning = air.is_some_and(|air| air.is_empty());
         let period = healing_period(difficulty, &hunger)
@@ -554,12 +553,7 @@ mod tests {
     }
 
     fn in_world_on(app: &mut App, difficulty: Difficulty) {
-        app.insert_resource(OpenWorld {
-            id: None,
-            name: "test".into(),
-            difficulty,
-            time_of_day: 0,
-        });
+        app.insert_resource(difficulty);
     }
 
     /// An app with a hurt player (10 health) whose bar holds `points` and

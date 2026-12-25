@@ -32,19 +32,19 @@ use super::kinds::Blaster;
 use super::move_bodies;
 use crate::app_state::playing;
 use crate::blocks::breaking::{right_tool, survives_blast};
+use crate::blocks::contents::BlockContents;
 use crate::blocks::furnace_work::drop_what_it_held;
 use crate::blocks::open_screen::BlockScreen;
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::push_back::pushed_by;
 use crate::day_night::PlayTime;
+use crate::difficulty::Difficulty;
 use crate::inventory::drops::tick_items;
 use crate::modes::GameMode;
 use crate::player::breaking::{break_attached_to, break_whole, places_of, take_whole};
 use crate::player::ground::BlockEditor;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::{PlayerSuffers, move_player};
-use crate::save::OpenWorld;
-use crate::save::load::ChunkStore;
 
 /// Sets off a blast.
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
@@ -127,7 +127,7 @@ fn is_destroyed((centre, by): (IVec3, &Blaster), point: Vec3) -> bool {
 /// were taken from.
 fn destroy_blocks<W: BlockEditor>(
     world: &mut W,
-    mut store: Option<&mut ChunkStore>,
+    mut contents: Option<&mut BlockContents>,
     blast: (IVec3, &Blaster),
     now: u64,
 ) -> Vec<IVec3> {
@@ -150,8 +150,8 @@ fn destroy_blocks<W: BlockEditor>(
         } else {
             break_whole(world, pos, id.clone(), Some(right_tool(&id)), now);
         }
-        if let Some(store) = store.as_deref_mut() {
-            drop_what_it_held(world, store, pos, &id);
+        if let Some(contents) = contents.as_deref_mut() {
+            drop_what_it_held(world, contents, pos, &id);
         }
     }
     for pos in emptied {
@@ -196,8 +196,8 @@ fn blast<W: CreatureWorld + BlockEditor>(
     mut commands: Commands,
     mut blasts: MessageReader<Blast>,
     mut world: ResMut<W>,
-    mut store: Option<ResMut<ChunkStore>>,
-    open: Option<Res<OpenWorld>>,
+    mut contents: Option<ResMut<BlockContents>>,
+    difficulty: Option<Res<Difficulty>>,
     mode: Option<Res<GameMode>>,
     arrows: Query<(Entity, &Arrow)>,
     mut players: Query<(&mut Body, &mut Health), Without<Creature>>,
@@ -208,7 +208,7 @@ fn blast<W: CreatureWorld + BlockEditor>(
 ) {
     let now = time.map_or(0, |time| time.ticks);
     let mode = mode.as_deref().copied().unwrap_or_default();
-    let difficulty = difficulty_of(open.as_deref());
+    let difficulty = difficulty_of(difficulty);
     for Blast { at, by } in blasts.read() {
         let (at, full) = (*at, by.damages.on(difficulty));
         let centre = at.floor().as_ivec3();
@@ -223,7 +223,7 @@ fn blast<W: CreatureWorld + BlockEditor>(
                 commands.entity(entity).try_despawn();
             }
         }
-        let gone = destroy_blocks(&mut *world, store.as_deref_mut(), (centre, by), now);
+        let gone = destroy_blocks(&mut *world, contents.as_deref_mut(), (centre, by), now);
         screen.close_if_gone(&gone);
         let collision = |pos: IVec3| world.collision(pos);
         for (mut body, mut health) in &mut players {

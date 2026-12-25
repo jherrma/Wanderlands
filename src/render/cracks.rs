@@ -43,7 +43,7 @@ pub fn crack_texture(stage: u32) -> String {
 }
 
 /// Draws the cracks of the block the player breaks in the world `W`. The
-/// world area adds it for the world the player plays in.
+/// start adds it for the world the player plays in.
 pub struct CracksPlugin<W>(PhantomData<fn() -> W>);
 
 impl<W> Default for CracksPlugin<W> {

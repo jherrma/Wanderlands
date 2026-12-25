@@ -8,12 +8,13 @@ use std::marker::PhantomData;
 
 use bevy::prelude::*;
 
-use super::material::{Material, material};
 use super::play::{BlockEvent, BlockSound, UseSound, UseSoundAt};
 use crate::app_state::{InGameOverlay, player_controls, playing};
 use crate::blocks::access::BlockAccess;
 use crate::blocks::kinds::chest::UsedChest;
+use crate::blocks::material::{Material, material};
 use crate::player::breaking::{BlockBroken, BreakProgress, break_pointed};
+use crate::player::death::{Returned, ReturnsToWorld};
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::movement::{Body, HEIGHT, WIDTH, rests_on_something, stands_on_something};
 use crate::player::placing::{BlockPlaced, DoorUsed};
@@ -36,7 +37,7 @@ const UNDER_FEET: f32 = 0.01;
 
 /// The blocks of the world `G` make sounds when the player walks on them,
 /// lands on them, breaks them, places them, and opens and closes their doors
-/// and chests. The world area adds it for the world it shows.
+/// and chests. The start adds it for the world it shows.
 pub struct BlockSoundsPlugin<G>(PhantomData<fn() -> G>);
 
 impl<G> Default for BlockSoundsPlugin<G> {
@@ -62,6 +63,8 @@ impl<G: BlockEditor> Plugin for BlockSoundsPlugin<G> {
                         .run_if(player_controls),
                 ),
             )
+            .add_message::<Returned>()
+            .add_systems(Update, start_footing_anew.after(ReturnsToWorld))
             .add_systems(Update, (breaks, placings, door_uses).run_if(playing))
             // A chest is open as long as its screen is. Escape closes it and
             // pauses the game at once, and leaving the world closes it too:
@@ -167,6 +170,16 @@ pub(super) fn material_under<G: Ground + BlockAccess>(
 fn give_footing(mut commands: Commands, players: Query<Entity, (With<Body>, Without<Footing>)>) {
     for player in &players {
         commands.entity(player).insert(Footing::default());
+    }
+}
+
+/// The way from where a player died to their spawn point is no walk: no steps
+/// for it, and no landing.
+fn start_footing_anew(mut returned: MessageReader<Returned>, mut players: Query<&mut Footing>) {
+    for Returned(player) in returned.read() {
+        if let Ok(mut footing) = players.get_mut(*player) {
+            *footing = Footing::default();
+        }
     }
 }
 
@@ -377,6 +390,59 @@ mod tests {
             .filter_map(|tick| footing.tick(Vec3::new(tick as f32 * 0.2, 5.0, 0.0), false, false))
             .collect();
         assert_eq!(sounds, vec![]);
+    }
+
+    #[test]
+    fn returning_from_the_site_of_death_makes_no_footsteps() {
+        // game-mechanics/SOUND.md, Reach and timing: a step sounds for the
+        // distance walked; returning to the spawn point is no walk.
+        use crate::combat::damage::Health;
+        use crate::player::death::ReturnToWorld;
+        use crate::player::{GroundPlugin, PlayerPlugin};
+        use bevy::input::mouse::AccumulatedMouseMotion;
+        use bevy::window::PrimaryWindow;
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(crate::tick::TICK))
+            .init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_state::<AppState>()
+            .add_sub_state::<PauseState>()
+            .add_sub_state::<InGameOverlay>()
+            .insert_resource(Patch::default().with(IVec3::ZERO, "wanderlands:block:stone"))
+            .add_plugins((
+                PlayerPlugin,
+                GroundPlugin::<Patch>::default(),
+                BlockSoundsPlugin::<Patch>::default(),
+            ));
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        app.update();
+        app.insert_resource(NextState::Pending(AppState::InGame));
+        app.update();
+        app.update();
+        // Dies far away, higher up than the spawn point.
+        let mut players = app.world_mut().query::<(&mut Body, &mut Health)>();
+        for (mut body, mut health) in players.iter_mut(app.world_mut()) {
+            body.feet = Vec3::new(60.5, 30.0, 0.5);
+            health.points = 0.0;
+        }
+        app.update();
+        app.update();
+        app.world_mut()
+            .resource_mut::<Messages<BlockSound>>()
+            .clear();
+        app.world_mut().write_message(ReturnToWorld);
+        let mut heard = Vec::new();
+        for _ in 0..5 {
+            app.update();
+            let mut sounds = app.world_mut().resource_mut::<Messages<BlockSound>>();
+            heard.extend(sounds.drain());
+        }
+        let mut bodies = app.world_mut().query::<&Body>();
+        let feet: Vec<Vec3> = bodies.iter(app.world()).map(|body| body.feet).collect();
+        assert_eq!(feet, [Vec3::new(0.5, 1.0, 0.5)], "back on the ground");
+        assert_eq!(heard, []);
     }
 
     /// The sound of a fall from `height` blocks onto the ground at 0.

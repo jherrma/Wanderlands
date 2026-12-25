@@ -35,13 +35,14 @@ use super::settings_page::{HAIRLINE, KEYS_LABEL, PAGE_NEEDS, PANEL_SIZE, Returns
 use super::submenu::{BACK_LABEL, panel_foot, panel_head, sized_panel, submenu_screen};
 use super::world_list::dialog;
 use crate::assets::lookup::AssetLookup;
-use crate::controls::bindings::{Bindings, Trigger, store_bindings};
+use crate::controls::bindings::{Bindings, Trigger};
 use crate::controls::names::{
     KEY_PICTURE, LEFT_MOUSE_NAME, LEFT_MOUSE_PICTURE, LOCK_PICTURE, MOUSE_PICTURE,
     RIGHT_MOUSE_NAME, RIGHT_MOUSE_PICTURE, STICK_PICTURE, button_name, printed_on, trigger_name,
 };
 use crate::controls::{Action, Controls, wheel_turn};
 use crate::glass::GLASS_EDGE;
+use crate::settings::bindings::store_bindings;
 use crate::storage::DataFolder;
 use crate::text::font::{interface_text, painted_text};
 use crate::theme::{

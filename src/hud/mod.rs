@@ -9,6 +9,7 @@ pub mod eating_view;
 pub mod hotbar;
 pub mod inventory_screen;
 pub mod item_list;
+pub mod messages;
 mod shape_outline;
 pub mod slot_focus;
 pub mod slots;
@@ -31,7 +32,7 @@ pub struct HudPart;
 
 /// Adds the crosshair, the hotbar, the health, hunger and air bars, the view
 /// of eating, the pieces of a tool that breaks and the inventory screen. The outline of the pointed block and
-/// the debug overlay need the world they show, so the world area adds them
+/// the debug overlay need the world they show, so the start adds them
 /// (`block_highlight::BlockHighlightPlugin`,
 /// `debug_overlay::DebugOverlayPlugin`).
 pub struct HudPlugin;

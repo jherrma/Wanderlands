@@ -1,17 +1,21 @@
 //! The world: its blocks, the block registry, the flat test world (built for
 //! the tests only), the simulation and view distances and the chunks made
-//! around the player. It is the top layer: it puts the other areas together, and no other area uses it. Where another area needs the world,
-//! that area states what it needs as a trait, and this area implements it
-//! and adds that area's systems for the world it shows.
+//! around the player. It is the top layer of the rules: where another area of
+//! the rules needs the world, that area states what it needs as a trait, and
+//! this area implements it and adds that area's systems for the made world.
+//! What shows the world or makes it heard implements its own traits for it.
 
 pub mod block_kinds;
 pub mod block_world;
 #[cfg(test)]
 pub mod flat;
+pub mod new_world;
 pub mod played;
 pub mod registry;
 pub mod simulation;
 pub mod streaming;
+
+use std::marker::PhantomData;
 
 use bevy::prelude::*;
 
@@ -23,50 +27,41 @@ use crate::creatures::blast::BlastPlugin;
 use crate::falling::FallingPlugin;
 use crate::fire::FirePlugin;
 use crate::fluids::FluidsPlugin;
-use crate::hud::block_highlight::BlockHighlightPlugin;
-use crate::hud::debug_overlay::DebugOverlayPlugin;
 use crate::inventory::drops::DroppedItemsPlugin;
 use crate::player::{BlockEditingPlugin, GroundPlugin};
-use crate::render::clouds::CloudsPlugin;
-use crate::render::cracks::CracksPlugin;
-use crate::render::dropped::DroppedLooksPlugin;
-use crate::render::flat_world::FlatWorldPlugin;
-use crate::sound::{BlockSoundsPlugin, CreatureSoundsPlugin};
-use streaming::{ChunkStreamingPlugin, MadeWorld};
+use streaming::{ChunkStreamingPlugin, KeepsChunks, MadeWorld};
 
-/// The world the player plays in, the made world, and the systems of other
-/// areas that read it: its chunks are made from the world's seed and
-/// unloaded around the player, the player stands in it and breaks and
-/// places its blocks, which sound like their material, the highlight and the cracks of a break are drawn in
-/// it, its blocks are drawn, its sand falls, its water and lava flow, its fires
-/// burn, items lie in it, fall and are picked up, clouds drift over it, the debug
-/// overlay tells about it, and creatures live in it and are heard.
-pub struct WorldPlugin;
+/// The world the player plays in, the made world, and its rules: its chunks are
+/// made from the world's seed and unloaded around the player, with `K` keeping
+/// those that are unloaded, the player stands in it and breaks and places its
+/// blocks, its sand falls, its water and lava flow, its crops grow, its fires
+/// burn, its furnaces work, items lie in it, fall and are picked up, and
+/// creatures live in it. How it is seen and heard is added by the start
+/// (`crate::app`).
+pub struct WorldPlugin<K>(PhantomData<fn() -> K>);
 
-impl Plugin for WorldPlugin {
+impl<K> Default for WorldPlugin<K> {
+    fn default() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<K: KeepsChunks> Plugin for WorldPlugin<K> {
     fn build(&self, app: &mut App) {
         app.add_plugins((
-            FlatWorldPlugin::<MadeWorld>::default(),
-            BlockHighlightPlugin::<MadeWorld>::default(),
-            CracksPlugin::<MadeWorld>::default(),
             GroundPlugin::<MadeWorld>::default(),
             BlockEditingPlugin::<MadeWorld>::default(),
-            BlockSoundsPlugin::<MadeWorld>::default(),
             FallingPlugin::<MadeWorld>::default(),
             FluidsPlugin::<MadeWorld>::default(),
             LeafDecayPlugin::<MadeWorld>::default(),
             DroppedItemsPlugin::<MadeWorld>::default(),
-            DroppedLooksPlugin::<MadeWorld>::default(),
-            CloudsPlugin::<MadeWorld>::default(),
-            ChunkStreamingPlugin,
+            ChunkStreamingPlugin::<K>::default(),
         ))
         .add_plugins(FurnaceWorkPlugin::<MadeWorld>::default())
         .add_plugins(CreatureLifePlugin::<MadeWorld>::default())
         .add_plugins(BlastPlugin::<MadeWorld>::default())
-        .add_plugins(CreatureSoundsPlugin::<MadeWorld>::default())
         .add_plugins(CropGrowthPlugin::<MadeWorld>::default())
-        .add_plugins(FirePlugin::<MadeWorld>::default())
-        .add_plugins(DebugOverlayPlugin::<MadeWorld>::default());
+        .add_plugins(FirePlugin::<MadeWorld>::default());
     }
 }
 
@@ -95,6 +90,7 @@ mod tests {
     use crate::tick::{TICK, TICKS_PER_SECOND};
     use crate::world::block_world::{BlockWorld, CHUNK_WIDTH};
     use crate::world::flat::ShownWorld;
+    use crate::world::streaming::KeepsNothing;
     use crate::worldgen::WorldSeed;
 
     /// How much game time each update of a test app lets pass, so that no test
@@ -210,7 +206,7 @@ mod tests {
             .init_state::<AppState>()
             .add_plugins((
                 PlayerPlugin,
-                ChunkStreamingPlugin,
+                ChunkStreamingPlugin::<KeepsNothing>::default(),
                 GroundPlugin::<MadeWorld>::default(),
                 BlockEditingPlugin::<MadeWorld>::default(),
             ));

@@ -9,7 +9,7 @@
 //! until they die. They sit in the middle of the top of a block of leaves and
 //! fly in straight lines through free air.
 //!
-//! When they are heard is in [`crate::sound::creatures`].
+//! When they are heard is in [`super::calling`].
 
 use bevy::math::ops;
 use bevy::platform::collections::HashMap;

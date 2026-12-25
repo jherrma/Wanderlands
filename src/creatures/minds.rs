@@ -24,7 +24,7 @@ use super::wolves::{Fight, Tamed};
 use super::{Creature, Number};
 use crate::messages::MessageLog;
 use crate::scripting::creature_behaviours::{Asked, Asking, Behaviours};
-use crate::scripting::mods::stopped_message;
+use crate::scripting::stopped::stopped_message;
 
 /// Marks a creature that stands with nothing on its mind: it may feed and look about
 /// ([`super::idle`]).

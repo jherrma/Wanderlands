@@ -15,10 +15,10 @@
 //! joins [`CreatureJson`] as a field that older saves do not have.
 
 use bevy::math::{IVec2, Vec2, Vec3, Vec3Swizzles};
-use bevy::prelude::Resource;
 use serde::{Deserialize, Serialize};
 
 use crate::combat::burning::Burning;
+use crate::creatures::saved::{SavedCreature, SavedCreatures};
 use crate::ids::is_valid_id;
 
 use super::compress::checksum;
@@ -28,40 +28,6 @@ const CHUNKS_IN_A_LINE: usize = 256;
 /// No creature and no player stands this far from the middle of the world, in
 /// blocks: the places around them would leave the range of block coordinates.
 pub(super) const TOO_FAR: f32 = (1 << 30) as f32;
-
-/// One creature as a save keeps it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SavedCreature {
-    /// The full id of its kind, which the game need not know.
-    pub kind: String,
-    pub young: bool,
-    /// The centre of the bottom of its body.
-    pub feet: Vec3,
-    /// Which way it faces, in radians.
-    pub yaw: f32,
-    /// Its health, in points; always above zero.
-    pub health: f32,
-    /// Where it appeared or was born (x and z).
-    pub home: Vec2,
-    /// How long it still burns.
-    pub burning: Burning,
-}
-
-/// The creatures of a save. As a resource, those of the open world that have
-/// not come into it: all of them until play starts, then those of kinds the
-/// game does not know, which the next save keeps as they are.
-#[derive(Resource, Debug, Clone, Default, PartialEq)]
-pub struct SavedCreatures {
-    pub creatures: Vec<SavedCreature>,
-    /// The chunks that had their chance of creatures when their land was made.
-    pub settled: Vec<IVec2>,
-}
-
-impl SavedCreatures {
-    pub fn is_empty(&self) -> bool {
-        self.creatures.is_empty() && self.settled.is_empty()
-    }
-}
 
 /// One line of the entry.
 #[derive(Serialize, Deserialize)]

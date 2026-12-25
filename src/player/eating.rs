@@ -22,7 +22,7 @@ use crate::app_state::{InGameOverlay, overlay_open};
 use crate::controls::{Action, Controls};
 use crate::food::food;
 use crate::inventory::Inventory;
-use crate::sound::play::PlayerSound;
+use crate::player::events::PlayerEvent;
 use crate::tick::TICKS_PER_SECOND;
 use crate::world::streaming::MadeWorld;
 
@@ -119,7 +119,7 @@ pub(super) fn eat(
         &mut Eating,
         Option<&mut Poisoning>,
     )>,
-    mut sounds: MessageWriter<PlayerSound>,
+    mut events: MessageWriter<PlayerEvent>,
     mut commands: Commands,
 ) {
     let held = controls.pressed(Action::Use) && !overlay_open(overlay.as_deref());
@@ -134,7 +134,7 @@ pub(super) fn eat(
             continue;
         }
         if eating.ticks.is_multiple_of(BITE_TICKS) {
-            sounds.write(PlayerSound::Bite);
+            events.write(PlayerEvent::Bite);
         }
         eating.ticks += 1;
         if eating.ticks < EATING_TICKS {
@@ -192,15 +192,15 @@ mod tests {
         ticks.0 += 1;
     }
 
-    /// The bites heard so far, counted the way the sound area reads them: once
+    /// The bites heard so far, counted the way they are read elsewhere: once
     /// a frame, from all the ticks of that frame.
     #[derive(Resource, Default)]
     struct Bites(u32);
 
-    fn count_bites(mut sounds: MessageReader<PlayerSound>, mut bites: ResMut<Bites>) {
+    fn count_bites(mut sounds: MessageReader<PlayerEvent>, mut bites: ResMut<Bites>) {
         bites.0 += sounds
             .read()
-            .filter(|sound| **sound == PlayerSound::Bite)
+            .filter(|sound| **sound == PlayerEvent::Bite)
             .count() as u32;
     }
 
@@ -218,7 +218,7 @@ mod tests {
             .init_resource::<ButtonInput<MouseButton>>()
             .init_resource::<Ticks>()
             .init_resource::<Bites>()
-            .add_message::<PlayerSound>()
+            .add_message::<PlayerEvent>()
             .init_resource::<Using>()
             .add_systems(
                 FixedUpdate,

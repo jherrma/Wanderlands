@@ -22,7 +22,6 @@ use super::submenu::{BACK_LABEL, panel_head, panel_over, world_screen};
 use crate::controls::{Action, Controls};
 use crate::difficulty::Difficulty;
 use crate::player::hunger::PlayerHunger;
-use crate::save::OpenWorld;
 use crate::text::font::{interface_text, painted_text};
 use crate::theme::{
     BUTTON_CORNER, EDGE_WIDTH, Edge, Fill, Paint, SPACE_SMALL, TextStyle, visible_if,
@@ -130,14 +129,14 @@ impl Plugin for PauseDifficultyPlugin {
 /// every player at once (`specification/DIFFICULTY.md`, Hunger). Without a
 /// world open nothing changes.
 pub fn set_world_difficulty<'a>(
-    world: Option<&mut OpenWorld>,
+    world: Option<&mut Difficulty>,
     level: Difficulty,
     players: impl IntoIterator<Item = Mut<'a, PlayerHunger>>,
 ) {
     let Some(world) = world else {
         return;
     };
-    world.difficulty = level;
+    *world = level;
     if level == Difficulty::Peaceful {
         for mut hunger in players {
             hunger.fill();
@@ -147,19 +146,16 @@ pub fn set_world_difficulty<'a>(
 
 /// The world's current level; a world that is not open has the starting
 /// level of a new world.
-pub(super) fn current_level(world: Option<&OpenWorld>) -> Difficulty {
-    world.map_or_else(
-        || crate::save::open_world::NewWorldSettings::default().difficulty,
-        |world| world.difficulty,
-    )
+pub(super) fn current_level(world: Option<Res<Difficulty>>) -> Difficulty {
+    world.as_deref().copied().unwrap_or_default()
 }
 
 fn spawn_screen(
     mut commands: Commands,
     mut selection: ResMut<DifficultySelection>,
-    world: Option<Res<OpenWorld>>,
+    world: Option<Res<Difficulty>>,
 ) {
-    let current = current_level(world.as_deref());
+    let current = current_level(world);
     // The selection starts on the current level.
     *selection = DifficultySelection(DifficultyAction::Level(current));
     commands
@@ -267,12 +263,12 @@ fn mark_paint(current: bool) -> (Fill, Edge) {
 
 /// The row of the world's current level, and only that one, is marked.
 fn show_current_level(
-    world: Option<Res<OpenWorld>>,
+    world: Option<Res<Difficulty>>,
     mut marks: Query<(&LevelMark, &mut Fill, &mut Edge), Without<ControlState>>,
     mut dots: Query<(&CurrentLevelMark, &mut Visibility)>,
     mut rows: Query<(&DifficultyAction, &mut ControlState)>,
 ) {
-    let current = current_level(world.as_deref());
+    let current = current_level(world);
     for (mark, mut fill, mut edge) in &mut marks {
         let wanted = mark_paint(mark.0 == current);
         fill.set_if_neq(wanted.0);
@@ -316,7 +312,7 @@ fn on_difficulty_action(
     screen: Option<Res<State<PauseScreen>>>,
     mut selection: ResMut<DifficultySelection>,
     mut next: ResMut<NextState<PauseScreen>>,
-    world: Option<ResMut<OpenWorld>>,
+    world: Option<ResMut<Difficulty>>,
     mut players: Query<&mut PlayerHunger>,
 ) {
     let Ok(action) = actions.get(activate.entity) else {

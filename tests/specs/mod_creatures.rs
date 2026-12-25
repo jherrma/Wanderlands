@@ -18,7 +18,6 @@ use wanderlands::inventory::drops::ItemWorld;
 use wanderlands::modes::GameMode;
 use wanderlands::player::health::{MAX_HEALTH, full_health};
 use wanderlands::player::movement::Body;
-use wanderlands::save::OpenWorld;
 use wanderlands::scripting::content::{core, install};
 use wanderlands::tick::{TICK, TICKS_PER_SECOND};
 use wanderlands::world::streaming::MadeWorld;
@@ -59,12 +58,7 @@ fn app(player: Vec3) -> App {
             start: 18_000,
             ticks: 0,
         })
-        .insert_resource(OpenWorld {
-            id: None,
-            name: String::new(),
-            difficulty: Difficulty::Easy,
-            time_of_day: 18_000,
-        })
+        .insert_resource(Difficulty::Easy)
         .add_plugins((
             DamagePlugin,
             CreaturesPlugin,

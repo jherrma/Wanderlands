@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 
-use crate::sound::play::PlayerSound;
+use crate::player::events::PlayerEvent;
 
 use super::ground::Ground;
 use super::movement::Body;
@@ -21,16 +21,16 @@ pub struct EyesUnder(Option<bool>);
 pub(super) fn hear_the_surface<G: Ground>(
     shown: Res<G>,
     mut players: Query<(&Body, &mut EyesUnder)>,
-    mut sounds: MessageWriter<PlayerSound>,
+    mut events: MessageWriter<PlayerEvent>,
 ) {
     for (body, mut eyes) in &mut players {
         let under = shown.eye_in_water(body.feet + Vec3::Y * body.eye_height());
         match (eyes.0.replace(under), under) {
             (Some(false), true) => {
-                sounds.write(PlayerSound::EyesUnder);
+                events.write(PlayerEvent::EyesUnder);
             }
             (Some(true), false) => {
-                sounds.write(PlayerSound::EyesOut);
+                events.write(PlayerEvent::EyesOut);
             }
             _ => {}
         }
@@ -72,9 +72,9 @@ mod tests {
 
     /// What is heard while the feet of a player who enters the world are at
     /// each of `feet` for one tick, standing or `ducking`.
-    fn heard(feet: &[(f32, bool)]) -> Vec<PlayerSound> {
+    fn heard(feet: &[(f32, bool)]) -> Vec<PlayerEvent> {
         let mut app = App::new();
-        app.init_resource::<Pool>().add_message::<PlayerSound>();
+        app.init_resource::<Pool>().add_message::<PlayerEvent>();
         let body = Body::at(Vec3::ZERO, 0.0);
         let player = app.world_mut().spawn((body, EyesUnder::default())).id();
         for &(height, ducking) in feet {
@@ -89,7 +89,7 @@ mod tests {
                     .is_ok()
             );
         }
-        let sounds = app.world().resource::<Messages<PlayerSound>>();
+        let sounds = app.world().resource::<Messages<PlayerEvent>>();
         sounds.iter_current_update_messages().copied().collect()
     }
 
@@ -98,11 +98,11 @@ mod tests {
         // specification/SOUND.md, Which events make a sound, Water: the eyes
         // going under the water's surface, and coming back out.
         let dive = [ABOVE, WADING, DEEP, DEEP, DEEP].map(|feet| (feet, false));
-        assert_eq!(heard(&dive), [PlayerSound::EyesUnder]);
+        assert_eq!(heard(&dive), [PlayerEvent::EyesUnder]);
         let dive_and_back = [ABOVE, DEEP, DEEP, WADING, ABOVE].map(|feet| (feet, false));
         assert_eq!(
             heard(&dive_and_back),
-            [PlayerSound::EyesUnder, PlayerSound::EyesOut]
+            [PlayerEvent::EyesUnder, PlayerEvent::EyesOut]
         );
     }
 
@@ -120,7 +120,7 @@ mod tests {
         // the feet while ducking, 1.62 standing.
         assert_eq!(
             heard(&[(WADING, false), (WADING, true), (WADING, false)]),
-            [PlayerSound::EyesUnder, PlayerSound::EyesOut]
+            [PlayerEvent::EyesUnder, PlayerEvent::EyesOut]
         );
     }
 

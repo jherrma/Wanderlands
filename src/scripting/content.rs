@@ -1504,7 +1504,7 @@ mod tests {
             "a tool that says nothing is like every tool of its material"
         );
         let block = content.block_data("gem:block:ruby_block").expect("defined");
-        assert_eq!(block.sound, Some(crate::sound::material::Material::Glass));
+        assert_eq!(block.sound, Some(crate::blocks::material::Material::Glass));
         assert_eq!(
             (block.light, block.survives_blast, block.flammable),
             (6, true, Some(Flammable { spread: 7, burn: 8 }))

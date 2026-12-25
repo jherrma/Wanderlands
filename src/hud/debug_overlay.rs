@@ -36,14 +36,12 @@ use crate::light::{open_sky_level, torch_light};
 use crate::player::movement::Body;
 use crate::render::flat_world::{CHUNK_SIDE, DrawnChunks, DrawnWorld};
 use crate::scripting::ScriptMemory;
-use crate::scripting::mods::ScriptMemoryInUse;
-use crate::settings::{MIB, Settings};
+use crate::scripting::{MIB, ScriptMemoryInUse};
+use crate::settings::Settings;
 use crate::text::font::debug_text;
+use crate::world::streaming::MadeWorld;
 use crate::worldgen::terrain::Terrain;
 use crate::worldgen::{Biome, Tuning, WorldSeed};
-
-/// The key that shows and hides the overlay (`specification/CONTROLS.md`).
-pub const TOGGLE_KEY: KeyCode = KeyCode::F3;
 
 /// How long frames and ticks are counted before the shown rate changes, in
 /// seconds of real time. Template value: the spec leaves it open.
@@ -219,7 +217,7 @@ fn right_text(
     .join("\n")
 }
 
-/// The overlay over the world `W`. The world area adds it for the world it
+/// The overlay over the world `W`. The start adds it for the world it
 /// shows.
 pub struct DebugOverlayPlugin<W>(PhantomData<fn() -> W>);
 
@@ -412,15 +410,26 @@ fn update_text<W: SurveyedWorld>(
     }
 }
 
+/// The debug overlay tells about the made world.
+impl SurveyedWorld for MadeWorld {
+    fn seed(&self) -> WorldSeed {
+        MadeWorld::seed(self)
+    }
+
+    fn tuning(&self) -> Tuning {
+        MadeWorld::tuning(self)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::app_state::PauseState;
     use crate::assets::lookup::AssetLookup;
+    use crate::controls::bindings::DEBUG_OVERLAY_KEY;
     use crate::render::block_light::{BlockMaterial, WaterMaterial};
     use crate::render::flat_world::{FlatWorldPlugin, OutOfDepthMaterial};
     use crate::tick::TICKS_PER_SECOND;
-    use crate::world::streaming::MadeWorld;
     use bevy::{state::app::StatesPlugin, time::TimeUpdateStrategy};
     use std::time::Duration;
 
@@ -460,7 +469,7 @@ mod tests {
             .resource_mut::<NextState<AppState>>()
             .set(AppState::InGame);
         app.update();
-        tap(&mut app, TOGGLE_KEY);
+        tap(&mut app, DEBUG_OVERLAY_KEY);
         app
     }
 
@@ -530,9 +539,9 @@ mod tests {
         // specification/CONTROLS.md, Debug overlay: each press switches it.
         let mut app = app_in_the_world(Vec3::ZERO);
         assert!(is_shown(&mut app), "the first press shows it");
-        tap(&mut app, TOGGLE_KEY);
+        tap(&mut app, DEBUG_OVERLAY_KEY);
         assert!(!is_shown(&mut app), "the second press hides it");
-        tap(&mut app, TOGGLE_KEY);
+        tap(&mut app, DEBUG_OVERLAY_KEY);
         assert!(is_shown(&mut app), "the third press shows it again");
     }
 

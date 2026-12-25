@@ -19,6 +19,7 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
 use crate::blocks::access::BlockAccess;
+use crate::blocks::contents::BlockContents;
 use crate::blocks::furnace_work::drop_what_it_held;
 use crate::blocks::open_screen::BlockScreen;
 use crate::blocks::state::{AGE, BlockStates};
@@ -26,12 +27,11 @@ use crate::faces::FACES;
 use crate::messages::MessageLog;
 use crate::player::breaking::{break_attached_to, places_of, take_whole};
 use crate::player::ground::{BlockEditor, Collision};
-use crate::save::load::ChunkStore;
 use crate::scripting::ScriptError;
 use crate::scripting::content::active;
 use crate::scripting::defs::Flammable;
 use crate::scripting::fire::{BeforeTry, FireScript, Reach};
-use crate::scripting::mods::stopped_message;
+use crate::scripting::stopped::stopped_message;
 use crate::world::block_kinds::collision_in;
 use crate::worldgen::WorldSeed;
 
@@ -167,7 +167,7 @@ pub struct Done {
 /// once; every fire then burns on as it is.
 pub fn tick(
     world: &mut impl FireWorld,
-    mut store: Option<&mut ChunkStore>,
+    mut contents: Option<&mut BlockContents>,
     fires: &mut Fires,
     script: &mut FireScript,
     done: &mut Done,
@@ -217,7 +217,7 @@ pub fn tick(
                 spread(world, script, (pos, age), &mut draw, done)?;
                 burn_down(
                     world,
-                    store.as_deref_mut(),
+                    contents.as_deref_mut(),
                     script,
                     (pos, fires.ticks),
                     &mut draw,
@@ -271,7 +271,7 @@ fn spread(
 /// drop that goes by chance.
 fn burn_down(
     world: &mut impl FireWorld,
-    mut store: Option<&mut ChunkStore>,
+    mut contents: Option<&mut BlockContents>,
     script: &mut FireScript,
     (pos, now): (IVec3, u64),
     mut draw: impl FnMut() -> f64,
@@ -292,8 +292,8 @@ fn burn_down(
         if take_whole(world, place).is_none() {
             continue;
         }
-        if let Some(store) = store.as_deref_mut() {
-            drop_what_it_held(world, store, place, &id);
+        if let Some(contents) = contents.as_deref_mut() {
+            drop_what_it_held(world, contents, place, &id);
         }
         for emptied in emptied {
             break_attached_to(world, emptied, now);
@@ -326,7 +326,7 @@ impl<W: FireWorld + Resource<Mutability = Mutable>> Plugin for FirePlugin<W> {
 /// is not drawn again on every tick.
 fn burn<W: FireWorld + Resource<Mutability = Mutable>>(
     mut world: ResMut<W>,
-    mut store: Option<ResMut<ChunkStore>>,
+    mut contents: Option<ResMut<BlockContents>>,
     mut fires: ResMut<Fires>,
     mut script: NonSendMut<FireScript>,
     mut screen: BlockScreen,
@@ -335,7 +335,7 @@ fn burn<W: FireWorld + Resource<Mutability = Mutable>>(
     let mut done = Done::default();
     let ran = tick(
         world.bypass_change_detection(),
-        store.as_deref_mut(),
+        contents.as_deref_mut(),
         &mut fires,
         &mut script,
         &mut done,
@@ -393,7 +393,7 @@ mod tests {
     pub(super) struct Hearth {
         pub(super) world: MadeWorld,
         corner: IVec3,
-        store: ChunkStore,
+        contents: BlockContents,
         fires: Fires,
         pub(super) script: FireScript,
         pub(super) done: Done,
@@ -415,7 +415,7 @@ mod tests {
             Hearth {
                 world,
                 corner,
-                store: ChunkStore::default(),
+                contents: BlockContents::default(),
                 fires: Fires::default(),
                 script: FireScript::default(),
                 done: Done::default(),
@@ -434,7 +434,7 @@ mod tests {
             for _ in 0..ticks {
                 let ran = tick(
                     &mut self.world,
-                    Some(&mut self.store),
+                    Some(&mut self.contents),
                     &mut self.fires,
                     &mut self.script,
                     &mut self.done,
@@ -465,7 +465,7 @@ mod tests {
         fn burn_beside(&mut self, place: IVec3) {
             let burnt = burn_down(
                 &mut self.world,
-                Some(&mut self.store),
+                Some(&mut self.contents),
                 &mut self.script,
                 (self.corner + place, 0),
                 || 0.0,
@@ -665,7 +665,7 @@ mod tests {
         let (chest, foot, plank) = (fire + IVec3::X, fire - IVec3::X, fire + IVec3::Z);
         hearth.put(chest, CHEST_ID);
         let held = ItemStack::new("wanderlands:item:coal", 3);
-        if let Some(chest) = hearth.store.chest_mut(hearth.corner + chest) {
+        if let Some(chest) = hearth.contents.chest_mut(hearth.corner + chest) {
             chest.slots[0] = Some(held);
         }
         for (place, half) in [(foot, "lower"), (foot + IVec3::Y, "upper")] {

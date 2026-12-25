@@ -1201,8 +1201,9 @@ mod tests {
     use bevy::ui_widgets::Activate;
 
     use crate::app_state::AppState;
+    use crate::controls::bindings::BACK_KEY;
     use crate::menu::main_menu::{MainMenuPlugin, MenuAction, MenuScreen, SAVED_WORLDS_LABEL};
-    use crate::menu::submenu::{BACK_KEY, BACK_LABEL, Submenu};
+    use crate::menu::submenu::{BACK_LABEL, Submenu};
     use crate::save::{MAX_WORLD_NAME_CHARS, game_version};
 
     /// How often the main menu was entered and left: the scene behind it is

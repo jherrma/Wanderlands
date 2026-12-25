@@ -19,7 +19,7 @@ use bevy::prelude::*;
 use super::damage::{Damage, Health, Source, Target};
 use crate::messages::MessageLog;
 use crate::scripting::burning::BurningScript;
-use crate::scripting::mods::stopped_message;
+use crate::scripting::stopped::stopped_message;
 use crate::tick::TICKS_PER_SECOND;
 
 /// The longest that anything burns on, in ticks: the 15 seconds after lava

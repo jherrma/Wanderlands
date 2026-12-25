@@ -14,7 +14,7 @@ use super::placing::place_beside;
 use crate::fire::{FIRE_ID, age_states, can_be_lit};
 use crate::messages::MessageLog;
 use crate::scripting::fire::FireScript;
-use crate::scripting::mods::stopped_message;
+use crate::scripting::stopped::stopped_message;
 
 /// What the lighter needs to start a fire.
 #[derive(SystemParam)]

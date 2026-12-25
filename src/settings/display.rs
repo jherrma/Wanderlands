@@ -16,10 +16,6 @@ use crate::controls::{Action, Controls};
 use crate::menu::bindings_page::{Presses, waits_for_press};
 use crate::storage::DataFolder;
 
-/// The key a new player switches between a window and full screen with
-/// (`specification/CONTROLS.md`, Inventory and menu).
-pub const FULL_SCREEN_KEY: KeyCode = KeyCode::F11;
-
 /// How the game is shown on the screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

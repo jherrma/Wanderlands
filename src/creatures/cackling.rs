@@ -11,6 +11,7 @@ use bevy::prelude::*;
 
 use super::blast::Blast;
 use super::body::CreatureBody;
+use super::events::{CreatureDid, CreatureEvent};
 use super::health::Living;
 use super::hunting::Hunt;
 use super::kinds::kind;
@@ -20,7 +21,6 @@ use super::{Creature, Number};
 use crate::combat::damage::Health;
 use crate::modes::GameMode;
 use crate::player::movement::Body;
-use crate::sound::creatures::{CreatureEvent, CreatureSound};
 
 /// A cackler that laughs. It neither walks nor hunts meanwhile.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -47,7 +47,7 @@ pub(super) fn cackle(
     players: Query<(&Body, Option<&Health>), Without<Creature>>,
     mut creatures: Query<Cackler, Living>,
     mut blasts: MessageWriter<Blast>,
-    mut sounds: MessageWriter<CreatureSound>,
+    mut events: MessageWriter<CreatureDid>,
     mut attacks: MessageWriter<AttacksPlayer>,
 ) {
     // In creative mode hostile creatures ignore the player.
@@ -74,7 +74,7 @@ pub(super) fn cackle(
                     .insert(Laughing::default())
                     .remove::<Goal>();
                 attacks.write(AttacksPlayer { creature: entity });
-                sounds.write(CreatureSound {
+                events.write(CreatureDid {
                     kind: creature.kind,
                     event: CreatureEvent::Laugh,
                     at: body.feet + Vec3::Y * body.form.height,
@@ -101,7 +101,6 @@ mod tests {
     use crate::creatures::kinds::{CACKLER, CreatureKind, GLOOMER};
     use crate::creatures::tests::{app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
-    use crate::save::OpenWorld;
 
     const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
 
@@ -109,7 +108,7 @@ mod tests {
     /// `far` blocks before it.
     fn app_with(kind: &CreatureKind, far: f32) -> (App, Entity) {
         let mut app = app_in_the_meadow();
-        app.world_mut().resource_mut::<OpenWorld>().difficulty = Difficulty::Easy;
+        app.insert_resource(Difficulty::Easy);
         let player = Body::at(START + Vec3::NEG_Z * far, 0.0);
         app.world_mut().spawn((player, Health::of(20.0)));
         let creature = put(&mut app, kind, START);
@@ -131,7 +130,7 @@ mod tests {
             app.update();
             let mut sent = app.world_mut().resource_mut::<Messages<Blast>>();
             blasts.extend(sent.drain().map(|blast| (tick, blast.at)));
-            let mut sounds = app.world_mut().resource_mut::<Messages<CreatureSound>>();
+            let mut sounds = app.world_mut().resource_mut::<Messages<CreatureDid>>();
             let laughing = sounds.drain().filter(|it| it.event == CreatureEvent::Laugh);
             laughs.extend(laughing.map(|_| tick));
         }
@@ -198,7 +197,7 @@ mod tests {
             let (mut app, cackler) = app_with(&CACKLER, 2.0);
             assert_eq!(watch(&mut app, 20).1.len(), 1);
             if vanishes {
-                app.world_mut().resource_mut::<OpenWorld>().difficulty = Difficulty::Peaceful;
+                app.insert_resource(Difficulty::Peaceful);
             } else {
                 app.world_mut().entity_mut(cackler).insert(Health::of(0.0));
             }

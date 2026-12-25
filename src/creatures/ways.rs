@@ -484,14 +484,13 @@ mod tests {
     use crate::difficulty::Difficulty;
     use crate::player::ground::Ground;
     use crate::player::movement::{Body, CONTACT};
-    use crate::save::OpenWorld;
     use crate::worldgen::WorldSeed;
 
     /// A test app in a meadow in which no creature appears by itself, on a
     /// difficulty that has hostile ones.
     fn meadow_app() -> App {
         let mut app = app_in_the_meadow();
-        app.world_mut().resource_mut::<OpenWorld>().difficulty = Difficulty::Easy;
+        app.insert_resource(Difficulty::Easy);
         app
     }
 

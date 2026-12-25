@@ -28,6 +28,7 @@ pub mod light;
 pub mod menu;
 pub mod messages;
 pub mod modes;
+pub mod mods;
 pub mod player;
 pub mod render;
 pub mod save;

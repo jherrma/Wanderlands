@@ -547,7 +547,7 @@ fn on_menu_action(
         // takes it over (`crate::debug_worldgen`).
         #[cfg(debug_assertions)]
         MenuAction::DebugWorldGen => {
-            commands.insert_resource(crate::save::open_world::NewWorldSettings {
+            commands.insert_resource(crate::world::new_world::NewWorldSettings {
                 game_mode: crate::modes::GameMode::Creative,
                 ..default()
             });

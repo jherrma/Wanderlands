@@ -18,7 +18,6 @@ use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
 use crate::light::open_sky_level;
 use crate::player::movement::Body;
-use crate::save::OpenWorld;
 
 /// How long a hostile creature has had no player near, in ticks.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -56,10 +55,10 @@ impl Fading {
 /// in-game menu, where the difficulty is set, is open.
 pub(super) fn vanish_on_peaceful(
     mut commands: Commands,
-    open: Option<Res<OpenWorld>>,
+    difficulty: Option<Res<Difficulty>>,
     creatures: Query<(Entity, &Creature)>,
 ) {
-    if difficulty_of(open.as_deref()) != Difficulty::Peaceful {
+    if difficulty_of(difficulty) != Difficulty::Peaceful {
         return;
     }
     for (entity, creature) in &creatures {
@@ -303,13 +302,13 @@ mod tests {
         // specification/DIFFICULTY.md: the change takes effect at once. It is
         // made in the in-game menu.
         let mut app = app_in_the_meadow();
-        app.world_mut().resource_mut::<OpenWorld>().difficulty = Difficulty::Hard;
+        app.insert_resource(Difficulty::Hard);
         let feet = Vec3::new(0.5, 65.0, 0.5);
         put(&mut app, &GLOOMER, feet);
         put(&mut app, &COW, feet);
         set_pause(&mut app, PauseState::Paused);
         assert_eq!(creatures(&mut app), 2);
-        app.world_mut().resource_mut::<OpenWorld>().difficulty = Difficulty::Peaceful;
+        app.insert_resource(Difficulty::Peaceful);
         app.update();
         assert_eq!(creatures(&mut app), 1, "the cow stays");
     }
