@@ -10,7 +10,6 @@ use super::appearing::difficulty_of;
 use super::body::{CreatureBody, squares_in};
 use super::draws::CreatureDraws;
 use super::ground::CreatureWorld;
-use super::health::Dying;
 use super::places::is_in_the_open;
 use super::spawning::spawning;
 use super::{Asleep, Creature, Number, is_hostile};
@@ -101,20 +100,21 @@ type Vanishing<'a> = (
     &'a Number,
     &'a Creature,
     &'a CreatureBody,
+    &'a Health,
     Option<&'a mut LeftAlone>,
     Option<&'a mut Fading>,
     Has<Asleep>,
 );
 
-/// One tick of vanishing far away, left alone and in daylight. A creature that
-/// is dying does not vanish: its death gives drops.
+/// One tick of vanishing far away, left alone and in daylight. A creature with
+/// no health left has died and does not vanish: its death gives drops.
 pub(super) fn vanish<W: CreatureWorld>(
     mut commands: Commands,
     world: Res<W>,
     time: Option<Res<PlayTime>>,
     draws: Option<Res<CreatureDraws>>,
     players: Query<&Body>,
-    mut creatures: Query<Vanishing, Without<Dying>>,
+    mut creatures: Query<Vanishing>,
 ) {
     let (Some(draws), Some(rules)) = (draws, spawning()) else {
         return;
@@ -126,8 +126,8 @@ pub(super) fn vanish<W: CreatureWorld>(
     // It is day while the open is too bright for hostile creatures to
     // appear.
     let day = open_sky_level(time.map_or(0, |time| time.time_of_day())) > rules.dark_enough;
-    for (entity, &number, creature, body, alone, fading, asleep) in &mut creatures {
-        if !is_hostile(creature) {
+    for (entity, &number, creature, body, health, alone, fading, asleep) in &mut creatures {
+        if !is_hostile(creature) || health.is_gone() {
             continue;
         }
         let mut draws = draws.of_its_own("creatures/vanishing", number);
@@ -187,6 +187,7 @@ mod tests {
     use super::*;
     use crate::app_state::PauseState;
     use crate::creatures::creature;
+    use crate::creatures::health::Dying;
     use crate::creatures::kinds::{COW, CreatureKind, GLOOMER, WOLF};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, creatures, put, set_pause};
     use crate::worldgen::WorldSeed;
@@ -299,6 +300,25 @@ mod tests {
         left.dedup();
         assert!(left.len() > 10, "one after another: {left:?}");
         assert!(is_there(&app, wolf), "a wolf does not fade");
+    }
+
+    #[test]
+    fn a_hostile_creature_killed_at_the_end_of_its_fade_stays() {
+        // specification/MOBS.md, Where creatures vanish: only death gives
+        // drops, and this one died before it was gone.
+        let mut app = app_at(NOON);
+        let [killed, alive] = [2.5, 4.5].map(|x| put_at(&mut app, &GLOOMER, x));
+        for gloomer in [killed, alive] {
+            app.world_mut().entity_mut(gloomer).insert(Fading {
+                wait: 0,
+                faded: 39,
+                fades_for: 40,
+            });
+        }
+        app.world_mut().entity_mut(killed).insert(Health::of(0.0));
+        wait(&mut app, 1);
+        assert!(!is_there(&app, alive), "its fade is over");
+        assert!(is_there(&app, killed));
     }
 
     #[test]
