@@ -4,12 +4,13 @@
 
 use mlua::{Table, Value};
 
-use super::breaking_defs::{Breaking, Felled, parse_breaking, parse_felled};
+use super::breaking_defs::{Breaking, Felled, parse_breaking, parse_felled, parse_states};
 use super::content::{
     bad, number_of, optional_bool, optional_string, required_string, texture_name, tool_class,
     tool_material, valid_id, whole_number,
 };
 use super::place_defs::{Place, parse_place};
+use crate::blocks::drops::NumberState;
 use crate::blocks::material::Material as SoundMaterial;
 use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::blocks::tree_type::{TreeType, tree_of};
@@ -85,6 +86,9 @@ pub struct ItemDef {
     /// The item this one becomes when a recipe that says so uses it up, such as the empty bucket
     /// of a bucket of water (`specification/RECIPES.md`, Food).
     pub emptied: Option<&'static str>,
+    /// Whether the reach stops at still water and lava while it is in hand, as with an empty
+    /// bucket (`specification/FLUIDS.md`, Buckets).
+    pub takes_fluid: bool,
     /// Whether items of this kind carry a tree type, as planks do.
     pub tree_type: bool,
 }
@@ -115,6 +119,8 @@ pub struct BlockData {
     pub survives_blast: bool,
     /// How well it burns; `None` for one that never does.
     pub flammable: Option<Flammable>,
+    /// Its states that are numbers.
+    pub states: Vec<NumberState>,
     /// How it is broken; `None` for one that never is.
     pub breaking: Option<Breaking>,
     /// How it comes down with those joined to it; `None` for one that does not.
@@ -241,6 +247,7 @@ pub(super) fn parse_item(table: &Table) -> mlua::Result<ItemDef> {
         emptied: optional_string(table, "emptied")?
             .map(|emptied| valid_id(&emptied, "emptied"))
             .transpose()?,
+        takes_fluid: optional_bool(table, "takes_fluid", false)?,
         tree_type,
     })
 }
@@ -285,6 +292,7 @@ pub(super) fn parse_block_data(table: &Table, id: &'static str) -> mlua::Result<
         light_when_lit: light("light_when_lit")?,
         survives_blast: optional_bool(table, "survives_blast", false)?,
         flammable: parse_flammable(table)?,
+        states: parse_states(table)?,
         breaking: parse_breaking(table, id)?,
         felled: parse_felled(table)?,
         place: parse_place(table)?,

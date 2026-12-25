@@ -32,6 +32,7 @@ pub mod poisoning;
 mod power_sign;
 mod steady;
 pub mod stopped;
+pub mod using;
 mod vein_defs;
 
 use std::fmt;

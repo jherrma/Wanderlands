@@ -4,7 +4,6 @@
 pub mod air;
 pub mod bonemeal;
 pub mod breaking;
-pub mod buckets;
 pub mod burning;
 pub mod cursor;
 pub mod death;
@@ -19,6 +18,7 @@ pub mod hitting;
 mod hold;
 pub mod hunger;
 pub mod input;
+mod item_use;
 pub mod lighter;
 pub mod movement;
 pub mod placing;
@@ -53,6 +53,7 @@ use crate::scripting::falls::FallsScript;
 use crate::scripting::hunger::HungerScript;
 use crate::scripting::poisoning::PoisoningScript;
 use crate::scripting::stopped::answer;
+use crate::scripting::using::UseScript;
 use crate::tick::TICKS_PER_SECOND;
 use breaking::{BlockBroken, BreakProgress};
 use cursor::{hold_cursor, hold_cursor_again, release_cursor};
@@ -267,6 +268,7 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
         wear::add_messages(app);
         app.init_resource::<using::Using>()
             .init_non_send::<HungerScript>()
+            .init_non_send::<UseScript>()
             .add_message::<placing::BlockPlaced>()
             .add_message::<placing::DoorUsed>()
             .add_message::<treading::Trodden>()

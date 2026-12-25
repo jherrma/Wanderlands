@@ -420,7 +420,15 @@ gives, `eating_lasts` how long eating takes and who can start it, and `eat` what
 In `falls.lua`, `fall` says how much a fall hurts the player or a creature, `fall_in_lava` what a
 tick in lava leaves of a fall, `block_lands` how much a block hurts the player it lands on, and
 `buried` how much being inside it does. The level of hunger at which running ends stays a number in
-Rust, as movement reads it. A script is told about one player at a time and never which one: it MUST
+Rust, as movement reads it. In `using.lua`, `use_block` says what a click does on a block that can be
+used, such as a door or a bed, `use_item` what the item in hand does on a block besides being placed
+(tilling, planting, piling up snow, bonemeal, buckets), and `tread` what falling onto a block or
+running across it does to it. `use_item` gets a table with what the engine knows of the player, the
+item, the block and the places above and beside it, with functions for what takes long to find out,
+and gives back a table of wishes (put a block, set its states, take it away, grow a tree, use the item
+up, wear it, turn it into another); the engine checks them and carries them out
+(`src/player/item_use.rs`). Its wishes and what it is told are explained in the script. A new use of
+an item is a new case there. A script is told about one player at a time and never which one: it MUST
 NOT keep anything about a player from one call to the next.
 
 A behaviour script that fails is reported and not called again. A script called in a

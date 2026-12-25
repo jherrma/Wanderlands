@@ -13,6 +13,8 @@
 --            material and class, or of the hand
 -- stacks     false for one that takes a slot for each item; a tool never stacks
 -- emptied    the item a recipe leaves of it when it takes what it holds
+-- takes_fluid  true for one with which the player points at still water and lava,
+--            not through the water; what it does there is in using.lua
 -- states     { "tree_type" } for one that has a tree type; its name and its
 --            picture may then be a table with one for each tree type
 
@@ -115,8 +117,8 @@ define("flint")
 -- A bucket of water or of lava does not stack: each takes a slot of its own. A
 -- recipe that takes the water leaves the empty bucket of the same material in
 -- its slot.
-define("wood_bucket")
-define("iron_bucket")
+define("wood_bucket", { takes_fluid = true })
+define("iron_bucket", { takes_fluid = true })
 define("wood_water_bucket", { name = "wood bucket of water", stacks = false, emptied = id_of("wood_bucket") })
 define("iron_water_bucket", { name = "iron bucket of water", stacks = false, emptied = id_of("iron_bucket") })
 define("iron_lava_bucket", { name = "iron bucket of lava", stacks = false })

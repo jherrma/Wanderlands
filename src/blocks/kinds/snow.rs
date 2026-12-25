@@ -45,12 +45,6 @@ pub fn layer_states(layers: u8) -> BlockStates {
     states
 }
 
-/// The layers of snow after one more is placed on it, or `None` when it
-/// already has eight.
-pub fn with_one_more_layer(layers: u8) -> Option<u8> {
-    (layers < MOST_LAYERS).then_some(layers + 1)
-}
-
 /// How high snow of `layers` layers is, in blocks.
 pub fn height(layers: u8) -> f32 {
     f32::from(layers.clamp(1, MOST_LAYERS)) / f32::from(MOST_LAYERS)
@@ -140,15 +134,6 @@ mod tests {
             break_time(SNOW_BLOCK_ID, None, GameMode::Creative),
             Some(Duration::ZERO)
         );
-    }
-
-    #[test]
-    fn placing_snow_on_snow_adds_a_layer_up_to_eight() {
-        // game-mechanics/BLOCKS.md, Blocks: snow.
-        for layers in 1..MOST_LAYERS {
-            assert_eq!(with_one_more_layer(layers), Some(layers + 1));
-        }
-        assert_eq!(with_one_more_layer(MOST_LAYERS), None);
     }
 
     #[test]

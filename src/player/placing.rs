@@ -22,17 +22,11 @@
 //! single chest beside it that faces the same way, unless the player ducks
 //! (Chest).
 //!
-//! Where the place above is empty, a hoe used on dirt or a grass block tills
-//! it and wears by one use ([`super::wear`]), and a potato, a carrot or wheat
-//! seeds used on tilled dirt are planted on it where there is enough light
-//! ([`farm`]), also when the potato or the carrot could be eaten
-//! (`specification/CONTROLS.md`).
-//!
-//! Bonemeal in hand is used on the pointed block and places nothing
-//! ([`super::bonemeal`]).
-//!
-//! A bucket in hand is filled or poured out ([`super::buckets`]), and the
-//! lighter starts a fire ([`super::lighter`]).
+//! What using the pointed block does, and what the item in hand does there besides being placed,
+//! are the rules of `data/scripts/core/using.lua` ([`super::item_use`]): a hoe tills, a potato, a
+//! carrot and wheat seeds are planted, also when they could be eaten
+//! (`specification/CONTROLS.md`), snow piles up, bonemeal makes grow, and a bucket is filled or
+//! poured out. The lighter starts a fire ([`super::lighter`]).
 //!
 //! Holding the button places and uses again and again ([`super::using`]), but
 //! a usable block and a bucket are used once for each press. A right click that uses a block
@@ -65,35 +59,32 @@ use crate::blocks::breaking;
 use crate::blocks::breaking::drop_roll;
 use crate::blocks::kinds::bed::BED;
 use crate::blocks::kinds::chest::{self, ChestPlaces, UsedChest};
-use crate::blocks::kinds::crops::{self, Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::door;
 use crate::blocks::kinds::snow;
 use crate::blocks::kinds::torch::Mount;
 use crate::blocks::kinds::wood::{LogAxis, WoodKind};
-use crate::blocks::kinds::{bed, furnace, workbench};
-use crate::blocks::place::{
-    can_stand_on, is_replaceable, is_set_on_sides, is_space_over, place_of,
-};
+use crate::blocks::kinds::{bed, furnace};
+use crate::blocks::place::{is_replaceable, is_set_on_sides, is_space_over, place_of};
 use crate::blocks::state::{BlockStates, FACING, ORIENTATION};
-use crate::crafting::recipes::BONEMEAL_ID;
 use crate::creatures::body::{CreatureBody, CreatureBox};
 use crate::day_night::PlayTime;
 use crate::ids::block_of_item;
 use crate::inventory::Inventory;
-use crate::items::buckets::Bucket;
 use crate::items::stack::ItemStack;
 use crate::items::tools::{Tool, ToolClass};
 use crate::light::open_sky_level;
 use crate::modes::GameMode;
 use crate::player::eating::Eating;
-use crate::player::ground::{BlockEditor, Collision};
+use crate::player::ground::BlockEditor;
+use crate::player::item_use::{self, ItemUse, is_ground_for, place_of_spot, wish_of};
 use crate::player::lighter::Lighter;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::pointing::{Pointed, PointedAt, entered_face, entry_point, eye_and_view};
 use crate::player::spawn::BedSpawn;
 use crate::player::using::Using;
 use crate::player::wear::ToolWear;
-use crate::player::{bonemeal, buckets};
+use crate::scripting::stopped::answer;
+use crate::scripting::using::{BlockUse, Change, UseScript};
 use crate::world::block_kinds::stops_player;
 
 /// The box the player's body fills.
@@ -197,57 +188,6 @@ pub fn placed_states(
     item.clone().with(ORIENTATION, axis.state_value()).ok()
 }
 
-/// Adds one layer to the snow at `pointed`, when it has fewer than eight
-/// (`specification/BLOCKS.md`, Snow: placing snow on snow adds one layer).
-/// Returns the place changed, or `None` when the pointed block is not snow
-/// or is snow of eight layers, so the click goes on to place a block.
-fn add_snow_layer<G: BlockEditor>(world: &mut G, pointed: IVec3) -> Option<IVec3> {
-    if world.block_id(pointed) != Some(snow::SNOW_ID) {
-        return None;
-    }
-    let layers = snow::with_one_more_layer(snow::layers(&world.block_states(pointed)))?;
-    let thicker = world.remove_block(pointed)
-        && world.put_block_with_states(pointed, snow::SNOW_ID, &snow::layer_states(layers));
-    thicker.then_some(pointed)
-}
-
-/// Uses the item `held` on the pointed block `pointed` to farm
-/// (`specification/ITEMS.md`, Hoe; `specification/BLOCKS.md`, Crops): a hoe
-/// turns dirt or a grass block with nothing above it into tilled dirt, and a
-/// potato, a carrot or wheat seeds used on tilled dirt with nothing above it
-/// are planted there, as the crop at its first growth stage, where the light
-/// level is high enough while the open sky has `open_sky`; the player has the
-/// crop in hand then, so no torch there gives light. Returns the
-/// place changed, the block put there and whether one item is used up (a
-/// planted one is; the hoe wears instead), or `None` when the item does neither, so
-/// the click goes on to place a block.
-fn farm<G: BlockEditor>(
-    world: &mut G,
-    pointed: IVec3,
-    held: &ItemStack,
-    open_sky: u8,
-) -> Option<(IVec3, String, bool)> {
-    let ground = world.block_id(pointed)?.to_owned();
-    let above = pointed + IVec3::Y;
-    if world.block_id(above).is_some() {
-        return None;
-    }
-    if crops::hoe_tills(Tool::from_id(&held.id), &ground) {
-        let tilled = world.remove_block(pointed)
-            && world.put_block_with_states(pointed, TILLED_DIRT_ID, &BlockStates::new());
-        return tilled.then(|| (pointed, TILLED_DIRT_ID.to_owned(), false));
-    }
-    let crop = Crop::planted_from(&held.id)?;
-    if !is_ground_for(world, crop.id(), pointed)
-        || world.light(above).level(open_sky) < crops::LEAST_LIGHT_TO_PLANT
-    {
-        return None;
-    }
-    world
-        .put_block_with_states(above, crop.id(), &crops::stage_states(0))
-        .then(|| (above, crop.id().to_owned(), true))
-}
-
 /// Whether the square `pos` can take a half of a door or of a bed the player
 /// with `body` places: free of blocks, of the player and of `others`, the boxes
 /// of the creatures, and not in the space over a bed.
@@ -257,12 +197,6 @@ fn is_free<G: BlockEditor>(world: &G, body: &Body, others: &[CreatureBox], pos: 
         && !is_space_over(world, pos)
         && !fills_part_of(body_box(body), pos)
         && others.iter().all(|&area| !fills_part_of(area, pos))
-}
-
-/// Whether the block `id` can stand on the block at `pos` ([`can_stand_on`]).
-fn is_ground_for<G: BlockEditor>(world: &G, id: &str, pos: IVec3) -> bool {
-    let solid = world.collision(pos) != Collision::Passable;
-    can_stand_on(id, world.block_id(pos), solid)
 }
 
 /// Places a wooden door with its lower half at `target` for the player with
@@ -321,6 +255,20 @@ fn place_bed<G: BlockEditor>(
         .all(|(pos, bed)| world.put_block_with_states(pos, BED.id, &bed.states()))
 }
 
+/// Opens or closes the door the player used at `pos`, and tells of it.
+fn turn_door<G: BlockEditor>(world: &mut G, pos: IVec3, doors: &mut MessageWriter<DoorUsed>) {
+    let changed = door::used(&*world, pos);
+    if let Some((_, door)) = changed.first() {
+        doors.write(DoorUsed {
+            pos,
+            opened: door.open,
+        });
+    }
+    for (pos, door) in changed {
+        world.set_block_states(pos, &door.states());
+    }
+}
+
 /// A door the player opened or closed: where the block used is, and whether
 /// it opened (`specification/SOUND.md`, Which events make a sound, Blocks).
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
@@ -355,6 +303,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
     mut placed: MessageWriter<BlockPlaced>,
     mut doors: MessageWriter<DoorUsed>,
     mut wear: ToolWear,
+    mut script: NonSendMut<UseScript>,
     mut lighter: Lighter,
     mut commands: Commands,
 ) {
@@ -371,11 +320,31 @@ pub(super) fn place_pointed<G: BlockEditor>(
     if eating && using.repeated() {
         return;
     }
-    if let Some(screen) = world.block_id(block).and_then(|id| {
-        workbench::use_block(id)
-            .or_else(|| furnace::use_block(id))
-            .or_else(|| chest::use_block(id))
-    }) {
+    let used = world
+        .block_id(block)
+        .and_then(|id| answer(script.use_block(id), &mut lighter.messages)?);
+    if let Some(used) = used {
+        let screen = match used {
+            BlockUse::OpenWorkbench => InGameOverlay::Workbench,
+            BlockUse::OpenFurnace => InGameOverlay::Furnace,
+            BlockUse::OpenChest => InGameOverlay::Chest,
+            BlockUse::TurnDoor => {
+                if using.uses_usable_block() {
+                    turn_door(&mut *world, block, &mut doors);
+                }
+                return;
+            }
+            // By day and by night (`specification/PLAYER.md`, Spawn point and
+            // Sleeping). Sleeping in the bed is issue #190.
+            BlockUse::SetSpawnPoint => {
+                if using.uses_usable_block()
+                    && let Some(mut spawn) = spawn
+                {
+                    spawn.0 = Some(block);
+                }
+                return;
+            }
+        };
         let chest = (screen == InGameOverlay::Chest).then(|| ChestPlaces::at(&*world, block));
         if using.uses_usable_block()
             && !chest.is_some_and(|places| chest::is_held_shut(&*world, places))
@@ -389,54 +358,57 @@ pub(super) fn place_pointed<G: BlockEditor>(
         }
         return;
     }
-    if world.block_id(block) == Some(door::ID) {
-        if !using.uses_usable_block() {
-            return;
-        }
-        let changed = door::used(&*world, block);
-        if let Some((_, door)) = changed.first() {
-            doors.write(DoorUsed {
-                pos: block,
-                opened: door.open,
-            });
-        }
-        for (pos, door) in changed {
-            world.set_block_states(pos, &door.states());
-        }
-        return;
-    }
-    // Using a bed sets the spawn point to it, by day and by night
-    // (`specification/PLAYER.md`, Spawn point and Sleeping). Sleeping in it
-    // is issue #190.
-    if world.block_id(block) == Some(BED.id) {
-        if using.uses_usable_block()
-            && let Some(mut spawn) = spawn
-        {
-            spawn.0 = Some(block);
-        }
-        return;
-    }
     let Some(mut inventory) = inventory else {
         return;
     };
     let Some(held) = inventory.hotbar()[inventory.selected()].clone() else {
         return;
     };
-    if let Some(bucket) = Bucket::from_id(&held.id) {
-        // Once for each press: a button held a little long would pour the
-        // water just taken out again.
-        if using.uses_usable_block() {
-            buckets::use_bucket(&mut *world, &mut inventory, body, block, bucket, mode);
+    let item_use = ItemUse {
+        body,
+        mode,
+        held: &held,
+        on: block,
+        open_sky: open_sky_level(time.as_ref().map_or(0, |time| time.time_of_day())),
+        roll: drop_roll(block, time.as_ref().map_or(0, |time| time.ticks)),
+    };
+    let wish = answer(
+        wish_of(&*world, &mut script, item_use),
+        &mut lighter.messages,
+    );
+    if let Some(wish) = wish.flatten() {
+        if wish.once && !using.uses_usable_block() {
+            return;
         }
-        return;
-    }
-    if held.id == BONEMEAL_ID {
-        let ticks = time.map_or(0, |time| time.ticks);
-        if bonemeal::use_bonemeal(&mut *world, block, drop_roll(block, ticks)) {
+        if !item_use::change(&mut *world, item_use, &wish.change) {
+            return;
+        }
+        if wish.stops_eating {
             using.note_used_block();
-            if mode != GameMode::Creative {
-                inventory.take_selected(false);
-            }
+        }
+        if let Change::Put {
+            at,
+            block: id,
+            silent: false,
+            ..
+        } = wish.change
+            && let Some(pos) = place_of_spot(item_use, at)
+        {
+            placed.write(BlockPlaced { pos, id });
+        }
+        if wish.wear > 0 {
+            wear.wear(&mut inventory, mode, wish.wear);
+        }
+        if wish.use_up {
+            inventory.take_selected(false);
+        }
+        let turned = wish
+            .turns_into
+            .and_then(|id| inventory.turn_selected_into(ItemStack::new(&id, 1)));
+        let given =
+            (wish.gives.map(|id| ItemStack::new(&id, 1))).filter(|given| inventory.add(given) == 0);
+        for rest in turned.into_iter().chain(given) {
+            world.drop_item(body.feet.floor().as_ivec3(), rest);
         }
         return;
     }
@@ -449,29 +421,6 @@ pub(super) fn place_pointed<G: BlockEditor>(
     // The block the held item is placed as (`game-mechanics/BLOCKS.md`, Ids); an item that
     // stands for no block names none.
     let block_id = block_of_item(&held.id).unwrap_or_default();
-    if block_id == snow::SNOW_ID
-        && let Some(pos) = add_snow_layer(&mut *world, block)
-    {
-        placed.write(BlockPlaced {
-            pos,
-            id: block_id.clone(),
-        });
-        if mode != GameMode::Creative {
-            inventory.take_selected(false);
-        }
-        return;
-    }
-    let open_sky = open_sky_level(time.map_or(0, |time| time.time_of_day()));
-    if let Some((pos, id, used_up)) = farm(&mut *world, block, &held, open_sky) {
-        using.note_used_block();
-        placed.write(BlockPlaced { pos, id });
-        if !used_up {
-            wear.wear(&mut inventory, mode, 1);
-        } else if mode != GameMode::Creative {
-            inventory.take_selected(false);
-        }
-        return;
-    }
     if !breaking::is_placeable(&block_id) {
         return;
     }

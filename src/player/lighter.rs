@@ -20,7 +20,7 @@ use crate::scripting::stopped::stopped_message;
 #[derive(SystemParam)]
 pub struct Lighter<'w> {
     script: Option<NonSendMut<'w, FireScript>>,
-    messages: Option<ResMut<'w, MessageLog>>,
+    pub(super) messages: Option<ResMut<'w, MessageLog>>,
 }
 
 impl Lighter<'_> {

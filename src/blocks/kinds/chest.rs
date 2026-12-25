@@ -16,7 +16,6 @@ use bevy::input::mouse::MouseButton;
 use bevy::math::{IVec3, Vec3};
 use bevy::prelude::Resource;
 
-use crate::app_state::InGameOverlay;
 use crate::blocks::access::BlockAccess;
 use crate::blocks::def::{BlockDef, SideAndBottom};
 use crate::blocks::kinds::door::right_of;
@@ -292,13 +291,6 @@ pub fn give(slots: &mut [Option<ItemStack>], slot: usize, inventory: &mut Invent
 /// stays in the slot.
 pub fn take(slots: &mut [Option<ItemStack>], slot: Slot, inventory: &mut Inventory) {
     inventory.give_to(slot, slots);
-}
-
-/// Using a placed block with the right mouse button: a chest opens its screen
-/// (`specification/BLOCKS.md`, Chest). `None` for every other block id. The
-/// caller asks whether the chest [`is_held_shut`].
-pub fn use_block(id: &str) -> Option<InGameOverlay> {
-    (id == CHEST_ID).then_some(InGameOverlay::Chest)
 }
 
 /// Whether the chest at `places` stays shut, because a solid full block lies
