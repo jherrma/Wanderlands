@@ -736,6 +736,22 @@ mod tests {
         assert_eq!(read, Ok(Some(None)));
     }
 
+    // The same: a save from before the time since the last hurt was kept opens
+    // with the player inside the block, and the time counts from the start.
+    #[test]
+    fn a_save_from_before_the_time_since_the_last_hurt_opens_without_it() {
+        let mut metadata = metadata();
+        metadata.settings.vitals = Some(some_vitals());
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
+        if let Some(vitals) = json["vitals"].as_object_mut() {
+            assert!(vitals.remove("since_buried_hit").is_some(), "it was saved");
+        }
+        let read = Metadata::from_json(json.to_string().as_bytes())
+            .map(|m| m.settings.vitals.map(|vitals| vitals.buried));
+        assert_eq!(read, Ok(Some(Some(0))));
+    }
+
     // AGENTS.md rule 28: a bed square above or below the world or at the end
     // of the block coordinates, where no bed is, never stops a world from
     // opening. One that is not three whole numbers is an error when the file is

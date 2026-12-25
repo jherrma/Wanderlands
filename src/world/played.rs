@@ -255,8 +255,9 @@ impl FallingWorld for MadeWorld {
 
     fn overlaps(&self, place: IVec3, body: &Body) -> bool {
         // Land that is not made yet, beside a player who has just come back
-        // to a saved world, may hold a block here. It is made long before
-        // staying inside a block hurts.
+        // to a saved world, may hold a block here. It counts as held until it
+        // is made, in the first frame of play: the save says that the player
+        // was inside a block.
         !self.is_made(BlockWorld::chunk_of(place))
             || overlaps_block(body, place, Ground::collision(self, place))
     }
