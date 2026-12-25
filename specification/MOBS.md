@@ -91,7 +91,7 @@ Four rules make hostile creatures vanish. Each one applies on its own, in the ca
   - A creature stands in the open when there is nothing but air between it and the sky. A roof protects it, and so do leaves.
   - A creature in water does not fade.
   - A creature that gets into shade or water while it is fading stops fading and stays.
-- **The player returns.** When a player returns after death, every hostile creature close to the place where that player returns vanishes at once.
+- **The player returns.** origin: original. When a player returns after death, every hostile creature close to the place where that player returns vanishes at once.
 - A hostile creature in a dark place, with a player within the near distance, stays: the Far away, Left alone and Daylight rules do not apply to it.
 - Hostile creatures are saved with the world (`WORLD.md`). Across save and load they keep their places, their health and their state. Saving and loading never makes a hostile creature vanish; it vanishes only by the rules in this section.
 - When the world's difficulty is peaceful, every hostile creature vanishes at once (`DIFFICULTY.md`).

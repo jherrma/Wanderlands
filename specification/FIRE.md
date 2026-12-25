@@ -60,6 +60,7 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
 - Lava hurts the player and creatures in it, and sets them burning for longer than fire does (`FLUIDS.md`, Lava).
 - How much fire hurts, and how long burning lasts, are in `game-mechanics/FIRE.md` (Fire); for lava, in `game-mechanics/FLUIDS.md` (Lava).
 - In creative mode the player cannot be hurt by fire or by burning (`GAME-MODES.md`).
+- For a short time after returning from death, the player cannot start burning (`PLAYER.md`, Death and return).
 
 ## Fire and items
 
