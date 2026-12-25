@@ -3821,6 +3821,67 @@ mod tests {
     }
 
     #[test]
+    fn a_bed_is_not_placed_where_a_block_over_it_stops_the_player() {
+        // specification/BLOCKS.md, Space over a bed: over both squares, 2
+        // blocks high (game-mechanics/BLOCKS.md, Blocks: shapes); a gate
+        // counts open too, a torch and water do not count.
+        use crate::blocks::kinds::fence::FENCE_GATE_ID;
+        let (near, far) = (IVec3::new(2, 65, 0), IVec3::new(3, 65, 0));
+        let dirt = "wanderlands:block:dirt";
+        let water = crate::blocks::breaking::WATER_ID;
+        for (over, id, placed) in [
+            (near + IVec3::Y * 2, dirt, false),
+            (far + IVec3::Y, dirt, false),
+            (far + IVec3::Y * 2, dirt, false),
+            (far + IVec3::Y, FENCE_GATE_ID, false),
+            (far + IVec3::Y * 3, dirt, true),
+            (far + IVec3::Y, crate::blocks::kinds::torch::ID, true),
+            (far + IVec3::Y, water, true),
+        ] {
+            let mut yard = yard_with(over, id);
+            if id == FENCE_GATE_ID {
+                use crate::blocks::state::{OPEN, YES};
+                let open = BlockStates::new().with(OPEN, YES).unwrap_or_default();
+                yard.states.insert(over, open);
+            }
+            let mut app = app_in_the_yard(GameMode::Survival, yard);
+            holding(&mut app, &[(0, ItemStack::new(BED_ITEM, 1))], 0);
+            look_at(&mut app, near - IVec3::Y);
+            right_click(&mut app);
+            assert_eq!(is_bed(&app, near), placed, "{id} at {over}");
+            assert_eq!(hotbar_slot(&app, 0).is_none(), placed, "{id} at {over}");
+        }
+    }
+
+    #[test]
+    fn only_what_lets_the_player_pass_is_placed_in_the_space_over_a_bed() {
+        // specification/BLOCKS.md, Space over a bed. The block goes against
+        // the side of a block beside that space.
+        let over_near = |up: i32| BED_NEAR + IVec3::Y * up;
+        for (item, up, placed) in [
+            ("wanderlands:block:dirt", 1, false),
+            ("wanderlands:block:dirt", 2, false),
+            ("wanderlands:block:dirt", 3, true),
+            ("wanderlands:block:fence", 1, false),
+            ("wanderlands:block:fence_gate", 1, false),
+            (crate::blocks::kinds::door::ID, 1, false),
+            (crate::blocks::kinds::torch::ID, 1, true),
+        ] {
+            let target = over_near(up);
+            let mut yard = bed_yard();
+            yard.set(target + IVec3::X, Some("wanderlands:block:dirt"));
+            let mut app = app_in_the_yard(GameMode::Survival, yard);
+            let held = ItemStack::of_block(item, 1);
+            holding(&mut app, &[(0, held.clone())], 0);
+            look_at(&mut app, target + IVec3::X);
+            right_click(&mut app);
+            assert_eq!(block(&app, target).is_some(), placed, "{item} {up} up");
+            let left = (!placed).then_some(held);
+            assert_eq!(hotbar_slot(&app, 0), left, "{item} {up} up");
+        }
+    }
+
+    #[test]
     fn a_right_click_on_a_bed_places_nothing() {
         // specification/CONTROLS.md: a right click on a usable block uses it;
         // game-mechanics/BLOCKS.md, Blocks: properties: the bed is usable.

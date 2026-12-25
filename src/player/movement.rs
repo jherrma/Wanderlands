@@ -2162,7 +2162,8 @@ mod tests {
     fn the_player_cannot_walk_through_or_step_over_a_bed() {
         // A bed lying east, away from the player, two squares off.
         let free = |pos: IVec3| !ground(pos);
-        let squares = match place(IVec3::new(3, GROUND as i32, 0), -FRAC_PI_2, free, ground) {
+        let near = IVec3::new(3, GROUND as i32, 0);
+        let squares = match place(near, -FRAC_PI_2, free, ground, |_| true) {
             Ok(squares) => squares,
             Err(refused) => {
                 assert_eq!(Err(refused), Ok(()), "the bed can be placed");

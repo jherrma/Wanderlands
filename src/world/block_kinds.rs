@@ -57,6 +57,13 @@ pub fn collision_of(id: &str) -> Collision {
     }
 }
 
+/// Whether a block of the kind `id` stops the player in one of its states. A
+/// door and a fence gate do, open or closed (`specification/BLOCKS.md`, Space
+/// over a bed).
+pub fn stops_player(id: &str) -> bool {
+    collision_of(id) != Collision::Passable
+}
+
 /// What a block of the kind `id` in the states `states` holds for the body
 /// to bump into: as [`collision_of`], a wooden door only its thin panel, open
 /// or closed, an open fence gate nothing, a half of a large chest its part of the

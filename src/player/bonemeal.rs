@@ -8,6 +8,7 @@
 
 use bevy::math::IVec3;
 
+use crate::blocks::kinds::bed;
 use crate::blocks::kinds::crops::{self, Crop, GROWN_STAGE};
 use crate::blocks::kinds::sapling::{SAPLING_ID, TreeSite, grow_tree, is_replaceable_id};
 use crate::blocks::tree_type::{TreeType, tree_of};
@@ -63,7 +64,8 @@ fn stage_after(stage: u8, roll: u64) -> u8 {
 enum Place {
     /// Air or a replaceable block: the tree may fill it.
     Free,
-    /// Any other block: it stays.
+    /// Any other block, which stays, or the space over a bed, which is kept
+    /// free (`specification/BLOCKS.md`, A tree with no room).
     Taken,
     /// A block of the tree.
     Part(Part),
@@ -82,7 +84,9 @@ impl<G: BlockEditor> TreeSite for Site<'_, G> {
 
     fn block_at(&self, pos: IVec3) -> Option<Place> {
         self.world.holds(pos).then(|| {
-            if self.world.block_id(pos).is_none_or(is_replaceable_id) {
+            if self.world.block_id(pos).is_none_or(is_replaceable_id)
+                && !bed::is_space_over(&*self.world, pos)
+            {
                 Place::Free
             } else {
                 Place::Taken
@@ -110,7 +114,9 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
+    use crate::blocks::access::BlockAccess;
     use crate::blocks::breaking::WATER_ID;
+    use crate::blocks::kinds::bed::BED;
     use crate::blocks::kinds::leaves;
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::blocks::kinds::wood::WoodKind;
@@ -179,6 +185,36 @@ mod tests {
         for (&pos, id) in crown[kept.len()..].iter().zip(replaced) {
             assert_eq!(world.block_id(pos), Some(leaves::ID), "{id} is replaced");
         }
+    }
+
+    #[test]
+    fn a_tree_leaves_the_space_over_a_bed_empty() {
+        // specification/BLOCKS.md, A tree with no room;
+        // game-mechanics/BLOCKS.md, Blocks: shapes: 2 blocks high.
+        let (mut world, at) = sapling_in_the_air(TreeType::Oak);
+        let shape = sapling_tree(TreeType::Oak, 0);
+        let is_leaf = |pos: IVec3| shape.contains(&(pos - at, Part::Leaves));
+        let over = |bed: IVec3| [1, 2, 3].map(|up| bed + IVec3::Y * up);
+        // Below a place where the crown would reach through the whole space
+        // over the bed.
+        let bed = shape
+            .iter()
+            .map(|(offset, _)| at + *offset - IVec3::Y)
+            .find(|&bed| !is_leaf(bed) && over(bed)[..2].iter().all(|&pos| is_leaf(pos)));
+        assert!(bed.is_some(), "the crown is two blocks high somewhere");
+        let bed = bed.unwrap_or_default();
+        assert!(world.put_block(bed, BED.id));
+        assert!(use_bonemeal(&mut world, at, 0));
+        let [low, high, above] = over(bed);
+        assert_eq!(world.block_id(low), None);
+        assert_eq!(world.block_id(high), None);
+        for (offset, part) in &shape {
+            let pos = at + *offset;
+            if ![low, high].contains(&pos) {
+                assert_eq!(world.block_id(pos), Some(part.id()), "{offset} is filled");
+            }
+        }
+        assert_eq!(world.block_id(above).is_some(), is_leaf(above));
     }
 
     #[test]
