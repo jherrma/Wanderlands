@@ -5,6 +5,12 @@
 //! spawn point, the bed they used last ([`BedSpawn`]) or else the world's
 //! own, with full health, a full hunger bar and full air, neither
 //! poisoned nor burning.
+//!
+//! The land at the spawn point may have been unloaded while the player was
+//! away, and which place there is free shows only on the land. So the return
+//! has two steps: the player goes to the spawn point ([`return_to_world`]),
+//! chunk streaming makes the land around them, and then they arrive at the
+//! place picked on it ([`arrive`]), all in one frame.
 
 use bevy::prelude::*;
 
@@ -22,7 +28,8 @@ use super::hunger::PlayerHunger;
 use super::input::KeyPresses;
 use super::movement::Body;
 use super::poisoning::Poisoning;
-use super::spawn::{self, BedSpawn};
+use super::return_place;
+use super::spawn::BedSpawn;
 use super::view::PreviousFeet;
 
 /// The dead player asks to return to the world: the death screen's button
@@ -39,6 +46,16 @@ pub struct Returned(pub Entity);
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ReturnsToWorld;
 
+/// The player arrives in the world, after chunk streaming has made the land
+/// around the spawn point.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Arrives;
+
+/// The player is on the way back into the world: at the bed they return at,
+/// or `None` for the world's original spawn point.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Returning(Option<IVec3>);
+
 /// The player whose health ran out dies: the death screen opens.
 pub(super) fn die(
     players: Query<&Health, With<Body>>,
@@ -53,25 +70,43 @@ pub(super) fn die(
     }
 }
 
-/// Puts the dead player who asked to return at their spawn point in the
-/// world `G`, with full health, a full hunger bar and full air, neither
-/// poisoned nor burning, and closes the death screen. At a bed they return
-/// also into blocks that are in the way, and are hurt inside them
-/// (`specification/PLAYER.md`, Spawn point).
+/// Sends the dead player who asked to return to their spawn point in the
+/// world `G`, still dead, so that the land there is made. They [`arrive`]
+/// there once it is.
 pub(super) fn return_to_world<G: Ground>(
     mut commands: Commands,
     mut asked: MessageReader<ReturnToWorld>,
-    mut returned: MessageWriter<Returned>,
     shown: Res<G>,
-    mut players: Query<ReturningPlayer>,
-    next: Option<ResMut<NextState<InGameOverlay>>>,
+    mut players: Query<(Entity, Option<&BedSpawn>, &mut Body), Without<Returning>>,
 ) {
     if asked.read().count() == 0 {
         return;
     }
+    for (player, spawn, mut body) in &mut players {
+        let bed = spawn.and_then(|spawn| spawn.0);
+        *body = Body::at(
+            bed.map_or_else(|| shown.start_feet(), |bed| bed.as_vec3()),
+            0.0,
+        );
+        commands.entity(player).insert(Returning(bed));
+    }
+}
+
+/// Lets the player who returns arrive at a place of their spawn point in the
+/// world `G`, with full health, a full hunger bar and full air, neither
+/// poisoned nor burning, and closes the death screen. At a bed without any
+/// room they arrive inside blocks, and are hurt there
+/// (`specification/PLAYER.md`, Spawn point).
+pub(super) fn arrive<G: Ground>(
+    mut commands: Commands,
+    mut returned: MessageWriter<Returned>,
+    shown: Res<G>,
+    mut players: Query<ReturningPlayer>,
+    mut next: Option<ResMut<NextState<InGameOverlay>>>,
+) {
     for (
         player,
-        bed,
+        mut returning,
         mut at,
         mut health,
         mut fall,
@@ -84,11 +119,25 @@ pub(super) fn return_to_world<G: Ground>(
         eyes,
     ) in &mut players
     {
-        let bed = bed.and_then(|spawn| spawn.0);
-        let body = Body::at(bed.map_or_else(|| shown.start_feet(), spawn::feet_on), 0.0);
-        if bed.is_some() {
-            commands.entity(player).insert(Buried::around(&body));
-        }
+        let body = if let Some(bed) = returning.0 {
+            let Some(arrival) = return_place::at_bed(&*shown, &shown.bed_squares(bed)) else {
+                // The land shows that no bed is there, as in a damaged save:
+                // on to the world's original spawn point, where the land is
+                // made in the next frame.
+                returning.0 = None;
+                *at = Body::at(shown.start_feet(), 0.0);
+                continue;
+            };
+            if arrival.inside {
+                commands
+                    .entity(player)
+                    .insert(Buried::around(&arrival.body));
+            }
+            arrival.body
+        } else {
+            Body::at(shown.start_feet(), 0.0)
+        };
+        commands.entity(player).remove::<Returning>();
         *at = body;
         *health = full_health();
         *fall = Fall::at(body.feet.y);
@@ -111,17 +160,17 @@ pub(super) fn return_to_world<G: Ground>(
             // The eyes leave no water on the way from the death site.
             *eyes = EyesUnder::default();
         }
-    }
-    if let Some(mut next) = next {
-        next.set(InGameOverlay::None);
+        if let Some(next) = next.as_deref_mut() {
+            next.set(InGameOverlay::None);
+        }
     }
 }
 
-/// The player and their spawn point, and what returning to the world resets
+/// The player, where they return at, and what arriving in the world resets
 /// on them.
 type ReturningPlayer = (
     Entity,
-    Option<&'static BedSpawn>,
+    &'static mut Returning,
     &'static mut Body,
     &'static mut Health,
     &'static mut Fall,

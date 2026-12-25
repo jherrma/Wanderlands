@@ -1,15 +1,12 @@
 //! The bed as the player's spawn point (`specification/PLAYER.md`, Spawn
 //! point; issue #50). Using a placed bed sets the spawn point to it
-//! (`super::placing`), and after death the player returns on top of the bed
-//! (`super::death`). Once the bed is broken, by whatever breaks it, the
-//! spawn point is the world's original one again, and a new bed in the same
-//! place has to be used first. A bed with blocks in the way stays the spawn
-//! point: the player then overlaps the blocks and is hurt as inside a landed
-//! falling block ([`Buried`]).
+//! (`super::placing`), and after death the player returns at the bed
+//! (`super::death`, `super::return_place`). Once the bed is broken, by
+//! whatever breaks it, the spawn point is the world's original one again, and
+//! a new bed in the same place has to be used first. A bed with blocks in the
+//! way stays the spawn point.
 //!
 //! Sleeping in the bed is issue #190.
-//!
-//! [`Buried`]: crate::falling::hurt::Buried
 
 use bevy::prelude::*;
 
@@ -39,12 +36,6 @@ impl BedSpawn {
                 && reached.contains(&bed.z)
         }))
     }
-}
-
-/// Where the feet of a player who returns at the bed square `bed` are: on
-/// top of the bed, in the middle of the square.
-pub(super) fn feet_on(bed: IVec3) -> Vec3 {
-    bed.as_vec3() + Vec3::new(0.5, BED.collision_height, 0.5)
 }
 
 /// Forgets the spawn point of a player whose bed is broken. A bed in a chunk
@@ -80,7 +71,7 @@ mod tests {
     use crate::player::movement::Body;
     use crate::player::{BlockEditingPlugin, GroundPlugin, PlayerPlugin};
     use crate::world::simulation::{ChunkDistance, DistanceSettings};
-    use crate::world::streaming::{ChunkStreamingPlugin, KeepsNothing, MadeWorld, chunk_of_feet};
+    use crate::world::streaming::{ChunkStreamingPlugin, KeepsNothing, MadeWorld};
     use crate::worldgen::WorldSeed;
 
     const STONE: &str = "wanderlands:block:stone";
@@ -152,6 +143,20 @@ mod tests {
         }
     }
 
+    /// Puts stone ground under the ten squares around the bed with its near
+    /// square at `bed`, and `block` two high in each of them.
+    fn surround(app: &mut App, bed: IVec3, block: &str) {
+        for (x, z) in (-1..=2).flat_map(|x| (-1..=1).map(move |z| (x, z))) {
+            let square = bed + IVec3::new(x, 0, z);
+            if z == 0 && (0..=1).contains(&x) {
+                continue;
+            }
+            put(app, square - IVec3::Y, STONE);
+            put(app, square, block);
+            put(app, square + IVec3::Y, block);
+        }
+    }
+
     /// Takes the whole bed with its near square at `pos` away.
     fn break_bed(app: &mut App, pos: IVec3) {
         put(app, pos, AIR_ID);
@@ -209,39 +214,23 @@ mod tests {
     }
 
     // specification/PLAYER.md, Spawn point: using a placed bed sets the spawn
-    // point to that bed, so the player returns there when they die. That they
-    // stand on top of the square they used is our choice: the spec says "at
-    // the bed".
+    // point to that bed, and the player returns beside it, at its height.
     #[test]
-    fn after_using_a_bed_the_player_returns_on_top_of_it() {
+    fn after_using_a_bed_the_player_returns_beside_it() {
         let (mut app, bed) = app_with_a_bed();
+        surround(&mut app, bed, AIR_ID);
         use_bed(&mut app, bed);
         die_and_return(&mut app, Vec3::Z * 5.0);
         for _ in 0..5 {
             app.update();
         }
-        assert_eq!(player(&mut app).0, on_top_of(bed));
-    }
-
-    // The same rule, where the player dies so far away that the bed's chunk
-    // is not made any more.
-    #[test]
-    fn a_player_who_dies_far_away_still_returns_at_their_bed() {
-        let (mut app, bed) = app_with_a_bed();
-        use_bed(&mut app, bed);
-        let away = Vec3::new(4000.0, 60.0, 4000.0);
-        let mut bodies = app.world_mut().query::<&mut Body>();
-        for mut body in bodies.iter_mut(app.world_mut()) {
-            body.feet += away;
-        }
-        app.update();
-        let chunk = chunk_of_feet(on_top_of(bed));
+        let from_bed = player(&mut app).0 - bed.as_vec3();
+        assert_eq!(from_bed.y, 0.0, "at the bed's height");
+        let square = from_bed.floor().as_ivec3();
         assert!(
-            !app.world().resource::<MadeWorld>().is_made(chunk),
-            "the bed's chunk is unloaded"
+            (-1..=2).contains(&square.x) && (-1..=1).contains(&square.z),
+            "{square} from the bed"
         );
-        die_and_return(&mut app, Vec3::ZERO);
-        assert_eq!(player(&mut app).0, on_top_of(bed));
     }
 
     // specification/PLAYER.md, Spawn point: when the bed has been broken, the
@@ -267,19 +256,23 @@ mod tests {
         assert_eq!(player(&mut app).0, original_spawn_point(&app));
     }
 
-    /// The player back at their bed, with `block` in both squares over the
-    /// square they used, and the bed square.
+    /// The player back at their bed, with stone in every square around it
+    /// and `block` two high over both its squares, and the bed square.
     fn returned_under(block: &str) -> (App, IVec3) {
         let (mut app, bed) = app_with_a_bed();
         use_bed(&mut app, bed);
-        put(&mut app, bed + IVec3::Y, block);
-        put(&mut app, bed + IVec3::Y * 2, block);
+        surround(&mut app, bed, STONE);
+        for square in [bed, bed + Facing::East.normal()] {
+            put(&mut app, square + IVec3::Y, block);
+            put(&mut app, square + IVec3::Y * 2, block);
+        }
         die_and_return(&mut app, Vec3::Z * 5.0);
         (app, bed)
     }
 
-    // specification/PLAYER.md, Spawn point: a blocked bed still returns the
-    // player to it, even inside a block.
+    // specification/PLAYER.md, Spawn point: with every square around the bed
+    // and the space over it blocked, the player returns inside a block, on
+    // the bed.
     #[test]
     fn a_player_returns_at_a_blocked_bed_inside_the_blocks() {
         let (mut app, bed) = returned_under(STONE);
@@ -309,7 +302,8 @@ mod tests {
     }
 
     // AGENTS.md rule 28: a damaged save can name a bed anywhere in the range
-    // of block coordinates, its ends included; the player who dies plays on.
+    // of block coordinates, its ends included; the player who dies plays on,
+    // at the world's original spawn point, as no bed is there.
     #[test]
     fn a_saved_bed_at_the_end_of_the_coordinates_is_no_trouble() {
         for far in [i32::MIN, -FARTHEST, FARTHEST, i32::MAX] {
@@ -323,8 +317,11 @@ mod tests {
             for _ in 0..5 {
                 app.update();
             }
-            let (feet, _) = player(&mut app);
-            assert!(feet.is_finite(), "{feet} with a bed at {far}");
+            assert_eq!(
+                player(&mut app),
+                (original_spawn_point(&app), MAX_HEALTH),
+                "with a bed at {far}"
+            );
         }
     }
 
@@ -332,10 +329,10 @@ mod tests {
     // the player room (specification/BLOCKS.md, Shape and collision).
     #[test]
     fn a_torch_over_the_bed_does_not_hurt_the_player_who_returns() {
-        let (mut app, _) = returned_under(TORCH);
+        let (mut app, bed) = returned_under(TORCH);
         for _ in 0..25 {
             app.update();
         }
-        assert_eq!(player(&mut app).1, MAX_HEALTH);
+        assert_eq!(player(&mut app), (on_top_of(bed), MAX_HEALTH));
     }
 }

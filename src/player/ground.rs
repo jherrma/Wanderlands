@@ -128,6 +128,12 @@ pub trait Ground: Resource {
     fn eye_in_water(&self, _eye: Vec3) -> bool {
         false
     }
+    /// The squares of the bed one of whose squares is at `pos`, that one
+    /// first; none where no bed is, or where the land is not made. A world
+    /// that knows no beds has none, which is the default.
+    fn bed_squares(&self, _pos: IVec3) -> Vec<IVec3> {
+        Vec::new()
+    }
     /// Where the player's feet are when the player enters the world.
     fn start_feet(&self) -> Vec3;
     /// The shape of the block at `pos`, which the block highlight follows

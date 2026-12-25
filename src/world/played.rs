@@ -12,6 +12,7 @@ use crate::blocks::breaking::{LAVA_ID, WATER_ID};
 use crate::blocks::crop_growth::CropWorld;
 use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::air::AIR_ID;
+use crate::blocks::kinds::bed;
 use crate::blocks::kinds::crops::{self, TILLED_DIRT_ID};
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
 use crate::blocks::kinds::snow;
@@ -121,6 +122,16 @@ impl Ground for MadeWorld {
 
     fn eye_in_water(&self, eye: Vec3) -> bool {
         eye_in_water(|at| self.water(at), eye)
+    }
+
+    fn bed_squares(&self, pos: IVec3) -> Vec<IVec3> {
+        bed::bed_at(self, pos)
+            .map(|_| {
+                std::iter::once(pos)
+                    .chain(bed::other_half(self, pos))
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     fn start_feet(&self) -> Vec3 {

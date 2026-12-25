@@ -518,7 +518,10 @@ mod tests {
     use bevy::state::app::StatesPlugin;
 
     use super::*;
+    use crate::app_state::{InGameOverlay, PauseState};
+    use crate::blocks::kinds::bed::{BED, Bed, Half};
     use crate::blocks::kinds::chest::ChestPlaces;
+    use crate::blocks::kinds::stairs::Facing;
     use crate::combat::burning::Burning;
     use crate::combat::damage::Health;
     use crate::creatures::saved::CreaturesToSave;
@@ -528,6 +531,7 @@ mod tests {
     use crate::falling::hurt::Buried;
     use crate::items::stack::ItemStack;
     use crate::modes::GameMode;
+    use crate::player::death::ReturnToWorld;
     use crate::player::hunger::PlayerHunger;
     use crate::player::movement::Body;
     use crate::player::poisoning::Poisoning;
@@ -1777,6 +1781,61 @@ mod tests {
         let mut players = app.world_mut().query::<&BedSpawn>();
         let found: Vec<_> = players.iter(app.world()).copied().collect();
         assert_eq!(found, [saved]);
+    }
+
+    // specification/PLAYER.md, Spawn point: a player whose spawn point is a
+    // bed returns in a free square beside it. Where they died so far away
+    // that the bed's chunk was unloaded, the land the player left there says
+    // which square is free.
+    #[test]
+    fn a_player_who_dies_far_away_returns_beside_their_bed_on_the_land_they_left() {
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player_on::<MadeWorld>(&folder);
+        app.add_sub_state::<PauseState>()
+            .add_sub_state::<InGameOverlay>()
+            .insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        walk_to(&mut app, IVec2::ZERO);
+
+        // High up in the air: a bed on stone, with stone two high in every
+        // square around it but one.
+        let bed = IVec3::new(6, 200, 6);
+        let free = bed + IVec3::new(2, 0, -1);
+        for square in (-1..=2).flat_map(|x| (-1..=1).map(move |z| bed + IVec3::new(x, 0, z))) {
+            set_block(&mut app, square - IVec3::Y, STONE);
+            let half = match square - bed {
+                IVec3::ZERO => Half::Near,
+                IVec3::X => Half::Far,
+                _ => {
+                    if square != free {
+                        set_block(&mut app, square, STONE);
+                        set_block(&mut app, square + IVec3::Y, STONE);
+                    }
+                    continue;
+                }
+            };
+            let facing = Facing::East;
+            let mut world = app.world_mut().resource_mut::<MadeWorld>();
+            let set = world.set_block_with_states(square, BED.id, &Bed { facing, half }.states());
+            assert_eq!(set, Ok(()), "a bed at {square}");
+        }
+
+        walk_to(&mut app, IVec2::new(250, 250));
+        assert!(
+            !app.world().resource::<MadeWorld>().is_made(IVec2::ZERO),
+            "the bed's chunk is unloaded"
+        );
+        let mut players = app.world_mut().query::<(&mut BedSpawn, &mut Health)>();
+        for (mut spawn, mut health) in players.iter_mut(app.world_mut()) {
+            *spawn = BedSpawn(Some(bed));
+            health.points = 0.0;
+        }
+        app.update();
+        app.update();
+        app.world_mut().write_message(ReturnToWorld);
+        app.update();
+        let feet: Vec<Vec3> = the_body(&mut app).iter().map(|body| body.feet).collect();
+        assert_eq!(feet, [free.as_vec3() + Vec3::new(0.5, 0.0, 0.5)]);
     }
 
     /// The health of a player who stood at `feet` on a stone, with stone in

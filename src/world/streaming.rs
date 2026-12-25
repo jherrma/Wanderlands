@@ -1528,6 +1528,9 @@ impl<K: KeepsChunks> Plugin for ChunkStreamingPlugin<K> {
                     // A player put back at the spawn point is followed in
                     // the same frame, before the next tick walks them.
                     .after(crate::player::death::ReturnsToWorld)
+                    // The place they return at is picked on the land made
+                    // here.
+                    .before(crate::player::death::Arrives)
                     .run_if(playing)
                     .run_if(resource_exists::<MadeWorld>),
             )
