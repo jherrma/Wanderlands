@@ -320,9 +320,10 @@ pub struct Vitals {
     pub poisoning: poisoning::Poisoning,
     pub burning: Burning,
     pub bed: spawn::BedSpawn,
-    /// Whether the player is inside a landed block, or inside the blocks at
-    /// their bed, and is hurt there ([`Buried`]).
-    pub buried: bool,
+    /// How many ticks ago the player was last hurt inside a landed block, or
+    /// inside the blocks at their bed; `None` when they are inside none
+    /// ([`Buried::since_hit`]).
+    pub buried: Option<u32>,
 }
 
 /// What a saved world puts the player back in ([`Vitals`]); without it the
@@ -358,7 +359,7 @@ fn spawn_player<G: Ground>(
             poisoning: poisoning::Poisoning::default(),
             burning: Burning::default(),
             bed: spawn::BedSpawn::default(),
-            buried: false,
+            buried: None,
         },
     };
     let mut player = commands.spawn((
@@ -377,8 +378,8 @@ fn spawn_player<G: Ground>(
         PreviousFeet(body.feet),
         camera_transform(&body, body.feet, 0.0),
     ));
-    if vitals.buried {
-        player.insert(Buried::around(&body));
+    if let Some(since_hit) = vitals.buried {
+        player.insert(Buried::saved(&body, since_hit));
     }
 }
 

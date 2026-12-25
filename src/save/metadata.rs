@@ -231,6 +231,10 @@ struct VitalsJson {
     /// saved, which opens with no such hurt.
     #[serde(default)]
     buried: bool,
+    /// Ticks since the last hurt inside that block. Missing in a save made
+    /// before this was saved, which opens as if the player was just hurt.
+    #[serde(default)]
+    since_buried_hit: u32,
 }
 
 fn full_air() -> u32 {
@@ -258,7 +262,8 @@ impl VitalsJson {
             risky_meals: vitals.poisoning.meals,
             burning: vitals.burning.left,
             bed: vitals.bed.0.map(|square| square.to_array()),
-            buried: vitals.buried,
+            buried: vitals.buried.is_some(),
+            since_buried_hit: vitals.buried.unwrap_or_default(),
         }
     }
 
@@ -301,7 +306,7 @@ impl VitalsJson {
             .within_limits(),
             burning: Burning::saved(self.burning),
             bed: BedSpawn::saved(self.bed.map(IVec3::from_array)),
-            buried: self.buried,
+            buried: self.buried.then_some(self.since_buried_hit),
         }
     }
 }
@@ -457,7 +462,7 @@ mod tests {
             poisoning: Poisoning { left: 60, meals: 3 },
             burning: Burning::saved(140),
             bed: BedSpawn(Some(IVec3::new(-12, 70, 345))),
-            buried: true,
+            buried: Some(7),
         }
     }
 
@@ -728,7 +733,7 @@ mod tests {
         }
         let read = Metadata::from_json(json.to_string().as_bytes())
             .map(|m| m.settings.vitals.map(|vitals| vitals.buried));
-        assert_eq!(read, Ok(Some(false)));
+        assert_eq!(read, Ok(Some(None)));
     }
 
     // AGENTS.md rule 28: a bed square above or below the world or at the end
