@@ -334,7 +334,7 @@ The game is built with Bevy, in Rust. The Bevy version is pinned in `Cargo.toml`
 
 ## Networking
 
-The game and the server speak our own protocol, written down in `PROTOCOL.md`, over QUIC (the `bevy_quinnet` crate). A trial at the start of the work confirms size limits, certificates and the three platforms. A world played alone runs in one process and opens no port. Open worlds are found on the local network by DNS-SD over multicast DNS. The server, not the game, is the client of a sign-in service (`openidconnect` and `oauth2` crates).
+The game and the server speak our own protocol, written down in `PROTOCOL.md`, over QUIC (the `bevy_quinnet` crate). A trial at the start of the work confirms size limits, certificates and the three platforms. A world played alone runs in one process and opens no port: a server with one client inside that process, which talk only through the messages of `PROTOCOL.md`, carried in memory instead of over the network. Playing alone, a host's game and a dedicated server therefore share one path through the game's rules. Opening a world to the network adds connections to the server that already runs. Delay, loss and reordering are tested on their own, as the in-memory carrier has none. Open worlds are found on the local network by DNS-SD over multicast DNS. The server, not the game, is the client of a sign-in service (`openidconnect` and `oauth2` crates).
 
 ## Asset lookup
 
