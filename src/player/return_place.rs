@@ -93,7 +93,12 @@ pub(super) fn ground_under(world: &impl Ground, square: IVec3) -> Option<Vec3> {
 
 /// Whether no block is in the way of `body`.
 pub(super) fn fits(world: &impl Ground, body: &Body) -> bool {
-    !covered(body.feet, body.height()).any(|pos| overlaps_block(body, pos, world.collision(pos)))
+    in_the_way(world, body).next().is_none()
+}
+
+/// The places of the blocks that are in the way of `body`.
+pub(super) fn in_the_way(world: &impl Ground, body: &Body) -> impl Iterator<Item = IVec3> {
+    covered(body.feet, body.height()).filter(|&pos| overlaps_block(body, pos, world.collision(pos)))
 }
 
 #[cfg(test)]

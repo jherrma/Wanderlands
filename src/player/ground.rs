@@ -140,6 +140,12 @@ pub trait Ground: Resource {
     fn drops_by_hand(&self, _pos: IVec3) -> bool {
         true
     }
+    /// Whether the player can open the block at `pos` and walk through it, as
+    /// a wooden door or a fence gate, open or closed. A world that knows no
+    /// block kinds has none, which is the default.
+    fn lets_through(&self, _pos: IVec3) -> bool {
+        false
+    }
     /// Where the player's feet are when the player enters the world.
     fn start_feet(&self) -> Vec3;
     /// The shape of the block at `pos`, which the block highlight follows

@@ -26,7 +26,7 @@ pub mod pointing;
 pub mod poisoning;
 mod return_place;
 pub mod spawn;
-mod start_place;
+pub(crate) mod start_place;
 pub mod treading;
 pub mod using;
 pub mod view;
@@ -53,6 +53,7 @@ use crate::scripting::burning::BurningScript;
 use crate::scripting::falls::FallsScript;
 use crate::scripting::hunger::HungerScript;
 use crate::scripting::poisoning::PoisoningScript;
+use crate::scripting::returning::ReturningScript;
 use crate::scripting::stopped::answer;
 use crate::scripting::using::UseScript;
 use crate::tick::TICKS_PER_SECOND;
@@ -178,6 +179,7 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
             .init_non_send::<AirScript>()
             .init_non_send::<FallsScript>()
             .init_non_send::<HungerScript>()
+            .init_non_send::<ReturningScript>()
             .add_message::<treading::Trodden>()
             .add_message::<crate::creatures::hunting::HurtByPlayer>()
             .add_systems(OnEnter(AppState::InGame), spawn_player::<G>)

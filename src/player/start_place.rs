@@ -6,29 +6,47 @@
 //! beyond the chunks around the spawn point. So the [`Search`] goes from chunk
 //! to chunk, the nearest first, and the player who returns goes with it
 //! (`super::death`), which makes the land there.
+//!
+//! How much safe ground a good place has, how near, and how far the search goes
+//! is in the script `data/scripts/core/returning.lua`
+//! ([`crate::scripting::returning`]). The search itself is here, as it asks
+//! after thousands of blocks.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use bevy::prelude::*;
 
 use super::ground::Ground;
 use super::movement::{Body, JUMP_HEIGHT, in_fire, in_lava};
-use super::return_place::{Arrival, fits, ground_under};
+use super::return_place::{Arrival, fits, ground_under, in_the_way};
 use crate::world::block_world::{BlockWorld, CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
 
-/// How many blocks of safe ground there are at least around a good place
+/// What makes a place good to return at besides room and ground
 /// (`game-mechanics/PLAYER.md`, Player: death and return).
-const SAFE_GROUND: usize = 10;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GoodPlace {
+    /// How many blocks of safe ground there are at least around it.
+    pub ground: u32,
+    /// How many blocks from it to each side they lie at most.
+    pub reach: u32,
+    /// How many chunks from the one of the spawn point to each side it lies
+    /// at most.
+    pub chunks: u32,
+}
+
+/// The farthest that safe ground may count, in blocks. Farther away the land
+/// may not be made: a place anywhere in the middle one of nine chunks has
+/// this many blocks of made land around it.
+pub const FARTHEST_REACH: u32 = CHUNK_WIDTH as u32;
+
+/// The most chunks to each side that a search may go. No rule of the game: it
+/// bounds what a script asks for.
+pub const MOST_CHUNKS: u32 = 32;
 
 /// The highest fall that does no damage, in blocks (`game-mechanics/PLAYER.md`,
 /// Player: falls, air and drowning). What a fall does is in the script
 /// `data/scripts/core/falls.lua`.
 const SAFE_FALL: f32 = 3.0;
-
-/// How many chunks from the one of the spawn point the search goes at most,
-/// to each side. The spec gives no limit; without one, a world without any
-/// good place would never let the player return.
-const FARTHEST: i32 = 8;
 
 /// The four ways to walk out of a square.
 const SIDES: [IVec3; 4] = [IVec3::X, IVec3::Z, IVec3::NEG_X, IVec3::NEG_Z];
@@ -38,6 +56,8 @@ const SIDES: [IVec3; 4] = [IVec3::X, IVec3::Z, IVec3::NEG_X, IVec3::NEG_Z];
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Search {
     start: Vec3,
+    /// What it looks for.
+    good: GoodPlace,
     /// The chunks still to look at, the nearest last, each with how far the
     /// middle of its nearest column is from the spawn point, squared.
     ahead: Vec<(f32, IVec2)>,
@@ -56,12 +76,27 @@ pub(super) enum Found {
 }
 
 impl Search {
-    /// The search around the spawn point `start`, where the player has to be
-    /// for the first [`Search::look`].
-    pub fn from(start: Vec3) -> Self {
+    /// The search for a `good` place around the spawn point `start`, where the
+    /// player has to be for the first [`Search::look`]. Without `good` nothing
+    /// is looked for, and the player returns at the spawn point itself.
+    pub fn from(start: Vec3, good: Option<GoodPlace>) -> Self {
+        let Some(good) = good else {
+            let good = GoodPlace {
+                ground: 0,
+                reach: 0,
+                chunks: 0,
+            };
+            return Self {
+                start,
+                good,
+                ahead: Vec::new(),
+                best: None,
+            };
+        };
         let middle = BlockWorld::chunk_of(start.floor().as_ivec3());
-        let mut ahead: Vec<(f32, IVec2)> = (-FARTHEST..=FARTHEST)
-            .flat_map(|z| (-FARTHEST..=FARTHEST).map(move |x| middle + IVec2::new(x, z)))
+        let farthest = good.chunks.min(MOST_CHUNKS) as i32;
+        let mut ahead: Vec<(f32, IVec2)> = (-farthest..=farthest)
+            .flat_map(|z| (-farthest..=farthest).map(move |x| middle + IVec2::new(x, z)))
             .filter_map(|chunk| {
                 let first = BlockWorld::chunk_corner(chunk)?.as_vec2() + 0.5;
                 let last = first + (CHUNK_WIDTH - 1) as f32;
@@ -72,6 +107,7 @@ impl Search {
         ahead.sort_by(|(a, _), (b, _)| b.total_cmp(a));
         Self {
             start,
+            good,
             ahead,
             best: None,
         }
@@ -83,7 +119,7 @@ impl Search {
     /// another chunk goes there first, as its land may not be made any more.
     pub fn look(&mut self, world: &impl Ground) -> Found {
         let looked = self.ahead.pop().map(|(_, chunk)| {
-            self.best = nearest_in(world, chunk, self.start, self.best).or(self.best);
+            self.best = self.nearest_in(world, chunk).or(self.best);
             chunk
         });
         let nearest = self.best.map_or(f32::INFINITY, |(distance, _)| distance);
@@ -106,88 +142,107 @@ impl Search {
             inside: !fits(world, &body),
         })
     }
-}
 
-/// The good place in `chunk` nearest to `start`, with its distance, squared;
-/// `None` when there is none nearer than `best`.
-fn nearest_in(
-    world: &impl Ground,
-    chunk: IVec2,
-    start: Vec3,
-    best: Option<(f32, Body)>,
-) -> Option<(f32, Body)> {
-    let nearest = best.map_or(f32::INFINITY, |(distance, _)| distance);
-    let mut places: Vec<(f32, IVec3, Body)> = BlockWorld::chunk_columns(chunk)?
-        .into_iter()
-        .flat_map(|column| {
-            (LOWEST_LEVEL + 1..=HIGHEST_LEVEL + 1).map(move |y| IVec3::new(column.x, y, column.y))
-        })
-        .filter_map(|square| {
-            let body = standing_in(world, square)?;
-            Some((body.feet.distance_squared(start), square, body))
-        })
-        .filter(|&(distance, ..)| distance < nearest)
-        .collect();
-    places.sort_by(|(a, ..), (b, ..)| a.total_cmp(b));
-    let mut too_little = HashSet::new();
-    places
-        .into_iter()
-        .find(|(_, square, _)| has_safe_ground(world, *square, &mut too_little))
-        .map(|(distance, _, body)| (distance, body))
+    /// The good place in `chunk` nearest to the spawn point, with its
+    /// distance, squared; `None` when there is none nearer than the best so
+    /// far.
+    fn nearest_in(&self, world: &impl Ground, chunk: IVec2) -> Option<(f32, Body)> {
+        let nearest = self.best.map_or(f32::INFINITY, |(distance, _)| distance);
+        let mut places: Vec<(f32, IVec3, Body)> = BlockWorld::chunk_columns(chunk)?
+            .into_iter()
+            .flat_map(|column| {
+                (LOWEST_LEVEL + 1..=HIGHEST_LEVEL + 1)
+                    .map(move |y| IVec3::new(column.x, y, column.y))
+            })
+            .filter_map(|square| {
+                let body = standing_in(world, square)?;
+                Some((body.feet.distance_squared(self.start), square, body))
+            })
+            .filter(|&(distance, ..)| distance < nearest)
+            .collect();
+        places.sort_by(|(a, ..), (b, ..)| a.total_cmp(b));
+        let mut walks = Walks::default();
+        places
+            .into_iter()
+            .find(|(_, square, _)| walks.has_safe_ground(world, self.good, *square))
+            .map(|(distance, _, body)| (distance, body))
+    }
 }
 
 /// The body of a player who stands in the middle of `square`; `None` where no
 /// ground is right under it, a block is in the way, or lava or fire is.
 fn standing_in(world: &impl Ground, square: IVec3) -> Option<Body> {
     let body = Body::at(ground_under(world, square)?, 0.0);
-    is_free(world, &body).then_some(body)
+    (fits(world, &body) && !is_hot(world, &body)).then_some(body)
 }
 
-/// Whether neither a block nor lava nor fire is where `body` is.
-fn is_free(world: &impl Ground, body: &Body) -> bool {
-    fits(world, body)
-        && !in_lava(body, |pos| world.lava_level(pos))
-        && !in_fire(body, |pos| world.is_fire(pos))
+/// Whether lava or fire is where `body` is.
+fn is_hot(world: &impl Ground, body: &Body) -> bool {
+    in_lava(body, |pos| world.lava_level(pos)) || in_fire(body, |pos| world.is_fire(pos))
 }
 
-/// Whether the player who stands in `place` can walk to enough blocks of safe
-/// ground around it. The block under the place itself does not count.
-///
-/// The squares in `too_little` are known to have too little, and so are, once
-/// this place turns out to, all that can be walked to from it: nobody gets
-/// farther from there. So a large floor of stone is walked over only once.
-fn has_safe_ground(world: &impl Ground, place: IVec3, too_little: &mut HashSet<IVec3>) -> bool {
-    if too_little.contains(&place) {
-        return false;
-    }
-    let is_safe = |square: IVec3| world.drops_by_hand(square - IVec3::Y);
-    let mut seen = HashSet::from([place]);
-    let mut ahead = VecDeque::from([place]);
-    let mut safe = 0;
-    while let Some(square) = ahead.pop_front() {
-        for next in walked_to(world, square) {
-            if !seen.insert(next) {
-                continue;
-            }
-            safe += usize::from(is_safe(next));
-            if safe >= SAFE_GROUND {
-                return true;
-            }
-            ahead.push_back(next);
+/// What is known of the ways on foot in a part of the world.
+#[derive(Default)]
+struct Walks {
+    /// Where the player gets to from a square in one step or jump.
+    next: HashMap<IVec3, Vec<IVec3>>,
+    /// Squares from which the player gets to too little safe ground.
+    too_little: HashSet<IVec3>,
+}
+
+impl Walks {
+    /// Whether the player who stands in `place` can walk to enough blocks of
+    /// safe ground near enough to be a `good` place, without going farther
+    /// away on the way. The block under the place itself does not count.
+    fn has_safe_ground(&mut self, world: &impl Ground, good: GoodPlace, place: IVec3) -> bool {
+        if self.too_little.contains(&place) {
+            return false;
         }
+        let is_safe = |square: IVec3| u32::from(world.drops_by_hand(square - IVec3::Y));
+        let mut seen = HashSet::from([place]);
+        let mut ahead = VecDeque::from([place]);
+        let mut safe = 0;
+        let mut goes_on = false;
+        while let Some(square) = ahead.pop_front() {
+            let next = self.next.entry(square);
+            for &next in &*next.or_insert_with(|| walked_to(world, square)) {
+                let away = (next - place).with_y(0).abs().max_element() as u32;
+                if away > good.reach {
+                    goes_on = true;
+                    continue;
+                }
+                if !seen.insert(next) {
+                    continue;
+                }
+                safe += is_safe(next);
+                if safe >= good.ground {
+                    return true;
+                }
+                ahead.push_back(next);
+            }
+        }
+        // Nobody gets farther from the squares walked to than from the place,
+        // unless the way goes on past the reach. For them the place itself is
+        // safe ground too.
+        if !goes_on && safe + is_safe(place) < good.ground {
+            self.too_little.extend(seen);
+        }
+        false
     }
-    // For the squares around it the place itself is safe ground too.
-    if safe + usize::from(is_safe(place)) < SAFE_GROUND {
-        too_little.extend(seen);
-    }
-    false
 }
 
 /// The squares that a player who stands in `square` gets to on foot, beside
 /// it or one farther across a gap: on the same level, up a jump, or down a
-/// fall that does not hurt.
+/// fall that does not hurt. Doors and fence gates are open to them.
 fn walked_to(world: &impl Ground, square: IVec3) -> Vec<IVec3> {
-    let Some(from) = standing_in(world, square) else {
+    let is_free = |body: &Body| {
+        !is_hot(world, body) && in_the_way(world, body).all(|pos| world.lets_through(pos))
+    };
+    let standing_in = |square| {
+        let body = Body::at(ground_under(world, square)?, 0.0);
+        is_free(&body).then_some(body)
+    };
+    let Some(from) = standing_in(square) else {
         return Vec::new();
     };
     let at = |feet: Vec3, y: f32| Body::at(feet.with_y(y), 0.0);
@@ -198,24 +253,23 @@ fn walked_to(world: &impl Ground, square: IVec3) -> Vec<IVec3> {
         .flat_map(|side| [side, side * 2])
         .flat_map(|step| (lowest..=highest).map(move |up| square + step + IVec3::Y * up))
         .filter(|&next| {
-            let Some(to) = standing_in(world, next) else {
+            let Some(to) = standing_in(next) else {
                 return false;
             };
             let rise = to.feet.y - from.feet.y;
             // The room over what lies between, also over a gap.
             let between = (from.feet + to.feet) / 2.0;
-            if !is_free(world, &at(between, from.feet.y.max(to.feet.y))) {
+            if !is_free(&at(between, from.feet.y.max(to.feet.y))) {
                 return false;
             }
             if rise > 0.0 {
                 // Up over where they stand, then across.
-                rise <= JUMP_HEIGHT && is_free(world, &at(from.feet, to.feet.y))
+                rise <= JUMP_HEIGHT && is_free(&at(from.feet, to.feet.y))
             } else {
                 // Across, then down past every block on the way.
                 let levels = (-rise).ceil() as i32;
                 -rise <= SAFE_FALL
-                    && (0..levels)
-                        .all(|down| is_free(world, &at(to.feet, from.feet.y - down as f32)))
+                    && (0..levels).all(|down| is_free(&at(to.feet, from.feet.y - down as f32)))
             }
         })
         .collect()
@@ -228,9 +282,23 @@ mod tests {
     use super::*;
     use crate::player::ground::Collision;
     use crate::scripting::falls::FallsScript;
+    use crate::scripting::returning::ReturningScript;
 
     /// The square of the spawn point in these tests, and its feet.
     const START: IVec3 = IVec3::new(0, 65, 8);
+
+    /// What a good place is (`game-mechanics/PLAYER.md`, Player: death and
+    /// return).
+    const GOOD: GoodPlace = GoodPlace {
+        ground: 10,
+        reach: 16,
+        chunks: 8,
+    };
+
+    /// Whether the spawn point has enough safe ground around it in `land`.
+    fn has_safe_ground(land: &Land) -> bool {
+        Walks::default().has_safe_ground(land, GOOD, START)
+    }
 
     fn start() -> Vec3 {
         feet_in(START)
@@ -251,6 +319,7 @@ mod tests {
         stone: Vec<IVec3>,
         lava: Vec<IVec3>,
         fire: Vec<IVec3>,
+        doors: Vec<IVec3>,
     }
 
     impl Land {
@@ -261,6 +330,7 @@ mod tests {
                 stone: Vec::new(),
                 lava: Vec::new(),
                 fire: Vec::new(),
+                doors: Vec::new(),
             }
         }
 
@@ -276,6 +346,14 @@ mod tests {
                 land.put.insert(block, Collision::FULL);
             }
             land
+        }
+
+        /// Puts a closed door on `square`.
+        fn close(&mut self, square: IVec3) {
+            for half in [square, square + IVec3::Y] {
+                self.put.insert(half, Collision::FULL);
+                self.doors.push(half);
+            }
         }
     }
 
@@ -306,6 +384,10 @@ mod tests {
             !self.stone.contains(&pos)
         }
 
+        fn lets_through(&self, pos: IVec3) -> bool {
+            self.doors.contains(&pos)
+        }
+
         fn start_feet(&self) -> Vec3 {
             start()
         }
@@ -315,7 +397,7 @@ mod tests {
     /// makes only those around the player, so they must arrive beside theirs.
     fn returned(land: &Land) -> Arrival {
         let chunk_of = |body: Body| BlockWorld::chunk_of(body.feet.floor().as_ivec3());
-        let mut search = Search::from(start());
+        let mut search = Search::from(start(), Some(GOOD));
         let mut player = Body::at(start(), 0.0);
         loop {
             match search.look(land) {
@@ -339,7 +421,7 @@ mod tests {
     fn is_good(land: &Land) -> bool {
         returned(land).body.feet == start()
             && standing_in(land, START).is_some()
-            && has_safe_ground(land, START, &mut HashSet::new())
+            && has_safe_ground(land)
     }
 
     // specification/PLAYER.md, Spawn point: the player returns at the world's
@@ -412,7 +494,7 @@ mod tests {
     fn ten_blocks_of_safe_ground_are_enough_and_nine_are_not() {
         assert!(is_good(&Land::only(row(0, 11, 0))), "ten around it");
         let land = Land::only(row(0, 10, 0));
-        assert!(!has_safe_ground(&land, START, &mut HashSet::new()), "nine");
+        assert!(!has_safe_ground(&land), "nine");
     }
 
     // specification/PLAYER.md, Spawn point: only blocks that give their drop
@@ -422,10 +504,57 @@ mod tests {
         let stone = START + IVec3::new(1, -1, 0);
         let mut land = Land::only(row(0, 11, 0));
         land.stone.push(stone);
-        assert!(!has_safe_ground(&land, START, &mut HashSet::new()));
+        assert!(!has_safe_ground(&land));
         let mut land = Land::only(row(0, 12, 0));
         land.stone.push(stone);
         assert!(is_good(&land));
+    }
+
+    // specification/PLAYER.md, Spawn point, and game-mechanics/PLAYER.md,
+    // Player: death and return: safe ground counts within 16 blocks to each
+    // side.
+    #[test]
+    fn safe_ground_counts_up_to_sixteen_blocks_away() {
+        for (stones, reached) in [(6, true), (7, false)] {
+            let mut land = Land::only(row(0, stones + 11, 0));
+            land.stone.extend(row(1, stones, 0));
+            assert_eq!(has_safe_ground(&land), reached, "to {}", stones + 10);
+        }
+    }
+
+    // The same rule: at any height.
+    #[test]
+    fn safe_ground_counts_far_above() {
+        let turn = [IVec3::ZERO, IVec3::X, IVec3::new(1, 0, 1), IVec3::Z];
+        let stairs: Vec<IVec3> = (0..28)
+            .zip(turn.into_iter().cycle())
+            .map(|(up, side)| START + side + IVec3::Y * (up - 1))
+            .collect();
+        let mut land = Land::only(stairs.clone());
+        land.stone.extend(&stairs[..18]);
+        assert!(has_safe_ground(&land));
+    }
+
+    // The same rule: the way stays within that distance too.
+    #[test]
+    fn a_way_that_goes_farther_away_does_not_count() {
+        for (turn, reached) in [(16, true), (17, false)] {
+            let across = (1..3).map(|z| START + IVec3::new(turn, -1, z));
+            let there: Vec<IVec3> = row(0, turn + 1, 0).chain(across).collect();
+            let back = row(turn - 10, 11, 0).map(|block| block + IVec3::Z * 3);
+            let mut land = Land::only(there.iter().copied().chain(back));
+            land.stone = there;
+            assert_eq!(has_safe_ground(&land), reached, "turns at {turn}");
+        }
+    }
+
+    // The same rule: one block farther on, one more block of the safe ground
+    // is near enough.
+    #[test]
+    fn a_place_too_far_from_the_ground_does_not_spoil_the_one_beside_it() {
+        let mut land = Land::only(row(0, 18, 0));
+        land.stone.extend(row(0, 8, 0));
+        assert_eq!(returned(&land).body.feet, start() + Vec3::X);
     }
 
     // The same rule: from the stone at the end there are ten blocks around
@@ -446,7 +575,7 @@ mod tests {
     fn up_a_jump_and_down_a_fall_that_does_not_hurt() {
         for (up, reached) in [(2, false), (1, true), (-1, true), (-3, true), (-4, false)] {
             let land = Land::only(row(0, 1, 0).chain(row(1, 10, up)));
-            let found = has_safe_ground(&land, START, &mut HashSet::new());
+            let found = has_safe_ground(&land);
             assert_eq!(found, reached, "{up} up");
         }
     }
@@ -458,7 +587,7 @@ mod tests {
         for (up, roof) in [(1, IVec3::new(0, 2, 0)), (-1, IVec3::new(1, 1, 0))] {
             let mut land = Land::only(row(0, 1, 0).chain(row(1, 10, up)));
             land.put.insert(START + roof, Collision::FULL);
-            let found = has_safe_ground(&land, START, &mut HashSet::new());
+            let found = has_safe_ground(&land);
             assert!(!found, "{up} up");
         }
     }
@@ -469,7 +598,43 @@ mod tests {
     fn a_jump_crosses_a_gap_of_one_block() {
         let mut land = Land::only(row(0, 1, 0).chain(row(2, 10, 0)));
         land.lava.push(START + IVec3::new(1, -1, 0));
-        assert!(has_safe_ground(&land, START, &mut HashSet::new()));
+        assert!(has_safe_ground(&land));
+    }
+
+    // The same rule: wider gaps and diagonal jumps do not count.
+    #[test]
+    fn no_jump_crosses_a_wider_gap_or_goes_diagonally() {
+        for (name, to) in [
+            ("two blocks", IVec3::X * 3),
+            ("diagonal", IVec3::new(1, 0, 1)),
+            ("diagonal over a gap", IVec3::new(2, 0, 2)),
+        ] {
+            let beyond = row(0, 10, 0).map(|block| block + to);
+            let land = Land::only(row(0, 1, 0).chain(beyond));
+            assert!(!has_safe_ground(&land), "{name}");
+        }
+    }
+
+    // The same rule: a closed wooden door and a closed fence gate count as a
+    // way through.
+    #[test]
+    fn a_closed_door_is_a_way_through_and_a_wall_is_not() {
+        let mut land = Land::only(row(0, 11, 0));
+        land.close(START + IVec3::X);
+        assert!(has_safe_ground(&land), "door");
+        land.doors.clear();
+        assert!(!has_safe_ground(&land), "wall");
+    }
+
+    // The same rule: no block in a good place would stop the player, and a
+    // closed door does.
+    #[test]
+    fn beside_a_closed_door_on_the_spawn_point() {
+        let mut land = Land::flat();
+        land.close(START);
+        let arrival = returned(&land);
+        assert_eq!(arrival.body.feet.distance(start()), 1.0);
+        assert!(!arrival.inside);
     }
 
     // The same rule: without going through lava or fire, also on the way
@@ -485,7 +650,7 @@ mod tests {
                 let mut fire = Land::only(blocks());
                 fire.fire.extend([hot, hot + IVec3::X]);
                 for (name, land) in [("lava", lava), ("fire", fire)] {
-                    let found = has_safe_ground(&land, START, &mut HashSet::new());
+                    let found = has_safe_ground(&land);
                     assert!(!found, "{name} at {hot}, {up} up");
                 }
             }
@@ -518,9 +683,20 @@ mod tests {
         assert_eq!(returned(&land).body.feet, start() + Vec3::Z * 32.0);
     }
 
-    // Our choice where the spec says nothing: with no good place far and
-    // wide, the player returns at the spawn point itself, inside a block when
-    // one is there.
+    // The same rule, and game-mechanics/PLAYER.md, Player: death and return:
+    // the search goes at most 8 chunks to each side.
+    #[test]
+    fn a_place_eight_chunks_away_is_found_and_one_farther_away_is_not() {
+        const EIGHT: i32 = 8 * CHUNK_WIDTH;
+        const NINE: i32 = 9 * CHUNK_WIDTH;
+        let near = Land::with(|column| (column.x >= EIGHT).then_some(64));
+        assert_eq!(returned(&near).body.feet, start() + Vec3::X * EIGHT as f32);
+        let far = Land::with(|column| (column.x >= NINE).then_some(64));
+        assert_eq!(returned(&far).body.feet, start());
+    }
+
+    // The same rule: with no good place in reach, the player returns at the
+    // spawn point itself, inside a block when one is there.
     #[test]
     fn at_the_spawn_point_when_there_is_no_good_place_at_all() {
         let body = Body::at(start(), 0.0);
@@ -530,6 +706,26 @@ mod tests {
         let blocked = Land::only([START]);
         let inside = true;
         assert_eq!(returned(&blocked), Arrival { body, inside });
+    }
+
+    // AGENTS.md rule 35: when the script fails, nothing is looked for.
+    #[test]
+    fn at_the_spawn_point_when_the_script_failed() {
+        let mut land = Land::flat();
+        land.put.insert(START, Collision::FULL);
+        let place = Arrival {
+            body: Body::at(start(), 0.0),
+            inside: true,
+        };
+        let mut search = Search::from(start(), None);
+        assert_eq!(search.look(&land), Found::Place(place));
+    }
+
+    // The good place of these tests is the one of the script.
+    #[test]
+    fn the_script_says_what_a_good_place_is() {
+        let good = ReturningScript::default().good_place();
+        assert_eq!(good, Ok(Some(GOOD)));
     }
 
     // The safe fall here is the one of the script that hurts the player.

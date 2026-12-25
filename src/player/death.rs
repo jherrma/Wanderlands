@@ -22,6 +22,9 @@ use crate::app_state::InGameOverlay;
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::falling::hurt::Buried;
+use crate::messages::MessageLog;
+use crate::scripting::returning::ReturningScript;
+use crate::scripting::stopped::answer;
 
 use super::air::PlayerAir;
 use super::eyes::EyesUnder;
@@ -87,6 +90,8 @@ pub(super) fn return_to_world<G: Ground>(
     mut asked: MessageReader<ReturnToWorld>,
     shown: Res<G>,
     mut players: Query<PlayerToReturn, Without<Returning>>,
+    mut script: NonSendMut<ReturningScript>,
+    mut messages: Option<ResMut<MessageLog>>,
 ) {
     if asked.read().count() == 0 {
         return;
@@ -96,7 +101,8 @@ pub(super) fn return_to_world<G: Ground>(
             (bed.as_vec3(), Returning::ToBed(bed))
         } else {
             let start = shown.start_feet();
-            (start, Returning::ToStart(Search::from(start)))
+            let good = answer(script.good_place(), &mut messages);
+            (start, Returning::ToStart(Search::from(start, good)))
         };
         *body = Body::at(feet, 0.0);
         previous.0 = feet;
@@ -123,6 +129,8 @@ pub(super) fn arrive<G: Ground>(
     shown: Res<G>,
     mut players: Query<ReturningPlayer>,
     mut next: Option<ResMut<NextState<InGameOverlay>>>,
+    mut script: NonSendMut<ReturningScript>,
+    mut messages: Option<ResMut<MessageLog>>,
 ) {
     for (
         player,
@@ -147,7 +155,8 @@ pub(super) fn arrive<G: Ground>(
                     // save.
                     None => {
                         let start = shown.start_feet();
-                        *returning = Returning::ToStart(Search::from(start));
+                        let good = answer(script.good_place(), &mut messages);
+                        *returning = Returning::ToStart(Search::from(start, good));
                         Found::NextChunk(Body::at(start, 0.0))
                     }
                 }
