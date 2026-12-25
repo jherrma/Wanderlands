@@ -8,7 +8,8 @@
 #[cfg(test)]
 mod tests {
 
-    use crate::blocks::def::{BlockDef, block, blocks, drops, falls};
+    use crate::blocks::breaking::drop;
+    use crate::blocks::def::{blocks, falls};
     use crate::items::tools::ToolClass;
     use crate::items::tools::{Material, Tool};
 
@@ -34,17 +35,6 @@ mod tests {
         ToolClass::Lighter,
     ];
 
-    #[expect(
-        clippy::panic,
-        reason = "a test fails by panicking; rule 28 covers non-test code"
-    )]
-    fn def(id: &str) -> &'static BlockDef {
-        match block(id) {
-            Some(def) => def,
-            None => panic!("{id} is not defined"),
-        }
-    }
-
     #[test]
     fn block_ids_are_unique() {
         for (i, a) in blocks().iter().enumerate() {
@@ -56,22 +46,26 @@ mod tests {
 
     #[test]
     fn dirt_drops_one_dirt_by_hand_and_with_every_tool() {
-        let dirt = def(DIRT);
-        assert_eq!(drops(dirt, None), (DIRT_ITEM, 1));
+        assert_eq!(drop(DIRT, None), Some((DIRT_ITEM, 1)));
         for class in OTHER_CLASSES.into_iter().chain([ToolClass::Shovel]) {
             for material in MATERIALS {
-                assert_eq!(drops(dirt, Some(Tool { class, material })), (DIRT_ITEM, 1));
+                assert_eq!(
+                    drop(DIRT, Some(Tool { class, material })),
+                    Some((DIRT_ITEM, 1))
+                );
             }
         }
     }
 
     #[test]
     fn grass_block_drops_dirt_never_itself() {
-        let grass = def(GRASS_BLOCK);
-        assert_eq!(drops(grass, None), (DIRT_ITEM, 1));
+        assert_eq!(drop(GRASS_BLOCK, None), Some((DIRT_ITEM, 1)));
         for class in OTHER_CLASSES.into_iter().chain([ToolClass::Shovel]) {
             for material in MATERIALS {
-                assert_eq!(drops(grass, Some(Tool { class, material })), (DIRT_ITEM, 1));
+                assert_eq!(
+                    drop(GRASS_BLOCK, Some(Tool { class, material })),
+                    Some((DIRT_ITEM, 1))
+                );
             }
         }
     }
@@ -86,13 +80,12 @@ mod tests {
             (SAND, "wanderlands:item:sand"),
             (GRAVEL, "wanderlands:item:gravel"),
         ] {
-            let def = def(id);
-            assert_eq!(drops(def, None), (item, 1), "{id} by hand");
+            assert_eq!(drop(id, None), Some((item, 1)), "{id} by hand");
             for class in OTHER_CLASSES.into_iter().chain([ToolClass::Shovel]) {
                 for material in MATERIALS {
                     assert_eq!(
-                        drops(def, Some(Tool { class, material })),
-                        (item, 1),
+                        drop(id, Some(Tool { class, material })),
+                        Some((item, 1)),
                         "{class:?} of {material:?} on {id}"
                     );
                 }

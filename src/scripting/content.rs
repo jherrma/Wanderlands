@@ -11,25 +11,26 @@
 //!
 //! The definition formats are written in `data/scripts/core/`, which uses every one of them.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::iter;
 use std::sync::{OnceLock, PoisonError, RwLock};
 
 use mlua::{Lua, Table, Value};
 
+use super::breaking::{BreakCase, BreakTimes, break_times};
+use super::breaking_defs::Breaking;
 use super::creature_defs::{parse_creature, parse_spawning};
 use super::defs::{
-    BlockData, ItemDef, ToolMaterialDef, optional_count, optional_table, parse_block_data,
-    parse_item, parse_properties, parse_tool_material,
+    BlockData, ItemDef, ToolMaterialDef, parse_block_data, parse_item, parse_properties,
+    parse_tool_material,
 };
 use super::vein_defs::parse_vein;
 use super::{Script, ScriptError, ScriptMemory};
 use crate::assets::built_in::BuiltIn;
-use crate::blocks::def::{BlockDef, RareDrop, SideAndBottom};
+use crate::blocks::def::{BlockDef, SideAndBottom};
 use crate::blocks::kinds::furnace::FurnaceRecipe;
-use crate::blocks::kinds::stone::{Needs, StoneDef};
+use crate::blocks::kinds::stone::StoneDef;
 use crate::blocks::state::TREE_TYPE;
-use crate::blocks::times::Hardness;
 use crate::blocks::tree_type::TreeType;
 use crate::crafting::recipes::{Key, Loose, Out, Recipe};
 use crate::creatures::kinds::CreatureKind;
@@ -37,6 +38,7 @@ use crate::creatures::spawning::Spawning;
 use crate::ids::{BASE_NAMESPACE, IdKind, intern, is_id_of, item_of_defined_block};
 use crate::inventory::STACK_LIMIT;
 use crate::items::tools::{Material, Tool, ToolClass};
+use crate::modes::GameMode;
 use crate::worldgen::features::ores::VeinKind;
 
 /// The most things one script may define, so that a script cannot fill the memory with
@@ -52,8 +54,9 @@ const MAX_PATTERN: usize = 3;
 /// The most items one craft of a recipe may make.
 const MAX_COUNT: u32 = 64;
 
-/// The most blocks of which one gives its rare drop.
-const MOST_BLOCKS_FOR_A_DROP: u32 = 1_000_000;
+/// The speed of the hand, and of a tool on a block of another class: a tool material says how many
+/// times faster its tools are.
+const HAND_SPEED: u32 = 1;
 
 /// The content of the game: what the base game's scripts and the loaded mods define.
 #[derive(Debug, Clone, Default)]
@@ -64,6 +67,8 @@ pub struct Content {
     tool_materials: Vec<ToolMaterialDef>,
     /// What every block kind says, by its id.
     block_data: HashMap<&'static str, BlockData>,
+    /// How long breaking the blocks takes.
+    break_times: BreakTimes,
     blocks: Vec<&'static BlockDef>,
     block_by_id: HashMap<&'static str, &'static BlockDef>,
     stones: Vec<&'static StoneDef>,
@@ -230,24 +235,18 @@ pub(super) fn texture_name(text: String, what: &str) -> mlua::Result<&'static st
     Ok(intern(&text))
 }
 
-/// The hardness a script gives, in tenths: from 0 to 50 in steps of 0.1.
-fn parse_hardness(table: &Table) -> mlua::Result<Hardness> {
-    let tenths = number_of(table.get::<Value>("hardness")?, "hardness")? * 10.0;
-    if !(0.0..=500.0).contains(&tenths) || (tenths - tenths.round()).abs() > 1e-6 {
-        return Err(bad("hardness must be from 0 to 50, in steps of 0.1"));
+/// What the block `id` says that every block may say; it must be one that can be broken.
+fn parse_breakable(table: &Table, id: &'static str) -> mlua::Result<(Breaking, BlockData)> {
+    let mut data = parse_block_data(table, id)?;
+    match data.breaking.take() {
+        Some(breaking) => Ok((breaking, data)),
+        None => Err(bad("hardness is missing")),
     }
-    Ok(Hardness::from_tenths(tenths.round() as u32))
 }
 
 /// A block of the stone family: stone, an ore, obsidian. It needs a pickaxe to give its drop.
 fn parse_stone(table: &Table) -> mlua::Result<(StoneDef, BlockData)> {
     let id = valid_block_id(&required_string(table, "id")?, "the block")?;
-    let needs = match required_string(table, "needs")?.as_str() {
-        "any_pickaxe" => Needs::AnyPickaxe,
-        "iron_gold_or_diamond_pickaxe" => Needs::IronGoldOrDiamondPickaxe,
-        "diamond_pickaxe" => Needs::DiamondPickaxe,
-        other => return Err(bad(format!("`{other}` is not a pickaxe requirement"))),
-    };
     let stone = StoneDef {
         id,
         solid: optional_bool(table, "solid", true)?,
@@ -259,33 +258,21 @@ fn parse_stone(table: &Table) -> mlua::Result<(StoneDef, BlockData)> {
             Value::Boolean(flag) => Some(flag),
             _ => return Err(bad("placeable must be true or false")),
         },
-        drop: valid_id(&required_string(table, "drop")?, "the drop")?,
-        needs,
-        hardness: parse_hardness(table)?,
     };
-    Ok((stone, parse_block_data(table, id)?))
-}
-
-/// What a block now and then drops instead of its drop: `{ item = ..., one_in = 10 }`.
-fn parse_rare_drop(table: &Table) -> mlua::Result<Option<RareDrop>> {
-    let Some(rare) = optional_table(table, "rare_drop", "a table")? else {
-        return Ok(None);
-    };
-    let one_in = optional_count(&rare, "one_in", MOST_BLOCKS_FOR_A_DROP)?;
-    Ok(Some(RareDrop {
-        item: valid_id(&required_string(&rare, "item")?, "the rare drop")?,
-        one_in: one_in.ok_or_else(|| bad("one_in is missing"))?,
-    }))
+    if !table.contains_key("drop")? && !table.contains_key("drops")? {
+        return Err(bad("drop is missing"));
+    }
+    let (mut breaking, data) = parse_breakable(table, id)?;
+    if breaking.needs.is_none() {
+        return Err(bad("needs is missing"));
+    }
+    breaking.faster_with.get_or_insert(ToolClass::Pickaxe);
+    let breaking = Some(breaking);
+    Ok((stone, BlockData { breaking, ..data }))
 }
 
 fn parse_block(table: &Table) -> mlua::Result<(BlockDef, BlockData)> {
     let id = valid_block_id(&required_string(table, "id")?, "the block")?;
-    let hardness = parse_hardness(table)?;
-    let drop = match optional_string(table, "drop")? {
-        Some(drop) => valid_id(&drop, "the drop")?,
-        // A block that names no drop drops its own item.
-        None => item_of_defined_block(id),
-    };
     let texture = texture_name(required_string(table, "texture")?, "texture")?;
     let faces = match (
         optional_string(table, "side")?,
@@ -304,14 +291,15 @@ fn parse_block(table: &Table) -> mlua::Result<(BlockDef, BlockData)> {
         opaque: optional_bool(table, "opaque", true)?,
         placeable: optional_bool(table, "placeable", true)?,
         falls: optional_bool(table, "falls", false)?,
-        drop,
-        rare_drop: parse_rare_drop(table)?,
-        faster_with: tool_class(&required_string(table, "tool")?)?,
-        hardness,
         texture: Some(texture),
         faces,
     };
-    Ok((block, parse_block_data(table, id)?))
+    let (breaking, data) = parse_breakable(table, id)?;
+    if breaking.faster_with.is_none() {
+        return Err(bad("tool is missing"));
+    }
+    let breaking = Some(breaking);
+    Ok((block, BlockData { breaking, ..data }))
 }
 
 /// The variants of a key or an output: a table from a variant's name to an item id.
@@ -805,7 +793,38 @@ impl Content {
                 Err(error) => errors.push(error),
             }
         }
+        if let Err(error) = self.work_out_break_times(memory) {
+            errors.push(error);
+        }
         (self, errors)
+    }
+
+    /// Works out how long the blocks take to break that no earlier script brought. Without them,
+    /// where the script of the times fails, a block is never broken.
+    fn work_out_break_times(&mut self, memory: &ScriptMemory) -> Result<(), ScriptError> {
+        let mut cases = BTreeSet::new();
+        for breaking in (self.block_data.values()).filter_map(|data| data.breaking.as_ref()) {
+            for speed in iter::once(HAND_SPEED).chain(self.tool_materials.iter().map(|t| t.speed)) {
+                for (collects, creative) in
+                    [(false, false), (false, true), (true, false), (true, true)]
+                {
+                    let case = BreakCase {
+                        hardness: breaking.hardness,
+                        speed,
+                        collects,
+                        creative,
+                    };
+                    if !self.break_times.contains_key(&case) {
+                        cases.insert(case);
+                    }
+                }
+            }
+        }
+        if !cases.is_empty() {
+            let times = break_times(memory, BuiltIn::BREAKING_SCRIPT, cases)?;
+            self.break_times.extend(times);
+        }
+        Ok(())
     }
 
     /// Adds what the script `name` defined, all of it or, when any of it is not allowed, none of
@@ -887,13 +906,21 @@ impl Content {
                 .find(|item| item.id == id)
                 .and_then(|item| item.emptied)
         };
-        for (block, _) in &draft.blocks {
-            if let Some(rare) = block.rare_drop
-                && !known.contains(rare.item)
+        let data = || {
+            (draft.blocks.iter().map(|(_, data)| data))
+                .chain(draft.stones.iter().map(|(_, data)| data))
+                .chain(&draft.properties)
+        };
+        for data in data() {
+            let drops = data.breaking.iter().flat_map(|about| &about.drops.list);
+            // An item that is simply given may be one no script tells anything of.
+            if let Some(drop) = drops
+                .into_iter()
+                .find(|drop| !drop.is_plain() && !known.contains(drop.item))
             {
                 return Err(format!(
                     "`{}` drops `{}`, which is not a known item",
-                    block.id, rare.item
+                    data.id, drop.item
                 ));
             }
         }
@@ -990,10 +1017,9 @@ impl Content {
             added.item_at.insert(item.id, added.items.len());
             added.items.push(item);
         }
-        let data = (draft.blocks.iter().map(|(_, data)| data))
-            .chain(draft.stones.iter().map(|(_, data)| data))
-            .chain(&draft.properties);
-        added.block_data.extend(data.map(|data| (data.id, *data)));
+        added
+            .block_data
+            .extend(data().map(|data| (data.id, data.clone())));
         for (block, _) in draft.blocks {
             let block: &'static BlockDef = Box::leak(Box::new(block));
             added.blocks.push(block);
@@ -1061,6 +1087,26 @@ impl Content {
     /// What the block or fluid `id` says that every block may say.
     pub fn block_data(&self, id: &str) -> Option<&BlockData> {
         self.block_data.get(id)
+    }
+
+    /// How the block `id` is broken; `None` for one that never is.
+    pub fn breaking(&self, id: &str) -> Option<&Breaking> {
+        self.block_data(id)?.breaking.as_ref()
+    }
+
+    /// How many ticks breaking the block `id` takes with `tool` (`None` is the hand) in `mode`;
+    /// `None` for one that is never broken.
+    pub fn break_ticks(&self, id: &str, tool: Option<Tool>, mode: GameMode) -> Option<u32> {
+        let breaking = self.breaking(id)?;
+        let faster = tool.filter(|tool| breaking.faster_with == Some(tool.class));
+        let material = faster.and_then(|tool| self.tool_material(tool.material));
+        let case = BreakCase {
+            hardness: breaking.hardness,
+            speed: material.map_or(HAND_SPEED, |material| material.speed),
+            collects: breaking.collected_by(tool),
+            creative: mode == GameMode::Creative,
+        };
+        self.break_times.get(&case).copied()
     }
 
     /// The definition of the table block `id`.
@@ -1249,8 +1295,9 @@ mod tests {
     )]
 
     use super::*;
-    use crate::blocks::state::BlockStates;
+    use crate::blocks::state::{BlockStates, tree_states};
     use crate::crafting::recipes::{Grid, Item, craft_in, plan_in};
+    use crate::items::stack::ItemStack;
     use crate::scripting::defs::Flammable;
 
     /// A mod script by the name `name`.
@@ -1261,6 +1308,14 @@ mod tests {
     /// The base game's content with one mod script added; the errors of the load.
     fn with_mod(source: &str) -> (Content, Vec<ScriptError>) {
         core().extended(&[script("mod", source)])
+    }
+
+    /// The items the block `id` may give.
+    fn drops_of(content: &Content, id: &str) -> Vec<&'static str> {
+        let breaking = content.breaking(id).into_iter();
+        breaking
+            .flat_map(|about| about.drops.list.iter().map(|drop| drop.item))
+            .collect()
     }
 
     /// A grid of the workbench size with `items` in its top row.
@@ -1307,17 +1362,13 @@ mod tests {
             parse_id(id).is_some_and(|id| id.kind == kind && id.namespace == BASE_NAMESPACE)
         };
         let content = core();
-        let blocks = content
-            .blocks()
-            .iter()
-            .flat_map(|block| {
-                let rare = block.rare_drop.map(|rare| rare.item);
-                [Some(block.drop), rare]
-                    .into_iter()
-                    .flatten()
-                    .map(|drop| (block.id, drop))
-            })
-            .chain(content.stones().iter().map(|stone| (stone.id, stone.drop)));
+        let ids = (content.blocks().iter().map(|block| block.id))
+            .chain(content.stones().iter().map(|stone| stone.id));
+        let blocks = ids.flat_map(|block| {
+            let drops = drops_of(content, block);
+            assert!(!drops.is_empty(), "{block} gives something");
+            drops.into_iter().map(move |drop| (block, drop))
+        });
         for (block, drop) in blocks {
             assert!(of_kind(block, IdKind::Block), "{block} is a block id");
             assert!(of_kind(drop, IdKind::Item), "{block} drops the item {drop}");
@@ -1424,8 +1475,8 @@ mod tests {
             .block("gem:block:ruby_block")
             .expect("the block is defined");
         assert_eq!(
-            (block.drop, block.solid, block.placeable),
-            ("gem:item:ruby_block", true, true)
+            (block.solid, block.placeable, drops_of(&content, block.id)),
+            (true, true, vec!["gem:item:ruby_block"])
         );
         let grid = {
             let mut grid = Grid::workbench();
@@ -1455,8 +1506,20 @@ mod tests {
         let ore = content
             .stone("gem:block:ruby_ore")
             .expect("the ore is defined");
-        assert_eq!(ore.needs, Needs::DiamondPickaxe);
-        assert_eq!((ore.drop, ore.placeable), ("gem:item:ruby", None));
+        assert_eq!(ore.placeable, None);
+        let given = |material| {
+            let tool = Tool {
+                class: ToolClass::Pickaxe,
+                material,
+            };
+            let breaking = content.breaking(ore.id).expect("it can be broken");
+            breaking.given(&BlockStates::new(), Some(tool), || 0)
+        };
+        assert_eq!(given(Material::Gold), vec![]);
+        assert_eq!(
+            given(Material::Diamond),
+            vec![ItemStack::new("gem:item:ruby", 1)]
+        );
         let (_, errors) = with_mod(
             r#"stone { id = "gem:block:x", drop = "gem:item:x", needs = "spoon", hardness = 1 }"#,
         );
@@ -1465,6 +1528,98 @@ mod tests {
             1,
             "an unknown pickaxe requirement is an error"
         );
+    }
+
+    #[test]
+    fn a_mod_block_gives_what_its_list_of_drops_says() {
+        // data/scripts/core/blocks.lua, the entries of `drops`; proposals/MODDING.md, Goals.
+        let (content, errors) = with_mod(
+            r#"block { id = "gem:block:bush", tool = "axe", hardness = 0.7, texture = "t",
+                       needs = { class = "axe", materials = { "gold", "iron" } },
+                       states = { berries = { 0, 3 } },
+                       drops = {
+                         { item = "wanderlands:item:flint", count = "berries", when = { berries = 2 } },
+                         { item = "wanderlands:item:sapling", tree_type = true, to = { class = "axe", materials = { "gold" } } },
+                         { item = "wanderlands:item:stick", count = { 4, 5 }, otherwise = true },
+                       } }"#,
+        );
+        assert_eq!(errors, vec![]);
+        let bush = "gem:block:bush";
+        let given = |material, berries: &str, roll| {
+            let tool = Tool {
+                class: ToolClass::Axe,
+                material,
+            };
+            let states = tree_states("pine").with("berries", berries).expect("valid");
+            let breaking = content.breaking(bush).expect("it can be broken");
+            breaking.given(&states, Some(tool), || roll)
+        };
+        let flint = ItemStack::new("wanderlands:item:flint", 2);
+        let sapling =
+            ItemStack::new("wanderlands:item:sapling", 1).with_states(tree_states("pine"));
+        let sticks = |count| ItemStack::new("wanderlands:item:stick", count);
+        assert_eq!(given(Material::Gold, "2", 0), vec![flint.clone(), sapling]);
+        assert_eq!(given(Material::Iron, "2", 0), vec![flint]);
+        let counts: BTreeSet<u32> = (0..64)
+            .flat_map(|roll| given(Material::Iron, "4", roll))
+            .map(|stack| stack.count)
+            .collect();
+        assert_eq!(counts, BTreeSet::from([4, 5]), "no such number of berries");
+        assert!([sticks(4), sticks(5)].contains(&given(Material::Iron, "0", 0)[0]));
+        assert_eq!(given(Material::Diamond, "2", 0), vec![], "not collected");
+        // game-mechanics/BREAKING-TIMES.md, Hardness and tool speed: 1.5 times the hardness for
+        // what collects the block and 5 times for what does not, over the speed of the tool.
+        let ticks = |tool| content.break_ticks(bush, tool, GameMode::Survival);
+        let axe = |material| {
+            Some(Tool {
+                class: ToolClass::Axe,
+                material,
+            })
+        };
+        assert_eq!(ticks(None), Some(70), "3.5 s");
+        assert_eq!(ticks(axe(Material::Diamond)), Some(9), "0.4375 s");
+        assert_eq!(ticks(axe(Material::Iron)), Some(4), "0.175 s");
+    }
+
+    #[test]
+    fn a_list_of_drops_that_makes_no_sense_is_an_error() {
+        // AGENTS.md rules 28 and 35.
+        for drops in [
+            "7",
+            "{ 7 }",
+            "{ { item = 'wanderlands:block:dirt' } }",
+            "{ { item = 'gem:item:nothing', count = 2 } }",
+            "{ { count = 0 } }",
+            "{ { count = 65 } }",
+            "{ { count = 1.5 } }",
+            "{ { count = { 3, 2 } } }",
+            "{ { count = { 1 } } }",
+            "{ { count = { 1, 1e18 } } }",
+            "{ { count = 'berries' } }",
+            "{ { when = { berries = 1 } } }",
+            "{ { when = { size = 9 } } }",
+            "{ { one_in = 0 } }",
+            "{ { one_in = 2, chance = 0.5 } }",
+            "{ { chance = 0 } }",
+            "{ { chance = 0 / 0 } }",
+            "{ { chance = 2 } }",
+            "{ { to = 'spoon' } }",
+            "{ {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {} }",
+            "{}, drop = 'wanderlands:item:stick'",
+            "{}, states = { size = { 5, 1 } }",
+            "{}, states = { ['a b'] = { 0, 1 } }",
+        ] {
+            let states = if drops.contains("states") {
+                ""
+            } else {
+                "states = { size = { 0, 3 } },"
+            };
+            let (content, errors) = with_mod(&format!(
+                r#"block {{ id = "gem:block:b", tool = "axe", hardness = 1, texture = "t", {states} drops = {drops} }}"#
+            ));
+            assert_eq!(errors.len(), 1, "{drops}");
+            assert!(content.block("gem:block:b").is_none(), "{drops}");
+        }
     }
 
     #[test]
@@ -1715,6 +1870,12 @@ mod tests {
             r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 1, texture = "t", flammable = { spread = 5 } }"#,
             r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 1, texture = "t", rare_drop = { item = "wanderlands:item:stick" } }"#,
             r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 1, texture = "t", rare_drop = { item = "gem:item:nothing", one_in = 2 } }"#,
+            r#"block { id = "gem:block:b", tool = "pickaxe", texture = "t" }"#,
+            r#"block { id = "gem:block:b", hardness = 1, texture = "t" }"#,
+            r#"stone { id = "gem:block:b", hardness = 1, drop = "wanderlands:item:stick" }"#,
+            r#"stone { id = "gem:block:b", hardness = 1, needs = "any_pickaxe" }"#,
+            r#"block { id = "gem:block:b", tool = "axe", hardness = 1, texture = "t", needs = { class = "axe", materials = {} } }"#,
+            r#"block { id = "gem:block:b", tool = "axe", hardness = 1, texture = "t", felled = { state = "grown", tool = "axe" } }"#,
             r#"properties { id = "gem:block:b", sound = "stone" }"#,
             r#"properties { id = "wanderlands:block:torch", light = 3 }"#,
             r#"tool_material { name = "wood", speed = 1000, uses = 1000 }"#,

@@ -1,5 +1,5 @@
 //! Wooden stairs and stone stairs (issue #137): their ids, tree-type and facing
-//! states, the facing a placed stair takes, drops and breaking times.
+//! states, the facing a placed stair takes.
 //!
 //! Wooden stairs are one block kind with a tree-type state and a facing state;
 //! stone stairs are one block kind with a facing state. Their items keep the
@@ -13,17 +13,12 @@
 //! stone stairs.
 
 use std::f32::consts::FRAC_PI_2;
-use std::time::Duration;
 
 use bevy::math::{IVec3, Vec3};
 
-use crate::items::tools::{Tool, ToolClass};
-
 use crate::blocks::kinds::wood::{WoodBlock, WoodKind};
 use crate::blocks::state::{BlockStates, FACING};
-use crate::blocks::times;
 use crate::blocks::tree_type::TreeType;
-use crate::modes::GameMode;
 
 /// The direction a placed stair faces: one of the four horizontal directions.
 /// North is -Z, east is +X, south is +Z and west is -X.
@@ -189,25 +184,6 @@ impl Stairs {
         }
     }
 
-    /// How long breaking it takes, by hand (`None`) or with a tool. Wooden
-    /// stairs take the times of planks, faster with the axe; stone stairs are
-    /// faster with the pickaxe. A tool of another class works like the hand
-    /// (`game-mechanics/BREAKING-TIMES.md`). In creative mode every block
-    /// breaks at once.
-    pub fn break_time(self, tool: Option<Tool>, mode: GameMode) -> Duration {
-        let (hardness, class, collects) = match self {
-            Stairs::Wooden(_) => (times::HARDNESS_2_0, ToolClass::Axe, true),
-            // Stone stairs need a pickaxe to give their drop, so only a
-            // pickaxe collects them.
-            Stairs::Stone => (
-                times::HARDNESS_1_5,
-                ToolClass::Pickaxe,
-                tool.is_some_and(|tool| tool.class == ToolClass::Pickaxe),
-            ),
-        };
-        hardness.break_time(Some(class), collects, tool, mode)
-    }
-
     /// The logical name of the face texture, for the asset lookup
     /// (`src/assets.rs`). Wooden stairs look like the planks of their tree
     /// type, and stone stairs like the cobblestone they are made of (issue
@@ -250,34 +226,18 @@ impl StairBlock {
             facing: Facing::from_state_value(facing)?,
         })
     }
-
-    /// What breaking it gives: one stairs item of its kind and tree type, or
-    /// nothing. Wooden stairs drop themselves to the hand and every tool;
-    /// stone stairs only to a pickaxe of any material
-    /// (`specification/BLOCKS.md`, Stairs and Breaking rules). The facing is a
-    /// state of the block only.
-    pub fn drops(self, tool: Option<Tool>) -> Option<(Stairs, u32)> {
-        let gives = match self.stairs {
-            Stairs::Wooden(_) => true,
-            Stairs::Stone => matches!(
-                tool,
-                Some(Tool {
-                    class: ToolClass::Pickaxe,
-                    ..
-                })
-            ),
-        };
-        gives.then_some((self.stairs, 1))
-    }
 }
 
 #[cfg(test)]
 mod tests {
 
+    use crate::blocks::breaking::{drop, drop_stacks};
+    use crate::blocks::state::tree_states;
+    use crate::items::stack::ItemStack;
     use std::f32::consts::PI;
 
     use super::*;
-    use crate::items::tools::Material;
+    use crate::items::tools::{Material, Tool, ToolClass};
 
     const MATERIALS: [Material; 6] = [
         Material::Wood,
@@ -392,11 +352,20 @@ mod tests {
     fn every_breaker_gets_wooden_stairs_back_without_the_facing() {
         // specification/BLOCKS.md, Stairs: the hand and every tool break wooden
         // stairs, and they drop themselves.
-        for block in StairBlock::all().filter(|b| b.stairs != Stairs::Stone) {
+        for block in StairBlock::all() {
+            let Stairs::Wooden(tree) = block.stairs else {
+                continue;
+            };
+            let of_the_tree = tree_states(tree.state_value());
+            let itself = ItemStack::new("wanderlands:item:wooden_stairs", 1)
+                .with_states(of_the_tree.clone());
+            let states = of_the_tree
+                .with(FACING, block.facing.state_value())
+                .unwrap_or_default();
             for tool in breakers() {
                 assert_eq!(
-                    block.drops(tool),
-                    Some((block.stairs, 1)),
+                    drop_stacks(Stairs::WOODEN_ID, &states, tool, 0),
+                    vec![itself.clone()],
                     "{block:?} with {tool:?}"
                 );
             }
@@ -407,15 +376,10 @@ mod tests {
     fn stone_stairs_drop_themselves_only_to_a_pickaxe() {
         // specification/BLOCKS.md, Stairs and Breaking rules: the hand or
         // another tool breaks them and they give nothing.
-        for facing in Facing::ALL {
-            let block = StairBlock {
-                stairs: Stairs::Stone,
-                facing,
-            };
-            for tool in breakers() {
-                let expected = is_pickaxe(tool).then_some((Stairs::Stone, 1));
-                assert_eq!(block.drops(tool), expected, "{tool:?}");
-            }
+        let itself = ("wanderlands:item:stone_stairs", 1);
+        for tool in breakers() {
+            let expected = is_pickaxe(tool).then_some(itself);
+            assert_eq!(drop(Stairs::STONE_ID, tool), expected, "{tool:?}");
         }
     }
 

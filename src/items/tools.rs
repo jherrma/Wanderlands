@@ -49,13 +49,6 @@ impl Material {
             Material::Diamond => "diamond",
         }
     }
-
-    /// How many times faster than the hand a tool of this material breaks the blocks of its
-    /// class (`game-mechanics/BREAKING-TIMES.md`, Hardness and tool speed), as the scripts define
-    /// it (`data/scripts/core/items.lua`).
-    pub fn speed(self) -> u32 {
-        active().tool_material(self).map_or(1, |def| def.speed)
-    }
 }
 
 /// A tool in the player's hand.

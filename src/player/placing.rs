@@ -62,6 +62,7 @@ use bevy::prelude::*;
 
 use crate::app_state::{InGameOverlay, UsedBlock};
 use crate::blocks::breaking;
+use crate::blocks::breaking::drop_roll;
 use crate::blocks::kinds::bed::BED;
 use crate::blocks::kinds::chest::{self, ChestPlaces, UsedChest};
 use crate::blocks::kinds::crops::{self, Crop, TILLED_DIRT_ID};
@@ -82,7 +83,6 @@ use crate::items::stack::ItemStack;
 use crate::items::tools::{Tool, ToolClass};
 use crate::light::open_sky_level;
 use crate::modes::GameMode;
-use crate::player::breaking::drop_roll;
 use crate::player::eating::Eating;
 use crate::player::ground::{BlockEditor, Collision};
 use crate::player::lighter::Lighter;

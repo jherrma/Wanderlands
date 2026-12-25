@@ -1,4 +1,4 @@
-//! The chest (issue #1003): its id, properties, breaking times, drop, box and
+//! The chest (issue #1003): its id, properties, box and
 //! look, the slots it holds, when using it opens its screen and how two of
 //! them join into one large chest.
 //!
@@ -23,12 +23,10 @@ use crate::blocks::kinds::door::right_of;
 use crate::blocks::kinds::stairs::Facing;
 use crate::blocks::shape::Shape;
 use crate::blocks::state::{BlockStates, FACING, JOINED};
-use crate::blocks::times;
 use crate::inventory::Inventory;
 use crate::inventory::Slot;
 use crate::inventory::pointer::click_slot;
 use crate::items::stack::ItemStack;
-use crate::items::tools::ToolClass;
 use crate::player::ground::{BlockEditor, Collision, Ground};
 
 /// The full id of the chest (`game-mechanics/BLOCKS.md`, Blocks: ids and
@@ -57,7 +55,7 @@ pub const TOP_WEST_TEXTURE: &str = "wanderlands:block/chest_top_west";
 /// The logical name of the texture of the chest's underside: oak planks.
 pub const BOTTOM_TEXTURE: &str = "wanderlands:block/oak_planks";
 
-/// The chest. Its breaking times follow from its hardness.
+/// The chest.
 pub const CHEST: BlockDef = BlockDef {
     id: CHEST_ID,
     // game-mechanics/BLOCKS.md, Blocks: properties.
@@ -65,12 +63,6 @@ pub const CHEST: BlockDef = BlockDef {
     opaque: true,
     placeable: true,
     falls: false,
-    // Itself, to the hand and every tool; an axe is only faster
-    // (game-mechanics/BLOCKS.md, Blocks: drops and tools).
-    drop: CHEST_ID,
-    rare_drop: None,
-    faster_with: ToolClass::Axe,
-    hardness: times::HARDNESS_2_5,
     texture: Some(TOP_TEXTURE),
     faces: Some(SideAndBottom {
         side: SIDE_TEXTURE,

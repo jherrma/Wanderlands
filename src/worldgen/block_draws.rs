@@ -1,8 +1,11 @@
 //! The draws of a seeded stream, as the block kinds use them: each test here
 //! hands draws of a named stream of a world seed to a rule of a block kind.
 
-use crate::blocks::kinds::plants::{Plant, PlantDrop, WHEAT_SEEDS_ID};
+use crate::blocks::breaking::drop_stacks;
+use crate::blocks::kinds::plants::{Plant, WHEAT_SEEDS_ID};
 use crate::blocks::kinds::sapling::{GrowthTime, growth_ticks};
+use crate::blocks::state::BlockStates;
+use crate::ids::intern;
 use crate::items::tools::{Material, Tool, ToolClass};
 use crate::worldgen::WorldSeed;
 
@@ -30,6 +33,14 @@ fn breakers() -> Vec<Option<Tool>> {
         .into_iter()
         .flat_map(|class| MATERIALS.map(|material| Some(Tool { class, material })));
     std::iter::once(None).chain(tools).collect()
+}
+
+/// What broken high grass gives.
+fn high_grass(tool: Option<Tool>, roll: u64) -> Option<(&'static str, u32)> {
+    let stacks = drop_stacks(Plant::HighGrass.id(), &BlockStates::new(), tool, roll);
+    assert!(stacks.len() < 2, "{stacks:?}");
+    let stack = stacks.first()?;
+    Some((intern(&stack.id), stack.count))
 }
 
 /// A growth time for the tests only: the game's own is open.
@@ -64,16 +75,13 @@ fn high_grass_drops_one_wheat_seeds_or_nothing_alike_for_every_breaker() {
     let mut stream = WorldSeed::chosen(7).stream("high grass drops");
     for _ in 0..256 {
         let roll = stream.next_u64();
-        let by_hand = Plant::HighGrass.drops(None, roll);
+        let by_hand = high_grass(None, roll);
         assert!(
-            matches!(
-                by_hand,
-                PlantDrop::Nothing | PlantDrop::Item(WHEAT_SEEDS_ID, 1)
-            ),
+            matches!(by_hand, None | Some((WHEAT_SEEDS_ID, 1))),
             "high grass never drops anything else: {by_hand:?}"
         );
         for tool in breakers() {
-            assert_eq!(Plant::HighGrass.drops(tool, roll), by_hand, "{tool:?}");
+            assert_eq!(high_grass(tool, roll), by_hand, "{tool:?}");
         }
     }
 }
@@ -84,9 +92,7 @@ fn about_half_of_broken_high_grass_drops_wheat_seeds() {
     let mut stream = WorldSeed::chosen(130).stream("high grass drops");
     let breaks = 4096;
     let seeds = (0..breaks)
-        .filter(|_| {
-            Plant::HighGrass.drops(None, stream.next_u64()) == PlantDrop::Item(WHEAT_SEEDS_ID, 1)
-        })
+        .filter(|_| high_grass(None, stream.next_u64()) == Some((WHEAT_SEEDS_ID, 1)))
         .count();
     // Five standard deviations (32 for 4096 breaks) either side of half.
     assert!(

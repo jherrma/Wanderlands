@@ -4,9 +4,8 @@
 //! block. It does not burn, and no world generates it.
 //!
 //! Glass needs no tool and has no tool that is faster on it, so it is not a
-//! row of the block table (`def::BLOCKS`), whose rows name a faster tool
-//! class; like leaves and the bed it is a kind of its own, and the breaking
-//! rules read it from here. Every value comes from the game spec:
+//! row of the block table (`def::blocks`), whose rows name a faster tool
+//! class; like leaves and the bed it is a kind of its own. Every value comes from the game spec:
 //! `specification/BLOCKS.md` (Glass block), `game-mechanics/BLOCKS.md` (Ids,
 //! properties, drops and tools) and `game-mechanics/BREAKING-TIMES.md`
 //! (Breaking times, row "Glass block, glass pane"). Water and lava never
@@ -14,12 +13,6 @@
 //! A broken glass block gives nothing, so in survival the furnace, which
 //! turns sand into it, is where the player gets it (`specification/RECIPES.md`,
 //! The furnace).
-
-use std::time::Duration;
-
-use crate::blocks::times;
-use crate::items::tools::Tool;
-use crate::modes::GameMode;
 
 /// The id of the glass block (`game-mechanics/BLOCKS.md`, Ids).
 pub const ID: &str = "wanderlands:block:glass";
@@ -32,21 +25,13 @@ pub const TEXTURE: &str = "wanderlands:block/glass";
 /// Blocks: properties, column Placeable).
 pub const PLACEABLE: bool = true;
 
-/// How long breaking glass takes: the hand time of its hardness, for the hand
-/// and for every tool, as no tool is faster on it
-/// (`game-mechanics/BREAKING-TIMES.md`, row "Glass block, glass pane": "no
-/// faster class; needs no tool"). In creative mode every block breaks at once.
-pub fn break_time(tool: Option<Tool>, mode: GameMode) -> Duration {
-    times::HARDNESS_0_3.break_time(None, true, tool, mode)
-}
-
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
     use super::*;
     use crate::blocks::breaking::{break_time, drop};
-    use crate::items::tools::{Material, ToolClass};
+    use crate::items::tools::{Material, Tool, ToolClass};
     use crate::modes::GameMode;
     use crate::player::ground::Collision;
     use crate::world::block_kinds::collision_of;

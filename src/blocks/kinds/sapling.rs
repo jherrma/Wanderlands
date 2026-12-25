@@ -1,5 +1,5 @@
 //! The saplings of the four tree types (issue #129): their id, tree-type state,
-//! names, properties, drop, breaking time, where they can be planted, and how
+//! names, properties, where they can be planted, and how
 //! one grows into a tree.
 //!
 //! A sapling is one block kind with a tree-type state (`specification/BLOCKS.md`,
@@ -15,14 +15,10 @@
 //! grows by time, only by bonemeal ([`crate::player::bonemeal`]). The shape of
 //! the tree is handed to [`grow_tree`] by its caller.
 
-use std::time::Duration;
-
 use bevy::math::IVec3;
 
 use crate::blocks::breaking::WATER_ID;
 use crate::blocks::tree_type::TreeType;
-use crate::items::tools::Tool;
-use crate::modes::GameMode;
 
 /// The id of the sapling (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const SAPLING_ID: &str = "wanderlands:block:sapling";
@@ -116,19 +112,6 @@ impl Sapling {
     pub fn can_be_planted_on(self, ground: &str) -> bool {
         GROUND_IDS.contains(&ground)
     }
-
-    /// What breaking it gives, by hand (`None`) or with a tool: one of itself,
-    /// of its own tree type (issue #129; `game-mechanics/BLOCKS.md`, Blocks:
-    /// drops and tools).
-    pub fn drops(self, _tool: Option<Tool>) -> Option<(Sapling, u32)> {
-        Some((self, 1))
-    }
-
-    /// A sapling breaks at once, by hand and with every tool
-    /// (`game-mechanics/BREAKING-TIMES.md`, row "Grass, sapling, torch").
-    pub fn break_time(self, _tool: Option<Tool>, _mode: GameMode) -> Duration {
-        Duration::ZERO
-    }
 }
 
 /// The ticks a sapling planted now takes to grow, for one random draw from a
@@ -189,9 +172,14 @@ pub fn grow_tree<S: TreeSite>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocks::breaking::{break_time, drop_stacks};
     use crate::blocks::kinds::air::AIR_ID;
     use crate::blocks::kinds::stone::STONE_ID;
-    use crate::items::tools::{Material, ToolClass};
+    use crate::blocks::state::tree_states;
+    use crate::items::stack::ItemStack;
+    use crate::items::tools::{Material, Tool, ToolClass};
+    use crate::modes::GameMode;
+    use std::time::Duration;
 
     const CLASSES: [ToolClass; 7] = [
         ToolClass::Pickaxe,
@@ -276,11 +264,9 @@ mod tests {
     #[test]
     fn a_sapling_breaks_at_once_with_every_breaker() {
         // game-mechanics/BREAKING-TIMES.md, row "Grass, sapling, torch".
-        for sapling in Sapling::all() {
-            for tool in breakers() {
-                for mode in [GameMode::Survival, GameMode::Creative] {
-                    assert_eq!(sapling.break_time(tool, mode), Duration::ZERO);
-                }
+        for tool in breakers() {
+            for mode in [GameMode::Survival, GameMode::Creative] {
+                assert_eq!(break_time(SAPLING_ID, tool, mode), Some(Duration::ZERO));
             }
         }
     }
@@ -289,8 +275,14 @@ mod tests {
     fn a_broken_sapling_drops_itself_of_its_own_tree_type() {
         // Issue #129: "breaks at once and drops itself".
         for sapling in Sapling::all() {
+            let states = tree_states(sapling.tree.state_value());
+            let itself = vec![ItemStack::new(SAPLING_ITEM_ID, 1).with_states(states.clone())];
             for tool in breakers() {
-                assert_eq!(sapling.drops(tool), Some((sapling, 1)), "{tool:?}");
+                assert_eq!(
+                    drop_stacks(SAPLING_ID, &states, tool, 0),
+                    itself,
+                    "{tool:?}"
+                );
             }
         }
     }

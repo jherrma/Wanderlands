@@ -12,10 +12,6 @@
 pub struct BedrockDef {
     /// The full id, `namespace:kind:descriptor` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
-    /// Breaking it can finish. For bedrock it never does: by hand, with any
-    /// tool, in survival and in creative mode, it stays. It has no breaking
-    /// time and no drop.
-    pub breakable: bool,
     /// The player can place it from the inventory.
     pub placeable: bool,
     /// The player and creatures stand on it and cannot pass through it.
@@ -32,7 +28,6 @@ pub struct BedrockDef {
 /// Bedrock (`game-mechanics/BLOCKS.md`, row Bedrock of each table).
 pub const BEDROCK: BedrockDef = BedrockDef {
     id: "wanderlands:block:bedrock",
-    breakable: false,
     placeable: false,
     solid: true,
     opaque: true,

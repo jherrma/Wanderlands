@@ -1,6 +1,6 @@
 //! The leaves of the four tree types (issue #128): their id, tree-type state,
-//! names, properties, breaking time, drops, the log connection that keeps
-//! them from decaying, and decay.
+//! names, properties, the log connection that keeps them from decaying, and
+//! decay. What they give is in the scripts (`data/scripts/core/blocks.lua`).
 //!
 //! Leaves are one block kind with a tree-type state (`specification/BLOCKS.md`,
 //! Trees; `game-mechanics/BLOCKS.md`, Blocks: ids and states). The tree types
@@ -18,37 +18,16 @@
 //! properties; issue #93), and how a player gets a leaves block as an item.
 
 use std::collections::{HashSet, VecDeque};
-use std::time::Duration;
 
 use bevy::math::IVec3;
 
-use crate::items::stack::ItemStack;
-use crate::items::tools::{Tool, ToolClass};
-
-use crate::blocks::kinds::sapling::SAPLING_ITEM_ID;
-use crate::blocks::state::{BlockStates, TREE_TYPE};
-use crate::blocks::times;
-use crate::blocks::tree_type::{TreeType, tree_of};
-use crate::crafting::recipes::STICK_ID;
+use crate::blocks::tree_type::TreeType;
 use crate::faces::FACES;
-use crate::modes::GameMode;
-use crate::worldgen::seed::SplitMix64;
 
 /// The full id of the leaves kind (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const ID: &str = "wanderlands:block:leaves";
 /// The id of the leaves item (`game-mechanics/BLOCKS.md`, Ids).
 pub const ITEM_ID: &str = "wanderlands:item:leaves";
-
-/// Broken with the scissors, or decayed, leaves give a sapling with a chance
-/// of 1 in 20 (`game-mechanics/MISC.md`, Trees: leaves and saplings).
-pub const SAPLING_ONE_IN: u64 = 20;
-
-/// ... and sticks with a chance of 1 in 50, drawn apart from the sapling.
-pub const STICKS_ONE_IN: u64 = 50;
-
-/// When sticks drop, they are 1 or 2, each with the same chance
-/// (`game-mechanics/MISC.md`; status there: template, to confirm).
-pub const STICK_COUNTS: [u32; 2] = [1, 2];
 
 /// The greatest number of face-to-face steps through leaves at which leaves
 /// still count as connected to a log (`game-mechanics/MISC.md`).
@@ -67,85 +46,6 @@ pub enum LightPassage {
     /// Light passes through in part: how much it drops is in
     /// `crate::light::dimming`.
     InPart,
-}
-
-/// What broken or decayed leaves give: a sapling, sticks, both or nothing.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct LeafDrops {
-    /// One sapling of this tree type, or none.
-    pub sapling: Option<TreeType>,
-    /// How many sticks; 0 for none.
-    pub sticks: u32,
-}
-
-impl LeafDrops {
-    /// Nothing at all.
-    pub const NONE: LeafDrops = LeafDrops {
-        sapling: None,
-        sticks: 0,
-    };
-}
-
-/// The three draws one broken or decayed leaves block uses: one for the
-/// sapling, one for the sticks and one for the stick count.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DropDraws {
-    pub sapling: u64,
-    pub sticks: u64,
-    pub stick_count: u64,
-}
-
-impl DropDraws {
-    /// Three draws taken one after another from `next`.
-    pub fn take(mut next: impl FnMut() -> u64) -> DropDraws {
-        DropDraws {
-            sapling: next(),
-            sticks: next(),
-            stick_count: next(),
-        }
-    }
-
-    /// Three draws made from one roll of 64 random bits.
-    pub fn from_roll(roll: u64) -> DropDraws {
-        let mut numbers = SplitMix64(roll);
-        DropDraws::take(|| numbers.next_u64())
-    }
-}
-
-/// The stacks a leaves block in the states `states` leaves lying, from what
-/// `drops` gives for leaves of its tree type: a sapling of that tree type,
-/// sticks, both or nothing (`game-mechanics/MISC.md`, Trees: leaves and
-/// saplings). Leaves given no tree type are oak leaves (`specification/BLOCKS.md`,
-/// Trees: Oak); leaves of a tree type the game does not know give no sapling.
-pub fn drop_stacks(
-    states: &BlockStates,
-    drops: impl FnOnce(Leaves) -> LeafDrops,
-) -> Vec<ItemStack> {
-    let tree = tree_of(states);
-    let LeafDrops { sapling, sticks } = drops(Leaves {
-        tree: tree.unwrap_or(TreeType::Oak),
-    });
-    let mut stacks = Vec::new();
-    if let (Some(tree), Some(_)) = (tree, sapling) {
-        let stack = ItemStack::new(SAPLING_ITEM_ID, 1);
-        stacks.push(
-            match BlockStates::new().with(TREE_TYPE, tree.state_value()) {
-                Ok(states) => stack.with_states(states),
-                Err(_) => stack,
-            },
-        );
-    }
-    if sticks > 0 {
-        stacks.push(ItemStack::new(STICK_ID, sticks));
-    }
-    stacks
-}
-
-/// How long breaking leaves takes, the same for every tree type: the hand
-/// time of their hardness, for the hand and for every tool. In creative mode
-/// every block breaks at once.
-pub fn break_time(tool: Option<Tool>, mode: GameMode) -> Duration {
-    times::HARDNESS_0_2.break_time(None, true, tool, mode)
 }
 
 /// One leaves block, or its item: the tree-type state.
@@ -198,50 +98,6 @@ impl Leaves {
     /// Water never flows into or through leaves (`specification/FLUIDS.md`, Water).
     pub fn stops_water(self) -> bool {
         true
-    }
-
-    /// How long breaking it takes: the hand time of its hardness, for the
-    /// hand and for every tool. In creative mode every block breaks at once.
-    pub fn break_time(self, tool: Option<Tool>, mode: GameMode) -> Duration {
-        break_time(tool, mode)
-    }
-
-    /// What breaking it gives. Leaves give their drop only to the scissors
-    /// (`specification/BLOCKS.md`, Breaking rules); the hand and every other
-    /// tool break them and they give nothing.
-    pub fn drops(self, tool: Option<Tool>, draws: DropDraws) -> LeafDrops {
-        match tool {
-            Some(Tool {
-                class: ToolClass::Scissors,
-                ..
-            }) => self.rolled_drops(draws),
-            _ => LeafDrops::NONE,
-        }
-    }
-
-    /// What decayed leaves give: the same drops, with the same chances, as
-    /// leaves broken with the scissors (`game-mechanics/MISC.md`).
-    pub fn decay_drops(self, draws: DropDraws) -> LeafDrops {
-        self.rolled_drops(draws)
-    }
-
-    /// A sapling of this tree type with a chance of 1 in 20 and, drawn apart,
-    /// 1 or 2 sticks with a chance of 1 in 50.
-    fn rolled_drops(self, draws: DropDraws) -> LeafDrops {
-        let sapling = draws
-            .sapling
-            .is_multiple_of(SAPLING_ONE_IN)
-            .then_some(self.tree);
-        let sticks = if draws.sticks.is_multiple_of(STICKS_ONE_IN) {
-            let len = STICK_COUNTS.len() as u64;
-            usize::try_from(draws.stick_count % len)
-                .ok()
-                .and_then(|i| STICK_COUNTS.get(i).copied())
-                .unwrap_or(0)
-        } else {
-            0
-        };
-        LeafDrops { sapling, sticks }
     }
 
     /// The logical name of the face texture, for the asset lookup (`src/assets.rs`).
@@ -334,7 +190,9 @@ pub fn decay_tick(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::items::tools::Material;
+    use crate::blocks::breaking::drop_stacks;
+    use crate::blocks::state::BlockStates;
+    use crate::items::tools::{Material, Tool, ToolClass};
     use std::collections::HashMap;
 
     const MATERIALS: [Material; 6] = [
@@ -418,24 +276,13 @@ mod tests {
 
     #[test]
     fn scissors_of_any_material_get_the_drop() {
-        let always = DropDraws {
-            sapling: 0,
-            sticks: 0,
-            stick_count: 0,
-        };
         for material in MATERIALS {
             let scissors = Some(Tool {
                 class: ToolClass::Scissors,
                 material,
             });
-            let leaves = Leaves {
-                tree: TreeType::Oak,
-            };
-            assert_ne!(
-                leaves.drops(scissors, always),
-                LeafDrops::NONE,
-                "{material:?}"
-            );
+            let given = |roll| drop_stacks(ID, &BlockStates::new(), scissors, roll);
+            assert!((0..500).any(|roll| !given(roll).is_empty()), "{material:?}");
         }
     }
 

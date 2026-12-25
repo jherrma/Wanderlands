@@ -19,7 +19,6 @@ use super::plants::WHEAT_SEEDS_ID;
 use crate::blocks::soil_water::DISTANCES;
 use crate::blocks::state::{BlockStates, GROWTH_STAGE, NO, WET, YES};
 use crate::food::{CARROT_ID, POTATO_ID};
-use crate::items::stack::ItemStack;
 use crate::items::tools::{Tool, ToolClass};
 
 /// The id of tilled dirt (`game-mechanics/BLOCKS.md`, Ids).
@@ -143,30 +142,6 @@ impl Crop {
     pub fn stands_on(self, ground: &str) -> bool {
         ground == TILLED_DIRT_ID
     }
-
-    /// What breaking the crop at `stage` gives, by hand or with any tool.
-    /// `roll` is 64 random bits that choose each count within its range;
-    /// the chance of each count is open in the game spec, so each is equally
-    /// likely (`game-mechanics/CROPS.md`, Crops):
-    /// - a grown potato or carrot crop gives 3 to 4 potatoes or carrots;
-    /// - a grown wheat crop gives 2 to 3 wheat seeds and 2 to 3 wheat;
-    /// - a wheat crop that is not grown gives 1 wheat seeds;
-    /// - a potato or carrot crop that is not grown gives nothing.
-    pub fn drops(self, stage: u8, roll: u64) -> Vec<ItemStack> {
-        let first = u32::from(roll & 1 == 1);
-        let second = u32::from(roll >> 1 & 1 == 1);
-        match (self, stage >= GROWN_STAGE) {
-            (Crop::Potato | Crop::Carrot, true) => {
-                vec![ItemStack::new(self.planted_item(), 3 + first)]
-            }
-            (Crop::Potato | Crop::Carrot, false) => Vec::new(),
-            (Crop::Wheat, true) => vec![
-                ItemStack::new(WHEAT_SEEDS_ID, 2 + first),
-                ItemStack::new(WHEAT_ID, 2 + second),
-            ],
-            (Crop::Wheat, false) => vec![ItemStack::new(WHEAT_SEEDS_ID, 1)],
-        }
-    }
 }
 
 /// The growth stage in the states `states`: 0 when the states hold none, or
@@ -242,7 +217,15 @@ pub fn water_near(soil: IVec3, is_water: impl Fn(IVec3) -> bool) -> [bool; DISTA
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocks::breaking::drop_stacks;
+    use crate::items::stack::ItemStack;
+
     use crate::items::tools::Material;
+
+    /// What the crop `crop` at `stage` gives when it is broken.
+    fn broken(crop: Crop, stage: u8, roll: u64) -> Vec<ItemStack> {
+        drop_stacks(crop.id(), &stage_states(stage), None, roll)
+    }
 
     fn count(drops: &[ItemStack], id: &str) -> u32 {
         drops.iter().filter(|s| s.id == id).map(|s| s.count).sum()
@@ -307,7 +290,7 @@ mod tests {
         for crop in [Crop::Potato, Crop::Carrot] {
             let mut seen = std::collections::BTreeSet::new();
             for roll in 0..8 {
-                let drops = crop.drops(GROWN_STAGE, roll);
+                let drops = broken(crop, GROWN_STAGE, roll);
                 let n = count(&drops, crop.planted_item());
                 assert!((3..=4).contains(&n), "{crop:?} roll {roll}: {n}");
                 assert_eq!(drops.len(), 1, "{crop:?} gives only its produce");
@@ -315,7 +298,7 @@ mod tests {
             }
             assert_eq!(seen.len(), 2, "{crop:?} gives 3 and 4");
             for stage in 0..GROWN_STAGE {
-                assert!(crop.drops(stage, 0).is_empty(), "{crop:?} at {stage}");
+                assert!(broken(crop, stage, 0).is_empty(), "{crop:?} at {stage}");
             }
         }
     }
@@ -325,7 +308,7 @@ mod tests {
         // game-mechanics/CROPS.md, Crops.
         let mut seen = std::collections::BTreeSet::new();
         for roll in 0..8 {
-            let drops = Crop::Wheat.drops(GROWN_STAGE, roll);
+            let drops = broken(Crop::Wheat, GROWN_STAGE, roll);
             let seeds = count(&drops, WHEAT_SEEDS_ID);
             let wheat = count(&drops, WHEAT_ID);
             assert!((2..=3).contains(&seeds), "roll {roll}: {seeds} seeds");
@@ -334,7 +317,7 @@ mod tests {
         }
         assert_eq!(seen.len(), 4, "every pair of counts can come");
         for stage in 0..GROWN_STAGE {
-            let drops = Crop::Wheat.drops(stage, 0);
+            let drops = broken(Crop::Wheat, stage, 0);
             assert_eq!(
                 drops,
                 vec![ItemStack::new(WHEAT_SEEDS_ID, 1)],

@@ -148,7 +148,7 @@ fn destroy_blocks<W: BlockEditor>(
         if leaves_nothing(blast, pos) {
             take_whole(world, pos);
         } else {
-            break_whole(world, pos, id.clone(), Some(right_tool(&id)), now);
+            break_whole(world, pos, id.clone(), right_tool(&id), now);
         }
         if let Some(contents) = contents.as_deref_mut() {
             drop_what_it_held(world, contents, pos, &id);

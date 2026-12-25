@@ -13,8 +13,6 @@
 pub struct CloudDef {
     /// The full id, `namespace:kind:descriptor` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
-    /// Breaking it can finish. A cloud is never broken.
-    pub breakable: bool,
     /// The player can place it from the inventory.
     pub placeable: bool,
     /// The player and creatures stand on it and cannot pass through it.
@@ -27,17 +25,12 @@ pub struct CloudDef {
 /// The cloud block (`game-mechanics/BLOCKS.md`, row Cloud of each table).
 pub const CLOUD: CloudDef = CloudDef {
     id: "wanderlands:block:cloud",
-    breakable: false,
     placeable: false,
     solid: false,
     texture: "wanderlands:block/cloud",
 };
 
 #[cfg(test)]
-#[expect(
-    clippy::assertions_on_constants,
-    reason = "the cloud is one constant; these tests hold its values to the game spec"
-)]
 mod tests {
     use super::*;
     use crate::blocks::breaking::{break_time, drop};
@@ -45,7 +38,6 @@ mod tests {
 
     #[test]
     fn the_cloud_is_never_broken_and_drops_nothing() {
-        assert!(!CLOUD.breakable);
         for mode in [GameMode::Survival, GameMode::Creative] {
             assert_eq!(break_time(CLOUD.id, None, mode), None, "{mode:?}");
         }

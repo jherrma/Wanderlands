@@ -1,104 +1,25 @@
-//! Breaking and burn times: the one place where the numbers behind them are
-//! stated. Each block kind names its hardness here; its breaking times follow
-//! from that hardness and the breaker's speed by the rule of
-//! `game-mechanics/BREAKING-TIMES.md` (Hardness and tool speed), so no
-//! breaking time is written down block by block.
-//!
-//! Equal hardness values are one value: each distinct hardness has one
-//! constant, named for the value, and every kind of that hardness uses it.
+//! Breaking times in ticks and the stages of a break. How hard each block is, and how its times
+//! follow from that, is in the scripts (`data/scripts/core/blocks.lua` and `breaking.lua`).
 
 use std::time::Duration;
 
-use crate::items::tools::{Material, Tool, ToolClass};
-use crate::modes::GameMode;
 use crate::tick::TICK;
 
-/// How hard a block is, in tenths (hardness 1.5 is `Hardness(15)`), so that
-/// every time is reckoned in whole numbers and rounds the same on every
-/// target.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How hard a block is, in tenths (hardness 1.5 is 15), so that every time is reckoned in whole
+/// numbers and rounds the same on every target (`game-mechanics/BREAKING-TIMES.md`, Hardness and
+/// tool speed).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Hardness(u32);
 
-/// Hardness 0.2: leaves of every tree type (row "Leaves") and the bed (row
-/// "Bed").
-pub const HARDNESS_0_2: Hardness = Hardness(2);
-/// Hardness 0.3: the glass block (row "Glass block, glass pane").
-pub const HARDNESS_0_3: Hardness = Hardness(3);
-/// Hardness 1.5: stone (row "Stone") and stone stairs (row "Stone stairs").
-pub const HARDNESS_1_5: Hardness = Hardness(15);
-/// Hardness 2: logs, planks and wooden stairs of every tree type (row "Log,
-/// planks, wooden stairs"), cobblestone (row "Cobblestone"), the fence gate
-/// (row "Fence gate") and the fence (row "Fence").
-pub const HARDNESS_2_0: Hardness = Hardness(20);
-/// Hardness 2.5: the workbench (row "Workbench") and the chest
-/// (`game-mechanics/BLOCKS.md`, Blocks: drops and tools).
-pub const HARDNESS_2_5: Hardness = Hardness(25);
-/// Hardness 3: coal ore, copper ore and iron ore (row "Coal ore, copper ore,
-/// iron ore") and gold ore and diamond ore (row "Gold ore, diamond ore").
-pub const HARDNESS_3_0: Hardness = Hardness(30);
-/// Hardness 3.5: the furnace (row "Furnace").
-pub const HARDNESS_3_5: Hardness = Hardness(35);
-/// The speed of the hand, and of a tool on a block outside its faster class.
-const HAND_SPEED: u32 = 1;
-
-/// The base time per unit of hardness, in half seconds: 1.5 s for a breaker
-/// that can collect the block, 5 s for one that cannot.
-const COLLECTING_HALF_SECONDS: u32 = 3;
-/// See [`COLLECTING_HALF_SECONDS`].
-const NOT_COLLECTING_HALF_SECONDS: u32 = 10;
-
 impl Hardness {
-    /// The hardness of `tenths` tenths, as a script gives it (hardness 1.5 is 15).
+    /// The hardness of `tenths` tenths.
     pub const fn from_tenths(tenths: u32) -> Hardness {
         Hardness(tenths)
     }
 
-    /// How long a block of this hardness takes to break by hand, or with a
-    /// tool outside its faster class. `collects` says whether this breaker
-    /// can collect the block.
-    pub fn hand_time(self, collects: bool) -> Duration {
-        self.time(HAND_SPEED, collects)
-    }
-
-    /// How long a block of this hardness takes to break with a tool of its
-    /// faster class made of `material`. `collects` says whether this tool can
-    /// collect the block.
-    pub fn tool_time(self, material: Material, collects: bool) -> Duration {
-        self.time(material.speed(), collects)
-    }
-
-    /// How long a block of this hardness takes to break with `tool` (`None`
-    /// is the hand): faster with a tool of the class `faster`, like the hand
-    /// with any other (`specification/ITEMS.md`, Tools). `collects` says
-    /// whether this breaker can collect the block. In creative mode every
-    /// block breaks at once.
-    pub fn break_time(
-        self,
-        faster: Option<ToolClass>,
-        collects: bool,
-        tool: Option<Tool>,
-        mode: GameMode,
-    ) -> Duration {
-        match tool {
-            _ if mode == GameMode::Creative => Duration::ZERO,
-            Some(tool) if faster == Some(tool.class) => self.tool_time(tool.material, collects),
-            _ => self.hand_time(collects),
-        }
-    }
-
-    /// The base time (1.5 or 5 times the hardness, in seconds) divided by
-    /// `speed`, rounded up to the next whole tick.
-    fn time(self, speed: u32, collects: bool) -> Duration {
-        let half_seconds = if collects {
-            COLLECTING_HALF_SECONDS
-        } else {
-            NOT_COLLECTING_HALF_SECONDS
-        };
-        // Half seconds times tenths of hardness, in milliseconds: whole
-        // numbers only, so the rounding is exact.
-        let base_millis = u128::from(half_seconds) * u128::from(self.0) * 1000 / (2 * 10);
-        let ticks = base_millis.div_ceil(TICK.as_millis() * u128::from(speed));
-        TICK * u32::try_from(ticks).unwrap_or(u32::MAX)
+    /// It in tenths.
+    pub const fn tenths(self) -> u32 {
+        self.0
     }
 }
 

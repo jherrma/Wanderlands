@@ -116,12 +116,12 @@ mod tests {
     use super::*;
     use crate::blocks::access::BlockAccess;
     use crate::blocks::breaking::WATER_ID;
+    use crate::blocks::breaking::drop_roll;
     use crate::blocks::kinds::bed::BED;
     use crate::blocks::kinds::leaves;
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::blocks::kinds::wood::WoodKind;
     use crate::blocks::state::{BlockStates, ORIENTATION, TREE_TYPE, tree_states};
-    use crate::player::breaking::drop_roll;
     use crate::world::streaming::MadeWorld;
     use crate::worldgen::WorldSeed;
 

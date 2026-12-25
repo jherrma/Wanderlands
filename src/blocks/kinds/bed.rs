@@ -17,25 +17,17 @@
 //! Using it sets the player's spawn point (`crate::player::spawn`). Sleeping
 //! (#190) is a separate issue.
 
-use std::time::Duration;
-
 use bevy::math::{IVec3, Vec3};
 
 use crate::blocks::access::BlockAccess;
 use crate::blocks::kinds::stairs::Facing;
 use crate::blocks::state::{BlockStates, FACING, HALF};
-use crate::blocks::times;
-use crate::items::tools::Tool;
-use crate::modes::GameMode;
 
 /// The bed block kind and its properties.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BedDef {
     /// The full id, `namespace:kind:descriptor` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
-    /// The full id of the item it drops, one of it, whatever breaks it. The
-    /// item ids are open in the game spec; the bed item is its own issue.
-    pub drop: &'static str,
     /// The player can place it from the inventory.
     pub placeable: bool,
     /// The player and creatures cannot pass through it.
@@ -54,7 +46,6 @@ pub struct BedDef {
 /// shapes).
 pub const BED: BedDef = BedDef {
     id: "wanderlands:block:bed",
-    drop: "wanderlands:item:bed",
     placeable: true,
     solid: true,
     usable: true,
@@ -228,31 +219,19 @@ pub fn place(
     ])
 }
 
-/// What breaking a bed gives: one bed, by hand and with every tool.
-pub fn drops(tool: Option<Tool>) -> (&'static str, u32) {
-    let _ = tool;
-    (BED.drop, 1)
-}
-
-/// How long a bed takes to break: the hand time of its hardness, for the hand
-/// and for every tool. In creative mode it breaks at once
-/// (`specification/GAME-MODES.md`).
-pub fn break_time(tool: Option<Tool>, mode: GameMode) -> Duration {
-    times::HARDNESS_0_2.break_time(None, true, tool, mode)
-}
-
 #[cfg(test)]
 #[expect(
     clippy::assertions_on_constants,
     reason = "the bed is one constant; these tests hold its values to the game spec"
 )]
 mod tests {
+    use crate::blocks::breaking::drop;
     use std::f32::consts::{FRAC_PI_2, PI};
 
     use bevy::math::IVec2;
 
     use super::*;
-    use crate::items::tools::{Material, ToolClass};
+    use crate::items::tools::{Material, Tool, ToolClass};
     use crate::world::streaming::MadeWorld;
     use crate::worldgen::WorldSeed;
 
@@ -369,7 +348,7 @@ mod tests {
 
     #[test]
     fn a_bed_breaks_by_hand_and_with_every_tool_and_drops_one_bed() {
-        assert_eq!(drops(None), ("wanderlands:item:bed", 1));
+        assert_eq!(drop(BED.id, None), Some(("wanderlands:item:bed", 1)));
         for class in [
             ToolClass::Pickaxe,
             ToolClass::Axe,
@@ -383,7 +362,11 @@ mod tests {
                 class,
                 material: Material::Wood,
             });
-            assert_eq!(drops(tool), ("wanderlands:item:bed", 1), "{class:?}");
+            assert_eq!(
+                drop(BED.id, tool),
+                Some(("wanderlands:item:bed", 1)),
+                "{class:?}"
+            );
         }
     }
 }
