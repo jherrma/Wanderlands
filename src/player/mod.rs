@@ -24,6 +24,7 @@ pub mod movement;
 pub mod placing;
 pub mod pointing;
 pub mod poisoning;
+mod return_place;
 pub mod spawn;
 pub mod treading;
 pub mod using;
@@ -225,6 +226,11 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                     death::return_to_world::<G>
                         .in_set(death::ReturnsToWorld)
                         .run_if(in_state(InGameOverlay::Death)),
+                    death::arrive::<G>
+                        .in_set(death::Arrives)
+                        .after(death::ReturnsToWorld)
+                        // The land they arrive on is made only during play.
+                        .run_if(playing),
                 )
                     .run_if(in_state(AppState::InGame)),
             )

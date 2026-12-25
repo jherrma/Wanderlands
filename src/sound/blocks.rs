@@ -14,7 +14,7 @@ use crate::blocks::access::BlockAccess;
 use crate::blocks::kinds::chest::UsedChest;
 use crate::blocks::material::{Material, material};
 use crate::player::breaking::{BlockBroken, BreakProgress, break_pointed};
-use crate::player::death::{Returned, ReturnsToWorld};
+use crate::player::death::{Arrives, Returned};
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::movement::{Body, HEIGHT, WIDTH, rests_on_something, stands_on_something};
 use crate::player::placing::{BlockPlaced, DoorUsed};
@@ -64,7 +64,7 @@ impl<G: BlockEditor> Plugin for BlockSoundsPlugin<G> {
                 ),
             )
             .add_message::<Returned>()
-            .add_systems(Update, start_footing_anew.after(ReturnsToWorld))
+            .add_systems(Update, start_footing_anew.after(Arrives))
             .add_systems(Update, (breaks, placings, door_uses).run_if(playing))
             // A chest is open as long as its screen is. Escape closes it and
             // pauses the game at once, and leaving the world closes it too:

@@ -1528,6 +1528,9 @@ impl<K: KeepsChunks> Plugin for ChunkStreamingPlugin<K> {
                     // A player put back at the spawn point is followed in
                     // the same frame, before the next tick walks them.
                     .after(crate::player::death::ReturnsToWorld)
+                    // The place they return at is picked on the land made
+                    // here.
+                    .before(crate::player::death::Arrives)
                     .run_if(playing)
                     .run_if(resource_exists::<MadeWorld>),
             )
@@ -1577,7 +1580,10 @@ fn forget_made_world(mut commands: Commands) {
 /// player cannot reach a chunk that is not made, since walking leaves a chunk
 /// only into one of the eight around it, and the one move that jumps, the
 /// return to the spawn point after death, runs before this system
-/// (`ReturnsToWorld`).
+/// (`ReturnsToWorld`). The place there is picked after it (`Arrives`), within
+/// the nine chunks made here; when no bed is there, the player is put at the
+/// original spawn point and arrives in the next frame, once this system has
+/// made the land there.
 #[allow(
     clippy::too_many_arguments,
     reason = "a system: each argument is one thing it reads or changes"
