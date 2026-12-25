@@ -439,7 +439,7 @@ mod tests {
         app.world_mut()
             .resource_mut::<Messages<BlockSound>>()
             .clear();
-        app.world_mut().write_message(ReturnToWorld);
+        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
         let mut heard = Vec::new();
         for _ in 0..5 {
             app.update();

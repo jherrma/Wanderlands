@@ -232,9 +232,15 @@ mod tests {
         app.update();
     }
 
-    /// Lets the player die, `away` from where they stand, and return to the
-    /// world.
+    /// Lets the player die, `away` from where they stand, and return at their
+    /// spawn point.
     fn die_and_return(app: &mut App, away: Vec3) {
+        die(app, away);
+        return_to(app, ReturnToWorld::AtSpawnPoint);
+    }
+
+    /// Lets the player die, `away` from where they stand.
+    fn die(app: &mut App, away: Vec3) {
         let mut players = app.world_mut().query::<(&mut Body, &mut Health)>();
         for (mut body, mut health) in players.iter_mut(app.world_mut()) {
             *body = Body::at(body.feet + away, 0.0);
@@ -242,7 +248,11 @@ mod tests {
         }
         app.update();
         app.update();
-        app.world_mut().write_message(ReturnToWorld);
+    }
+
+    /// Lets the dead player return to the world, `to` the place they chose.
+    fn return_to(app: &mut App, to: ReturnToWorld) {
+        app.world_mut().write_message(to);
         app.update();
     }
 
@@ -345,6 +355,23 @@ mod tests {
             die_and_return(&mut app, Vec3::ZERO);
             assert_eq!(told(&app), ["Spawn point set", "Your bed is gone"]);
         }
+    }
+
+    // specification/PLAYER.md, Spawn point: a player who returns at the world's
+    // original spawn point keeps the bed as their spawn point, and is told
+    // nothing of a bed that is gone.
+    #[test]
+    fn a_player_can_return_to_the_start_and_keeps_the_bed() {
+        let (mut app, bed) = app_with_a_bed();
+        use_bed(&mut app, bed);
+        die_and_return(&mut app, Vec3::ZERO);
+        let at_bed = player(&mut app).0;
+        die(&mut app, Vec3::ZERO);
+        return_to(&mut app, ReturnToWorld::AtWorldStart);
+        assert_eq!(player(&mut app).0, original_spawn_point(&app));
+        assert_eq!(told(&app), ["Spawn point set"]);
+        die_and_return(&mut app, Vec3::ZERO);
+        assert_eq!(player(&mut app).0, at_bed);
     }
 
     // The same rule: the bed that holds the spawn point now is not gone.
@@ -572,7 +599,7 @@ mod tests {
                 .set(to);
         };
         pause(&mut app, PauseState::Paused);
-        app.world_mut().write_message(ReturnToWorld);
+        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
         app.update();
         let at = gone.as_vec3();
         assert_eq!(feet_and_camera(&mut app), [(at, at)], "at the bed");
