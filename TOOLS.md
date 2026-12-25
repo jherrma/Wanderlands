@@ -445,7 +445,7 @@ deferred.
 
 The goals are in `specification/PACKS.md`. Not built yet, except that loose scripts in the `mods` folder add content (Scripting, Mods). Packs replace that folder.
 
-- A pack is a folder, or a `.zip` of it, in `packs/` of the data folder. Its manifest is `pack.toml`: `id`, `version` (semantic), `name`, `author`, `licence` (SPDX id), `kind` (`asset` or `feature`), `rules` (the version of the pack rules) and `needs` (ids with lowest versions).
+- A pack is a folder, or a `.zip` of it, in `packs/` of the data folder. Its manifest is `pack.toml`: `id`, `version` (semantic), `name`, `author`, `licence` (SPDX id), `kind` (`asset` or `feature`), `rules` (the version of the pack rules), `needs` (ids with lowest versions) and `changes` (the base game rules it changes).
 - Assets are under `assets/`, at a path made from the logical name (Asset lookup): `assets/<namespace>/<kind>/<name>.<extension>`. Scripts are under `scripts/`: definition scripts and behaviour scripts, as in `data/scripts/core/`.
 - Pictures are PNG, sounds WAV or Ogg Vorbis, models glTF binary (`.glb`), fonts TrueType or OpenType, names and texts in the translation files' format.
 - A path in an archive that is absolute or leaves the pack makes the whole pack invalid. Sizes are checked while unpacking, not after.
