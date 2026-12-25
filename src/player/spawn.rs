@@ -69,6 +69,7 @@ mod tests {
     use crate::player::death::ReturnToWorld;
     use crate::player::health::MAX_HEALTH;
     use crate::player::movement::Body;
+    use crate::player::view::PreviousFeet;
     use crate::player::{BlockEditingPlugin, GroundPlugin, PlayerPlugin};
     use crate::world::simulation::{ChunkDistance, DistanceSettings};
     use crate::world::streaming::{ChunkStreamingPlugin, KeepsNothing, MadeWorld};
@@ -334,5 +335,44 @@ mod tests {
             app.update();
         }
         assert_eq!(player(&mut app), (on_top_of(bed), MAX_HEALTH));
+    }
+
+    /// Where the player's feet are, and where the camera was a tick before.
+    fn feet_and_camera(app: &mut App) -> Vec<(Vec3, Vec3)> {
+        let mut players = app.world_mut().query::<(&Body, &PreviousFeet)>();
+        players
+            .iter(app.world())
+            .map(|(body, previous)| (body.feet, previous.0))
+            .collect()
+    }
+
+    // The camera jumps with the player: no frame on the way back is drawn
+    // from somewhere between two places. The paused world holds the player
+    // at the bed that is gone, on their way to the original spawn point.
+    #[test]
+    fn the_camera_jumps_with_the_player_who_returns() {
+        let (mut app, bed) = app_with_a_bed();
+        let gone = bed + IVec3::Z * 100;
+        let mut players = app.world_mut().query::<(&mut BedSpawn, &mut Health)>();
+        for (mut spawn, mut health) in players.iter_mut(app.world_mut()) {
+            *spawn = BedSpawn(Some(gone));
+            health.points = 0.0;
+        }
+        app.update();
+        app.update();
+        let pause = |app: &mut App, to: PauseState| {
+            app.world_mut()
+                .resource_mut::<NextState<PauseState>>()
+                .set(to);
+        };
+        pause(&mut app, PauseState::Paused);
+        app.world_mut().write_message(ReturnToWorld);
+        app.update();
+        let at = gone.as_vec3();
+        assert_eq!(feet_and_camera(&mut app), [(at, at)], "at the bed");
+        pause(&mut app, PauseState::Playing);
+        app.update();
+        let at = original_spawn_point(&app);
+        assert_eq!(feet_and_camera(&mut app), [(at, at)], "at the start");
     }
 }

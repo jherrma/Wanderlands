@@ -164,6 +164,13 @@ mod tests {
         room
     }
 
+    /// A box in the upper square that hangs down to 1.6 blocks over the
+    /// ground: room to duck under it, not to stand.
+    const HANGING: Collision = Collision::Part {
+        low: Vec3::new(0.0, 0.6, 0.0),
+        high: Vec3::ONE,
+    };
+
     fn arrival(room: &Room) -> Arrival {
         let Some(arrival) = at_bed(room, &BED) else {
             unreachable!("a bed gives an arrival")
@@ -205,12 +212,7 @@ mod tests {
     fn ducked_where_there_is_only_room_to_duck() {
         let free = IVec3::new(0, 65, 1);
         let mut room = walled_but(&[free]);
-        // A box that hangs down to 1.6 blocks over the ground.
-        let hanging = Collision::Part {
-            low: Vec3::new(0.0, 0.6, 0.0),
-            high: Vec3::ONE,
-        };
-        room.put.insert(free + IVec3::Y, hanging);
+        room.put.insert(free + IVec3::Y, HANGING);
         assert_eq!(arrival(&room), free_at(free, true));
     }
 
@@ -242,7 +244,8 @@ mod tests {
                 hot.push(square);
             }
         }
-        assert_eq!(arrival(&room), free_at(free, false));
+        room.put.insert(free + IVec3::Y, HANGING);
+        assert_eq!(arrival(&room), free_at(free, true));
     }
 
     // The same rule: when every square is blocked, the player returns on top

@@ -516,6 +516,7 @@ mod tests {
 
     use bevy::ecs::system::RunSystemOnce;
     use bevy::state::app::StatesPlugin;
+    use bevy::state::state::FreelyMutableState;
 
     use super::*;
     use crate::app_state::{InGameOverlay, PauseState};
@@ -606,10 +607,8 @@ mod tests {
         set_state(app, AppState::InGame);
     }
 
-    fn set_state(app: &mut App, state: AppState) {
-        app.world_mut()
-            .resource_mut::<NextState<AppState>>()
-            .set(state);
+    fn set_state<S: FreelyMutableState>(app: &mut App, state: S) {
+        app.world_mut().resource_mut::<NextState<S>>().set(state);
         app.update();
         app.update();
     }
@@ -1783,14 +1782,10 @@ mod tests {
         assert_eq!(found, [saved]);
     }
 
-    // specification/PLAYER.md, Spawn point: a player whose spawn point is a
-    // bed returns in a free square beside it. Where they died so far away
-    // that the bed's chunk was unloaded, the land the player left there says
-    // which square is free.
-    #[test]
-    fn a_player_who_dies_far_away_returns_beside_their_bed_on_the_land_they_left() {
-        let (folder, _scratch) = scratch();
-        let mut app = app_with_player_on::<MadeWorld>(&folder);
+    /// A player who died so far away from their bed that its chunk is
+    /// unloaded, and where their feet are in the one free square beside it.
+    fn dead_far_from_their_bed(folder: &DataFolder) -> (App, Vec3) {
+        let mut app = app_with_player_on::<MadeWorld>(folder);
         app.add_sub_state::<PauseState>()
             .add_sub_state::<InGameOverlay>()
             .insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
@@ -1832,10 +1827,37 @@ mod tests {
         }
         app.update();
         app.update();
+        (app, free.as_vec3() + Vec3::new(0.5, 0.0, 0.5))
+    }
+
+    fn feet(app: &mut App) -> Vec<Vec3> {
+        the_body(app).iter().map(|body| body.feet).collect()
+    }
+
+    // specification/PLAYER.md, Spawn point: a player whose spawn point is a
+    // bed returns in a free square beside it. Where the bed's chunk was
+    // unloaded, the land the player left there says which square is free.
+    #[test]
+    fn a_player_who_dies_far_away_returns_beside_their_bed_on_the_land_they_left() {
+        let (folder, _scratch) = scratch();
+        let (mut app, free) = dead_far_from_their_bed(&folder);
         app.world_mut().write_message(ReturnToWorld);
         app.update();
-        let feet: Vec<Vec3> = the_body(&mut app).iter().map(|body| body.feet).collect();
-        assert_eq!(feet, [free.as_vec3() + Vec3::new(0.5, 0.0, 0.5)]);
+        assert_eq!(feet(&mut app), [free]);
+    }
+
+    // The same rule: no land is made while the in-game menu pauses the world.
+    // A player who returns just then still comes back beside their bed.
+    #[test]
+    fn a_player_who_returns_while_the_world_is_paused_still_finds_their_bed() {
+        let (folder, _scratch) = scratch();
+        let (mut app, free) = dead_far_from_their_bed(&folder);
+        set_state(&mut app, PauseState::Paused);
+        app.world_mut().write_message(ReturnToWorld);
+        app.update();
+        app.update();
+        set_state(&mut app, PauseState::Playing);
+        assert_eq!(feet(&mut app), [free]);
     }
 
     /// The health of a player who stood at `feet` on a stone, with stone in

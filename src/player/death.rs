@@ -11,7 +11,9 @@
 //! has two steps: the player goes to the spawn point ([`return_to_world`]),
 //! chunk streaming makes the land around them, and then they arrive at the
 //! place picked on it ([`arrive`]), all in one frame. While the in-game menu
-//! pauses the world no land is made, so they arrive once play goes on.
+//! pauses the world no land is made, so they arrive once play goes on. Only
+//! when no bed turns out to be there do they go on to the world's original
+//! spawn point, and arrive there in the next frame.
 
 use bevy::prelude::*;
 
@@ -78,20 +80,29 @@ pub(super) fn return_to_world<G: Ground>(
     mut commands: Commands,
     mut asked: MessageReader<ReturnToWorld>,
     shown: Res<G>,
-    mut players: Query<(Entity, Option<&BedSpawn>, &mut Body), Without<Returning>>,
+    mut players: Query<PlayerToReturn, Without<Returning>>,
 ) {
     if asked.read().count() == 0 {
         return;
     }
-    for (player, spawn, mut body) in &mut players {
+    for (player, spawn, mut body, mut previous) in &mut players {
         let bed = spawn.and_then(|spawn| spawn.0);
         *body = Body::at(
             bed.map_or_else(|| shown.start_feet(), |bed| bed.as_vec3()),
             0.0,
         );
+        previous.0 = body.feet;
         commands.entity(player).insert(Returning(bed));
     }
 }
+
+/// The dead player, their spawn point, and where they and the camera are.
+type PlayerToReturn = (
+    Entity,
+    Option<&'static BedSpawn>,
+    &'static mut Body,
+    &'static mut PreviousFeet,
+);
 
 /// Lets the player who returns arrive at a place of their spawn point in the
 /// world `G`, with full health, a full hunger bar and full air, neither
@@ -127,6 +138,7 @@ pub(super) fn arrive<G: Ground>(
                 // made in the next frame.
                 returning.0 = None;
                 *at = Body::at(shown.start_feet(), 0.0);
+                previous.0 = at.feet;
                 continue;
             };
             if arrival.inside {
