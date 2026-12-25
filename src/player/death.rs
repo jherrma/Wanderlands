@@ -133,8 +133,8 @@ type PlayerToReturn = (
     &'static mut PreviousFeet,
 );
 
-/// Lets the player who returns arrive at a place of their spawn point in the
-/// world `G`, with full health, a full hunger bar and full air, neither
+/// Lets the player who returns arrive at a place of the spawn point they chose
+/// in the world `G`, with full health, a full hunger bar and full air, neither
 /// poisoned nor burning, and closes the death screen. For a short time from
 /// now on nothing hurts them. At a bed without any room, or at a blocked
 /// original spawn point with no good place in reach, they arrive inside

@@ -1,6 +1,7 @@
 //! The bed as the player's spawn point (`specification/PLAYER.md`, Spawn
 //! point; issue #50). Using a placed bed sets the spawn point to it
-//! (`super::placing`), and after death the player returns at the bed
+//! (`super::placing`), and after death the player returns at the bed, unless
+//! they choose the world's original spawn point on the death screen
 //! (`super::death`, `super::return_place`). Once the bed is broken, by
 //! whatever breaks it, the spawn point is the world's original one again, and
 //! a new bed in the same place has to be used first. A bed with blocks in the

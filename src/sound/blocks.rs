@@ -173,7 +173,7 @@ fn give_footing(mut commands: Commands, players: Query<Entity, (With<Body>, With
     }
 }
 
-/// The way from where a player died to their spawn point is no walk: no steps
+/// The way from where a player died to where they return is no walk: no steps
 /// for it, and no landing.
 fn start_footing_anew(mut returned: MessageReader<Returned>, mut players: Query<&mut Footing>) {
     for Returned(player) in returned.read() {

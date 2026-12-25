@@ -17,7 +17,7 @@ use crate::theme::{
 const PRESSED_DOWN: f32 = 1.0;
 
 /// The sizes of the buttons at the foot of a panel, of those of a dialog and of
-/// that of the death screen, as the approved mockups draw them.
+/// those of the death screen, as the approved mockups draw them.
 const FOOT_BUTTON_WIDTH: f32 = 140.0;
 const PRIMARY_FOOT_BUTTON_WIDTH: f32 = 180.0;
 const DIALOG_BUTTON_WIDTH: f32 = 180.0;
@@ -197,7 +197,7 @@ pub(super) fn pause_button<A: Component>(action: A, label: &str) -> impl Bundle 
     plain_button(action, label, PAUSE_BUTTON_WIDTH)
 }
 
-/// The button of the death screen.
+/// A button of the death screen.
 pub(super) fn death_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
     plain_button(action, label, DEATH_BUTTON_WIDTH)
 }
