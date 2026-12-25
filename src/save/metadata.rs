@@ -53,10 +53,12 @@ pub struct WorldSettings {
     pub time_of_day: u32,
     pub difficulty: Difficulty,
     pub game_mode: GameMode,
-    /// The chunk the player was in when the save was made.
+    /// The chunk the player was in when the save was made; the middle chunk
+    /// for a damaged save that names one too far out.
     pub player_chunk: IVec2,
     /// Where the player stood; `None` for a save made with no player in the
-    /// world, or by a game that did not record it.
+    /// world, or by a game that did not record it, and for a damaged save that
+    /// puts the player where nobody can stand.
     pub player: Option<PlayerPlace>,
     /// What the player's inventory held; `None` for a save made by a game
     /// that did not record it, which opens with an empty inventory.
@@ -380,7 +382,9 @@ impl Metadata {
             inventory: s.inventory.as_ref().map(InventoryJson::of),
             vitals: s.vitals.as_ref().map(VitalsJson::of),
         };
-        // A place that would not read back is refused, as on reading.
+        // A place that is not a number, or a tilt beyond straight up or down,
+        // is refused, as on reading. One too far out ([`TOO_FAR`]) is written,
+        // and left out on reading.
         if let Some(player) = &json.player {
             player.place()?;
         }
@@ -553,8 +557,9 @@ mod tests {
     }
 
     // AGENTS.md rule 28: a player at the end of the block coordinates or
-    // beyond, where nobody can stand, never stops a world from opening. The
-    // place is left out and all else is read.
+    // beyond, where nobody can stand, does not stop a world from opening, as
+    // long as the numbers fit a finite `f32`. The place is left out and all
+    // else is read.
     #[test]
     fn a_player_place_at_the_end_of_the_world_is_left_out_not_a_failure() {
         for far in [f64::from(i32::MAX), f64::from(TOO_FAR), 1e30] {
