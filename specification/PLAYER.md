@@ -67,7 +67,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 - When the player dies, they see that they died and can return to the world, as the death screen offers (`MENUS.md`, The death screen).
 - When the player dies, they drop all their items where they died (`ITEMS.md`).
 - The player returns at their spawn point, or at the world's original spawn point when they choose that (see Spawn point), with full health, a full hunger bar, empty saturation and full air. Returning also takes away poisoning (`FOOD-AND-HUNGER.md`) and burning (`FIRE.md`).
-- For a short time after returning, at a bed or at the world's original spawn point, nothing can hurt the player. In that time the player also cannot start burning and cannot be poisoned, and creatures do not push the player, neither by a hit or an arrow nor by a blast. How long is data in `game-mechanics/PLAYER.md` (Player: death and return). origin: original.
+- For a short time after returning, at a bed or at the world's original spawn point, nothing can hurt the player. In that time the player also cannot start burning and cannot be poisoned, and no hit, arrow or blast of a creature pushes the player; creatures that walk into the player still push them aside (`MOBS.md`, How creatures move). The length of that time is data in `game-mechanics/PLAYER.md` (Player: death and return). origin: original.
 - When the player returns after death, hostile creatures close to that place vanish (`MOBS.md`, Where creatures vanish).
 
 ## Spawn point
