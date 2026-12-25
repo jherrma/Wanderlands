@@ -7,45 +7,29 @@
 //! (`specification/DIFFICULTY.md`), so peaceful still drowns. Air is saved
 //! with the player ([`crate::save::metadata`]); the air bar on screen is
 //! [`crate::hud::air_bar`]. Creatures of the land have air by the same rule
-//! ([`crate::creatures::health`]).
+//! ([`crate::creatures::health`]). The rule is in the script
+//! `data/scripts/core/air.lua` ([`AirScript`]).
 //!
 //! Air is kept in whole units so that a tick sums no inexact floats: a full
 //! supply is 1200 units, which both the 300 ticks it lasts and the 80 ticks
 //! it takes to refill divide exactly.
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use super::ground::Ground;
 use super::movement::Body;
 use crate::combat::damage::{Damage, Health, Source, Target};
+use crate::messages::MessageLog;
 use crate::modes::GameMode;
-use crate::tick::TICKS_PER_SECOND;
+use crate::scripting::air::AirScript;
+use crate::scripting::stopped::answer;
 
-/// Air lasts 15 seconds under water (`specification/FLUIDS.md`, Air under
-/// water).
-const AIR_TICKS: u32 = 15 * TICKS_PER_SECOND as u32;
-/// An empty supply takes 4 seconds to fill again, once the eyes are out of
-/// the water (`specification/FLUIDS.md`, Air under water).
-const REFILL_TICKS: u32 = 4 * TICKS_PER_SECOND as u32;
-
-/// A full supply of air, in units: a whole number of units for each tick of
-/// both times above.
+/// A full supply of air, in units, as the script counts them.
 pub const FULL_AIR: u32 = 1200;
-/// What a tick under water takes: a full supply in [`AIR_TICKS`].
-const RUN_DOWN_PER_TICK: u32 = FULL_AIR / AIR_TICKS;
-/// What a tick out of the water gives back: a full supply in
-/// [`REFILL_TICKS`].
-const REFILL_PER_TICK: u32 = FULL_AIR / REFILL_TICKS;
-const _: () = assert!(RUN_DOWN_PER_TICK * AIR_TICKS == FULL_AIR);
-const _: () = assert!(REFILL_PER_TICK * REFILL_TICKS == FULL_AIR);
-
-/// How long an empty supply takes to hurt the player again, and the least
-/// time between two drowning hits: 20 ticks (`game-mechanics/PLAYER.md`,
-/// Player: falls, air and drowning).
+/// The most ticks counted after a drowning hit: from then on it is long enough ago
+/// for the next one (`game-mechanics/PLAYER.md`, Player: falls, air and drowning).
 const DROWNING_TICKS: u32 = 20;
-/// What a drowning hit takes: 2 health points (`game-mechanics/PLAYER.md`,
-/// Player: falls, air and drowning).
-const DROWNING_DAMAGE: f32 = 2.0;
 
 /// The player's supply of air. A new player, and a player back from the
 /// death screen, has it full; a saved world puts the player back with the air
@@ -87,39 +71,43 @@ impl PlayerAir {
     pub fn is_empty(self) -> bool {
         self.units == 0
     }
+}
 
-    /// One tick of breathing, with the eyes under water or not. Returns
-    /// whether the player drowns a hit in this tick: while the air is empty
-    /// under water, a hit comes as soon as the last one is 20 ticks back. So
-    /// the first comes in the tick the air runs out, the next every 20 ticks
-    /// the air stays empty, and a short breath that lets the air run out
-    /// again never brings a hit closer than 20 ticks to the one before.
-    fn breathe(&mut self, under_water: bool) -> bool {
-        self.since_hit = (self.since_hit + 1).min(DROWNING_TICKS);
-        if !under_water {
-            self.units = (self.units + REFILL_PER_TICK).min(FULL_AIR);
-            return false;
+/// What a system needs to let the air run down and refill.
+#[derive(SystemParam)]
+pub struct Breaths<'w> {
+    script: NonSendMut<'w, AirScript>,
+    messages: Option<ResMut<'w, MessageLog>>,
+}
+
+impl Breaths<'_> {
+    /// One tick of breathing for `target`, whose `air` it is, with its eyes under
+    /// water or not: a drowning hit takes its `health` by the damage rule.
+    pub(crate) fn tick(
+        &mut self,
+        air: &mut PlayerAir,
+        under_water: bool,
+        target: Target,
+        health: &mut Health,
+    ) {
+        if !under_water && *air == PlayerAir::default() {
+            return;
         }
-        self.units = self.units.saturating_sub(RUN_DOWN_PER_TICK);
-        if self.units > 0 || self.since_hit < DROWNING_TICKS {
-            return false;
+        let breath = self.script.breathe(*air, under_water);
+        let Some((after, amount)) = answer(breath, &mut self.messages) else {
+            return;
+        };
+        *air = after;
+        if amount > 0.0 {
+            let source = Source::Drowning;
+            health.take(target, Damage { source, amount });
         }
-        self.since_hit = 0;
-        true
     }
 
-    /// One tick of breathing for `target`, with its eyes under water or not:
-    /// a drowning hit takes its `health` by the damage rule.
-    pub(crate) fn drown(&mut self, under_water: bool, target: Target, health: &mut Health) {
-        if self.breathe(under_water) {
-            health.take(
-                target,
-                Damage {
-                    source: Source::Drowning,
-                    amount: DROWNING_DAMAGE,
-                },
-            );
-        }
+    /// Whether a creature of the water dies that has been out of it for `ticks`
+    /// ticks.
+    pub(crate) fn dies_out_of_water(&mut self, ticks: u32) -> bool {
+        answer(self.script.dies_out_of_water(ticks), &mut self.messages) == Some(true)
     }
 }
 
@@ -136,12 +124,13 @@ impl PlayerAir {
 pub(super) fn breathe<G: Ground>(
     shown: Res<G>,
     mode: Res<GameMode>,
+    mut breaths: Breaths,
     mut players: Query<(&Body, &mut PlayerAir, &mut Health)>,
 ) {
     for (body, mut air, mut health) in &mut players {
         let eye = body.feet + Vec3::Y * body.eye_height();
         let under_water = *mode != GameMode::Creative && shown.eye_in_water(eye);
-        air.drown(under_water, Target::Player(*mode), &mut health);
+        breaths.tick(&mut air, under_water, Target::Player(*mode), &mut health);
     }
 }
 
@@ -155,7 +144,11 @@ mod tests {
     use crate::app_state::{AppState, PauseState, playing};
     use crate::player::health::full_health;
     use crate::player::hunger::PlayerHunger;
-    use crate::tick::TICK;
+    use crate::tick::{TICK, TICKS_PER_SECOND};
+
+    /// What a tick under water takes: a full supply lasts 15 seconds
+    /// (`specification/FLUIDS.md`, Air under water).
+    const RUN_DOWN_PER_TICK: u32 = FULL_AIR / 300;
 
     /// The height of the water surface of [`Pool`].
     const SURFACE: f32 = 66.5;
@@ -206,6 +199,7 @@ mod tests {
             .init_state::<AppState>()
             .add_sub_state::<PauseState>()
             .init_resource::<Pool>()
+            .init_non_send::<AirScript>()
             .insert_resource(mode)
             .init_resource::<Ticks>()
             .add_systems(
@@ -373,6 +367,12 @@ mod tests {
             seed ^= seed << 5;
             !seed.is_multiple_of(4)
         };
+        let mut script = AirScript::default();
+        let mut breathe = |air: &mut PlayerAir, under_water: bool| {
+            let (after, hurt) = script.breathe(*air, under_water)?.unwrap_or((*air, 0.0));
+            *air = after;
+            Ok::<bool, crate::scripting::ScriptError>(hurt > 0.0)
+        };
         let starts = [0, 3, 4, 15, 30, FULL_AIR - 1, FULL_AIR];
         for units in starts {
             for since_hit in [0, 1, 10, DROWNING_TICKS - 1, DROWNING_TICKS] {
@@ -384,7 +384,7 @@ mod tests {
                     for tick in 1..=120_i64 {
                         let under_water = coin();
                         let before = air.units;
-                        let hit = air.breathe(under_water);
+                        let hit = breathe(&mut air, under_water) == Ok(true);
                         assert!(air.units <= FULL_AIR, "within a full supply");
                         if under_water {
                             assert!(air.units < before || before == 0, "falls");

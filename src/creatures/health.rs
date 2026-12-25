@@ -8,6 +8,9 @@
 //! A dying creature falls over and then fades away; only then is it removed
 //! and leaves its drops ([`super::drops`]). It is dead: nothing hits it, and it
 //! neither walks, heals nor calls.
+//!
+//! How a creature heals is in the script `data/scripts/core/creature_life.lua`,
+//! and how it breathes in `data/scripts/core/air.lua`.
 
 use bevy::prelude::*;
 
@@ -18,15 +21,13 @@ use super::kinds::{CreatureKind, kind};
 use super::vanishing::Fading;
 use super::{Asleep, Creature};
 use crate::combat::damage::{Health, Target};
-use crate::player::air::PlayerAir;
-use crate::tick::TICKS_PER_SECOND;
+use crate::messages::MessageLog;
+use crate::player::air::{Breaths, PlayerAir};
+use crate::scripting::creature_life::CreatureLifeScript;
+use crate::scripting::stopped::answer;
 
 /// How long a creature shows that it was hurt: 0.5 seconds.
 const HURT_TICKS: u32 = 10;
-/// A hurt creature gets back one point in this time: 8 seconds.
-const HEAL_TICKS: u32 = 8 * TICKS_PER_SECOND as u32;
-/// How long a creature of the water lives out of it: 8 seconds.
-const OUT_OF_WATER_TICKS: u32 = 8 * TICKS_PER_SECOND as u32;
 /// How long a dying creature takes to fall over: 1 second.
 const FALL_OVER_TICKS: u32 = 20;
 /// How long it then takes to fade away: 1 second.
@@ -93,16 +94,17 @@ impl Vitals {
         lost
     }
 
-    /// One tick of healing.
-    fn heal(&mut self, health: &mut Health) {
+    /// One tick of healing. `heals` says how many points come back after how many
+    /// ticks, if any.
+    fn heal(&mut self, health: &mut Health, heals: impl FnOnce(u32) -> Option<f32>) {
         if health.points >= self.most {
             self.healing = 0;
             return;
         }
-        self.healing += 1;
-        if self.healing >= HEAL_TICKS {
+        self.healing = self.healing.saturating_add(1);
+        if let Some(points) = heals(self.healing).filter(|points| *points > 0.0) {
             self.healing = 0;
-            health.points = (health.points + 1.0).min(self.most);
+            health.points = (health.points + points).min(self.most);
             self.before = health.points;
         }
     }
@@ -157,9 +159,10 @@ pub type Living = (Without<Dying>, Without<Asleep>);
 
 /// One tick of air. A creature of the land whose head is under water runs out
 /// of air and drowns as the player does; a creature of the water that is out of
-/// it dies after [`OUT_OF_WATER_TICKS`].
+/// it for long dies.
 pub(super) fn breathe<W: CreatureWorld>(
     world: Res<W>,
+    mut breaths: Breaths,
     mut creatures: Query<(&Creature, &CreatureBody, &mut Vitals, &mut Health), Living>,
 ) {
     for (creature, body, mut vitals, mut health) in &mut creatures {
@@ -167,12 +170,13 @@ pub(super) fn breathe<W: CreatureWorld>(
             // Its head is under water once the top of it is.
             let top = body.feet + Vec3::Y * body.form.height;
             let under_water = world.eye_in_water(top);
-            vitals.air.drown(under_water, Target::Creature, &mut health);
+            let target = Target::Creature;
+            breaths.tick(&mut vitals.air, under_water, target, &mut health);
         } else if squares_in(body.creature_box()).any(|pos| world.is_water(pos)) {
             vitals.out_of_water = 0;
         } else {
-            vitals.out_of_water += 1;
-            if vitals.out_of_water >= OUT_OF_WATER_TICKS {
+            vitals.out_of_water = vitals.out_of_water.saturating_add(1);
+            if breaths.dies_out_of_water(vitals.out_of_water) {
                 health.points = 0.0;
             }
         }
@@ -192,6 +196,8 @@ type Being = (
 /// cries out, one with none left starts to die, and a hurt one heals.
 pub(super) fn live(
     mut commands: Commands,
+    mut script: NonSendMut<CreatureLifeScript>,
+    mut messages: Option<ResMut<MessageLog>>,
     mut creatures: Query<Being, Living>,
     mut dying: Query<(&mut Dying, &mut Vitals), Without<Asleep>>,
     mut events: MessageWriter<CreatureDid>,
@@ -211,7 +217,9 @@ pub(super) fn live(
                 .remove::<Fading>();
             CreatureEvent::Death
         } else {
-            vitals.heal(&mut health);
+            vitals.heal(&mut health, |ticks| {
+                answer(script.heal(ticks), &mut messages)
+            });
             if !hurt {
                 continue;
             }

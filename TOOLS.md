@@ -397,7 +397,11 @@ burn down. The engine finds out what is around the fire and the lava, changes th
 the random numbers, drawn from the seed of the world. In `burning.lua`, `tick`
 says how much fire, lava and burning hurt someone in a tick and how long they burn on. The engine
 asks it only for the player and creatures who touch fire or lava or burn, and takes the health by
-the damage rule. A behaviour script that fails is reported and not called again. A script called in a
+the damage rule. In `air.lua`, `breathe` says how much air a tick under water or out of it leaves the
+player or a creature of the land and how much drowning hurts, and `dies_out_of_water` whether a
+creature of the water dies out of it. In `creature_life.lua`, `heal` says how many health points a
+hurt creature gets back, and `leaves` which items a dead one leaves; the engine gives it the drops
+of the creature's kind and a function for random numbers. A behaviour script that fails is reported and not called again. A script called in a
 game tick uses only basic operations, as the tick does. Mods have no behaviour scripts yet.
 
 **Creature behaviours.** One kind of behaviour script says what creatures do. It calls

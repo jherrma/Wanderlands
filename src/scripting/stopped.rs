@@ -1,7 +1,10 @@
 //! What the player is told of a script that was stopped
 //! (`specification/MENUS.md`, Messages).
 
+use bevy::prelude::*;
+
 use super::{ScriptError, Stop};
+use crate::messages::MessageLog;
 
 /// The folder of mods, inside the data folder.
 pub const MODS_FOLDER: &str = "mods";
@@ -44,4 +47,22 @@ pub fn stopped_message(error: &ScriptError) -> String {
         }
     };
     format!("{who}: {what} The rest of the game keeps running.")
+}
+
+/// The answer of a script the game asks during play, if it gave one. Its error is logged and told
+/// to the player.
+pub fn answer<R>(
+    answer: Result<Option<R>, ScriptError>,
+    messages: &mut Option<ResMut<MessageLog>>,
+) -> Option<R> {
+    match answer {
+        Ok(answer) => answer,
+        Err(error) => {
+            error!("{error}");
+            if let Some(messages) = messages {
+                messages.post(stopped_message(&error));
+            }
+            None
+        }
+    }
 }

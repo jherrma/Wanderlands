@@ -1675,6 +1675,18 @@ impl BuiltIn {
         include_str!("../../data/scripts/core/murkling.lua"),
     );
 
+    /// The script of air and drowning, as (name, source).
+    pub const AIR_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/air",
+        include_str!("../../data/scripts/core/air.lua"),
+    );
+
+    /// The script of how creatures heal and what they leave, as (name, source).
+    pub const CREATURE_LIFE_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/creature_life",
+        include_str!("../../data/scripts/core/creature_life.lua"),
+    );
+
     /// The scripts of what creatures do, as (name, source), the most important one first.
     pub const CREATURE_SCRIPTS: &'static [(&'static str, &'static str)] = &[
         (

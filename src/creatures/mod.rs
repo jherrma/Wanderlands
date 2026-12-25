@@ -76,8 +76,10 @@ use crate::inventory::drops::tick_items;
 use crate::player::events::PlayerEvent;
 use crate::player::fall::{Fall, fall_damage};
 use crate::player::{PlayerMoves, PlayerSuffers, move_player};
+use crate::scripting::air::AirScript;
 use crate::scripting::burning::BurningScript;
 use crate::scripting::creature_behaviours::Behaviours;
+use crate::scripting::creature_life::CreatureLifeScript;
 use crate::scripting::creatures::MurklingScript;
 use crate::worldgen::WorldSeed;
 use appearing::Appearing;
@@ -189,6 +191,7 @@ pub struct CreaturesPlugin;
 impl Plugin for CreaturesPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<NextNumber>()
+            .init_non_send::<CreatureLifeScript>()
             .add_message::<CreatureDid>()
             .add_systems(FixedUpdate, (live, remove_dead).chain().run_if(playing));
     }
@@ -208,6 +211,8 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
     fn build(&self, app: &mut App) {
         app.init_non_send::<MurklingScript>()
             .init_non_send::<BurningScript>()
+            .init_non_send::<AirScript>()
+            .init_non_send::<CreatureLifeScript>()
             .init_resource::<Behaviours>()
             .add_message::<summon::SummonCreature>()
             .add_message::<hunting::HurtByPlayer>()
