@@ -325,8 +325,13 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
             .add_systems(OnExit(AppState::InGame), forget_draws)
             .add_systems(
                 Update,
-                (vanishing::vanish_on_peaceful, vanishing::vanish_on_return)
-                    .run_if(in_state(AppState::InGame)),
+                vanishing::vanish_on_peaceful.run_if(in_state(AppState::InGame)),
+            )
+            // In the frame in which the player arrives, and once nothing in it
+            // changes a creature any more, as one that is gone cannot be.
+            .add_systems(
+                Last,
+                vanishing::vanish_on_return.run_if(in_state(AppState::InGame)),
             );
     }
 }

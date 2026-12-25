@@ -14,6 +14,7 @@ use super::health::Dying;
 use super::places::is_in_the_open;
 use super::spawning::spawning;
 use super::{Asleep, Creature, Number, is_hostile};
+use crate::combat::damage::Health;
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
 use crate::light::open_sky_level;
@@ -70,20 +71,24 @@ pub(super) fn vanish_on_peaceful(
 }
 
 /// When a player has returned after death, every hostile creature close to them
-/// vanishes at once.
+/// vanishes at once. One with no health left has died and does not vanish: its
+/// death gives drops.
 pub(super) fn vanish_on_return(
     mut commands: Commands,
     mut returned: MessageReader<Returned>,
     players: Query<&Body>,
-    creatures: Query<(Entity, &Creature, &CreatureBody)>,
+    creatures: Query<(Entity, &Creature, &CreatureBody, &Health)>,
 ) {
     let Some(rules) = spawning() else {
         return;
     };
     let near = rules.none_near_return * rules.none_near_return;
     for player in returned.read().filter_map(|to| players.get(to.0).ok()) {
-        for (entity, creature, body) in &creatures {
-            if is_hostile(creature) && player.feet.distance_squared(body.feet) <= near {
+        for (entity, creature, body, health) in &creatures {
+            if is_hostile(creature)
+                && !health.is_gone()
+                && player.feet.distance_squared(body.feet) <= near
+            {
                 commands.entity(entity).try_despawn();
             }
         }
@@ -322,7 +327,8 @@ mod tests {
     #[test]
     fn hostile_creatures_close_to_a_player_who_returns_vanish_at_once() {
         // specification/MOBS.md, Where creatures vanish, The player returns;
-        // game-mechanics/CREATURES.md: within 24 blocks of the place.
+        // game-mechanics/CREATURES.md: within 24 blocks of the place. The player
+        // arrives late in a frame, and the creatures go in the same one.
         let mut app = app_in_the_meadow();
         app.insert_resource(Difficulty::Hard);
         set_pause(&mut app, PauseState::Paused);
@@ -338,7 +344,9 @@ mod tests {
         put_at(&mut app, &WOLF, 3.0);
         app.update();
         assert_eq!(creatures(&mut app), 5, "nobody has returned");
-        app.world_mut().write_message(Returned(player));
+        app.add_systems(PostUpdate, move |mut returned: MessageWriter<Returned>| {
+            returned.write(Returned(player));
+        });
         app.update();
         let mut left = app.world_mut().query::<(&Creature, &CreatureBody)>();
         let mut hostile = left
@@ -352,6 +360,27 @@ mod tests {
         );
         assert_eq!(hostile.next(), None);
         assert_eq!(creatures(&mut app), 3, "the cow and the wolf stay");
+    }
+
+    #[test]
+    fn a_hostile_creature_that_has_died_stays_when_a_player_returns() {
+        // specification/MOBS.md, Where creatures vanish: only death gives
+        // drops, and this one died before the player returned.
+        let mut app = app_in_the_meadow();
+        app.insert_resource(Difficulty::Hard);
+        let feet = Vec3::new(0.5, 65.0, 0.5);
+        let player = app.world_mut().spawn(Body::at(feet, 0.0)).id();
+        let gloomer = put(&mut app, &GLOOMER, feet + Vec3::X * 2.0);
+        app.world_mut().entity_mut(gloomer).insert(Health::of(0.0));
+        for dying in [false, true] {
+            assert_eq!(app.world().get::<Dying>(gloomer).is_some(), dying);
+            set_pause(&mut app, PauseState::Paused);
+            app.world_mut().write_message(Returned(player));
+            app.update();
+            assert!(is_there(&app, gloomer), "dying: {dying}");
+            set_pause(&mut app, PauseState::Playing);
+            app.update();
+        }
     }
 
     #[test]
