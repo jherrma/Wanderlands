@@ -5,13 +5,18 @@
 //! food.
 
 use crate::combat::damage::Health;
+use crate::tick::TICKS_PER_SECOND;
 
 /// The player's maximum health, in points (`game-mechanics/PLAYER.md`,
 /// Player: health and healing).
 pub const MAX_HEALTH: f32 = 20.0;
 
+/// The longest that nothing hurts a player who returned after death, in
+/// ticks: 5 seconds (`game-mechanics/PLAYER.md`, Player: death and return).
+pub const LONGEST_SAFE: u32 = 5 * TICKS_PER_SECOND as u32;
+
 /// Full health: a new player enters the world with it, as does a player
-/// returning from the death screen.
+/// returning from the death screen, whom nothing hurts for a while besides.
 pub fn full_health() -> Health {
     Health::of(MAX_HEALTH)
 }

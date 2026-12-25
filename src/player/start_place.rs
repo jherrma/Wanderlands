@@ -351,7 +351,8 @@ mod tests {
             land
         }
 
-        /// Puts a closed door on `square`.
+        /// Puts a closed door on `square`. It stands for a closed fence gate too:
+        /// both stop the player and count as a way through.
         fn close(&mut self, square: IVec3) {
             for half in [square, square + IVec3::Y] {
                 self.put.insert(half, Collision::FULL);
@@ -652,9 +653,9 @@ mod tests {
     }
 
     // The same rule: no block in a good place would stop the player, and a
-    // closed door does.
+    // closed fence gate does, although it counts as a way through.
     #[test]
-    fn beside_a_closed_door_on_the_spawn_point() {
+    fn beside_a_closed_fence_gate_on_the_spawn_point() {
         let mut land = Land::flat();
         land.close(START);
         let arrival = returned(&land);

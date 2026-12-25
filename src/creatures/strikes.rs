@@ -407,6 +407,21 @@ mod tests {
     }
 
     #[test]
+    fn a_hit_does_not_push_a_player_who_just_returned() {
+        // specification/PLAYER.md, Death and return: only the creature that
+        // walks into them moves them aside a little, not a block as a hit.
+        let mut app = app_with(&GLOOMER, Difficulty::Easy);
+        let place = |app: &mut App| with_player(app, |body, _| body.feet).unwrap_or_default();
+        with_player(&mut app, |_, health| *health = health.safe_for(100));
+        let before = place(&mut app);
+        let (heard, hurt) = watch(&mut app, 30);
+        assert!(!heard.is_empty(), "the creature strikes");
+        assert!(hurt.is_empty(), "{hurt:?}");
+        let moved = place(&mut app).distance(before);
+        assert!(moved < 0.5, "by {moved} blocks");
+    }
+
+    #[test]
     fn the_archer_and_the_cackler_do_not_strike_and_no_one_in_creative_mode() {
         for (kind, mode) in [
             (&ARCHER, GameMode::Survival),
