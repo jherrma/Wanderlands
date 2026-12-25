@@ -1,6 +1,8 @@
 //! The leaves of the four tree types (issue #128): their id, tree-type state,
-//! names, properties, the log connection that keeps them from decaying, and
-//! decay. What they give is in the scripts (`data/scripts/core/blocks.lua`).
+//! names, properties and the log connection that keeps them from decaying. When
+//! they decay is in the script `data/scripts/core/leaf_decay.lua`
+//! (`crate::blocks::leaf_decay`), and what they give in
+//! `data/scripts/core/blocks.lua`.
 //!
 //! Leaves are one block kind with a tree-type state (`specification/BLOCKS.md`,
 //! Trees; `game-mechanics/BLOCKS.md`, Blocks: ids and states). The tree types
@@ -8,10 +10,6 @@
 //! from the game spec: `game-mechanics/BLOCKS.md`,
 //! `game-mechanics/BREAKING-TIMES.md`, `specification/FLUIDS.md` (Water) and
 //! `game-mechanics/MISC.md` (Trees: leaves and saplings).
-//!
-//! Randomness comes from the caller as 64-bit draws of a named, seeded stream
-//! (`AGENTS.md` rule 27), never from the clock. Each draw is used as a whole
-//! number: a chance of "a in b" holds when the draw modulo b is below a.
 //!
 //! Still open in the game spec, and so not decided here: whether leaves are
 //! solid and whether they are replaceable (`game-mechanics/BLOCKS.md`, Blocks:
@@ -29,15 +27,11 @@ pub const ID: &str = "wanderlands:block:leaves";
 /// The id of the leaves item (`game-mechanics/BLOCKS.md`, Ids).
 pub const ITEM_ID: &str = "wanderlands:item:leaves";
 
-/// The greatest number of face-to-face steps through leaves at which leaves
-/// still count as connected to a log (`game-mechanics/MISC.md`).
+/// How many face-to-face steps through leaves the crown of a tree that world
+/// generation grows reaches at most from a log (`game-mechanics/MISC.md`,
+/// Connection distance). Up to which distance leaves do not decay is in the
+/// script of leaves; a test of the trees holds the two together.
 pub const CONNECTION_DISTANCE: u32 = 6;
-
-/// At every tick, leaves that are not connected to a log decay with a chance
-/// of `DECAY_CHANCE` in `DECAY_OUT_OF` (`game-mechanics/MISC.md`).
-pub const DECAY_CHANCE: u64 = 3;
-/// See [`DECAY_CHANCE`].
-pub const DECAY_OUT_OF: u64 = 4096;
 
 /// How much light passes through a block (`game-mechanics/BLOCKS.md`, Blocks:
 /// properties, column "Transparent").
@@ -159,40 +153,13 @@ pub fn log_connected_to(
     None
 }
 
-/// Whether leaves decay at this tick, for one draw: never while connected to
-/// a log, otherwise with a chance of 3 in 4096 (`game-mechanics/MISC.md`).
-pub fn decays(connected: bool, draw: u64) -> bool {
-    !connected && draw % DECAY_OUT_OF < DECAY_CHANCE
-}
-
-/// One tick of decay over the leaves at `places`: the places whose leaves
-/// decay at this tick. Each leaves block takes its own draw from `next`, so
-/// unconnected leaves go one after another, not all at once. Leaves connected
-/// to a log within [`CONNECTION_DISTANCE`] never decay.
-pub fn decay_tick(
-    places: &[IVec3],
-    at: impl Fn(IVec3) -> Holds,
-    mut next: impl FnMut() -> u64,
-) -> Vec<IVec3> {
-    places
-        .iter()
-        .copied()
-        .filter(|&place| {
-            // The connection is searched only when the draw would decay
-            // unconnected leaves: the outcome is the same, and most draws
-            // spare the search.
-            let draw = next();
-            decays(false, draw) && decays(connected_to_log(place, CONNECTION_DISTANCE, &at), draw)
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::blocks::breaking::drop_stacks;
     use crate::blocks::state::BlockStates;
     use crate::items::tools::{Material, Tool, ToolClass};
+    use crate::scripting::leaf_decay::DecayScript;
     use std::collections::HashMap;
 
     const MATERIALS: [Material; 6] = [
@@ -308,16 +275,11 @@ mod tests {
         // game-mechanics/MISC.md, Connection distance: at most 6 steps.
         let (logs, leaves) = row(8);
         let at = world(&logs, &leaves);
-        assert!(connected_to_log(
-            IVec3::new(6, 0, 0),
-            CONNECTION_DISTANCE,
-            &at
-        ));
-        assert!(!connected_to_log(
-            IVec3::new(7, 0, 0),
-            CONNECTION_DISTANCE,
-            &at
-        ));
+        let mut script = DecayScript::default();
+        let rule = script.ready().ok().flatten().map(|(rule, _)| rule.within);
+        let within = rule.unwrap_or_default();
+        assert!(connected_to_log(IVec3::new(6, 0, 0), within, &at));
+        assert!(!connected_to_log(IVec3::new(7, 0, 0), within, &at));
     }
 
     #[test]
@@ -368,12 +330,5 @@ mod tests {
         let at = |_pos: IVec3| Holds::Leaves;
         assert!(!connected_to_log(IVec3::ZERO, 6, at));
         assert!(!connected_to_log(IVec3::ZERO, 0, at));
-    }
-
-    #[test]
-    fn unconnected_leaves_decay_3_times_in_4096_draws() {
-        // game-mechanics/MISC.md, Decay: a chance of 3 in 4096 per tick.
-        let decayed = (0..4096u64).filter(|&d| decays(false, d)).count();
-        assert_eq!(decayed, 3);
     }
 }

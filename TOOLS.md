@@ -389,7 +389,10 @@ solid block is, which way a placed one faces, and how doors, beds, chests, stair
 their places and join. How long a block
 of some hardness takes to break is the function `break_time` in `breaking.lua`; the game asks it once
 for every case when the scripts are loaded and keeps the answers with the definitions, so breaking a
-block calls no script. The random bits of a drop come from the place and the time, in Rust. What a creature does is in Rust, but follows from its definition, never
+block calls no script. In the same way it asks `meets` in `falling.lua` once for every kind of block
+what a falling block does there: whether it falls through and leaves or crushes the block, breaks or
+lands. So blocks that fall call no script either; which ones fall, and how fast, are `falls` in
+`blocks.lua` and the engine's gravity. The random bits of a drop come from the place and the time, in Rust. What a creature does is in Rust, but follows from its definition, never
 from which kind it is. Only the base game uses `properties`, `tool_material`, `spawning` and `vein`:
 a mod says what `properties` says in its own `block` and `stone`, its tools are of the materials
 there are, its creatures appear by the base game's numbers, and it changes nothing world generation
@@ -435,14 +438,18 @@ A behaviour script that fails is reported and not called again. A script called 
 game tick uses only basic operations, as the tick does. Mods have no behaviour scripts yet.
 
 **Blocks over time.** One kind of behaviour script says how a kind of block changes by itself;
-`crops.lua` and `tilled_dirt.lua` in `data/scripts/core/` are the examples, and
+`crops.lua`, `tilled_dirt.lua` and `leaf_decay.lua` in `data/scripts/core/` are the examples, and
 `src/scripting/block_changes.rs` is what each new one is built on. The script is not asked in every
-tick. It gives a wait, the game counts it, and the script is asked again when it is over.
+tick. It gives a wait, the game counts it, and the script is asked again when it is over. Leaves have
+no wait: `decays` gives once what holds them and by which chance they decay in a tick, the game
+draws, and the script is asked about those that are hit.
 
 - `wait(block)` gives the ticks the block waits, at least 1, or nil for one that waits for nothing.
   It is asked when a block starts to wait and again when what the wait depends on changes.
-- `becomes(block)` gives a table of the states the block gets now that its wait is over, or nil for
-  one that stays as it is. A state it does not name stays.
+- `becomes(block)` gives what becomes of the block now: `{ set = { ... } }` for the states it gets,
+  where a state it does not name stays; `{ take = true }` for one that goes and leaves air, with
+  `gives = "right_tool"` if it leaves what the right tool gets of it; or nil for one that stays as
+  it is. Crops and tilled dirt can only `set`, leaves can only be taken.
 - `block:id(x, y, z)` gives the id of the block that far away, nil for none, and
   `block:state(name, x, y, z)` one of its states: a number for a state that `blocks.lua` declares as
   one, otherwise text, nil where it has none. Without `x, y, z` they tell of the block itself. All

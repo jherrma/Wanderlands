@@ -1,7 +1,9 @@
 //! What every script that says how a kind of block changes over time is built on (`AGENTS.md`
 //! rule 62; `TOOLS.md`, Scripting: Blocks over time). Such a script gives a wait (`wait`) and is
 //! asked again only when it is over, what the block becomes (`becomes`). In between the game counts,
-//! so a block that waits calls no script.
+//! so a block that waits calls no script. Where a block changes by a chance in each tick, the script
+//! gives that chance once ([`BlockScript::rule`]), the game draws, and only a block that is hit is
+//! asked about.
 //!
 //! **The same everywhere.** A script reads the blocks as they were when the asking began, and draws
 //! from the seed of the world, the place, the time and the name of its own stream. Nothing depends
@@ -17,7 +19,8 @@ use bevy::math::IVec3;
 use mlua::{FromLuaMulti, Function, IntoLua, IntoLuaMulti, MultiValue, Table, Value};
 
 use super::behaviour::Behaviour;
-use super::content::bad;
+use super::content::{bad, optional_bool, optional_string};
+use super::defs::optional_table;
 use super::using::{number_states, states_of};
 use super::{Script, ScriptError};
 use crate::blocks::access::BlockAccess;
@@ -36,6 +39,23 @@ pub struct Around<'a> {
     pub seed: WorldSeed,
     /// The game tick, so that a block draws other numbers at another time.
     pub now: u64,
+}
+
+/// What a script says a block becomes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Change {
+    /// It gets these states.
+    Set(BlockStates),
+    /// It goes, leaving air.
+    Take(Gives),
+}
+
+/// What a block that goes by itself leaves lying there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gives {
+    Nothing,
+    /// What the right tool gets of it ([`crate::blocks::breaking::drops_by_itself`]).
+    RightTool,
 }
 
 /// A script that says how a kind of block changes over time. Once it failed, the blocks stay as
@@ -91,25 +111,44 @@ impl BlockScript {
 
     /// The states each block of `asks` gets now that its wait is over, or `None` for one that
     /// stays as it is; otherwise like [`BlockScript::waits`]. A state the script does not name stays.
+    /// Such a block only changes its states: a script that takes it away fails.
     pub fn becomes<F: IntoLuaMulti + PartialEq + Clone>(
         &mut self,
         around: Around,
         asks: impl IntoIterator<Item = (IVec3, F)>,
     ) -> Result<Option<Vec<Option<BlockStates>>>, ScriptError> {
-        self.ask("becomes", around, asks, |pos, given: Option<Table>| {
-            let Some(given) = given else {
-                return Ok(None);
-            };
-            let id = around.world.block_id(pos);
-            let changed = states_of(id.unwrap_or_default(), Some(given))?;
-            let mut states = around.world.block_states(pos);
-            for (name, value) in changed.iter() {
-                states
-                    .set(name, value)
-                    .map_err(|error| bad(error.to_string()))?;
-            }
-            Ok(Some(states))
-        })
+        self.ask(
+            "becomes",
+            around,
+            asks,
+            |pos, given: Option<Table>| match given.map(|given| change(around.world, pos, &given)) {
+                None => Ok(None),
+                Some(Ok(Change::Set(states))) => Ok(Some(states)),
+                Some(Ok(Change::Take(_))) => Err(bad("this block cannot take itself away")),
+                Some(Err(error)) => Err(error),
+            },
+        )
+    }
+
+    /// What each block of `asks` leaves lying there as it goes now, or `None` for one that stays;
+    /// otherwise like [`BlockScript::waits`]. Such a block only goes: a script that sets its states
+    /// fails.
+    pub fn goes<F: IntoLuaMulti + PartialEq + Clone>(
+        &mut self,
+        around: Around,
+        asks: impl IntoIterator<Item = (IVec3, F)>,
+    ) -> Result<Option<Vec<Option<Gives>>>, ScriptError> {
+        self.ask(
+            "becomes",
+            around,
+            asks,
+            |pos, given: Option<Table>| match given.map(|given| change(around.world, pos, &given)) {
+                None => Ok(None),
+                Some(Ok(Change::Take(gives))) => Ok(Some(gives)),
+                Some(Ok(Change::Set(_))) => Err(bad("this block has no states to set")),
+                Some(Err(error)) => Err(error),
+            },
+        )
     }
 
     fn ask<F: IntoLuaMulti + PartialEq + Clone, A: FromLuaMulti, R>(
@@ -128,6 +167,32 @@ impl BlockScript {
             ask_all(script, function, (around, draws), asks, read)
                 .map_err(|error| ScriptError::from_lua(&script.name, &error, &script.work))
         })
+    }
+}
+
+/// What `given`, the answer of a script, makes of the block at `pos`.
+fn change(world: &dyn BlockAccess, pos: IVec3, given: &Table) -> mlua::Result<Change> {
+    let set = optional_table(given, "set", "a table of states")?;
+    let gives = match optional_string(given, "gives")?.as_deref() {
+        None => Gives::Nothing,
+        Some("right_tool") => Gives::RightTool,
+        Some(other) => return Err(bad(format!("`{other}` is nothing a block gives"))),
+    };
+    match (set, optional_bool(given, "take", false)?) {
+        (Some(set), false) if gives == Gives::Nothing => {
+            let id = world.block_id(pos).unwrap_or_default();
+            let mut states = world.block_states(pos);
+            for (name, value) in states_of(id, Some(set))?.iter() {
+                states
+                    .set(name, value)
+                    .map_err(|error| bad(error.to_string()))?;
+            }
+            Ok(Change::Set(states))
+        }
+        (None, true) => Ok(Change::Take(gives)),
+        _ => Err(bad(
+            "becomes gives either `set`, or `take` and what the block then `gives`",
+        )),
     }
 }
 
@@ -291,12 +356,56 @@ mod tests {
                assert(block:id(0, -1, 0) == 'wanderlands:block:tilled_dirt')
                assert(block:state('wet', 0, -1, 0) == 'yes')
                assert(block:id(0, 1, 0) == nil and block:state('wet', 0, 1, 0) == nil)
-               return { growth_stage = block:state('growth_stage') + 1 }
+               return { set = { growth_stage = block:state('growth_stage') + 1 } }
              end",
         );
         let given = script.becomes(around(&world, 1, 0), at(&[AT]));
         let grown = states(&[("growth_stage", "4"), ("other", "kept")]);
         assert_eq!(given, Ok(Some(vec![Some(grown)])));
+    }
+
+    #[test]
+    fn a_script_says_what_a_block_that_goes_leaves_behind() {
+        let world = Blocks::default();
+        for (answer, gives) in [
+            ("nil", None),
+            ("{ take = true }", Some(Gives::Nothing)),
+            (
+                "{ take = true, gives = 'right_tool' }",
+                Some(Gives::RightTool),
+            ),
+        ] {
+            let mut script = script(&format!("function becomes() return {answer} end"));
+            let given = script.goes(around(&world, 1, 0), at(&[AT]));
+            assert_eq!(given, Ok(Some(vec![gives])), "{answer}");
+        }
+    }
+
+    #[test]
+    fn a_change_that_makes_no_sense_or_that_the_block_cannot_make_stops_the_script() {
+        // AGENTS.md rules 28 and 35.
+        let world = Blocks::default();
+        let load = |answer: &str| script(&format!("function becomes() return {answer} end"));
+        for answer in [
+            "{}",
+            "7",
+            "{ take = 1 }",
+            "{ take = false }",
+            "{ gives = 'right_tool' }",
+            "{ take = true, gives = 'all' }",
+            "{ take = true, set = {} }",
+            "{ set = {}, gives = 'right_tool' }",
+            "{ set = 7 }",
+        ] {
+            let (mut goes, mut becomes) = (load(answer), load(answer));
+            let around = around(&world, 1, 0);
+            assert!(goes.goes(around, at(&[AT])).is_err(), "{answer}");
+            assert!(becomes.becomes(around, at(&[AT])).is_err(), "{answer}");
+        }
+        let around = around(&world, 1, 0);
+        let (mut goes, mut becomes) = (load("{ set = {} }"), load("{ take = true }"));
+        assert!(goes.goes(around, at(&[AT])).is_err(), "it only goes");
+        assert!(becomes.becomes(around, at(&[AT])).is_err(), "it only turns");
     }
 
     #[test]

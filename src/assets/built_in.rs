@@ -1753,6 +1753,18 @@ impl BuiltIn {
         include_str!("../../data/scripts/core/tilled_dirt.lua"),
     );
 
+    /// The script of how leaves decay, as (name, source).
+    pub const LEAF_DECAY_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/leaf_decay",
+        include_str!("../../data/scripts/core/leaf_decay.lua"),
+    );
+
+    /// The script of what falling blocks do to the blocks in their way, as (name, source).
+    pub const FALLING_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/falling",
+        include_str!("../../data/scripts/core/falling.lua"),
+    );
+
     /// The base game's content scripts, as (name, source), in the order they are run.
     pub fn scripts() -> &'static [(&'static str, &'static str)] {
         BUILT_IN_SCRIPTS

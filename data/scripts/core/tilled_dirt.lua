@@ -40,7 +40,7 @@ function wait(_, water)
   return math.max(soonest, 1)
 end
 
--- Asked when that time is over: which states does it get?
+-- Asked when that time is over: what becomes of it? It gets these states.
 function becomes(_, water)
-  return { wet = water.wet and "no" or "yes" }
+  return { set = { wet = water.wet and "no" or "yes" } }
 end

@@ -27,6 +27,7 @@ use super::defs::{
     BlockData, ItemDef, ToolMaterialDef, parse_block_data, parse_item, parse_properties,
     parse_tool_material,
 };
+use super::falling::{FallingWays, Meets};
 use super::vein_defs::parse_vein;
 use super::{Script, ScriptError, ScriptMemory};
 use crate::assets::built_in::BuiltIn;
@@ -72,6 +73,8 @@ pub struct Content {
     block_data: QuickMap<&'static str, BlockData>,
     /// How long breaking the blocks takes.
     break_times: BreakTimes,
+    /// What a falling block does to each of them.
+    falling: FallingWays,
     blocks: Vec<&'static BlockDef>,
     block_by_id: HashMap<&'static str, &'static BlockDef>,
     stones: Vec<&'static StoneDef>,
@@ -781,6 +784,11 @@ impl Content {
         if let Err(error) = self.work_out_break_times(memory) {
             errors.push(error);
         }
+        // Where the script fails, every block holds up a falling one.
+        let places = (self.block_data.iter()).map(|(&id, data)| (id, &data.place));
+        if let Err(error) = self.falling.ask(memory, BuiltIn::FALLING_SCRIPT, places) {
+            errors.push(error);
+        }
         (self, errors)
     }
 
@@ -1081,6 +1089,11 @@ impl Content {
     /// What the block or fluid `id` says that every block may say.
     pub fn block_data(&self, id: &str) -> Option<&BlockData> {
         self.block_data.get(id)
+    }
+
+    /// What happens when a falling block comes to the place of the block `id` (`None` for air).
+    pub fn meets_falling(&self, id: Option<&str>) -> Meets {
+        self.falling.at(id)
     }
 
     /// How the block `id` is broken; `None` for one that never is.
@@ -1639,6 +1652,24 @@ mod tests {
             assert_eq!(errors.len(), 1, "{drops}");
             assert!(content.block("gem:block:b").is_none(), "{drops}");
         }
+    }
+
+    #[test]
+    fn a_falling_block_meets_the_block_of_a_mod_as_it_says() {
+        // specification/FALLING-BLOCKS.md, How a block lands; proposals/MODDING.md, Goals.
+        for (says, meets) in [
+            ("replaceable = true", Meets::Crush),
+            ("breaks_falling = true", Meets::Break),
+            ("solid = false", Meets::Land),
+        ] {
+            let (content, errors) = with_mod(&format!(
+                r#"block {{ id = "gem:block:b", tool = "axe", hardness = 1, texture = "t", {says} }}"#
+            ));
+            assert_eq!(errors, vec![], "{says}");
+            assert_eq!(content.meets_falling(Some("gem:block:b")), meets, "{says}");
+        }
+        let gone = core().meets_falling(Some("gem:block:b"));
+        assert_eq!(gone, Meets::Land, "the block of a mod that is gone");
     }
 
     #[test]

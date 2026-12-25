@@ -583,7 +583,7 @@ mod tests {
             "function wait() error('no') end",
             "function wait() return 0 end",
             "function wait() while true do end end",
-            "function wait() return 1 end function becomes() return { growth_stage = 8 } end",
+            "function wait() return 1 end function becomes() return { set = { growth_stage = 8 } } end",
         ] {
             let mut field = Field::planted(Crop::Wheat, AT, true);
             let mut growth = CropGrowth::default();
