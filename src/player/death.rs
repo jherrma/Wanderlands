@@ -38,7 +38,7 @@ use super::input::KeyPresses;
 use super::movement::Body;
 use super::poisoning::Poisoning;
 use super::return_place::{self, Arrival};
-use super::spawn::BedSpawn;
+use super::spawn::{BED_GONE, BedSpawn};
 use super::start_place::{Found, Search};
 use super::view::PreviousFeet;
 
@@ -101,7 +101,7 @@ pub(super) fn return_to_world<G: Ground>(
         return;
     }
     for (player, spawn, mut body, mut previous) in &mut players {
-        let (feet, returning) = if let Some(bed) = spawn.and_then(|spawn| spawn.0) {
+        let (feet, returning) = if let Some(bed) = spawn.and_then(|spawn| spawn.bed()) {
             (bed.as_vec3(), Returning::ToBed(bed))
         } else {
             let start = shown.start_feet();
@@ -151,6 +151,7 @@ pub(super) fn arrive<G: Ground>(
         mut previous,
         mut presses,
         eyes,
+        spawn,
     ) in &mut players
     {
         let found = match &mut *returning {
@@ -183,6 +184,14 @@ pub(super) fn arrive<G: Ground>(
         }
         commands.entity(player).remove::<Returning>();
         *at = body;
+        if let Some(mut spawn) = spawn
+            && *spawn == BedSpawn::Gone
+        {
+            *spawn = BedSpawn::None;
+            if let Some(messages) = &mut messages {
+                messages.post(BED_GONE);
+            }
+        }
         let safe = answer(script.safe(), &mut messages).unwrap_or_default();
         *health = full_health().safe_for(safe);
         *fall = Fall::at(body.feet.y);
@@ -226,6 +235,7 @@ type ReturningPlayer = (
     &'static mut PreviousFeet,
     &'static mut KeyPresses,
     Option<&'static mut EyesUnder>,
+    Option<&'static mut BedSpawn>,
 );
 
 #[cfg(test)]

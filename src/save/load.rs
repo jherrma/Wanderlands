@@ -1769,7 +1769,7 @@ mod tests {
         let mut app = app_with_player(&folder);
         app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
         set_state(&mut app, AppState::InGame);
-        let saved = BedSpawn(Some(IVec3::new(-3, 70, 21)));
+        let saved = BedSpawn::At(IVec3::new(-3, 70, 21));
         let mut players = app.world_mut().query::<&mut BedSpawn>();
         for mut spawn in players.iter_mut(app.world_mut()) {
             *spawn = saved;
@@ -1822,7 +1822,7 @@ mod tests {
         );
         let mut players = app.world_mut().query::<(&mut BedSpawn, &mut Health)>();
         for (mut spawn, mut health) in players.iter_mut(app.world_mut()) {
-            *spawn = BedSpawn(Some(bed));
+            *spawn = BedSpawn::At(bed);
             health.points = 0.0;
         }
         app.update();

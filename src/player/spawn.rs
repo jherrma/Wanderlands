@@ -4,7 +4,8 @@
 //! (`super::death`, `super::return_place`). Once the bed is broken, by
 //! whatever breaks it, the spawn point is the world's original one again, and
 //! a new bed in the same place has to be used first. A bed with blocks in the
-//! way stays the spawn point.
+//! way stays the spawn point. A short message tells when a bed becomes the
+//! spawn point, and at the first return after death that the bed is gone.
 //!
 //! Sleeping in the bed is issue #190.
 
@@ -15,10 +16,24 @@ use crate::world::block_world::{HIGHEST_LEVEL, LOWEST_LEVEL};
 
 use super::ground::BlockEditor;
 
-/// The square of the bed the player used last, which holds their spawn
-/// point; `None` for the world's original spawn point.
+/// The message when a bed becomes the player's spawn point. The words of both
+/// messages are recorded in `FEATURE-NAMES.md`.
+pub(super) const SPAWN_POINT_SET: &str = "Spawn point set";
+/// The message when the player returns and the bed is gone.
+pub(super) const BED_GONE: &str = "Your bed is gone";
+
+/// The bed the player used last, which holds their spawn point.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct BedSpawn(pub Option<IVec3>);
+pub enum BedSpawn {
+    /// No bed does: the spawn point is the world's original one.
+    #[default]
+    None,
+    /// The bed that has a square here.
+    At(IVec3),
+    /// The bed that did is gone, and the player has not returned since: the
+    /// spawn point is the world's original one.
+    Gone,
+}
 
 /// The farthest a saved bed can be from the world's middle, along x and z:
 /// farther than any player can get, and far enough from the end of the block
@@ -28,13 +43,28 @@ const FARTHEST: i32 = i32::MAX / 2;
 impl BedSpawn {
     /// The bed square a save holds. One above or below the world, or farther
     /// out than [`FARTHEST`], is no bed (a damaged save) and is left out.
-    pub fn saved(bed: Option<IVec3>) -> Self {
+    /// `gone` tells that the bed is gone, when the save holds none.
+    pub fn saved(bed: Option<IVec3>, gone: bool) -> Self {
         let reached = -FARTHEST..=FARTHEST;
-        Self(bed.filter(|bed| {
-            (LOWEST_LEVEL..=HIGHEST_LEVEL).contains(&bed.y)
-                && reached.contains(&bed.x)
-                && reached.contains(&bed.z)
-        }))
+        match bed {
+            Some(bed)
+                if (LOWEST_LEVEL..=HIGHEST_LEVEL).contains(&bed.y)
+                    && reached.contains(&bed.x)
+                    && reached.contains(&bed.z) =>
+            {
+                Self::At(bed)
+            }
+            None if gone => Self::Gone,
+            _ => Self::None,
+        }
+    }
+
+    /// The square of the bed, while it stands.
+    pub fn bed(self) -> Option<IVec3> {
+        match self {
+            Self::At(bed) => Some(bed),
+            Self::None | Self::Gone => None,
+        }
     }
 }
 
@@ -43,11 +73,11 @@ impl BedSpawn {
 /// made again.
 pub(super) fn forget_broken_bed<G: BlockEditor>(world: Res<G>, mut players: Query<&mut BedSpawn>) {
     for mut spawn in &mut players {
-        if let Some(bed) = spawn.0
+        if let Some(bed) = spawn.bed()
             && world.holds(bed)
             && world.block_id(bed) != Some(BED.id)
         {
-            spawn.0 = None;
+            *spawn = BedSpawn::Gone;
         }
     }
 }
@@ -68,6 +98,7 @@ mod tests {
     use crate::blocks::kinds::stairs::Facing;
     use crate::combat::damage::Health;
     use crate::falling::FallingPlugin;
+    use crate::messages::MessageLog;
     use crate::player::death::ReturnToWorld;
     use crate::player::events::PlayerEvent;
     use crate::player::health::MAX_HEALTH;
@@ -109,6 +140,7 @@ mod tests {
                 view: ChunkDistance::of_chunks(9),
             })
             .insert_resource(world)
+            .init_resource::<MessageLog>()
             .add_plugins((
                 PlayerPlugin,
                 GroundPlugin::<MadeWorld>::default(),
@@ -271,6 +303,63 @@ mod tests {
         assert_eq!(player(&mut app).0, original_spawn_point(&app));
     }
 
+    /// The messages the player got so far, oldest first.
+    fn told(app: &App) -> Vec<&str> {
+        let log = app.world().resource::<MessageLog>();
+        log.messages().map(|told| told.text.as_str()).collect()
+    }
+
+    // specification/PLAYER.md, Spawn point: when a bed becomes the spawn point,
+    // a short message says so; using the bed that already is it, by either of
+    // its squares, shows none. The words are those of FEATURE-NAMES.md.
+    #[test]
+    fn a_message_tells_when_a_bed_becomes_the_spawn_point() {
+        let (mut app, bed) = app_with_a_bed();
+        let other = bed + IVec3::Z * 2;
+        put_bed(&mut app, other);
+        assert_eq!(told(&app), Vec::<&str>::new());
+        use_bed(&mut app, bed);
+        assert_eq!(told(&app), ["Spawn point set"]);
+        use_bed(&mut app, bed);
+        use_bed(&mut app, bed + Facing::East.normal());
+        assert_eq!(told(&app), ["Spawn point set"], "the same bed");
+        use_bed(&mut app, other);
+        assert_eq!(told(&app), ["Spawn point set"; 2], "another bed");
+        use_bed(&mut app, bed);
+        assert_eq!(told(&app), ["Spawn point set"; 3], "the first bed again");
+    }
+
+    // The same section: when the player returns after death and the bed that
+    // held their spawn point is gone, a short message says so, once.
+    #[test]
+    fn a_message_tells_at_the_first_return_that_the_bed_is_gone() {
+        let (mut app, bed) = app_with_a_bed();
+        die_and_return(&mut app, Vec3::ZERO);
+        assert_eq!(told(&app), Vec::<&str>::new(), "no bed was used");
+        use_bed(&mut app, bed);
+        die_and_return(&mut app, Vec3::ZERO);
+        assert_eq!(told(&app), ["Spawn point set"], "the bed is there");
+        break_bed(&mut app, bed);
+        assert_eq!(told(&app), ["Spawn point set"], "not before they return");
+        for _ in 0..2 {
+            die_and_return(&mut app, Vec3::ZERO);
+            assert_eq!(told(&app), ["Spawn point set", "Your bed is gone"]);
+        }
+    }
+
+    // The same rule: the bed that holds the spawn point now is not gone.
+    #[test]
+    fn no_message_tells_of_a_bed_gone_before_another_was_used() {
+        let (mut app, bed) = app_with_a_bed();
+        let other = bed + IVec3::Z * 2;
+        put_bed(&mut app, other);
+        use_bed(&mut app, bed);
+        break_bed(&mut app, bed);
+        use_bed(&mut app, other);
+        die_and_return(&mut app, Vec3::ZERO);
+        assert_eq!(told(&app), ["Spawn point set"; 2]);
+    }
+
     // specification/PLAYER.md, Spawn point: water, grass and torches leave the
     // original spawn point a good place.
     #[test]
@@ -425,7 +514,7 @@ mod tests {
     fn a_saved_bed_at_the_end_of_the_coordinates_is_no_trouble() {
         for far in [i32::MIN, -FARTHEST, FARTHEST, i32::MAX] {
             let (mut app, _) = app_with_a_bed();
-            let bed = BedSpawn::saved(Some(IVec3::new(far, 70, far)));
+            let bed = BedSpawn::saved(Some(IVec3::new(far, 70, far)), false);
             let mut spawns = app.world_mut().query::<&mut BedSpawn>();
             for mut spawn in spawns.iter_mut(app.world_mut()) {
                 *spawn = bed;
@@ -472,7 +561,7 @@ mod tests {
         let gone = bed + IVec3::Z * 100;
         let mut players = app.world_mut().query::<(&mut BedSpawn, &mut Health)>();
         for (mut spawn, mut health) in players.iter_mut(app.world_mut()) {
-            *spawn = BedSpawn(Some(gone));
+            *spawn = BedSpawn::At(gone);
             health.points = 0.0;
         }
         app.update();

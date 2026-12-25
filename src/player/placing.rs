@@ -80,7 +80,7 @@ use crate::player::item_use::{self, ItemUse, is_ground_for, place_of_spot, wish_
 use crate::player::lighter::Lighter;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::pointing::{Pointed, PointedAt, entered_face, entry_point, eye_and_view};
-use crate::player::spawn::BedSpawn;
+use crate::player::spawn::{BedSpawn, SPAWN_POINT_SET};
 use crate::player::using::Using;
 use crate::player::wear::ToolWear;
 use crate::scripting::stopped::answer;
@@ -340,7 +340,15 @@ pub(super) fn place_pointed<G: BlockEditor>(
                 if using.uses_usable_block()
                     && let Some(mut spawn) = spawn
                 {
-                    spawn.0 = Some(block);
+                    let bed = spawn.bed();
+                    let same = bed == Some(block)
+                        || bed.is_some() && bed == bed::other_half(&*world, block);
+                    if !same {
+                        *spawn = BedSpawn::At(block);
+                        if let Some(messages) = &mut lighter.messages {
+                            messages.post(SPAWN_POINT_SET);
+                        }
+                    }
                 }
                 return;
             }

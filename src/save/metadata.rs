@@ -243,6 +243,11 @@ struct VitalsJson {
     /// before a bed could hold it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bed: Option<[i32; 3]>,
+    /// Whether that bed is gone and the player has not returned since, so that
+    /// they are told when they do. Missing in a save made before this was saved,
+    /// which opens with no bed gone.
+    #[serde(default)]
+    bed_gone: bool,
     /// Whether the player is hurt inside a block that landed on them, or that
     /// is in the way where they returned. Missing in a save made before this was
     /// saved, which opens with no such hurt.
@@ -283,7 +288,8 @@ impl VitalsJson {
             poisoned: vitals.poisoning.left,
             risky_meals: vitals.poisoning.meals,
             burning: vitals.burning.left,
-            bed: vitals.bed.0.map(|square| square.to_array()),
+            bed: vitals.bed.bed().map(|square| square.to_array()),
+            bed_gone: vitals.bed == BedSpawn::Gone,
             buried: vitals.buried.is_some(),
             since_buried_hit: vitals.buried.unwrap_or_default(),
             safe: vitals.health.safe_ticks(),
@@ -329,7 +335,7 @@ impl VitalsJson {
             }
             .within_limits(),
             burning: Burning::saved(self.burning),
-            bed: BedSpawn::saved(self.bed.map(IVec3::from_array)),
+            bed: BedSpawn::saved(self.bed.map(IVec3::from_array), self.bed_gone),
             buried: self.buried.then_some(self.since_buried_hit),
         }
     }
@@ -490,7 +496,7 @@ mod tests {
             },
             poisoning: Poisoning { left: 60, meals: 3 },
             burning: Burning::saved(140),
-            bed: BedSpawn(Some(IVec3::new(-12, 70, 345))),
+            bed: BedSpawn::At(IVec3::new(-12, 70, 345)),
             buried: Some(7),
         }
     }
@@ -812,7 +818,30 @@ mod tests {
         }
         let read = Metadata::from_json(json.to_string().as_bytes())
             .map(|m| m.settings.vitals.map(|vitals| vitals.bed));
-        assert_eq!(read, Ok(Some(BedSpawn(None))));
+        assert_eq!(read, Ok(Some(BedSpawn::None)));
+    }
+
+    // A bed that is gone stays so in a save: the message comes at the first
+    // return, also after the world was left (specification/PLAYER.md, Spawn
+    // point). A save made before this was saved opens with no bed gone.
+    #[test]
+    fn a_bed_that_is_gone_is_saved() {
+        let mut metadata = metadata();
+        metadata.settings.vitals = Some(Vitals {
+            bed: BedSpawn::Gone,
+            ..some_vitals()
+        });
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
+        let read = |json: &serde_json::Value| {
+            Metadata::from_json(json.to_string().as_bytes())
+                .map(|m| m.settings.vitals.map(|vitals| vitals.bed))
+        };
+        assert_eq!(read(&json), Ok(Some(BedSpawn::Gone)));
+        if let Some(vitals) = json["vitals"].as_object_mut() {
+            assert!(vitals.remove("bed_gone").is_some(), "it was saved");
+        }
+        assert_eq!(read(&json), Ok(Some(BedSpawn::None)), "missing");
     }
 
     // A save made before this was saved opens with a player who is not hurt
@@ -870,7 +899,7 @@ mod tests {
             json["vitals"]["bed"] = serde_json::json!(bed);
             let read = Metadata::from_json(json.to_string().as_bytes())
                 .map(|m| m.settings.vitals.map(|vitals| vitals.bed));
-            assert_eq!(read, Ok(Some(BedSpawn(None))), "a bed at {bed:?}");
+            assert_eq!(read, Ok(Some(BedSpawn::None)), "a bed at {bed:?}");
         }
     }
 
