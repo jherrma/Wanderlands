@@ -88,7 +88,7 @@ Connections in every state before `joining` count towards the limit for connecti
 | `ScreenOpen`, `ScreenClose` | own inventory; block screens open by `Use` | reach, for as long as it is open |
 | `SlotClick` | screen id, revision, slot, kind of click | screen open, slot in range; the server works out the result |
 | `Drop` | slot, one or all | item present |
-| `Return` | none | the player is dead |
+| `Return` | where: the spawn point or the world's start | the player is dead |
 | `WaypointAdd`, `WaypointTrack`, `WaypointDelete` | name or id | limits of the game spec |
 | `Chat` | text | length, rate, no control characters |
 | `Command` | name, arguments | permission, checked on the server only |

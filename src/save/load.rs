@@ -1841,7 +1841,7 @@ mod tests {
     fn a_player_who_dies_far_away_returns_beside_their_bed_on_the_land_they_left() {
         let (folder, _scratch) = scratch();
         let (mut app, free) = dead_far_from_their_bed(&folder);
-        app.world_mut().write_message(ReturnToWorld);
+        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
         app.update();
         assert_eq!(feet(&mut app), [free]);
     }
@@ -1853,7 +1853,7 @@ mod tests {
         let (folder, _scratch) = scratch();
         let (mut app, free) = dead_far_from_their_bed(&folder);
         set_state(&mut app, PauseState::Paused);
-        app.world_mut().write_message(ReturnToWorld);
+        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
         app.update();
         app.update();
         set_state(&mut app, PauseState::Playing);

@@ -173,7 +173,7 @@ fn give_footing(mut commands: Commands, players: Query<Entity, (With<Body>, With
     }
 }
 
-/// The way from where a player died to their spawn point is no walk: no steps
+/// The way from where a player died to where they return is no walk: no steps
 /// for it, and no landing.
 fn start_footing_anew(mut returned: MessageReader<Returned>, mut players: Query<&mut Footing>) {
     for Returned(player) in returned.read() {
@@ -439,7 +439,7 @@ mod tests {
         app.world_mut()
             .resource_mut::<Messages<BlockSound>>()
             .clear();
-        app.world_mut().write_message(ReturnToWorld);
+        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
         let mut heard = Vec::new();
         for _ in 0..5 {
             app.update();

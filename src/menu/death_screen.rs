@@ -1,31 +1,46 @@
 //! The death screen (`specification/PLAYER.md`, Death and return;
-//! `specification/INTERFACE.md`, Death screen): when the player dies they see that they died and can return to the world. It
-//! shows "You died" and one button, **Return to the world**, which the
-//! mouse and Enter press (`specification/MENUS.md`). Space, the jump key,
-//! does not: a tap in play must not skip the screen. Only returning closes
-//! it; the player's death and return themselves are in
-//! `crate::player::death`.
+//! `specification/INTERFACE.md`, Death screen): when the player dies they see
+//! that they died and can return to the world. It shows "You died" and the
+//! button **Return to the world**, and, while the player's spawn point is a
+//! bed, below it **Return to the world's start**
+//! (`specification/MENUS.md`, The death screen). The mouse and Enter press a
+//! button. Space, the jump key, does not: a tap in play must not skip the
+//! screen. Only returning closes it; the player's death and return themselves
+//! are in `crate::player::death`.
 
-use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activate};
+use bevy::prelude::*;
+use bevy::ui_widgets::Activate;
 
-use super::buttons::{ControlState, death_button};
+use super::buttons::death_button;
+use super::navigation::{
+    MenuSelection, pointer_moved, press_selected, select_hovered, selection_step,
+    show_button_state, stepped,
+};
 use super::submenu::{panel_over, world_screen};
 use crate::app_state::InGameOverlay;
 use crate::controls::{Action, Controls};
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::player::death::ReturnToWorld;
+use crate::player::spawn::BedSpawn;
 use crate::text::font::interface_text;
 use crate::theme::{Paint, TextStyle};
 
 /// The text that tells the player they died. The words of this screen are
 /// recorded in `FEATURE-NAMES.md`.
 pub const DIED_TEXT: &str = "You died";
-/// The label of the button that returns the player to the world.
+/// The label of the button that returns the player at their spawn point.
 pub const RETURN_LABEL: &str = "Return to the world";
+/// The label of the button that returns the player at the world's original
+/// spawn point.
+pub const RETURN_TO_START_LABEL: &str = "Return to the world's start";
 
-/// The size of the panel (`game-mechanics/INTERFACE.md`, Interface: screens).
-const PANEL_SIZE: Vec2 = Vec2::new(420.0, 196.0);
-/// The room above the text and that under the button, less the panel's own,
+/// The width of the panel, its height with one button and with two, and the
+/// room between the two (`game-mechanics/INTERFACE.md`, Interface: screens).
+const PANEL_WIDTH: f32 = 420.0;
+const HEIGHT_WITH_ONE: f32 = 196.0;
+const HEIGHT_WITH_TWO: f32 = 250.0;
+const BETWEEN_BUTTONS: f32 = 10.0;
+/// The room above the text and that under the buttons, less the panel's own,
 /// as the approved mockups draw them.
 const ABOVE_TEXT: f32 = 16.0;
 const UNDER_BUTTON: f32 = 8.0;
@@ -34,9 +49,35 @@ const UNDER_BUTTON: f32 = 8.0;
 #[derive(Component)]
 pub struct DeathScreen;
 
-/// The button that returns the player to the world.
+/// The panel of the death screen.
 #[derive(Component)]
-pub struct ReturnButton;
+struct DeathPanel;
+
+/// A button of the death screen, by where it returns the player.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReturnButton(pub ReturnToWorld);
+
+/// The selected button of the death screen: the one Enter presses.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+struct DeathSelection(ReturnButton);
+
+impl Default for DeathSelection {
+    fn default() -> Self {
+        Self(ReturnButton(ReturnToWorld::AtSpawnPoint))
+    }
+}
+
+impl MenuSelection for DeathSelection {
+    type Action = ReturnButton;
+
+    fn selected(&self) -> ReturnButton {
+        self.0
+    }
+
+    fn select(&mut self, action: ReturnButton) {
+        self.0 = action;
+    }
+}
 
 /// Adds the death screen.
 pub struct DeathScreenPlugin;
@@ -44,6 +85,7 @@ pub struct DeathScreenPlugin;
 impl Plugin for DeathScreenPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<ReturnToWorld>()
+            .init_resource::<DeathSelection>()
             .add_systems(
                 OnEnter(InGameOverlay::Death),
                 (spawn_death_screen, release_cursor),
@@ -51,92 +93,169 @@ impl Plugin for DeathScreenPlugin {
             .add_systems(OnExit(InGameOverlay::Death), hold_cursor_in_play)
             .add_systems(
                 Update,
-                (return_with_keys, show_button_state).run_if(in_state(InGameOverlay::Death)),
+                (
+                    take_away_the_start,
+                    // The pointer rests where it was held in play, maybe on a
+                    // button. The first look only notes where that is: no
+                    // button is hovered yet in the frame the screen opens.
+                    select_hovered::<DeathSelection>.run_if(pointer_moved),
+                    navigate_with_keys,
+                    show_button_state::<DeathSelection>,
+                )
+                    .chain()
+                    .run_if(in_state(InGameOverlay::Death)),
             )
             .add_observer(on_return);
     }
 }
 
-fn spawn_death_screen(mut commands: Commands) {
-    commands.spawn((
-        DeathScreen,
-        DespawnOnExit(InGameOverlay::Death),
-        world_screen(Paint::DeathWash),
-        children![(
-            panel_over(Paint::DeathWash, PANEL_SIZE.x, px(PANEL_SIZE.y)),
-            children![(
-                Node {
-                    flex_grow: 1.0,
-                    flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    padding: UiRect {
-                        top: px(ABOVE_TEXT),
-                        bottom: px(UNDER_BUTTON),
-                        ..default()
-                    },
-                    ..default()
-                },
-                children![
-                    (Text::new(DIED_TEXT), interface_text(TextStyle::Died)),
-                    death_button(ReturnButton, RETURN_LABEL),
-                ],
-            )],
-        )],
-    ));
+/// Whether the spawn point of a player is a bed that still stands.
+fn at_a_bed(players: &Query<&BedSpawn>) -> bool {
+    players.iter().any(|spawn| spawn.bed().is_some())
 }
 
-/// Enter, or the confirm button of a controller, presses the one button, which is always the selected one. Space
-/// does not: it is the jump key, tapped in play when the screen opens.
-fn return_with_keys(controls: Controls, mut asked: MessageWriter<ReturnToWorld>) {
-    if controls.just_pressed(Action::ConfirmWithoutSpace) {
-        asked.write(ReturnToWorld);
+fn spawn_death_screen(
+    mut commands: Commands,
+    mut selection: ResMut<DeathSelection>,
+    players: Query<&BedSpawn>,
+) {
+    *selection = DeathSelection::default();
+    let two = at_a_bed(&players);
+    let height = if two {
+        HEIGHT_WITH_TWO
+    } else {
+        HEIGHT_WITH_ONE
+    };
+    let buttons = Node {
+        flex_direction: FlexDirection::Column,
+        row_gap: px(BETWEEN_BUTTONS),
+        ..default()
+    };
+    let content = Node {
+        flex_grow: 1.0,
+        flex_direction: FlexDirection::Column,
+        justify_content: JustifyContent::SpaceBetween,
+        align_items: AlignItems::Center,
+        padding: UiRect {
+            top: px(ABOVE_TEXT),
+            bottom: px(UNDER_BUTTON),
+            ..default()
+        },
+        ..default()
+    };
+    commands
+        .spawn((
+            DeathScreen,
+            DespawnOnExit(InGameOverlay::Death),
+            world_screen(Paint::DeathWash),
+        ))
+        .with_children(|screen| {
+            screen
+                .spawn((
+                    DeathPanel,
+                    panel_over(Paint::DeathWash, PANEL_WIDTH, px(height)),
+                ))
+                .with_children(|panel| {
+                    panel.spawn(content).with_children(|content| {
+                        content.spawn((Text::new(DIED_TEXT), interface_text(TextStyle::Died)));
+                        content.spawn(buttons).with_children(|buttons| {
+                            let button = |to, label| death_button(ReturnButton(to), label);
+                            buttons.spawn(button(ReturnToWorld::AtSpawnPoint, RETURN_LABEL));
+                            if two {
+                                let start = ReturnToWorld::AtWorldStart;
+                                buttons.spawn(button(start, RETURN_TO_START_LABEL));
+                            }
+                        });
+                    });
+                });
+        });
+}
+
+/// When the bed goes while the screen is open, **Return to the world's start**
+/// goes too, and the other button has the focus.
+fn take_away_the_start(
+    mut commands: Commands,
+    mut selection: ResMut<DeathSelection>,
+    players: Query<&BedSpawn>,
+    buttons: Query<(Entity, &ReturnButton)>,
+    mut panels: Query<&mut Node, With<DeathPanel>>,
+) {
+    if at_a_bed(&players) {
+        return;
+    }
+    for (button, action) in &buttons {
+        if action.0 == ReturnToWorld::AtWorldStart {
+            commands.entity(button).despawn();
+            *selection = DeathSelection::default();
+            for mut panel in &mut panels {
+                panel.height = px(HEIGHT_WITH_ONE);
+            }
+        }
     }
 }
 
-/// A click on the button returns the player to the world.
+/// The arrow keys, Tab and a controller move between the buttons; Enter, or
+/// the confirm button of a controller, presses the selected one. Space does
+/// not: it is the jump key, tapped in play when the screen opens.
+fn navigate_with_keys(
+    mut commands: Commands,
+    controls: Controls,
+    mut selection: ResMut<DeathSelection>,
+    buttons: Query<(Entity, &ReturnButton)>,
+    players: Query<&BedSpawn>,
+) {
+    let step = selection_step(&controls, true);
+    if step != 0 && at_a_bed(&players) {
+        let both = [ReturnToWorld::AtSpawnPoint, ReturnToWorld::AtWorldStart].map(ReturnButton);
+        selection.0 = stepped(&both, selection.0, step);
+    }
+    if controls.just_pressed(Action::ConfirmWithoutSpace) {
+        press_selected(&mut commands, &buttons, &selection.0);
+    }
+}
+
+/// A pressed button returns the player to the world.
 fn on_return(
     activate: On<Activate>,
-    buttons: Query<(), With<ReturnButton>>,
+    buttons: Query<&ReturnButton>,
     mut asked: MessageWriter<ReturnToWorld>,
 ) {
-    if buttons.contains(activate.entity) {
-        asked.write(ReturnToWorld);
-    }
-}
-
-/// The one button is always the selected one;
-/// hovering and pressing it give visible feedback, as on the other menus.
-fn show_button_state(
-    mut buttons: Query<(&Hovered, Has<Pressed>, &mut ControlState), With<ReturnButton>>,
-) {
-    for (hovered, pressed, mut state) in &mut buttons {
-        state.set_if_neq(ControlState {
-            focused: true,
-            hovered: hovered.get(),
-            pressed,
-            current: false,
-        });
+    if let Ok(button) = buttons.get(activate.entity) {
+        asked.write(button.0);
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use bevy::picking::hover::Hovered;
     use bevy::state::app::StatesPlugin;
+    use bevy::window::PrimaryWindow;
 
+    use super::super::buttons::ControlState;
     use super::*;
     use crate::app_state::{AppState, PauseState};
+    use crate::player::death::ReturnToWorld::{AtSpawnPoint, AtWorldStart};
 
-    /// How many times the player asked to return to the world.
+    /// The spawn point of a player who used a bed.
+    const BED: BedSpawn = BedSpawn::At(IVec3::new(3, 70, 5));
+
+    /// How the player asked to return to the world, each time.
     #[derive(Resource, Default)]
-    struct Asked(usize);
+    struct Asked(Vec<ReturnToWorld>);
 
-    fn count_asks(mut asked: MessageReader<ReturnToWorld>, mut count: ResMut<Asked>) {
-        count.0 += asked.read().count();
+    fn note_asks(mut asked: MessageReader<ReturnToWorld>, mut noted: ResMut<Asked>) {
+        noted.0.extend(asked.read());
     }
 
-    /// A test app in the world with the death screen open.
+    /// A test app in the world with the death screen open, for a player who
+    /// used no bed.
     fn app_with_the_death_screen_open() -> App {
+        app_with_a_dead_player(BedSpawn::None)
+    }
+
+    /// A test app in the world with the death screen open, for a player with
+    /// this spawn point.
+    fn app_with_a_dead_player(spawn: BedSpawn) -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .init_resource::<ButtonInput<KeyCode>>()
@@ -145,12 +264,13 @@ mod tests {
             .add_sub_state::<PauseState>()
             .add_sub_state::<InGameOverlay>()
             .add_plugins(DeathScreenPlugin)
-            .add_systems(Last, count_asks);
+            .add_systems(Last, note_asks);
         app.update();
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
             .set(AppState::InGame);
         app.update();
+        app.world_mut().spawn(spawn);
         app.world_mut()
             .resource_mut::<NextState<InGameOverlay>>()
             .set(InGameOverlay::Death);
@@ -169,8 +289,36 @@ mod tests {
         app.update();
     }
 
-    fn asked(app: &App) -> usize {
-        app.world().resource::<Asked>().0
+    fn asked(app: &App) -> &[ReturnToWorld] {
+        &app.world().resource::<Asked>().0
+    }
+
+    /// The buttons of the screen, the upper one first.
+    fn buttons(app: &mut App) -> Vec<(Entity, ReturnToWorld)> {
+        let mut parents = app
+            .world_mut()
+            .query_filtered::<&ChildOf, With<ReturnButton>>();
+        let Some(parent) = parents.iter(app.world()).next().map(ChildOf::parent) else {
+            return Vec::new();
+        };
+        let children = app.world().get::<Children>(parent);
+        children
+            .into_iter()
+            .flat_map(|children| children.iter())
+            .filter_map(|child| Some((child, app.world().get::<ReturnButton>(child)?.0)))
+            .collect()
+    }
+
+    /// Where the button with the focus returns the player.
+    fn focused(app: &mut App) -> Vec<ReturnToWorld> {
+        let mut buttons = app.world_mut().query::<(&ReturnButton, &ControlState)>();
+        let focused = buttons.iter(app.world()).filter(|(_, state)| state.focused);
+        focused.map(|(button, _)| button.0).collect()
+    }
+
+    fn panel_height(app: &mut App) -> Vec<Val> {
+        let mut panels = app.world_mut().query_filtered::<&Node, With<DeathPanel>>();
+        panels.iter(app.world()).map(|node| node.height).collect()
     }
 
     fn texts(app: &mut App) -> Vec<String> {
@@ -201,23 +349,22 @@ mod tests {
         // specification/PLAYER.md, Death and return: the player can return
         // to the world.
         let mut app = app_with_the_death_screen_open();
-        let mut buttons = app
-            .world_mut()
-            .query_filtered::<Entity, With<ReturnButton>>();
-        let found: Vec<Entity> = buttons.iter(app.world()).collect();
+        let found = buttons(&mut app);
         assert_eq!(found.len(), 1, "one return button");
-        app.world_mut().trigger(Activate { entity: found[0] });
+        app.world_mut().trigger(Activate { entity: found[0].0 });
         app.update();
-        assert_eq!(asked(&app), 1);
+        assert_eq!(asked(&app), [AtSpawnPoint]);
     }
 
     #[test]
     fn enter_returns_the_player_to_the_world() {
         // specification/MENUS.md: the keyboard can use every menu; Enter
         // presses the selected button, and the one button is selected.
+        // Moving on from it stays on it.
         let mut app = app_with_the_death_screen_open();
+        tap(&mut app, KeyCode::ArrowDown);
         tap(&mut app, KeyCode::Enter);
-        assert_eq!(asked(&app), 1);
+        assert_eq!(asked(&app), [AtSpawnPoint]);
     }
 
     #[test]
@@ -226,7 +373,7 @@ mod tests {
         // when the screen opens; it must not skip the screen.
         let mut app = app_with_the_death_screen_open();
         tap(&mut app, KeyCode::Space);
-        assert_eq!(asked(&app), 0);
+        assert_eq!(asked(&app), []);
     }
 
     #[test]
@@ -236,8 +383,110 @@ mod tests {
         let mut app = app_with_the_death_screen_open();
         let pad = connect(&mut app);
         press(&mut app, pad, GamepadButton::East);
-        assert_eq!(asked(&app), 0);
+        assert_eq!(asked(&app), []);
         press(&mut app, pad, GamepadButton::South);
-        assert_eq!(asked(&app), 1);
+        assert_eq!(asked(&app), [AtSpawnPoint]);
+    }
+
+    // specification/MENUS.md, The death screen: when the spawn point is a bed
+    // that is still there, the screen also shows "Return to the world's start",
+    // below the other button (specification/INTERFACE.md, Death screen).
+    #[test]
+    fn a_player_with_a_bed_can_also_return_to_the_start() {
+        let start = RETURN_TO_START_LABEL.to_string();
+        for spawn in [BedSpawn::None, BedSpawn::Gone] {
+            let mut app = app_with_a_dead_player(spawn);
+            assert!(!texts(&mut app).contains(&start), "{spawn:?}");
+            assert_eq!(panel_height(&mut app), [px(196)], "{spawn:?}");
+        }
+        let mut app = app_with_a_dead_player(BED);
+        assert!(texts(&mut app).contains(&start));
+        // game-mechanics/INTERFACE.md, Interface: screens.
+        assert_eq!(panel_height(&mut app), [px(250)]);
+        let found = buttons(&mut app);
+        let to: Vec<_> = found.iter().map(|(_, to)| *to).collect();
+        assert_eq!(to, [AtSpawnPoint, AtWorldStart]);
+        app.world_mut().trigger(Activate { entity: found[1].0 });
+        app.update();
+        assert_eq!(asked(&app), [AtWorldStart]);
+    }
+
+    // The same section: "Return to the world" has the focus when the screen
+    // opens, and the player moves between the buttons as on other menu screens.
+    #[test]
+    fn the_keys_move_between_the_two_buttons() {
+        let mut app = app_with_a_dead_player(BED);
+        app.update();
+        assert_eq!(focused(&mut app), [AtSpawnPoint]);
+        tap(&mut app, KeyCode::ArrowDown);
+        assert_eq!(focused(&mut app), [AtWorldStart]);
+        tap(&mut app, KeyCode::Space);
+        assert_eq!(asked(&app), [], "Space presses neither");
+        tap(&mut app, KeyCode::Enter);
+        assert_eq!(asked(&app), [AtWorldStart]);
+        tap(&mut app, KeyCode::Tab);
+        assert_eq!(focused(&mut app), [AtSpawnPoint]);
+    }
+
+    // The same section: the next time the screen opens, the first button has
+    // the focus again.
+    #[test]
+    fn the_screen_opens_with_the_first_button_selected() {
+        let mut app = app_with_a_dead_player(BED);
+        tap(&mut app, KeyCode::ArrowDown);
+        for overlay in [InGameOverlay::None, InGameOverlay::Death] {
+            app.world_mut()
+                .resource_mut::<NextState<InGameOverlay>>()
+                .set(overlay);
+            app.update();
+        }
+        app.update();
+        assert_eq!(focused(&mut app), [AtSpawnPoint]);
+    }
+
+    // The same section: a pointer that rests on the second button as the screen
+    // opens does not take the focus from the first; one that moves there does.
+    #[test]
+    fn a_resting_pointer_leaves_the_focus_on_the_first_button() {
+        let mut app = app_with_a_dead_player(BED);
+        let mut window = Window::default();
+        window.set_cursor_position(Some(Vec2::new(640.0, 430.0)));
+        let window = app.world_mut().spawn((window, PrimaryWindow)).id();
+        for overlay in [InGameOverlay::None, InGameOverlay::Death] {
+            app.world_mut()
+                .resource_mut::<NextState<InGameOverlay>>()
+                .set(overlay);
+            app.update();
+        }
+        let second = buttons(&mut app)[1].0;
+        app.world_mut().entity_mut(second).insert(Hovered(true));
+        app.update();
+        app.update();
+        assert_eq!(focused(&mut app), [AtSpawnPoint]);
+        if let Some(mut window) = app.world_mut().get_mut::<Window>(window) {
+            window.set_cursor_position(Some(Vec2::new(641.0, 430.0)));
+        }
+        app.update();
+        assert_eq!(focused(&mut app), [AtWorldStart]);
+    }
+
+    // The same section: if the bed goes while the screen is open, the second
+    // button goes too, and the first one has the focus.
+    #[test]
+    fn the_second_button_goes_with_the_bed() {
+        let mut app = app_with_a_dead_player(BED);
+        tap(&mut app, KeyCode::ArrowDown);
+        let mut spawns = app.world_mut().query::<&mut BedSpawn>();
+        for mut spawn in spawns.iter_mut(app.world_mut()) {
+            *spawn = BedSpawn::Gone;
+        }
+        app.update();
+        app.update();
+        let left: Vec<_> = buttons(&mut app).iter().map(|(_, to)| *to).collect();
+        assert_eq!(left, [AtSpawnPoint]);
+        assert_eq!(focused(&mut app), [AtSpawnPoint]);
+        assert_eq!(panel_height(&mut app), [px(196)]);
+        tap(&mut app, KeyCode::Enter);
+        assert_eq!(asked(&app), [AtSpawnPoint]);
     }
 }

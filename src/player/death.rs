@@ -3,7 +3,8 @@
 //! (`crate::menu::death_screen`) and the player's items are dropped where
 //! they died (`crate::inventory::drops`). Returning puts the player at their
 //! spawn point, the bed they used last ([`BedSpawn`]) or else the world's
-//! own, with full health, a full hunger bar and full air, neither
+//! own, or at the world's own although a bed holds theirs, when they choose
+//! that. They have full health, a full hunger bar and full air, and are neither
 //! poisoned nor burning. For a short time after that nothing hurts them, and
 //! they cannot start burning or be poisoned ([`Health::safe_for`]); how long
 //! is in the script `data/scripts/core/returning.lua` ([`ReturningScript`]).
@@ -42,12 +43,19 @@ use super::spawn::{BED_GONE, BedSpawn};
 use super::start_place::{Found, Search};
 use super::view::PreviousFeet;
 
-/// The dead player asks to return to the world: the death screen's button
-/// or key sends it.
+/// The dead player asks to return to the world: a button of the death screen
+/// sends it.
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ReturnToWorld;
+pub enum ReturnToWorld {
+    /// At their spawn point.
+    AtSpawnPoint,
+    /// At the world's original spawn point, also when a bed holds theirs. The
+    /// bed goes on holding it.
+    AtWorldStart,
+}
 
-/// This dead player is back at their spawn point. They did not walk there.
+/// This dead player is back in the world, at the place they chose to return
+/// at. They did not walk there.
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Returned(pub Entity);
 
@@ -86,8 +94,8 @@ pub(super) fn die(
     }
 }
 
-/// Sends the dead player who asked to return to their spawn point in the
-/// world `G`, still dead, so that the land there is made. They [`arrive`]
+/// Sends the dead player who asked to return to the spawn point they chose in
+/// the world `G`, still dead, so that the land there is made. They [`arrive`]
 /// there once it is.
 pub(super) fn return_to_world<G: Ground>(
     mut commands: Commands,
@@ -97,11 +105,14 @@ pub(super) fn return_to_world<G: Ground>(
     mut script: NonSendMut<ReturningScript>,
     mut messages: Option<ResMut<MessageLog>>,
 ) {
-    if asked.read().count() == 0 {
+    let Some(to) = asked.read().last() else {
         return;
-    }
+    };
     for (player, spawn, mut body, mut previous) in &mut players {
-        let (feet, returning) = if let Some(bed) = spawn.and_then(|spawn| spawn.bed()) {
+        let bed = spawn
+            .filter(|_| *to == ReturnToWorld::AtSpawnPoint)
+            .and_then(|spawn| spawn.bed());
+        let (feet, returning) = if let Some(bed) = bed {
             (bed.as_vec3(), Returning::ToBed(bed))
         } else {
             let start = shown.start_feet();
@@ -122,8 +133,8 @@ type PlayerToReturn = (
     &'static mut PreviousFeet,
 );
 
-/// Lets the player who returns arrive at a place of their spawn point in the
-/// world `G`, with full health, a full hunger bar and full air, neither
+/// Lets the player who returns arrive at a place of the spawn point they chose
+/// in the world `G`, with full health, a full hunger bar and full air, neither
 /// poisoned nor burning, and closes the death screen. For a short time from
 /// now on nothing hurts them. At a bed without any room, or at a blocked
 /// original spawn point with no good place in reach, they arrive inside
@@ -388,7 +399,7 @@ mod tests {
     }
 
     fn return_to_the_world(app: &mut App) {
-        app.world_mut().write_message(ReturnToWorld);
+        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
         app.update();
         app.update();
     }
@@ -435,7 +446,7 @@ mod tests {
         // returning nothing can hurt the player; game-mechanics/PLAYER.md,
         // Player: death and return: 5 seconds, which are 100 ticks.
         let mut app = app_with_a_dead_player();
-        app.world_mut().write_message(ReturnToWorld);
+        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
         app.update();
         let hit = Damage {
             source: Source::Hit,
@@ -533,7 +544,7 @@ mod tests {
             !app.world().resource::<MadeWorld>().is_made(spawn_chunk),
             "the spawn chunk is unloaded while the player is far away"
         );
-        app.world_mut().write_message(ReturnToWorld);
+        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
         app.update();
         assert!(
             app.world().resource::<MadeWorld>().is_made(spawn_chunk),
@@ -574,7 +585,7 @@ mod tests {
             health.points = 0.0;
         }
         run(&mut app);
-        app.world_mut().write_message(ReturnToWorld);
+        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
         run(&mut app);
         assert_eq!(player(&mut app).0.feet, Floor.start_feet(), "returned");
         assert_eq!(heard, [PlayerEvent::EyesUnder]);
