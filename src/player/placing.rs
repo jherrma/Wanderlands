@@ -53,8 +53,9 @@
 //! creatures; it faces the player, and a door placed alone has its hinge on
 //! the side of the face the player aims at (`specification/BLOCKS.md`,
 //! Wooden door). A bed fills the place clicked and the next one further away
-//! from the player, where both are as free and both stand on a solid block
-//! (Bed).
+//! from the player, where both are as free, both stand on a solid block and
+//! nothing over them stops the player (Bed). No block that stops the player is
+//! placed in the space over a bed (Space over a bed).
 
 use bevy::math::ops;
 use bevy::prelude::*;
@@ -91,6 +92,7 @@ use crate::player::spawn::BedSpawn;
 use crate::player::using::Using;
 use crate::player::wear::ToolWear;
 use crate::player::{bonemeal, buckets};
+use crate::world::block_kinds::stops_player;
 
 /// The box the player's body fills.
 fn body_box(body: &Body) -> CreatureBox {
@@ -245,12 +247,13 @@ fn farm<G: BlockEditor>(
 
 /// Whether the square `pos` can take a half of a door or of a bed the player
 /// with `body` places: free of blocks, of the player and of `others`, the boxes
-/// of the creatures.
+/// of the creatures, and not in the space over a bed.
 fn is_free<G: BlockEditor>(world: &G, body: &Body, others: &[CreatureBox], pos: IVec3) -> bool {
     world.holds(pos)
         && world
             .block_id(pos)
             .is_none_or(|here| here == breaking::WATER_ID || placing_replaces(here))
+        && !bed::is_space_over(world, pos)
         && !fills_part_of(body_box(body), pos)
         && others.iter().all(|&area| !fills_part_of(area, pos))
 }
@@ -298,8 +301,9 @@ fn place_door<G: BlockEditor>(
 
 /// Places a bed with its near square at `target` for the player with `body`,
 /// as [`bed::place`] says, where both its squares are free of blocks, of the
-/// player and of `others`, the boxes of the creatures, and both stand on a
-/// solid block. Returns whether it was placed.
+/// player and of `others`, the boxes of the creatures, both stand on a solid
+/// block and the space over them is in the world and holds nothing that would
+/// stop the player. Returns whether it was placed.
 fn place_bed<G: BlockEditor>(
     world: &mut G,
     body: &Body,
@@ -308,7 +312,8 @@ fn place_bed<G: BlockEditor>(
 ) -> bool {
     let free = |pos| is_free(world, body, others, pos);
     let solid = |pos| is_ground(world, pos);
-    let Ok(placed) = bed::place(target, body.yaw, free, solid) else {
+    let open = |pos| world.holds(pos) && !world.block_id(pos).is_some_and(stops_player);
+    let Ok(placed) = bed::place(target, body.yaw, free, solid, open) else {
         return false;
     };
     placed
@@ -492,6 +497,11 @@ pub(super) fn place_pointed<G: BlockEditor>(
         }
         return;
     }
+    // The space over a bed is kept free for the player who returns there
+    // (`specification/BLOCKS.md`, Space over a bed).
+    if stops_player(&block_id) && bed::is_space_over(&*world, target) {
+        return;
+    }
     // A plant is placed only on the ground it stands on: a flower on soil,
     // a sapling on a grass block or dirt (`specification/BLOCKS.md`, Plants;
     // Sapling).
@@ -532,5 +542,39 @@ pub(super) fn place_pointed<G: BlockEditor>(
     }
     if mode != GameMode::Creative {
         inventory.take_selected(false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::blocks::access::BlockAccess;
+    use crate::blocks::kinds::stone::STONE_ID;
+    use crate::world::block_world::HIGHEST_LEVEL;
+    use crate::world::streaming::MadeWorld;
+    use crate::worldgen::WorldSeed;
+
+    #[test]
+    fn a_bed_is_only_placed_with_its_free_space_below_the_top_of_the_world() {
+        // specification/BLOCKS.md, Space over a bed; game-mechanics/BLOCKS.md,
+        // Blocks: shapes: 2 blocks high.
+        for (levels_above, placed) in [(0, false), (1, false), (2, true)] {
+            let mut world = MadeWorld::new_world(WorldSeed::chosen(1));
+            let start = world.start_feet();
+            let near = start
+                .floor()
+                .as_ivec3()
+                .with_y(HIGHEST_LEVEL - levels_above);
+            for square in [near, near + IVec3::NEG_Z] {
+                assert!(world.put_block(square - IVec3::Y, STONE_ID));
+            }
+            let body = Body::at(start, 0.0);
+            assert_eq!(
+                place_bed(&mut world, &body, &[], near),
+                placed,
+                "{levels_above} levels above the bed"
+            );
+            assert_eq!(world.block_id(near) == Some(BED.id), placed);
+        }
     }
 }

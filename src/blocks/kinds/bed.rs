@@ -7,8 +7,12 @@
 //! It is one block kind with the states facing, the way the bed lies, and
 //! half, the square nearer the player who placed it or the one further away.
 //!
+//! The space over both squares is kept free of blocks that would stop the
+//! player, so that a player whose way out is blocked can return there
+//! ([`is_space_over`]).
+//!
 //! Every value comes from the game spec: `specification/BLOCKS.md` (Shape and
-//! collision, Crafted blocks: Bed), `game-mechanics/BLOCKS.md` (Ids,
+//! collision, Crafted blocks: Bed, Space over a bed), `game-mechanics/BLOCKS.md` (Ids,
 //! properties, drops and tools, shapes) and `game-mechanics/BREAKING-TIMES.md`.
 //! Using it sets the player's spawn point (`crate::player::spawn`). Sleeping
 //! (#190) is a separate issue.
@@ -58,6 +62,10 @@ pub const BED: BedDef = BedDef {
     model_height: 0.5,
     collision_height: 1.0,
 };
+
+/// How many blocks high the space over each square of a bed is that is kept
+/// free (`game-mechanics/BLOCKS.md`, Blocks: shapes).
+const SPACE_OVER: i32 = 2;
 
 /// The logical name of the texture of the bed's top: the blanket.
 pub const TOP_TEXTURE: &str = "wanderlands:block/bed_top";
@@ -151,6 +159,13 @@ pub fn whole_box(world: &(impl BlockAccess + ?Sized), pos: IVec3) -> Option<(Vec
     Some((low.min(low + step), high.max(high + step)))
 }
 
+/// Whether `pos` is in the space kept free over a bed: nothing that would
+/// stop the player is placed there and no tree grows there
+/// (`specification/BLOCKS.md`, Space over a bed; A tree with no room).
+pub fn is_space_over(world: &(impl BlockAccess + ?Sized), pos: IVec3) -> bool {
+    (1..=SPACE_OVER).any(|up| world.block_id(pos - IVec3::Y * up) == Some(BED.id))
+}
+
 /// Why a bed cannot be placed. The item stays in the player's hand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlaceRefused {
@@ -158,17 +173,22 @@ pub enum PlaceRefused {
     NotFree(IVec3),
     /// The block here, under one of the two squares, is not solid.
     NoGround(IVec3),
+    /// This place over one of the two squares cannot be kept free.
+    NoSpaceOver(IVec3),
 }
 
 /// Where a bed goes that a player whose view turns by `yaw` places at
 /// `pointed`: its near square there and its far square next to it, further
 /// away in the direction the player faces, or why it cannot be placed. `free`
-/// says whether a square can take a block, `solid` whether a block is solid.
+/// says whether a square can take a block, `solid` whether a block is solid,
+/// `open` whether a place is in the world and holds nothing that would stop
+/// the player.
 pub fn place(
     pointed: IVec3,
     yaw: f32,
     free: impl Fn(IVec3) -> bool,
     solid: impl Fn(IVec3) -> bool,
+    open: impl Fn(IVec3) -> bool,
 ) -> Result<[(IVec3, Bed); 2], PlaceRefused> {
     let facing = Facing::toward_player(yaw).opposite();
     let squares = [pointed, pointed + facing.normal()];
@@ -181,6 +201,13 @@ pub fn place(
         .find(|&below| !solid(below))
     {
         return Err(PlaceRefused::NoGround(below));
+    }
+    if let Some(blocked) = squares
+        .into_iter()
+        .flat_map(|square| (1..=SPACE_OVER).map(move |up| square + IVec3::Y * up))
+        .find(|&over| !open(over))
+    {
+        return Err(PlaceRefused::NoSpaceOver(blocked));
     }
     let [near, far] = squares;
     Ok([
@@ -246,7 +273,7 @@ mod tests {
     /// Where a bed lies that is placed at `pointed` on free, solid ground by a
     /// player whose view turns by `yaw`.
     fn placed(pointed: IVec3, yaw: f32) -> Result<[(IVec3, Bed); 2], PlaceRefused> {
-        place(pointed, yaw, |pos| !ground(pos), ground)
+        place(pointed, yaw, |pos| !ground(pos), ground, |_| true)
     }
 
     #[test]
@@ -285,7 +312,7 @@ mod tests {
         for taken in [pointed, pointed + IVec3::NEG_Z] {
             let free = |pos: IVec3| !ground(pos) && pos != taken;
             assert_eq!(
-                place(pointed, 0.0, free, ground),
+                place(pointed, 0.0, free, ground, |_| true),
                 Err(PlaceRefused::NotFree(taken)),
                 "{taken} is taken"
             );
@@ -300,7 +327,7 @@ mod tests {
             let hole = square + IVec3::NEG_Y;
             let solid = |pos: IVec3| ground(pos) && pos != hole;
             assert_eq!(
-                place(pointed, 0.0, |pos| !ground(pos), solid),
+                place(pointed, 0.0, |pos| !ground(pos), solid, |_| true),
                 Err(PlaceRefused::NoGround(hole)),
                 "nothing solid at {hole}"
             );
