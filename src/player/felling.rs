@@ -79,7 +79,7 @@ mod tests {
     use crate::blocks::tree_type::TreeType;
     use crate::items::tools::Material;
     use crate::items::tools::ToolClass;
-    use crate::player::bonemeal::use_bonemeal;
+    use crate::player::bonemeal::grow_sapling;
     use crate::player::ground::BlockEditor;
     use crate::world::streaming::MadeWorld;
     use crate::worldgen::WorldSeed;
@@ -99,7 +99,7 @@ mod tests {
             let foot = IVec3::new(start.x, 200, start.z);
             let states = tree_states(tree.state_value());
             assert!(world.put_block_with_states(foot, SAPLING_ID, &states));
-            assert!(use_bonemeal(&mut world, foot, 5), "{tree:?} grows");
+            assert!(grow_sapling(&mut world, foot, 5), "{tree:?} grows");
             let mut felled: BTreeSet<[i32; 3]> = further_logs(&world, foot, Some(axe), false)
                 .into_iter()
                 .map(|pos| pos.to_array())

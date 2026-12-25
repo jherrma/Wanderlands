@@ -23,8 +23,8 @@ use crate::creatures::body::{CreatureBody, CreatureBox, HitBox};
 use crate::creatures::health::Dying;
 use crate::inventory::Inventory;
 use crate::modes::GameMode;
-use crate::player::buckets::holds_empty_bucket;
 use crate::player::ground::Ground;
+use crate::player::item_use::points_at_fluid;
 use crate::player::movement::Body;
 
 /// Reach for breaking and placing blocks in survival mode, in blocks
@@ -278,7 +278,7 @@ pub(super) fn update_pointed<G: Ground>(
         return;
     };
     let (eye, direction) = eye_and_view(body);
-    let fills = inventory.is_some_and(|inventory| holds_empty_bucket(&inventory));
+    let fills = inventory.is_some_and(|inventory| points_at_fluid(&inventory));
     let sight = |pos| {
         if fills && shown.is_still_fluid(pos) {
             Sight::Block

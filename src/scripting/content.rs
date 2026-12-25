@@ -212,16 +212,10 @@ fn valid_recipe_id(id: &str, what: &str) -> mlua::Result<&'static str> {
 }
 
 pub(super) fn tool_class(name: &str) -> mlua::Result<ToolClass> {
-    match name {
-        "pickaxe" => Ok(ToolClass::Pickaxe),
-        "axe" => Ok(ToolClass::Axe),
-        "shovel" => Ok(ToolClass::Shovel),
-        "hoe" => Ok(ToolClass::Hoe),
-        "sword" => Ok(ToolClass::Sword),
-        "scissors" => Ok(ToolClass::Scissors),
-        "lighter" => Ok(ToolClass::Lighter),
-        _ => Err(bad(format!("`{name}` is not a tool class"))),
-    }
+    ToolClass::ALL
+        .into_iter()
+        .find(|class| class.name() == name)
+        .ok_or_else(|| bad(format!("`{name}` is not a tool class")))
 }
 
 pub(super) fn tool_material(name: &str) -> mlua::Result<Material> {

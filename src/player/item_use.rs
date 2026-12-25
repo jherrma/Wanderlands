@@ -1,102 +1,116 @@
-//! Buckets in use: an empty bucket is filled from the still water or still
-//! lava the player points at, and a filled one is poured out beside the
-//! pointed block (`specification/FLUIDS.md`, Buckets; `specification/ITEMS.md`,
-//! Containers). The use itself, with the mouse or a controller, comes from
-//! [`super::placing`]; the reach that stops at still fluid is in
-//! [`super::pointing`]. A fluid taken or poured is a changed block like any
-//! other, so the fluids around it flow and dry up, and it is saved.
-//!
-//! In creative mode the bucket in hand stays as it is, filled, poured out or
-//! used on lava (`specification/GAME-MODES.md`, Creative). The filled bucket
-//! goes into the inventory.
+//! Using the item in hand on a block: tilling, planting, piling up snow, bonemeal and buckets.
+//! What each does is the rule of `data/scripts/core/using.lua` ([`UseScript`]), which is asked in
+//! [`wish_of`]; [`change`] does to the world what it wishes. The use itself, with the mouse or a
+//! controller, comes from [`super::placing`], which also takes the item, wears the tool and places
+//! the block in hand where the script has no wish.
 
 use bevy::math::IVec3;
 
-use super::ground::BlockEditor;
+use super::bonemeal::grow_sapling;
+use super::ground::{BlockEditor, Collision};
 use super::movement::Body;
 use super::placing::place_beside;
-use crate::fluids::is_fluid;
+use crate::blocks::breaking::is_placeable;
+use crate::blocks::place::can_stand_on;
+use crate::ids::block_of_item;
 use crate::inventory::Inventory;
-use crate::items::buckets::Bucket;
 use crate::items::stack::ItemStack;
+use crate::items::tools::Tool;
 use crate::modes::GameMode;
+use crate::scripting::ScriptError;
+use crate::scripting::content::active;
+use crate::scripting::using::{Change, Found, Spot, UseScript, UseWish, Used};
 
-/// Whether the item in hand is an empty bucket, which points at still fluid.
-pub(super) fn holds_empty_bucket(inventory: &Inventory) -> bool {
+/// One player's use of the item in hand on a block.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct ItemUse<'a> {
+    pub body: &'a Body,
+    pub mode: GameMode,
+    pub held: &'a ItemStack,
+    /// The place of the block it is used on.
+    pub on: IVec3,
+    /// The light level under the open sky now.
+    pub open_sky: u8,
+    /// The random bits of this use.
+    pub roll: u64,
+}
+
+/// Whether the item in hand points at still water and lava, as an empty bucket does
+/// (`specification/FLUIDS.md`, Buckets).
+pub(super) fn points_at_fluid(inventory: &Inventory) -> bool {
     inventory
         .item_in_hand()
-        .and_then(|held| Bucket::from_id(&held.id))
-        .is_some_and(|bucket| bucket.fluid().is_none())
+        .and_then(|held| active().item(&held.id))
+        .is_some_and(|item| item.takes_fluid)
 }
 
-/// Uses the `bucket` in hand while the player with `body` points at the block
-/// at `pointed`: fills an empty one, pours out a filled one.
-pub(super) fn use_bucket<G: BlockEditor>(
-    world: &mut G,
-    inventory: &mut Inventory,
-    body: &Body,
-    pointed: IVec3,
-    bucket: Bucket,
-    mode: GameMode,
-) {
-    let turned = match bucket.fluid() {
-        None => fill(world, inventory, pointed, bucket, mode),
-        Some(fluid) => pour(world, body, pointed, fluid)
-            .then(|| bucket.emptied())
-            .filter(|_| mode != GameMode::Creative),
+/// What the script wishes to happen at `item_use`: `Some(None)` where the item does nothing
+/// special there, `None` once the script failed, whose error is given once. The player has the
+/// item in hand then, so no torch there gives light.
+pub(super) fn wish_of<G: BlockEditor>(
+    world: &G,
+    script: &mut UseScript,
+    item_use: ItemUse,
+) -> Result<Option<Option<UseWish>>, ScriptError> {
+    let ItemUse { held, on, .. } = item_use;
+    let above = on + IVec3::Y;
+    let found = |pos| Found {
+        id: world.block_id(pos),
+        still: world.is_still_fluid(pos),
+        states: world.block_states(pos),
     };
-    let Some(turned) = turned else {
-        return;
-    };
-    let turned = ItemStack::new(turned.id(), 1);
-    let rest = if mode == GameMode::Creative {
-        (inventory.add(&turned) == 0).then_some(turned)
-    } else {
-        inventory.turn_selected_into(turned)
-    };
-    if let Some(rest) = rest {
-        world.drop_item(body.feet.floor().as_ivec3(), rest);
-    }
+    let places = block_of_item(&held.id).filter(|id| is_placeable(id));
+    script.use_item(&Used {
+        item: &held.id,
+        tool: Tool::from_id(&held.id).map(|tool| tool.class),
+        places: places.as_deref(),
+        creative: item_use.mode == GameMode::Creative,
+        block: found(on),
+        above: found(above),
+        beside: place_beside(item_use.body, on)
+            .filter(|&pos| world.holds(pos))
+            .map(found),
+        light_above: &|| world.light(above).level(item_use.open_sky),
+        carries: &|id| is_ground_for(world, id, on),
+        roll: item_use.roll,
+    })
 }
 
-/// Takes the still fluid at `pointed` away and returns the bucket that holds
-/// it; `None` when there is none to take. A wood bucket used on lava is
-/// consumed, but for creative mode, and the lava stays (`specification/ITEMS.md`,
-/// Containers).
-fn fill<G: BlockEditor>(
-    world: &mut G,
-    inventory: &mut Inventory,
-    pointed: IVec3,
-    bucket: Bucket,
-    mode: GameMode,
-) -> Option<Bucket> {
-    if !world.is_still_fluid(pointed) {
-        return None;
-    }
-    let Some(filled) = bucket.filled_with(world.block_id(pointed)?) else {
-        if mode != GameMode::Creative {
-            inventory.take_selected(false);
+/// Whether the block `id` can stand on the block at `pos` ([`can_stand_on`]).
+pub(super) fn is_ground_for<G: BlockEditor>(world: &G, id: &str, pos: IVec3) -> bool {
+    let solid = world.collision(pos) != Collision::Passable;
+    can_stand_on(id, world.block_id(pos), solid)
+}
+
+/// Does `change` to the world at `item_use`. Returns whether it was done.
+pub(super) fn change<G: BlockEditor>(world: &mut G, item_use: ItemUse, change: &Change) -> bool {
+    let on = item_use.on;
+    match change {
+        Change::Nothing => true,
+        Change::Put {
+            at, block, states, ..
+        } => {
+            let Some(pos) = place_of_spot(item_use, *at) else {
+                return false;
+            };
+            if world.block_id(pos).is_some() && !world.remove_block(pos) {
+                return false;
+            }
+            world.put_block_with_states(pos, block, states)
         }
-        return None;
-    };
-    world.remove_block(pointed).then_some(filled)
+        Change::Set(states) => world.set_block_states(on, states),
+        Change::Take => world.remove_block(on),
+        Change::Grow => grow_sapling(world, on, item_use.roll),
+    }
 }
 
-/// Puts `fluid`, still, beside the block at `pointed`, where a placed block
-/// would go, if that place holds air or a flowing fluid. Returns whether it
-/// was put there. A fluid stops nobody, so it may be poured where the player
-/// stands.
-fn pour<G: BlockEditor>(world: &mut G, body: &Body, pointed: IVec3, fluid: &str) -> bool {
-    let Some(target) = place_beside(body, pointed).filter(|&target| world.holds(target)) else {
-        return false;
-    };
-    if let Some(here) = world.block_id(target) {
-        if !is_fluid(here) || world.is_still_fluid(target) {
-            return false;
-        }
-        world.remove_block(target);
+/// The place `at` of `item_use`; `None` where there is none.
+pub(super) fn place_of_spot(item_use: ItemUse, at: Spot) -> Option<IVec3> {
+    match at {
+        Spot::Here => Some(item_use.on),
+        Spot::Above => Some(item_use.on + IVec3::Y),
+        Spot::Beside => place_beside(item_use.body, item_use.on),
     }
-    world.put_block(target, fluid)
 }
 
 #[cfg(test)]
@@ -116,6 +130,7 @@ mod tests {
         IRON_BUCKET_ID, IRON_LAVA_BUCKET_ID, IRON_WATER_BUCKET_ID, WOOD_BUCKET_ID,
         WOOD_WATER_BUCKET_ID,
     };
+    use crate::messages::MessageLog;
     use crate::player::ground::Ground;
     use crate::player::pointing::{Pointed, PointedAt};
     use crate::player::{BlockEditingPlugin, GroundPlugin, PlayerPlugin};
@@ -404,8 +419,20 @@ mod tests {
         put(&mut flowery, ON_GROUND, POPPY, None);
         let mut bodies = app.world_mut().query::<&Body>();
         let body = bodies.iter(app.world()).next().copied();
-        assert!(body.is_some_and(|body| !pour(&mut flowery, &body, POOL, WATER_ID)));
-        assert_eq!(flowery.block_id(ON_GROUND), Some(POPPY));
+        let wish = body.and_then(|body| {
+            let item_use = ItemUse {
+                body: &body,
+                mode: GameMode::Survival,
+                held: &one(IRON_LAVA_BUCKET_ID),
+                on: POOL,
+                open_sky: 15,
+                roll: 0,
+            };
+            let mut script = UseScript::default();
+            wish_of(&flowery, &mut script, item_use).ok().flatten()?
+        });
+        let nothing = wish.map(|wish| (wish.change, wish.turns_into));
+        assert_eq!(nothing, Some((Change::Nothing, None)), "beside a flower");
     }
 
     #[test]
@@ -431,5 +458,29 @@ mod tests {
             .filter(|&pos| world(&app).block_id(pos).is_some())
             .count();
         assert_eq!(wet, 0, "nothing feeds it any more");
+    }
+
+    #[test]
+    fn a_script_that_fails_is_told_once_and_blocks_are_still_placed() {
+        // AGENTS.md rules 28 and 35: the rest of the game keeps running.
+        let (mut app, _) = app(ItemStack::new(DIRT, 3), |_| {});
+        app.init_resource::<MessageLog>()
+            .insert_non_send(UseScript::of(
+                "function use_block() end function use_item() error('oh no') end",
+            ));
+        let told = |app: &App| {
+            let log = app.world().resource::<MessageLog>();
+            log.messages()
+                .filter(|message| message.text.contains("oh no"))
+                .count()
+        };
+        right_click(&mut app, 1);
+        assert_eq!(
+            world(&app).block_id(ON_GROUND),
+            Some("wanderlands:block:dirt")
+        );
+        assert_eq!(told(&app), 1, "the player reads it");
+        right_click(&mut app, 1);
+        assert_eq!(told(&app), 1, "and only once");
     }
 }

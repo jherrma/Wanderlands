@@ -14,7 +14,7 @@
 //! one tick. A crop's wait runs only while its chunk is loaded, and starts
 //! again at that stage when the chunk is loaded again.
 //!
-//! Bonemeal moves a crop on at once ([`crate::player::bonemeal`]); the wait it
+//! Bonemeal moves a crop on at once (`data/scripts/core/using.lua`); the wait it
 //! was in goes on from where it stood.
 
 use std::collections::{BTreeMap, BTreeSet};

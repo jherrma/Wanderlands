@@ -1735,6 +1735,12 @@ impl BuiltIn {
         include_str!("../../data/scripts/core/breaking.lua"),
     );
 
+    /// The script of using things and of treading on fields, as (name, source).
+    pub const USING_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/using",
+        include_str!("../../data/scripts/core/using.lua"),
+    );
+
     /// The base game's content scripts, as (name, source), in the order they are run.
     pub fn scripts() -> &'static [(&'static str, &'static str)] {
         BUILT_IN_SCRIPTS

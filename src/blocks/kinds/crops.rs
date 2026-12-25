@@ -19,7 +19,6 @@ use super::plants::WHEAT_SEEDS_ID;
 use crate::blocks::soil_water::DISTANCES;
 use crate::blocks::state::{BlockStates, GROWTH_STAGE, NO, WET, YES};
 use crate::food::{CARROT_ID, POTATO_ID};
-use crate::items::tools::{Tool, ToolClass};
 
 /// The id of tilled dirt (`game-mechanics/BLOCKS.md`, Ids).
 pub const TILLED_DIRT_ID: &str = "wanderlands:block:tilled_dirt";
@@ -35,10 +34,6 @@ pub const WET_SIDE_TEXTURE: &str = "wanderlands:block/tilled_dirt_wet_side";
 /// game spec; this one is proposed.
 pub const WHEAT_ID: &str = "wanderlands:item:wheat";
 
-/// The ids of the blocks a hoe turns into tilled dirt: dirt and the grass
-/// block (`specification/BLOCKS.md`, Dirt, Grass block).
-const TILLABLE_IDS: [&str; 2] = [DIRT_ID, "wanderlands:block:grass_block"];
-
 /// The last growth stage: a crop at it is grown. Stages run from 0 when
 /// planted to 7 (`game-mechanics/CROPS.md`, Crops).
 pub const GROWN_STAGE: u8 = 7;
@@ -53,10 +48,7 @@ pub const LEAST_GROWTH_TICKS: u64 = 10 * 60 * 20;
 /// The longest time: 15 minutes.
 pub const MOST_GROWTH_TICKS: u64 = 15 * 60 * 20;
 
-/// The least light level a crop can be planted at (`game-mechanics/CROPS.md`,
-/// Crops).
-pub const LEAST_LIGHT_TO_PLANT: u8 = 8;
-/// The least light level a crop grows at.
+/// The least light level a crop grows at (`game-mechanics/CROPS.md`, Crops).
 pub const LEAST_LIGHT_TO_GROW: u8 = 9;
 
 /// The three crops of the MVP.
@@ -83,14 +75,6 @@ impl Crop {
     /// The crop with this full block id; `None` for any other id.
     pub fn from_id(id: &str) -> Option<Crop> {
         Crop::ALL.into_iter().find(|crop| crop.id() == id)
-    }
-
-    /// The crop that the item `item` grows into when it is planted: a
-    /// potato, a carrot or wheat seeds (`specification/BLOCKS.md`, Crops).
-    pub fn planted_from(item: &str) -> Option<Crop> {
-        Crop::ALL
-            .into_iter()
-            .find(|crop| crop.planted_item() == item)
     }
 
     /// The item that is planted to grow this crop.
@@ -158,14 +142,6 @@ pub fn stage_states(stage: u8) -> BlockStates {
     states
 }
 
-/// Whether using `tool` on the block `ground` with the right mouse button
-/// turns it into tilled dirt: a hoe of any material on dirt or a grass
-/// block (`specification/ITEMS.md`, Hoe). The caller checks that the place
-/// above is empty.
-pub fn hoe_tills(tool: Option<Tool>, ground: &str) -> bool {
-    tool.is_some_and(|tool| tool.class == ToolClass::Hoe) && TILLABLE_IDS.contains(&ground)
-}
-
 /// How many ticks a crop waits at each stage before the next, for one
 /// random draw: its whole growth, from planting to grown, lies between
 /// [`LEAST_GROWTH_TICKS`] and [`MOST_GROWTH_TICKS`], and each of its seven
@@ -216,8 +192,6 @@ mod tests {
     use crate::blocks::place::can_stand_on;
     use crate::items::stack::ItemStack;
 
-    use crate::items::tools::Material;
-
     /// What the crop `crop` at `stage` gives when it is broken.
     fn broken(crop: Crop, stage: u8, roll: u64) -> Vec<ItemStack> {
         drop_stacks(crop.id(), &stage_states(stage), None, roll)
@@ -225,15 +199,6 @@ mod tests {
 
     fn count(drops: &[ItemStack], id: &str) -> u32 {
         drops.iter().filter(|s| s.id == id).map(|s| s.count).sum()
-    }
-
-    #[test]
-    fn a_potato_a_carrot_and_wheat_seeds_grow_into_their_crops() {
-        // specification/BLOCKS.md, Crops.
-        assert_eq!(Crop::planted_from(POTATO_ID), Some(Crop::Potato));
-        assert_eq!(Crop::planted_from(CARROT_ID), Some(Crop::Carrot));
-        assert_eq!(Crop::planted_from(WHEAT_SEEDS_ID), Some(Crop::Wheat));
-        assert_eq!(Crop::planted_from(WHEAT_ID), None, "wheat is not planted");
     }
 
     #[test]
@@ -249,36 +214,6 @@ mod tests {
                 assert!(!stands_on(ground), "{crop:?} on {ground}");
             }
         }
-    }
-
-    #[test]
-    fn a_hoe_of_any_material_tills_dirt_and_grass_blocks_only() {
-        // specification/ITEMS.md, Hoe: alike in every material.
-        for material in Material::ALL {
-            let hoe = Some(Tool {
-                class: ToolClass::Hoe,
-                material,
-            });
-            assert!(hoe_tills(hoe, "wanderlands:block:dirt"), "{material:?}");
-            assert!(
-                hoe_tills(hoe, "wanderlands:block:grass_block"),
-                "{material:?}"
-            );
-            assert!(!hoe_tills(hoe, "wanderlands:block:stone"), "{material:?}");
-            assert!(!hoe_tills(hoe, TILLED_DIRT_ID), "{material:?}");
-        }
-        let shovel = Some(Tool {
-            class: ToolClass::Shovel,
-            material: Material::Iron,
-        });
-        assert!(
-            !hoe_tills(shovel, "wanderlands:block:dirt"),
-            "only the hoe tills"
-        );
-        assert!(
-            !hoe_tills(None, "wanderlands:block:dirt"),
-            "the hand does not till"
-        );
     }
 
     #[test]

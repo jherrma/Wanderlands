@@ -1,37 +1,19 @@
-//! Bonemeal (issue #167; `specification/ITEMS.md`, Bonemeal): used on a crop
-//! that is not yet grown it moves the crop some growth stages on, and used on
-//! a sapling it turns the sapling at once into a grown tree of its own tree
-//! type. On a grown crop and on every other block it does nothing and is not
-//! used up.
-//!
-//! The crop's soil does not matter: bonemeal works on dry tilled dirt too.
+//! A sapling that bonemeal is used on turns at once into a grown tree of its own tree type (issue
+//! #167; `specification/ITEMS.md`, Bonemeal). That bonemeal does so, and what it does to a crop, is
+//! the rule of `data/scripts/core/using.lua` ([`super::item_use`]).
 
 use bevy::math::IVec3;
 
-use crate::blocks::kinds::crops::{self, Crop, GROWN_STAGE};
 use crate::blocks::kinds::sapling::{SAPLING_ID, TreeSite, grow_tree};
 use crate::blocks::place::{gives_way_to_trees, is_space_over};
 use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::player::ground::BlockEditor;
 use crate::worldgen::features::trees::{Part, grown_states, sapling_tree};
 
-/// The fewest and the most growth stages one bonemeal moves a crop on
-/// (`game-mechanics/CROPS.md`, Crops).
-const LEAST_STAGES: u8 = 2;
-const MOST_STAGES: u8 = 5;
-
-/// Uses one bonemeal on the block at `pos`, with the random bits `roll`.
-/// Returns whether it worked, so that it is used up.
-pub(super) fn use_bonemeal<G: BlockEditor>(world: &mut G, pos: IVec3, roll: u64) -> bool {
-    let Some(id) = world.block_id(pos) else {
-        return false;
-    };
-    if Crop::from_id(id).is_some() {
-        let stage = crops::stage(&world.block_states(pos));
-        return stage < GROWN_STAGE
-            && world.set_block_states(pos, &crops::stage_states(stage_after(stage, roll)));
-    }
-    if id != SAPLING_ID {
+/// Grows the sapling at `pos` into a tree, with the random bits `roll`. Returns whether it grew:
+/// a block that is no sapling of a known tree type does not.
+pub(super) fn grow_sapling<G: BlockEditor>(world: &mut G, pos: IVec3, roll: u64) -> bool {
+    if world.block_id(pos) != Some(SAPLING_ID) {
         return false;
     }
     let Some(tree) = tree_of(&world.block_states(pos)) else {
@@ -47,16 +29,6 @@ pub(super) fn use_bonemeal<G: BlockEditor>(world: &mut G, pos: IVec3, roll: u64)
         tree,
     };
     grow_tree(&mut site, pos, &shape, |place| place == Place::Free) > 0
-}
-
-/// The growth stage a crop at `stage` has after one bonemeal: a random 2 to 5
-/// stages on, never past grown.
-fn stage_after(stage: u8, roll: u64) -> u8 {
-    let more = roll % u64::from(MOST_STAGES - LEAST_STAGES + 1);
-    // Below four, so it fits.
-    stage
-        .saturating_add(LEAST_STAGES + more as u8)
-        .min(GROWN_STAGE)
 }
 
 /// What a place holds, as far as a growing tree asks.
@@ -111,12 +83,9 @@ impl<G: BlockEditor> TreeSite for Site<'_, G> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
     use super::*;
     use crate::blocks::access::BlockAccess;
     use crate::blocks::breaking::WATER_ID;
-    use crate::blocks::breaking::drop_roll;
     use crate::blocks::kinds::bed::BED;
     use crate::blocks::kinds::leaves;
     use crate::blocks::kinds::stone::STONE_ID;
@@ -140,7 +109,7 @@ mod tests {
         // specification/ITEMS.md, Bonemeal; issue #167.
         for tree in TreeType::ALL {
             let (mut world, at) = sapling_in_the_air(tree);
-            assert!(use_bonemeal(&mut world, at, 5), "it works on {tree:?}");
+            assert!(grow_sapling(&mut world, at, 5), "it works on {tree:?}");
             assert_eq!(world.block_id(at), Some(WoodKind::Log.id()), "{tree:?}");
             let trunk = world.block_states(at);
             assert_eq!(trunk.get(TREE_TYPE), Some(tree.state_value()));
@@ -178,7 +147,7 @@ mod tests {
         for (&pos, id) in crown.iter().zip(&blocks) {
             assert!(world.put_block_with_states(pos, id, &BlockStates::new()));
         }
-        assert!(use_bonemeal(&mut world, at, 0), "it is used up");
+        assert!(grow_sapling(&mut world, at, 0), "it is used up");
         for (&pos, id) in crown.iter().zip(kept) {
             assert_eq!(world.block_id(pos), Some(id), "{id} stays");
         }
@@ -204,7 +173,7 @@ mod tests {
         assert!(bed.is_some(), "the crown is two blocks high somewhere");
         let bed = bed.unwrap_or_default();
         assert!(world.put_block(bed, BED.id));
-        assert!(use_bonemeal(&mut world, at, 0));
+        assert!(grow_sapling(&mut world, at, 0));
         let [low, high, above] = over(bed);
         assert_eq!(world.block_id(low), None);
         assert_eq!(world.block_id(high), None);
@@ -215,26 +184,5 @@ mod tests {
             }
         }
         assert_eq!(world.block_id(above).is_some(), is_leaf(above));
-    }
-
-    #[test]
-    fn a_crop_moves_two_to_five_stages_on_and_never_past_grown() {
-        // game-mechanics/CROPS.md, Crops.
-        let after =
-            |stage: u8| -> BTreeSet<u8> { (0..64).map(|roll| stage_after(stage, roll)).collect() };
-        assert_eq!(after(0), BTreeSet::from([2, 3, 4, 5]));
-        assert_eq!(after(3), BTreeSet::from([5, 6, 7]));
-        assert_eq!(after(6), BTreeSet::from([7]));
-    }
-
-    #[test]
-    fn bonemeal_used_again_on_one_place_does_not_always_do_the_same() {
-        // The jump is random (game-mechanics/CROPS.md, Crops), also while
-        // the button is held and uses come every fourth tick.
-        let place = IVec3::new(3, 66, 0);
-        let jumps: BTreeSet<u8> = (0..64)
-            .map(|use_| stage_after(0, drop_roll(place, use_ * 4)))
-            .collect();
-        assert_eq!(jumps, BTreeSet::from([2, 3, 4, 5]));
     }
 }

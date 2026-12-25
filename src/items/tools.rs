@@ -16,6 +16,32 @@ pub enum ToolClass {
     Lighter,
 }
 
+impl ToolClass {
+    /// Every tool class.
+    pub const ALL: [ToolClass; 7] = [
+        ToolClass::Pickaxe,
+        ToolClass::Axe,
+        ToolClass::Shovel,
+        ToolClass::Hoe,
+        ToolClass::Sword,
+        ToolClass::Scissors,
+        ToolClass::Lighter,
+    ];
+
+    /// The class as a script writes it.
+    pub fn name(self) -> &'static str {
+        match self {
+            ToolClass::Pickaxe => "pickaxe",
+            ToolClass::Axe => "axe",
+            ToolClass::Shovel => "shovel",
+            ToolClass::Hoe => "hoe",
+            ToolClass::Sword => "sword",
+            ToolClass::Scissors => "scissors",
+            ToolClass::Lighter => "lighter",
+        }
+    }
+}
+
 /// A tool material, in the column order of the Breaking times table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Material {
