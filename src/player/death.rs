@@ -13,8 +13,8 @@
 //! place picked on it ([`arrive`]), all in one frame. While the in-game menu
 //! pauses the world no land is made, so they arrive once play goes on. They
 //! arrive in a later frame only when no bed turns out to be there, and they
-//! go on to the world's original spawn point, or when no good place is near
-//! that one (`super::start_place`), and they go on to the next chunk.
+//! go on to the world's original spawn point, or when the search around that
+//! one (`super::start_place`) goes on to another chunk.
 
 use bevy::prelude::*;
 

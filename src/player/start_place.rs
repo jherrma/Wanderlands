@@ -79,11 +79,13 @@ impl Search {
 
     /// Looks at the chunk the player is in, whose land and the land of the
     /// eight chunks around it are made. Without any good place in reach the
-    /// player returns at the spawn point itself.
+    /// player returns at the spawn point itself. A player who returns in
+    /// another chunk goes there first, as its land may not be made any more.
     pub fn look(&mut self, world: &impl Ground) -> Found {
-        if let Some((_, chunk)) = self.ahead.pop() {
+        let looked = self.ahead.pop().map(|(_, chunk)| {
             self.best = nearest_in(world, chunk, self.start, self.best).or(self.best);
-        }
+            chunk
+        });
         let nearest = self.best.map_or(f32::INFINITY, |(distance, _)| distance);
         if let Some(&(distance, chunk)) = self.ahead.last()
             && distance < nearest
@@ -94,6 +96,11 @@ impl Search {
         }
         let start = Body::at(self.start, 0.0);
         let body = self.best.map_or(start, |(_, body)| body);
+        let there = BlockWorld::chunk_of(body.feet.floor().as_ivec3());
+        if looked.is_some_and(|chunk| chunk != there) {
+            self.ahead.clear();
+            return Found::NextChunk(body);
+        }
         Found::Place(Arrival {
             body,
             inside: !fits(world, &body),
@@ -176,8 +183,9 @@ fn has_safe_ground(world: &impl Ground, place: IVec3, too_little: &mut HashSet<I
     false
 }
 
-/// The squares beside `square` that a player who stands in it gets to on
-/// foot: on the same level, up a jump, or down a fall that does not hurt.
+/// The squares that a player who stands in `square` gets to on foot, beside
+/// it or one farther across a gap: on the same level, up a jump, or down a
+/// fall that does not hurt.
 fn walked_to(world: &impl Ground, square: IVec3) -> Vec<IVec3> {
     let Some(from) = standing_in(world, square) else {
         return Vec::new();
@@ -187,12 +195,18 @@ fn walked_to(world: &impl Ground, square: IVec3) -> Vec<IVec3> {
     let highest = JUMP_HEIGHT.ceil() as i32;
     SIDES
         .into_iter()
-        .flat_map(|side| (lowest..=highest).map(move |up| square + side + IVec3::Y * up))
+        .flat_map(|side| [side, side * 2])
+        .flat_map(|step| (lowest..=highest).map(move |up| square + step + IVec3::Y * up))
         .filter(|&next| {
             let Some(to) = standing_in(world, next) else {
                 return false;
             };
             let rise = to.feet.y - from.feet.y;
+            // The room over what lies between, also over a gap.
+            let between = (from.feet + to.feet) / 2.0;
+            if !is_free(world, &at(between, from.feet.y.max(to.feet.y))) {
+                return false;
+            }
             if rise > 0.0 {
                 // Up over where they stand, then across.
                 rise <= JUMP_HEIGHT && is_free(world, &at(from.feet, to.feet.y))
@@ -297,12 +311,20 @@ mod tests {
         }
     }
 
-    /// Where the player returns in `land`, whose chunks are all made.
+    /// Where the player returns in `land`, whose chunks are all made. The game
+    /// makes only those around the player, so they must arrive beside theirs.
     fn returned(land: &Land) -> Arrival {
+        let chunk_of = |body: Body| BlockWorld::chunk_of(body.feet.floor().as_ivec3());
         let mut search = Search::from(start());
+        let mut player = Body::at(start(), 0.0);
         loop {
-            if let Found::Place(arrival) = search.look(land) {
-                return arrival;
+            match search.look(land) {
+                Found::NextChunk(body) => player = body,
+                Found::Place(arrival) => {
+                    let away = (chunk_of(arrival.body) - chunk_of(player)).abs();
+                    assert!(away.max_element() <= 1, "arrives {away} chunks away");
+                    return arrival;
+                }
             }
         }
     }
@@ -441,6 +463,15 @@ mod tests {
         }
     }
 
+    // The same rule: jumps are part of the way, here over a gap of one block,
+    // also with lava down in it.
+    #[test]
+    fn a_jump_crosses_a_gap_of_one_block() {
+        let mut land = Land::only(row(0, 1, 0).chain(row(2, 10, 0)));
+        land.lava.push(START + IVec3::new(1, -1, 0));
+        assert!(has_safe_ground(&land, START, &mut HashSet::new()));
+    }
+
     // The same rule: without going through lava or fire, also on the way
     // down.
     #[test]
@@ -448,10 +479,11 @@ mod tests {
         for up in [0, -2] {
             for hot in [START + IVec3::X, START + IVec3::new(1, up, 0)] {
                 let blocks = || row(0, 1, 0).chain(row(1, 10, up));
+                // Two squares of it, as a jump crosses one.
                 let mut lava = Land::only(blocks());
-                lava.lava.push(hot);
+                lava.lava.extend([hot, hot + IVec3::X]);
                 let mut fire = Land::only(blocks());
-                fire.fire.push(hot);
+                fire.fire.extend([hot, hot + IVec3::X]);
                 for (name, land) in [("lava", lava), ("fire", fire)] {
                     let found = has_safe_ground(&land, START, &mut HashSet::new());
                     assert!(!found, "{name} at {hot}, {up} up");
