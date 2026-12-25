@@ -87,3 +87,5 @@ The reach for blocks and the reach for hitting creatures are two separate values
 
 - After returning, nothing can hurt the player for 5 seconds (`specification/PLAYER.md`, Death and return). Status: operator.
 - A good place to return at near the world's original spawn point has at least 10 blocks of safe ground around it (`specification/PLAYER.md`, Spawn point). Status: operator.
+- Safe ground counts only within 16 blocks of the good place to each side (`specification/PLAYER.md`, Spawn point). Status: operator.
+- The search for a good place goes at most 8 chunks from the chunk of the world's original spawn point to each side (`specification/PLAYER.md`, Spawn point). Status: operator.

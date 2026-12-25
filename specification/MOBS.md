@@ -143,7 +143,7 @@ origin: original.
 - If the player gets far enough away before the laugh ends, it calms down, does not explode and hunts again.
 - Otherwise it explodes when the laugh ends. The cackler is gone and drops nothing.
 - A cackler that is killed before the blast does not explode. A cackler that vanishes does not explode.
-- The blast hurts the player and every creature near it, a tamed wolf included, by the damage rule (`TOOLS-AND-WEAPONS.md`), and pushes them away. It hurts more the nearer they are.
+- The blast hurts the player and every creature near it, a tamed wolf included, by the damage rule (`TOOLS-AND-WEAPONS.md`), and pushes them away. It hurts more the nearer they are. The exception for a player who has just returned from death is in `PLAYER.md` (Death and return).
 - The blast destroys the blocks near it. Bedrock and obsidian survive. The blocks immediately around the centre of the blast leave nothing. Every other block it destroys leaves what breaking it with the right tool gives, as items to pick up.
 - What a destroyed furnace holds drops as items to pick up.
 - The blast destroys the items that were lying on the ground near it, landed arrows included. The items the blast itself leaves survive it.
