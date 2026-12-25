@@ -28,6 +28,7 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
 - Each flammable block kind has its own flammability: how readily fire spreads to it, and how fast it burns down. The values are in `game-mechanics/FIRE.md` (Fire).
 - A flammable block next to fire burns. After some time it is consumed: it burns down and is gone, leaving an empty place and no drop.
 - When fire burns down one of the two squares of a bed, the whole bed is gone: both squares are left empty, with no drop.
+- When fire burns down one half of a wooden door, the whole door is gone: both halves are left empty, with no drop.
 
 ## How fire starts
 
