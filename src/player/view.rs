@@ -15,13 +15,39 @@ use bevy::prelude::*;
 
 use super::movement::Body;
 use crate::controls::{Controls, DEAD_ZONE};
-use crate::settings::Settings;
 
 /// How far the view turns for each count the mouse reports, in radians, at
 /// the starting mouse sensitivity. The spec leaves the look speed open
 /// (`specification/CONTROLS.md`, open questions); this is our own pick. The
 /// player scales it with the mouse sensitivity setting (issue #646).
 pub const MOUSE_TURN_PER_COUNT: f32 = 0.003;
+
+/// The turn speed a new player starts with, in degrees per second.
+pub const STARTING_TURN_SPEED: u32 = 180;
+
+/// How far the view turns for what the player does. The settings set it
+/// (`specification/MENUS.md`, Settings).
+#[derive(Resource, Debug, Clone, Copy, PartialEq)]
+pub struct TurnSpeeds {
+    /// How many times [`MOUSE_TURN_PER_COUNT`] the mouse turns it.
+    pub mouse: f32,
+    /// How fast the right stick of a controller turns it at full push, in
+    /// radians per second.
+    pub stick: f32,
+}
+
+impl Default for TurnSpeeds {
+    fn default() -> Self {
+        Self {
+            mouse: 1.0,
+            stick: (STARTING_TURN_SPEED as f32).to_radians(),
+        }
+    }
+}
+
+/// The mouse and the right stick turn the view.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TurnsView;
 
 /// Where the feet were before the last tick, to draw the camera between ticks.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
@@ -68,27 +94,24 @@ pub(super) fn look_around(
     motion: Res<AccumulatedMouseMotion>,
     counts: Res<MouseCounts>,
     held: Res<PointerHeld>,
-    settings: Option<Res<Settings>>,
+    speeds: Res<TurnSpeeds>,
     mut players: Query<&mut Body>,
 ) {
     let delta = counts.0.unwrap_or(motion.delta);
     if !held.0 || held.is_changed() || delta == Vec2::ZERO {
         return;
     }
-    // The mouse sensitivity scales the turn; without settings, as at the
-    // start.
-    let delta = delta * settings.map_or(1.0, |settings| settings.mouse_turn_factor());
+    let delta = delta * speeds.mouse;
     for mut body in &mut players {
         look(&mut body, delta);
     }
 }
 
 /// Turns the view by the right stick for the game time of the frame, at the
-/// turn speed of the settings; without settings, at the starting one. It needs
-/// no hold of the mouse pointer.
+/// turn speed the player set. It needs no hold of the mouse pointer.
 pub(super) fn look_with_stick(
     controls: Controls,
-    settings: Option<Res<Settings>>,
+    speeds: Res<TurnSpeeds>,
     time: Res<Time>,
     mut players: Query<&mut Body>,
 ) {
@@ -96,8 +119,7 @@ pub(super) fn look_with_stick(
     if push == Vec2::ZERO {
         return;
     }
-    let settings = settings.map_or_else(Settings::default, |settings| *settings);
-    let turned = push * settings.stick_turn_radians() * time.delta_secs();
+    let turned = push * speeds.stick * time.delta_secs();
     for mut body in &mut players {
         // A stick pushed up looks up; `turn` counts down.
         turn(&mut body, Vec2::new(turned.x, -turned.y));
@@ -123,30 +145,6 @@ pub(super) fn place_camera(
     let fraction = time.overstep_fraction();
     for (body, previous, mut transform) in &mut players {
         *transform = camera_transform(body, previous.0, fraction);
-    }
-}
-
-/// Gives the camera of play the field of view the settings ask for
-/// (`specification/MENUS.md`, Settings), at once when it changes, from the
-/// bottom to the top of the picture. Without settings, the starting value.
-/// It changes the camera only when the angle differs.
-pub(super) fn follow_field_of_view(
-    settings: Option<Res<Settings>>,
-    mut cameras: Query<&mut Projection, With<Body>>,
-) {
-    let wanted = settings.map_or_else(
-        || Settings::default().field_of_view_radians(),
-        |settings| settings.field_of_view_radians(),
-    );
-    for mut projection in &mut cameras {
-        if let Projection::Perspective(perspective) = &*projection
-            && perspective.fov == wanted
-        {
-            continue;
-        }
-        if let Projection::Perspective(perspective) = projection.as_mut() {
-            perspective.fov = wanted;
-        }
     }
 }
 

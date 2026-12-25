@@ -4,9 +4,10 @@ use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, WINDOW_TITLE};
+use crate::world::streaming::MadeWorld;
 use crate::{
-    assets, controls, creatures, day_night, frame_rate, glass, hud, inventory, menu, messages,
-    player, render, save, settings, sound, storage, text, theme, world,
+    assets, controls, creatures, day_night, frame_rate, glass, hud, inventory, menu, mods, player,
+    render, save, settings, sound, storage, text, theme, world,
 };
 
 /// Starts the game: opens the window and adds one plugin per area.
@@ -37,8 +38,8 @@ impl PluginGroup for GamePlugins {
             // After the storage and the settings: the mods are read from the data folder and
             // held to the script memory of the settings, and every area after this one sees the
             // content they add.
-            .add(crate::scripting::mods::ScriptingPlugin)
-            .add(messages::MessagesPlugin)
+            .add(mods::ModsPlugin)
+            .add(hud::messages::MessagesPlugin)
             .add(save::SavePlugin)
             .add(assets::AssetLookupPlugin)
             .add(text::InterfaceFontPlugin)
@@ -54,8 +55,30 @@ impl PluginGroup for GamePlugins {
             .add_group(player::PlayerPlugins)
             .add(creatures::CreaturesPlugin)
             .add(sound::SoundPlugin)
-            .add(world::WorldPlugin);
+            // The save keeps the chunks that are unloaded.
+            .add(world::WorldPlugin::<save::ChunkStore>::default())
+            .add(ShownWorldPlugin);
         with_debug_tools(group)
+    }
+}
+
+/// The made world is what the player sees and hears: its blocks, the cracks of
+/// a break, what lies in it, its clouds, the outline of the pointed block, the
+/// debug overlay, and the sounds of its blocks and creatures.
+struct ShownWorldPlugin;
+
+impl Plugin for ShownWorldPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins((
+            render::flat_world::FlatWorldPlugin::<MadeWorld>::default(),
+            hud::block_highlight::BlockHighlightPlugin::<MadeWorld>::default(),
+            render::cracks::CracksPlugin::<MadeWorld>::default(),
+            sound::BlockSoundsPlugin::<MadeWorld>::default(),
+            render::dropped::DroppedLooksPlugin::<MadeWorld>::default(),
+            render::clouds::CloudsPlugin::<MadeWorld>::default(),
+            sound::CreatureSoundsPlugin::<MadeWorld>::default(),
+            hud::debug_overlay::DebugOverlayPlugin::<MadeWorld>::default(),
+        ));
     }
 }
 
@@ -98,11 +121,7 @@ mod tests {
 
     #[test]
     fn the_game_loads_its_mods() {
-        assert!(
-            GamePlugins
-                .build()
-                .contains::<crate::scripting::mods::ScriptingPlugin>()
-        );
+        assert!(GamePlugins.build().contains::<mods::ModsPlugin>());
     }
 
     #[test]

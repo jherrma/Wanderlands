@@ -177,7 +177,6 @@ pub(super) mod tests {
     use crate::difficulty::Difficulty;
     use crate::light::place::PlaceLight;
     use crate::player::movement::Body;
-    use crate::save::OpenWorld;
     use crate::worldgen::WorldSeed;
 
     pub(crate) const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
@@ -186,7 +185,7 @@ pub(super) mod tests {
     /// `seed` for its wandering, in water if it swims.
     pub(crate) fn app_with(kind: &CreatureKind, seed: u64) -> (App, Entity) {
         let mut app = app_in_the_meadow();
-        app.world_mut().resource_mut::<OpenWorld>().difficulty = Difficulty::Easy;
+        app.insert_resource(Difficulty::Easy);
         app.insert_resource(CreatureDraws::of(WorldSeed::chosen(seed)));
         app.world_mut()
             .resource_mut::<crate::day_night::PlayTime>()

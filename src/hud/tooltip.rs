@@ -11,6 +11,7 @@ use bevy::ui::RelativeCursorPosition;
 use bevy::window::PrimaryWindow;
 
 use crate::app_state::UsedBlock;
+use crate::blocks::contents::BlockContents;
 use crate::blocks::kinds::chest::UsedChest;
 use crate::blocks::kinds::furnace::FurnaceSlot;
 use crate::glass::{GLASS_EDGE, Glass, GlassKind};
@@ -18,7 +19,6 @@ use crate::inventory::Inventory;
 use crate::inventory::pointer::HeldStack;
 use crate::items::names::item_name;
 use crate::items::stack::ItemStack;
-use crate::save::load::ChunkStore;
 use crate::text::font::interface_text;
 use crate::theme::{Paint, SHEET_CORNER, TextStyle};
 
@@ -91,7 +91,7 @@ pub fn show_tooltip(
     mut commands: Commands,
     inventory: Option<Res<Inventory>>,
     held: Option<Res<HeldStack>>,
-    store: Option<Res<ChunkStore>>,
+    contents: Option<Res<BlockContents>>,
     used: Option<Res<UsedBlock>>,
     used_chest: Option<Res<UsedChest>>,
     slots: Query<(&SlotView, &RelativeCursorPosition)>,
@@ -113,14 +113,14 @@ pub fn show_tooltip(
             return Some(&item.0);
         }
         if let Some((view, _)) = chest_slots.iter().find(|(_, cursor)| cursor.cursor_over()) {
-            return store
+            return contents
                 .as_deref()?
                 .chest_slot(used_chest.as_deref()?.0, view.0);
         }
         let (view, _) = furnace_slots
             .iter()
             .find(|(_, cursor)| cursor.cursor_over())?;
-        let slots = &store.as_deref()?.furnace(used.as_deref()?.0)?.slots;
+        let slots = &contents.as_deref()?.furnace(used.as_deref()?.0)?.slots;
         match view.0 {
             FurnaceSlot::Input => slots.input.as_ref(),
             FurnaceSlot::Fuel => slots.fuel.as_ref(),
@@ -196,12 +196,12 @@ mod tests {
             MouseButton::Left,
             GameMode::Survival,
         );
-        let mut store = ChunkStore::default();
-        if let Some(furnace) = store.furnace_mut(FURNACE_PLACE) {
+        let mut contents = BlockContents::default();
+        if let Some(furnace) = contents.furnace_mut(FURNACE_PLACE) {
             *furnace = Furnace::default();
             furnace.slots.fuel = Some(ItemStack::new("wanderlands:item:coal", 3));
         }
-        if let Some(chest) = store.chest_mut(FURNACE_PLACE) {
+        if let Some(chest) = contents.chest_mut(FURNACE_PLACE) {
             chest.slots[13] = Some(ItemStack::new("wanderlands:item:coal", 3));
         }
         let folder = DataFolder::Ready(std::env::temp_dir().join("wanderlands-no-worlds"));
@@ -217,7 +217,7 @@ mod tests {
             ))
             .insert_resource(inventory)
             .insert_resource(HeldStack(None))
-            .insert_resource(store)
+            .insert_resource(contents)
             .insert_resource(UsedBlock(FURNACE_PLACE))
             .insert_resource(UsedChest(ChestPlaces::single(FURNACE_PLACE)));
         app.insert_resource(NextState::Pending(AppState::InGame));

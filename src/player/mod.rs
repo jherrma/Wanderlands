@@ -9,6 +9,7 @@ pub mod burning;
 pub mod cursor;
 pub mod death;
 pub mod eating;
+pub mod events;
 pub mod eyes;
 pub mod fall;
 pub(crate) mod felling;
@@ -52,7 +53,7 @@ use ground::{BlockEditor, Ground};
 use input::{DOUBLE_PRESS_TICKS, FLY_DOUBLE_PRESS_TICKS, KeyPresses, move_input};
 use movement::{Body, tick_in_fluids};
 use view::{
-    MouseCounts, PointerHeld, PreviousFeet, camera_transform, follow_field_of_view, look_around,
+    MouseCounts, PointerHeld, PreviousFeet, TurnSpeeds, TurnsView, camera_transform, look_around,
     look_with_stick, place_camera,
 };
 
@@ -87,13 +88,13 @@ impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
             .init_resource::<PointerHeld>()
+            .init_resource::<TurnSpeeds>()
             .init_resource::<MouseCounts>()
             .init_resource::<GameMode>()
             .init_resource::<BreakProgress>()
             .add_message::<BlockBroken>()
-            // Eating asks for its bites to be heard (registered by the sound
-            // area too, which plays them).
-            .add_message::<crate::sound::play::PlayerSound>()
+            // The bites of eating are told, to be heard and shown.
+            .add_message::<events::PlayerEvent>()
             // Poisoning hurts from the tick after the meal on. Eating fills
             // the bar, and time makes hunger fall, an empty bar
             // hurt and a fed player heal, in the ticks of the world, which the
@@ -123,10 +124,9 @@ impl Plugin for PlayerPlugin {
                 Update,
                 (
                     hold_cursor_again.run_if(playing),
-                    look_around.run_if(player_controls),
-                    look_with_stick.run_if(player_controls),
+                    look_around.in_set(TurnsView).run_if(player_controls),
+                    look_with_stick.in_set(TurnsView).run_if(player_controls),
                     place_camera,
-                    follow_field_of_view,
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame)),
@@ -206,6 +206,7 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
             // The player dies when their health runs out, and returns to the
             // world from the death screen (`specification/PLAYER.md`).
             .add_message::<death::ReturnToWorld>()
+            .add_message::<death::Returned>()
             .add_systems(
                 Update,
                 (
@@ -481,7 +482,7 @@ pub(crate) fn move_player<G: Ground>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     mod controller;
     mod treading;
 
@@ -587,50 +588,6 @@ mod tests {
         assert!(!cursor.visible, "hidden");
     }
 
-    /// The field of view of the camera of play, from the bottom to the top
-    /// of the picture, in degrees.
-    fn field_of_view_degrees(app: &mut App) -> f32 {
-        let mut cameras = app.world_mut().query_filtered::<&Projection, With<Body>>();
-        let found: Vec<f32> = cameras
-            .iter(app.world())
-            .map(|projection| match projection {
-                Projection::Perspective(perspective) => perspective.fov.to_degrees(),
-                _ => f32::NAN,
-            })
-            .collect();
-        assert_eq!(found.len(), 1, "one camera of play");
-        found[0]
-    }
-
-    #[test]
-    fn the_camera_of_play_shows_the_field_of_view_of_the_settings_at_once() {
-        // specification/MENUS.md, Settings: the field of view is the angle
-        // from the bottom to the top of the picture, in degrees, and a
-        // change applies at once; game-mechanics/PLAYER.md, Field of view:
-        // a new player starts at 70 degrees, and the setting runs from 30 to
-        // 110 degrees.
-        let mut app = app_in_the_world();
-        app.insert_resource(crate::settings::Settings::default());
-        app.update();
-        let close = |shown: f32, wanted: f32| (shown - wanted).abs() < 0.01;
-        let shown = field_of_view_degrees(&mut app);
-        assert!(
-            close(shown, 70.0),
-            "a new player sees 70 degrees, not {shown}"
-        );
-        for wanted in [30, 110] {
-            app.world_mut()
-                .resource_mut::<crate::settings::Settings>()
-                .set_field_of_view(wanted);
-            app.update();
-            let shown = field_of_view_degrees(&mut app);
-            assert!(
-                close(shown, wanted as f32),
-                "{wanted} degrees set, {shown} shown"
-            );
-        }
-    }
-
     fn player_camera(app: &mut App) -> Transform {
         let mut cameras = app
             .world_mut()
@@ -725,13 +682,14 @@ mod tests {
         );
     }
 
-    /// How far the view turns, left and up, in an app whose mouse sensitivity
-    /// is `percent`, for one mouse movement of `delta`.
-    fn turn_with_sensitivity(percent: u32, delta: Vec2) -> (f32, f32) {
+    /// How far the view turns, left and up, in an app whose mouse turns it
+    /// `times` as far as at the start, for one mouse movement of `delta`.
+    fn turn_with_sensitivity(times: f32, delta: Vec2) -> (f32, f32) {
         let mut app = app_in_the_world();
-        let mut settings = crate::settings::Settings::default();
-        settings.set_mouse_sensitivity(percent);
-        app.insert_resource(settings);
+        app.insert_resource(TurnSpeeds {
+            mouse: times,
+            ..default()
+        });
         let before = player_body(&mut app);
         move_the_mouse(&mut app, delta);
         let after = player_body(&mut app);
@@ -740,14 +698,13 @@ mod tests {
 
     #[test]
     fn the_mouse_sensitivity_sets_how_far_one_mouse_movement_turns_the_view() {
-        use crate::settings::{MAX_SENSITIVITY, MIN_SENSITIVITY, STARTING_SENSITIVITY};
         // Issue #646: the same movement turns the view further at a higher
         // sensitivity, in proportion, sideways and up and down alike.
         let delta = Vec2::new(-20.0, -10.0);
         let (low, start, high) = (
-            turn_with_sensitivity(MIN_SENSITIVITY, delta),
-            turn_with_sensitivity(STARTING_SENSITIVITY, delta),
-            turn_with_sensitivity(MAX_SENSITIVITY, delta),
+            turn_with_sensitivity(0.1, delta),
+            turn_with_sensitivity(1.0, delta),
+            turn_with_sensitivity(3.0, delta),
         );
         assert!(
             low.0 > 0.0 && low.1 > 0.0,
@@ -761,7 +718,7 @@ mod tests {
             low.1 < start.1 && start.1 < high.1,
             "{low:?} {start:?} {high:?}"
         );
-        let ratio = MAX_SENSITIVITY as f32 / STARTING_SENSITIVITY as f32;
+        let ratio = 3.0;
         assert!(
             (high.0 / start.0 - ratio).abs() < 1e-3,
             "{start:?} {high:?}"
@@ -856,12 +813,7 @@ mod tests {
 
     /// The world on hard, with the player's bar empty.
     fn starve_on_hard(app: &mut App) {
-        app.insert_resource(crate::save::open_world::OpenWorld {
-            id: None,
-            name: "test".into(),
-            difficulty: crate::difficulty::Difficulty::Hard,
-            time_of_day: 0,
-        });
+        app.insert_resource(crate::difficulty::Difficulty::Hard);
         set_hunger(app, 0);
     }
 
@@ -900,12 +852,7 @@ mod tests {
 
     /// The world on hard, with the player at 10 health and a full bar.
     fn hurt_on_hard(app: &mut App) {
-        app.insert_resource(crate::save::open_world::OpenWorld {
-            id: None,
-            name: "test".into(),
-            difficulty: crate::difficulty::Difficulty::Hard,
-            time_of_day: 0,
-        });
+        app.insert_resource(crate::difficulty::Difficulty::Hard);
         let mut healths = app
             .world_mut()
             .query_filtered::<&mut crate::combat::damage::Health, With<Camera3d>>();
@@ -1540,7 +1487,7 @@ mod tests {
     /// everywhere, with the changed places in `changed` (`None` is air) and
     /// the states of their blocks in `states`.
     #[derive(Resource, Default)]
-    struct Yard {
+    pub(crate) struct Yard {
         changed: std::collections::HashMap<IVec3, Option<String>>,
         states: std::collections::HashMap<IVec3, BlockStates>,
         /// The items dropped so far, with the place each was dropped at.
@@ -1680,7 +1627,11 @@ mod tests {
 
     /// [`app_in_the_yard`] with the further plugins `extra`, added before
     /// the player enters the world.
-    fn app_in_the_yard_with<M>(mode: GameMode, yard: Yard, extra: impl Plugins<M>) -> App {
+    pub(crate) fn app_in_the_yard_with<M>(
+        mode: GameMode,
+        yard: Yard,
+        extra: impl Plugins<M>,
+    ) -> App {
         let mut app = App::new();
         app.init_resource::<AccumulatedMouseMotion>()
             .init_resource::<ButtonInput<MouseButton>>()
@@ -1724,7 +1675,7 @@ mod tests {
     }
 
     /// Looks east (+X), level: yaw -90 degrees turns from -Z to +X.
-    fn look_east(app: &mut App) {
+    pub(crate) fn look_east(app: &mut App) {
         face(app, -std::f32::consts::FRAC_PI_2, 0.0);
     }
 
@@ -1759,7 +1710,7 @@ mod tests {
         millis / 50
     }
 
-    fn yard_with(pos: IVec3, id: &str) -> Yard {
+    pub(crate) fn yard_with(pos: IVec3, id: &str) -> Yard {
         let mut yard = Yard::default();
         yard.set(pos, Some(id));
         yard
@@ -2008,7 +1959,7 @@ mod tests {
     }
 
     /// A block east of the player at eye level, three places away.
-    const AHEAD: IVec3 = IVec3::new(3, 66, 0);
+    pub(crate) const AHEAD: IVec3 = IVec3::new(3, 66, 0);
     /// The place on its west side, which the player looks at.
     const BEFORE_AHEAD: IVec3 = IVec3::new(2, 66, 0);
 
@@ -2249,9 +2200,9 @@ mod tests {
         assert_eq!(hotbar_slot(&app, 0), None);
         let sounds = app
             .world()
-            .resource::<Messages<crate::sound::play::PlayerSound>>();
+            .resource::<Messages<crate::player::events::PlayerEvent>>();
         let heard: Vec<_> = sounds.iter_current_update_messages().collect();
-        assert_eq!(heard, [&crate::sound::play::PlayerSound::ToolBreaks]);
+        assert_eq!(heard, [&crate::player::events::PlayerEvent::ToolBreaks]);
     }
 
     const LOG: &str = "wanderlands:block:log";
@@ -3117,7 +3068,7 @@ mod tests {
         assert_eq!(block(&app, BEFORE_AHEAD), None);
     }
 
-    const WORKBENCH: &str = crate::blocks::kinds::workbench::WORKBENCH_ID;
+    pub(crate) const WORKBENCH: &str = crate::blocks::kinds::workbench::WORKBENCH_ID;
 
     #[test]
     fn a_right_click_on_a_workbench_opens_the_workbench_screen() {
@@ -3383,54 +3334,6 @@ mod tests {
             );
             assert_eq!(block(&app, BEFORE_AHEAD), None, "{above:?}: nothing placed");
         }
-    }
-
-    #[test]
-    fn a_right_click_on_a_workbench_with_escape_leaves_no_screen_open_after_resume() {
-        // specification/CONTROLS.md: Escape opens the in-game menu during
-        // play and closes whatever screen is open. Issue #583: a right click
-        // on a workbench in the same frame left its screen open behind the
-        // menu.
-        let mut app = app_in_the_yard_with(
-            GameMode::Survival,
-            yard_with(AHEAD, WORKBENCH),
-            crate::menu::pause_menu::PauseMenuPlugin,
-        );
-        look_east(&mut app);
-        app.world_mut()
-            .resource_mut::<ButtonInput<MouseButton>>()
-            .press(MouseButton::Right);
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(KeyCode::Escape);
-        app.update();
-        app.world_mut()
-            .resource_mut::<ButtonInput<MouseButton>>()
-            .release(MouseButton::Right);
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .release(KeyCode::Escape);
-        app.update();
-        assert_eq!(
-            *app.world().resource::<State<PauseState>>().get(),
-            PauseState::Paused,
-            "Escape opened the menu"
-        );
-        assert_eq!(
-            *app.world().resource::<State<InGameOverlay>>().get(),
-            InGameOverlay::None,
-            "no screen open behind the menu"
-        );
-        app.world_mut()
-            .resource_mut::<NextState<PauseState>>()
-            .set(PauseState::Playing);
-        app.update();
-        app.update();
-        assert_eq!(
-            *app.world().resource::<State<InGameOverlay>>().get(),
-            InGameOverlay::None,
-            "no screen open after Resume"
-        );
     }
 
     #[test]

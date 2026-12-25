@@ -16,6 +16,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
+use crate::blocks::contents::BlockContents;
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::creatures::saved::CreaturesToSave;
@@ -32,19 +33,19 @@ use crate::player::movement::Body;
 use crate::player::poisoning::Poisoning;
 use crate::player::spawn::BedSpawn;
 use crate::storage::{DataFolder, StorageError, WorldId, write_replacing};
-use crate::world::streaming::{MadeWorld, chunk_of_feet};
-use crate::worldgen::WorldSeed;
+use crate::world::new_world::NewWorldSettings;
+use crate::world::streaming::{KeepsChunks, MadeWorld, chunk_of_feet};
 
 use super::chunk::ChunkSave;
-use super::creatures::SavedCreatures;
 use super::file::{SaveError, write_world};
 use super::last_played::note_played;
 use super::load::{ChunkStore, go_on_spreading};
 use super::made_world::capture_chunk;
 use super::metadata::{PlayerPlace, WorldSettings};
+use crate::creatures::saved::SavedCreatures;
 
 /// What the save keeps of the world the player is in, beside its blocks and
-/// the player: who the world is and the settings it was made with.
+/// the player: who the world is.
 #[derive(Resource, Debug, Clone, PartialEq, Eq)]
 pub struct OpenWorld {
     /// The world's id, given when the world was made. `None` when no id
@@ -53,11 +54,6 @@ pub struct OpenWorld {
     pub id: Option<WorldId>,
     /// The world's name, display text only.
     pub name: String,
-    /// The world's difficulty.
-    pub difficulty: Difficulty,
-    /// The world's time of day when play in it started, a tick of the day.
-    /// The time now is [`PlayTime`]'s, and that is the one a save keeps.
-    pub time_of_day: u32,
 }
 
 impl OpenWorld {
@@ -70,7 +66,6 @@ impl OpenWorld {
             // has the form of a default name (`game-mechanics/MISC.md`,
             // World names).
             name: new.id.to_string(),
-            ..Self::without_id()
         })
     }
 
@@ -79,38 +74,6 @@ impl OpenWorld {
         Self {
             id: None,
             name: default_name(),
-            // A world entered without the new world screen has its
-            // starting difficulty. Placeholder: no spec gives a new world's
-            // time of day; the first tick of the day is kept until the
-            // world's clock exists.
-            difficulty: NewWorldSettings::default().difficulty,
-            time_of_day: 0,
-        }
-    }
-}
-
-/// What the player chose on the new world screen for the world about to be
-/// made (`specification/MENUS.md`, Starting and leaving play). Put in before
-/// play starts, it is used for the next new world and then taken away.
-#[derive(Resource, Debug, Clone, PartialEq, Eq)]
-pub struct NewWorldSettings {
-    /// The world's name; `None` for a world the player did not name.
-    pub name: Option<String>,
-    /// The world's seed; `None` for a random one.
-    pub seed: Option<WorldSeed>,
-    pub game_mode: GameMode,
-    pub difficulty: Difficulty,
-}
-
-/// The starting choices of the new world screen: survival and easy
-/// (`game-mechanics/MISC.md`, New world: starting choices).
-impl Default for NewWorldSettings {
-    fn default() -> Self {
-        Self {
-            name: None,
-            seed: None,
-            game_mode: GameMode::Survival,
-            difficulty: Difficulty::Easy,
         }
     }
 }
@@ -211,9 +174,11 @@ pub struct WorldSaver<'w, 's> {
     open: Option<Res<'w, OpenWorld>>,
     world: Option<Res<'w, MadeWorld>>,
     store: Option<ResMut<'w, ChunkStore>>,
+    contents: Option<Res<'w, BlockContents>>,
     fluids: SpreadingFluids<'w>,
     time: Option<Res<'w, PlayTime>>,
     mode: Option<Res<'w, GameMode>>,
+    difficulty: Option<Res<'w, Difficulty>>,
     inventory: Option<Res<'w, Inventory>>,
     players: Query<'w, 's, SavedPlayer>,
     creatures: CreaturesToSave<'w, 's>,
@@ -296,12 +261,11 @@ impl WorldSaver<'_, '_> {
         let settings = WorldSettings {
             name: open.name.clone(),
             seed: world.seed(),
-            // The time of day now, not the one play started at.
-            time_of_day: self
-                .time
-                .as_deref()
-                .map_or(open.time_of_day, PlayTime::time_of_day),
-            difficulty: open.difficulty,
+            // The time of day now, not the one play started at. Placeholder:
+            // no spec gives a new world's time of day; it starts at the first
+            // tick of the day until the world's clock exists.
+            time_of_day: self.time.as_deref().map_or(0, PlayTime::time_of_day),
+            difficulty: self.difficulty.as_deref().copied().unwrap_or_default(),
             game_mode: self.mode.as_deref().copied().unwrap_or_default(),
             // A world with no player in it keeps the chunk at the origin as
             // the player's chunk.
@@ -315,7 +279,8 @@ impl WorldSaver<'_, '_> {
         let chunks = match self.store.as_deref_mut() {
             Some(store) => {
                 store.hold_spreading(world, &mut self.fluids, |_| true);
-                store.chunks_for_save(world)
+                let nothing = BlockContents::default();
+                store.chunks_for_save(world, self.contents.as_deref().unwrap_or(&nothing))
             }
             None => made_chunks(world),
         };
@@ -372,8 +337,11 @@ fn open_new_world(
         }
         None => OpenWorld::without_id(),
     };
+    // A world entered without the new world screen has the starting difficulty.
+    commands.insert_resource(
+        (chosen.as_deref()).map_or_else(Difficulty::default, |chosen| chosen.difficulty),
+    );
     if let Some(chosen) = chosen {
-        world.difficulty = chosen.difficulty;
         if let Some(name) = &chosen.name {
             world.name.clone_from(name);
         }
@@ -400,6 +368,7 @@ fn note_play(folder: Option<Res<DataFolder>>, open: Option<Res<OpenWorld>>) {
 
 fn forget_open_world(mut commands: Commands) {
     commands.remove_resource::<OpenWorld>();
+    commands.remove_resource::<Difficulty>();
     commands.remove_resource::<UnsavedWorld>();
     commands.remove_resource::<ChunkStore>();
     commands.remove_resource::<SavedCreatures>();
@@ -412,6 +381,7 @@ mod tests {
 
     use super::*;
     use crate::save::file::open_world;
+    use crate::worldgen::WorldSeed;
 
     fn scratch(name: &str) -> PathBuf {
         let folder =
@@ -502,12 +472,7 @@ mod tests {
                     GameMode::Creative => GameMode::Survival,
                 };
                 let app = app_entering_a_world(Some(chosen), before);
-                assert_eq!(
-                    app.world()
-                        .get_resource::<OpenWorld>()
-                        .map(|o| o.difficulty),
-                    Some(difficulty)
-                );
+                assert_eq!(app.world().get_resource::<Difficulty>(), Some(&difficulty));
                 assert_eq!(app.world().get_resource::<GameMode>(), Some(&game_mode));
             }
         }
@@ -602,10 +567,8 @@ mod tests {
     fn a_world_entered_without_a_choice_has_the_starting_difficulty() {
         let app = app_entering_a_world(None, GameMode::Survival);
         assert_eq!(
-            app.world()
-                .get_resource::<OpenWorld>()
-                .map(|o| o.difficulty),
-            Some(NewWorldSettings::default().difficulty)
+            app.world().get_resource::<Difficulty>(),
+            Some(&NewWorldSettings::default().difficulty)
         );
     }
 }

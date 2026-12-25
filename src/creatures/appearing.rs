@@ -27,7 +27,6 @@ use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
 use crate::light::open_sky_level;
 use crate::player::movement::Body;
-use crate::save::OpenWorld;
 use crate::tick::TICKS_PER_SECOND;
 use crate::world::block_world::CHUNK_WIDTH;
 use crate::worldgen::terrain::Terrain;
@@ -55,11 +54,8 @@ fn falls_due(rules: &Spawning, difficulty: Difficulty, draws: &mut Draws) -> boo
 
 /// The difficulty of the world the player is in; that of a world made
 /// without a choice where none is open.
-pub(super) fn difficulty_of(world: Option<&OpenWorld>) -> Difficulty {
-    world.map_or_else(
-        || crate::save::NewWorldSettings::default().difficulty,
-        |world| world.difficulty,
-    )
+pub(super) fn difficulty_of(world: Option<Res<Difficulty>>) -> Difficulty {
+    world.as_deref().copied().unwrap_or_default()
 }
 
 /// How the search for creatures that are to appear stands.
@@ -288,7 +284,7 @@ pub(super) fn groups_appear<W: CreatureWorld>(
 pub(super) fn hostile_appear<W: CreatureWorld>(
     mut commands: Commands,
     world: Res<W>,
-    open: Option<Res<OpenWorld>>,
+    difficulty: Option<Res<Difficulty>>,
     time: Option<Res<PlayTime>>,
     draws: Option<ResMut<CreatureDraws>>,
     mut appearing: ResMut<Appearing>,
@@ -298,7 +294,7 @@ pub(super) fn hostile_appear<W: CreatureWorld>(
     let (Some(mut draws), Some(rules)) = (draws, spawning()) else {
         return;
     };
-    let difficulty = difficulty_of(open.as_deref());
+    let difficulty = difficulty_of(difficulty);
     let most = difficulty.of(rules.most_hostile) as usize;
     if most == 0 {
         appearing.hostile_due.clear();

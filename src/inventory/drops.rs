@@ -42,9 +42,9 @@ use crate::app_state::{AppState, InGameOverlay, playing};
 use crate::controls::{Action, Controls};
 use crate::falling::{DRAG, GRAVITY, TERMINAL_SPEED};
 use crate::items::stack::ItemStack;
+use crate::player::events::PlayerEvent;
 use crate::player::ground::{Collision, Ground};
 use crate::player::movement::{Body, WIDTH};
-use crate::sound::play::PlayerSound;
 use crate::world::block_world::BlockWorld;
 
 use super::Inventory;
@@ -331,7 +331,7 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
     fn build(&self, app: &mut App) {
         app.add_message::<DropHeldStack>()
             .add_message::<DropAtFeet>()
-            .add_message::<PlayerSound>()
+            .add_message::<PlayerEvent>()
             .add_systems(
                 Update,
                 drop_with_q::<W>
@@ -515,7 +515,7 @@ pub(crate) fn tick_items<W: ItemWorld>(
     inventory: Option<ResMut<Inventory>>,
     overlay: Option<Res<State<InGameOverlay>>>,
     players: Query<&Body>,
-    mut sounds: MessageWriter<PlayerSound>,
+    mut events: MessageWriter<PlayerEvent>,
 ) {
     let Some(mut world) = world else {
         return;
@@ -541,7 +541,7 @@ pub(crate) fn tick_items<W: ItemWorld>(
             if pick_up(inventory.bypass_change_detection(), &mut items, body) > 0 {
                 inventory.set_changed();
                 // One sound for everything picked up in the tick.
-                sounds.write(PlayerSound::Pickup);
+                events.write(PlayerEvent::Pickup);
             }
         }
     }
@@ -736,7 +736,7 @@ mod tests {
 
     /// The sounds heard in one tick in which `items` lie at the feet of a
     /// player who carries `inventory`.
-    fn heard_picking_up(inventory: Inventory, items: &[ItemStack]) -> Vec<PlayerSound> {
+    fn heard_picking_up(inventory: Inventory, items: &[ItemStack]) -> Vec<PlayerEvent> {
         use bevy::ecs::system::RunSystemOnce;
         let mut world = Floor::default();
         for stack in items {
@@ -745,10 +745,10 @@ mod tests {
         let mut app = App::new();
         app.insert_resource(world)
             .insert_resource(inventory)
-            .add_message::<PlayerSound>();
+            .add_message::<PlayerEvent>();
         app.world_mut().spawn(standing());
         assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
-        let sounds = app.world().resource::<Messages<PlayerSound>>();
+        let sounds = app.world().resource::<Messages<PlayerEvent>>();
         sounds.iter_current_update_messages().copied().collect()
     }
 
@@ -761,7 +761,7 @@ mod tests {
         for items in [&one[..], &more[..]] {
             assert_eq!(
                 heard_picking_up(Inventory::default(), items),
-                [PlayerSound::Pickup]
+                [PlayerEvent::Pickup]
             );
         }
     }
@@ -784,7 +784,7 @@ mod tests {
         let mut hotbar: [Option<ItemStack>; 9] = std::array::from_fn(|_| full());
         hotbar[3] = Some(ItemStack::new(DIRT, 60));
         let nearly_full = Inventory::from_slots(hotbar, std::array::from_fn(|_| full()), 0);
-        assert_eq!(heard_picking_up(nearly_full, &items), [PlayerSound::Pickup]);
+        assert_eq!(heard_picking_up(nearly_full, &items), [PlayerEvent::Pickup]);
     }
 
     #[test]
@@ -986,7 +986,7 @@ mod tests {
         world.burning.push(place + IVec3::Y);
         let mut app = App::new();
         app.insert_resource(world);
-        app.add_message::<PlayerSound>();
+        app.add_message::<PlayerEvent>();
         app.world_mut().spawn(standing());
         assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
         assert!(
@@ -1012,7 +1012,7 @@ mod tests {
         }
         let mut app = App::new();
         app.insert_resource(world);
-        app.add_message::<PlayerSound>();
+        app.add_message::<PlayerEvent>();
         app.world_mut().spawn(standing());
         for y in GROUND - 2..=GROUND {
             app.world_mut()
@@ -1253,24 +1253,6 @@ mod tests {
     }
 
     #[test]
-    fn a_right_click_outside_the_panel_drops_the_stack_in_the_same_frame() {
-        // specification/ITEMS.md, The inventory screen: a right click outside
-        // the screen's panels drops the stack on the pointer. Dropped at
-        // once, a click in the next frame cannot change which stack drops.
-        use crate::hud::inventory_screen::InventoryScreenPlugin;
-        let mut app = screen_open_with(Some(ItemStack::new(DIRT, 7)), |app| {
-            app.insert_resource(Inventory::default())
-                .init_resource::<ButtonInput<MouseButton>>()
-                .add_plugins(InventoryScreenPlugin);
-        });
-        app.world_mut()
-            .resource_mut::<ButtonInput<MouseButton>>()
-            .press(MouseButton::Right);
-        app.update();
-        assert_eq!(lying_and_held(&app), (vec![ItemStack::new(DIRT, 7)], None));
-    }
-
-    #[test]
     fn an_item_disappears_once_it_has_lain_its_time() {
         // game-mechanics/MISC.md, Items on the ground: an item nobody picks
         // up disappears after its time, counted in ticks.
@@ -1293,7 +1275,7 @@ mod tests {
         world.put_item(beside_body(5.0), ItemStack::new(DIRT, 1), true);
         world.items[0].ticks_lying = LYING_TICKS - 1;
         app.insert_resource(world);
-        app.add_message::<PlayerSound>();
+        app.add_message::<PlayerEvent>();
         app.world_mut().spawn(standing());
         assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
         assert!(app.world().resource::<Floor>().items.is_empty());

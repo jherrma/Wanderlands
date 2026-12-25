@@ -26,10 +26,11 @@ use serde::{Deserialize, Serialize};
 
 use super::chunk::{self, ChunkSave};
 use super::compress::{checksum, compress, decompress};
-use super::creatures::{self, SavedCreatures};
+use super::creatures;
 use super::metadata::{BadMetadata, Metadata, WorldSettings};
 use super::tar;
 use super::version::{FormatNotice, SAVE_FORMAT, format_notice, game_version};
+use crate::creatures::saved::SavedCreatures;
 
 /// The name of the metadata entry.
 pub const METADATA_ENTRY: &str = "metadata.json";

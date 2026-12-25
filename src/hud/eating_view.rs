@@ -16,7 +16,7 @@ use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
 use crate::items::stack::ItemStack;
 use crate::player::eating::{BITE_TICKS, EATING_TICKS, Eating};
-use crate::sound::play::PlayerSound;
+use crate::player::events::PlayerEvent;
 use crate::theme::visible_if;
 use crate::worldgen::seed::SplitMix64;
 
@@ -132,7 +132,7 @@ impl Plugin for EatingViewPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ItemIcons>()
             .init_resource::<CrumbLuck>()
-            .add_message::<PlayerSound>()
+            .add_message::<PlayerEvent>()
             .add_systems(OnEnter(AppState::InGame), spawn_eating_view)
             .add_systems(
                 Update,
@@ -281,7 +281,7 @@ fn light_ring(eating: Query<&Eating>, mut segments: Query<(&RingSegment, &mut Ba
 /// up and to the sides, in colours of the food's picture, or in a fixed
 /// colour when the picture is not there.
 fn spawn_crumbs(
-    mut bites: MessageReader<PlayerSound>,
+    mut bites: MessageReader<PlayerEvent>,
     eating: Query<&Eating>,
     icons: Res<ItemIcons>,
     fixed: Res<Time<Fixed>>,
@@ -291,7 +291,7 @@ fn spawn_crumbs(
 ) {
     let bites = bites
         .read()
-        .filter(|sound| **sound == PlayerSound::Bite)
+        .filter(|sound| **sound == PlayerEvent::Bite)
         .count();
     let Some(eating) = eating.iter().next() else {
         return;
@@ -429,7 +429,7 @@ mod tests {
     }
 
     fn bite(app: &mut App) {
-        app.world_mut().write_message(PlayerSound::Bite);
+        app.world_mut().write_message(PlayerEvent::Bite);
         app.update();
     }
 

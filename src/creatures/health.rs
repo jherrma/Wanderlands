@@ -12,13 +12,13 @@
 use bevy::prelude::*;
 
 use super::body::{CreatureBody, squares_in};
+use super::events::{CreatureDid, CreatureEvent};
 use super::ground::CreatureWorld;
 use super::kinds::{CreatureKind, kind};
 use super::vanishing::Fading;
 use super::{Asleep, Creature};
 use crate::combat::damage::{Health, Target};
 use crate::player::air::PlayerAir;
-use crate::sound::creatures::{CreatureEvent, CreatureSound};
 use crate::tick::TICKS_PER_SECOND;
 
 /// How long a creature shows that it was hurt: 0.5 seconds.
@@ -194,7 +194,7 @@ pub(super) fn live(
     mut commands: Commands,
     mut creatures: Query<Being, Living>,
     mut dying: Query<(&mut Dying, &mut Vitals), Without<Asleep>>,
-    mut sounds: MessageWriter<CreatureSound>,
+    mut events: MessageWriter<CreatureDid>,
 ) {
     for (mut dying, mut vitals) in &mut dying {
         dying.ticks += 1;
@@ -217,7 +217,7 @@ pub(super) fn live(
             }
             CreatureEvent::Hurt
         };
-        sounds.write(CreatureSound {
+        events.write(CreatureDid {
             kind: creature.kind,
             event,
             at: body.feet + Vec3::Y * body.form.height,
@@ -432,7 +432,7 @@ mod tests {
             let mut heard = Vec::new();
             for _ in 0..30 {
                 app.update();
-                let mut sounds = app.world_mut().resource_mut::<Messages<CreatureSound>>();
+                let mut sounds = app.world_mut().resource_mut::<Messages<CreatureDid>>();
                 heard.extend(sounds.drain().map(|sound| (sound.kind, sound.event)));
             }
             heard
@@ -449,9 +449,7 @@ mod tests {
         // specification/MOBS.md, Where creatures vanish: only death gives
         // drops, so its dying is not cut short.
         let mut app = app_in_the_meadow();
-        app.world_mut()
-            .resource_mut::<crate::save::OpenWorld>()
-            .difficulty = crate::difficulty::Difficulty::Hard;
+        app.insert_resource(crate::difficulty::Difficulty::Hard);
         app.world_mut()
             .spawn(crate::player::movement::Body::at(ON_THE_GRASS, 0.0));
         app.insert_resource(crate::creatures::draws::CreatureDraws::of(

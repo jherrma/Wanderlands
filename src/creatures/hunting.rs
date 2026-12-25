@@ -250,7 +250,6 @@ mod tests {
     use crate::creatures::kinds::{ARCHER, CACKLER, COW, CreatureKind, GLOOMER, Nature, WOLF, all};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
-    use crate::save::OpenWorld;
 
     /// Where the creature of each test stands, facing -Z.
     const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
@@ -259,7 +258,7 @@ mod tests {
     /// `player` from there.
     fn app_with(kind: &CreatureKind, player: Vec3) -> (App, Entity) {
         let mut app = app_in_the_meadow();
-        app.world_mut().resource_mut::<OpenWorld>().difficulty = Difficulty::Easy;
+        app.insert_resource(Difficulty::Easy);
         app.world_mut().spawn(Body::at(START + player, 0.0));
         let creature = put(&mut app, kind, START);
         (app, creature)

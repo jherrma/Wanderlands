@@ -268,7 +268,7 @@ impl Default for FacesBudget {
 }
 
 /// Draws the world `W` while the game is in one state: when the state is
-/// entered, and again whenever the world's blocks change. The world area adds
+/// entered, and again whenever the world's blocks change. The start adds
 /// it for the world it shows, the player's world in play.
 pub struct FlatWorldPlugin<W> {
     state: AppState,
@@ -7132,7 +7132,7 @@ mod tests {
         let mut world = MadeWorld::new(WorldSeed::chosen(31));
         let feet = world.start_feet();
         let centre = chunk_of_feet(feet);
-        let made = chunks_around(centre, DistanceSettings::of(&settings));
+        let made = chunks_around(centre, DistanceSettings::of_view(settings.view_distance));
         world.follow(&made.into_iter().collect());
         let mut app = App::new();
         app.add_plugins((

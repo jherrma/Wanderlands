@@ -8,13 +8,13 @@ use super::content::{
     bad, number_of, optional_bool, optional_string, required_string, texture_name, tool_class,
     tool_material, valid_id, whole_number,
 };
+use crate::blocks::material::Material as SoundMaterial;
 use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::ids::{IdKind, intern, is_id_of};
 use crate::items::tools::{Material, Tool, ToolClass};
 use crate::light::BRIGHTEST;
 use crate::player::hunger::MAX_HUNGER;
-use crate::sound::material::Material as SoundMaterial;
 
 /// The longest time an item may burn and the most uses a tool may last.
 const MOST_TICKS_OR_USES: u32 = 1_000_000;

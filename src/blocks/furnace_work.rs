@@ -8,7 +8,7 @@
 //! world.
 //!
 //! The furnaces and chests themselves are kept with the chunks they stand in
-//! ([`ChunkStore`]), so they are saved with the world. A furnace whose chunk
+//! ([`BlockContents`]), so they are saved with the world. A furnace whose chunk
 //! is not made is too far away to work.
 //!
 //! Whether a furnace burns is also its block's state `lit`
@@ -22,6 +22,7 @@ use std::marker::PhantomData;
 use bevy::prelude::*;
 
 use crate::app_state::playing;
+use crate::blocks::contents::BlockContents;
 use crate::blocks::kinds::chest::CHEST_ID;
 use crate::blocks::kinds::furnace::{self, FURNACE_ID};
 use crate::items::stack::ItemStack;
@@ -29,7 +30,6 @@ use crate::modes::GameMode;
 use crate::player::breaking::{BlockBroken, break_pointed};
 use crate::player::ground::BlockEditor;
 use crate::player::movement::Body;
-use crate::save::load::ChunkStore;
 use crate::world::simulation::DistanceSettings;
 
 /// Works the furnaces of the world `W` and empties the furnaces and chests
@@ -57,14 +57,14 @@ impl<W: BlockEditor> Plugin for FurnaceWorkPlugin<W> {
 /// One tick of every furnace within the simulation distance of a player,
 /// and its block's lit state kept in step with whether it burns.
 fn work_furnaces<W: BlockEditor>(
-    store: Option<ResMut<ChunkStore>>,
+    contents: Option<ResMut<BlockContents>>,
     world: Option<ResMut<W>>,
     distances: Option<Res<DistanceSettings>>,
     mode: Option<Res<GameMode>>,
     players: Query<&Body>,
 ) {
     let mode = mode.map_or_else(GameMode::default, |mode| *mode);
-    let Some(mut store) = store else {
+    let Some(mut contents) = contents else {
         return;
     };
     let mut world = world;
@@ -73,7 +73,7 @@ fn work_furnaces<W: BlockEditor>(
         .iter()
         .map(|body| body.feet.floor().as_ivec3())
         .collect();
-    for (place, furnace) in store.furnaces_mut() {
+    for (place, furnace) in contents.furnaces_mut() {
         if players.iter().any(|&player| reach.reaches(player, place)) {
             furnace.tick(mode);
             if let Some(world) = world.as_mut() {
@@ -101,15 +101,15 @@ fn show_burning<W: BlockEditor>(world: &mut ResMut<W>, place: IVec3, burning: bo
 /// the block's own drop, left by the breaking.
 fn drop_what_broken_blocks_held<W: BlockEditor>(
     mut broken: MessageReader<BlockBroken>,
-    store: Option<ResMut<ChunkStore>>,
+    contents: Option<ResMut<BlockContents>>,
     world: Option<ResMut<W>>,
 ) {
-    let (Some(mut store), Some(mut world)) = (store, world) else {
+    let (Some(mut contents), Some(mut world)) = (contents, world) else {
         broken.clear();
         return;
     };
     for broken in broken.read() {
-        drop_what_it_held(&mut *world, &mut store, broken.pos, &broken.id);
+        drop_what_it_held(&mut *world, &mut contents, broken.pos, &broken.id);
     }
 }
 
@@ -117,15 +117,15 @@ fn drop_what_broken_blocks_held<W: BlockEditor>(
 /// furnace or a chest, and forgets them.
 pub(crate) fn drop_what_it_held<W: BlockEditor>(
     world: &mut W,
-    store: &mut ChunkStore,
+    contents: &mut BlockContents,
     pos: IVec3,
     id: &str,
 ) {
     let held: Vec<ItemStack> = match id {
-        FURNACE_ID => store
+        FURNACE_ID => contents
             .take_furnace(pos)
             .map(|furnace| furnace.slots.stacks().cloned().collect()),
-        CHEST_ID => store
+        CHEST_ID => contents
             .take_chest(pos)
             .map(|chest| chest.stacks().cloned().collect()),
         _ => None,
@@ -219,7 +219,7 @@ mod tests {
     }
 
     /// An app in a world with a player at `player`, a simulation distance of
-    /// 9 chunks, and an empty store; each update runs one tick.
+    /// 9 chunks, and nothing in its blocks; each update runs one tick.
     fn app_with_player_at(player: Vec3) -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
@@ -227,7 +227,7 @@ mod tests {
             .insert_resource(Time::<Fixed>::from_hz(crate::tick::TICKS_PER_SECOND))
             .init_state::<AppState>()
             .init_resource::<Field>()
-            .init_resource::<ChunkStore>()
+            .init_resource::<BlockContents>()
             .insert_resource(DistanceSettings {
                 simulation: ChunkDistance::of_chunks(9),
                 view: ChunkDistance::of_chunks(9),
@@ -264,8 +264,8 @@ mod tests {
 
     /// Puts a furnace holding `slots`, and nothing burning, at `place`.
     fn furnace_at(app: &mut App, place: IVec3, slots: FurnaceSlots) {
-        let mut store = app.world_mut().resource_mut::<ChunkStore>();
-        if let Some(furnace) = store.furnace_mut(place) {
+        let mut contents = app.world_mut().resource_mut::<BlockContents>();
+        if let Some(furnace) = contents.furnace_mut(place) {
             furnace.slots = slots;
         }
     }
@@ -279,8 +279,8 @@ mod tests {
     }
 
     fn output_at(app: &App, place: IVec3) -> Option<ItemStack> {
-        let store = app.world().resource::<ChunkStore>();
-        store.furnace(place).and_then(|f| f.slots.output.clone())
+        let contents = app.world().resource::<BlockContents>();
+        contents.furnace(place).and_then(|f| f.slots.output.clone())
     }
 
     fn run_ticks(app: &mut App, ticks: u32) {
@@ -313,12 +313,12 @@ mod tests {
         app.insert_resource(GameMode::Creative);
         furnace_at(&mut app, place, iron_with_coal());
         run_ticks(&mut app, SMELT_TICKS);
-        let store = app.world().resource::<ChunkStore>();
+        let contents = app.world().resource::<BlockContents>();
         let made = FurnaceSlots {
             output: Some(ItemStack::new(IRON_INGOT_ID, 1)),
             ..iron_with_coal()
         };
-        assert_eq!(store.furnace(place).map(|f| f.slots.clone()), Some(made));
+        assert_eq!(contents.furnace(place).map(|f| f.slots.clone()), Some(made));
     }
 
     #[test]
@@ -330,9 +330,9 @@ mod tests {
         furnace_at(&mut app, place, iron_with_coal());
         run_ticks(&mut app, SMELT_TICKS);
         assert_eq!(output_at(&app, place), None);
-        let store = app.world().resource::<ChunkStore>();
+        let contents = app.world().resource::<BlockContents>();
         assert_eq!(
-            store.furnace(place).map(|f| f.burning()),
+            contents.furnace(place).map(|f| f.burning()),
             Some(false),
             "not even its fuel was started"
         );
@@ -359,8 +359,8 @@ mod tests {
         let expected: Vec<(IVec3, ItemStack)> =
             full.stacks().map(|stack| (place, stack.clone())).collect();
         assert_eq!(field.dropped, expected);
-        let store = app.world().resource::<ChunkStore>();
-        assert_eq!(store.furnace(place), None, "the broken furnace is gone");
+        let contents = app.world().resource::<BlockContents>();
+        assert_eq!(contents.furnace(place), None, "the broken furnace is gone");
     }
 
     #[test]
@@ -370,14 +370,14 @@ mod tests {
         let place = IVec3::new(3, 64, 3);
         let mut app = app_with_player_at(Vec3::new(8.0, 64.0, 8.0));
         let stacks = [ItemStack::new(COAL_ID, 5), ItemStack::new(RAW_IRON, 64)];
-        let mut store = app.world_mut().resource_mut::<ChunkStore>();
-        if let Some(chest) = store.chest_mut(place) {
+        let mut contents = app.world_mut().resource_mut::<BlockContents>();
+        if let Some(chest) = contents.chest_mut(place) {
             chest.slots[0] = Some(stacks[0].clone());
             chest.slots[26] = Some(stacks[1].clone());
         }
         // The other half of a large chest keeps its items.
         let other = place + IVec3::X;
-        if let Some(chest) = store.chest_mut(other) {
+        if let Some(chest) = contents.chest_mut(other) {
             chest.slots[0] = Some(stacks[0].clone());
         }
         app.world_mut().write_message(BlockBroken {
@@ -388,9 +388,9 @@ mod tests {
         app.update();
         let field = app.world().resource::<Field>();
         assert_eq!(field.dropped, stacks.map(|stack| (place, stack)));
-        let store = app.world().resource::<ChunkStore>();
-        assert_eq!(store.chest(place), None, "what it held is gone");
-        let kept = store.chest(other).map(|chest| chest.stacks().count());
+        let contents = app.world().resource::<BlockContents>();
+        assert_eq!(contents.chest(place), None, "what it held is gone");
+        let kept = contents.chest(other).map(|chest| chest.stacks().count());
         assert_eq!(kept, Some(1), "the chest beside it keeps its items");
     }
 
@@ -406,9 +406,9 @@ mod tests {
         });
         app.update();
         assert!(app.world().resource::<Field>().dropped.is_empty());
-        let store = app.world().resource::<ChunkStore>();
+        let contents = app.world().resource::<BlockContents>();
         assert!(
-            store.furnace(place).is_some(),
+            contents.furnace(place).is_some(),
             "no spec states this: only a broken furnace drops what it holds"
         );
     }
@@ -440,8 +440,8 @@ mod tests {
         assert!(furnace::is_lit(&states(&app)), "lit once it burns");
         assert_eq!(crate::light::given(furnace::FURNACE_ID, &states(&app)), 13);
         run_ticks(&mut app, 100);
-        let store = app.world().resource::<ChunkStore>();
-        assert_eq!(store.furnace(place).map(|f| f.burning()), Some(false));
+        let contents = app.world().resource::<BlockContents>();
+        assert_eq!(contents.furnace(place).map(|f| f.burning()), Some(false));
         assert!(
             !furnace::is_lit(&states(&app)),
             "unlit once the stick is out"

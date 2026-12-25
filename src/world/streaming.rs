@@ -17,19 +17,22 @@
 //! drawn, the player stands in it and changes its blocks, and a chunk can be
 //! put back as a save held it. While saving runs in the game, a changed chunk
 //! is kept when it is unloaded and put back when it is made again
-//! (`crate::save::ChunkStore`); without it, unloading a chunk forgets its
+//! ([`KeepsChunks`]); without it, unloading a chunk forgets its
 //! changes.
 
 use bevy::platform::collections::HashMap;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
+use std::marker::PhantomData;
 use std::sync::{Arc, OnceLock};
 
+use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task};
 
 use crate::app_state::{AppState, playing};
 use crate::blocks::breaking::LAVA_ID;
+use crate::blocks::contents::BlockContents;
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::crops::{Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::leaves;
@@ -40,7 +43,6 @@ use crate::fluids::SpreadingFluids;
 use crate::inventory::drops::LyingItem;
 use crate::items::stack::ItemStack;
 use crate::player::movement::Body;
-use crate::save::{ChunkStore, NewWorldSettings};
 use crate::worldgen::features::trees::{grown_states, start_column_tuned};
 use crate::worldgen::{Generated, Tuning, WorldSeed, generate_tuned};
 
@@ -48,9 +50,9 @@ use super::block_world::{
     BlockWorld, CHUNK_AREA, CHUNK_PLACES, CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL, OutsideWorld,
     WrongChunkSize,
 };
+use super::new_world::NewWorldSettings;
 use super::registry::{AIR, BlockKind, BlockRegistry, RegistryError};
 use super::simulation::DistanceSettings;
-use crate::settings::Settings;
 
 /// The stored blocks of one made chunk ([`MadeWorld::chunk_blocks`]).
 pub struct ChunkBlocks<'a> {
@@ -1450,31 +1452,79 @@ pub fn nearness(chunk: IVec2, centres: &[IVec2]) -> (i64, i64) {
         .unwrap_or((0, 0))
 }
 
-/// Makes and unloads the chunks of the made world around the players while
-/// the player is in the world. The world area adds it.
-pub struct ChunkStreamingPlugin;
+/// What keeps the chunks that are unloaded and gives them back when they are
+/// made again, such as a save. The start says what does it in the game.
+pub trait KeepsChunks: Resource<Mutability = Mutable> {
+    /// Takes the fluids still spreading in the made chunks `wanted` accepts
+    /// out of `fluids`, to go on with once the chunk is there again.
+    fn hold_spreading(
+        &mut self,
+        world: &MadeWorld,
+        fluids: &mut SpreadingFluids,
+        wanted: impl Fn(IVec2) -> bool,
+    );
 
-impl Plugin for ChunkStreamingPlugin {
+    /// Does what [`MadeWorld::follow`] does, keeps the changed chunks that are
+    /// unloaded, with what their furnaces and chests hold, and puts the chunks
+    /// kept back as they are made.
+    fn follow(
+        &mut self,
+        world: &mut MadeWorld,
+        contents: &mut BlockContents,
+        wanted: &HashSet<IVec2>,
+    );
+}
+
+/// Keeps no chunk: for a [`ChunkStreamingPlugin`] whose unloaded chunks lose
+/// their changes. It cannot be made, so none is ever there.
+#[derive(Resource, Debug)]
+pub enum KeepsNothing {}
+
+impl KeepsChunks for KeepsNothing {
+    fn hold_spreading(
+        &mut self,
+        _: &MadeWorld,
+        _: &mut SpreadingFluids,
+        _: impl Fn(IVec2) -> bool,
+    ) {
+        match *self {}
+    }
+
+    fn follow(&mut self, _: &mut MadeWorld, _: &mut BlockContents, _: &HashSet<IVec2>) {
+        match *self {}
+    }
+}
+
+/// The chunks of the made world follow the players and the distances.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FollowsPlayers;
+
+/// Makes and unloads the chunks of the made world around the players while
+/// the player is in the world; `K` keeps those that are unloaded. The world
+/// area adds it.
+pub struct ChunkStreamingPlugin<K>(PhantomData<fn() -> K>);
+
+impl<K> Default for ChunkStreamingPlugin<K> {
+    fn default() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<K: KeepsChunks> Plugin for ChunkStreamingPlugin<K> {
     fn build(&self, app: &mut App) {
         app.init_resource::<DistanceSettings>()
             .init_resource::<MakeBudget>()
             .init_resource::<ChunksUnderWay>()
+            .init_resource::<BlockContents>()
             // Before play starts, so that the world is there when the
             // player is put into it.
             .add_systems(OnExit(AppState::MainMenu), start_made_world)
             // While the in-game menu pauses the world, no chunk is made or
             // unloaded; streaming goes on where it stood when play resumes.
-            // The two distances are the player's settings, at start and
-            // whenever the settings page changes them.
             .add_systems(
                 Update,
-                follow_settings
-                    .run_if(resource_exists_and_changed::<Settings>)
-                    .before(follow_players),
-            )
-            .add_systems(
-                Update,
-                follow_players
+                follow_players::<K>
+                    .in_set(FollowsPlayers)
                     // A player put back at the spawn point is followed in
                     // the same frame, before the next tick walks them.
                     .after(crate::player::death::ReturnsToWorld)
@@ -1508,20 +1558,11 @@ fn start_made_world(
     }
 }
 
-/// The made world does not outlast the player's stay in it.
+/// The made world does not outlast the player's stay in it, nor what its
+/// furnaces and chests hold.
 fn forget_made_world(mut commands: Commands) {
     commands.remove_resource::<MadeWorld>();
-}
-
-/// Takes the view distance, and the simulation distance that follows it,
-/// from the player's settings. The chunks around the players then follow
-/// the new distances: a lower view distance unloads the chunks beyond it,
-/// which are then no longer drawn, and a higher one makes and draws more.
-fn follow_settings(settings: Res<Settings>, mut distances: ResMut<DistanceSettings>) {
-    let wanted = DistanceSettings::of(&settings);
-    if *distances != wanted {
-        *distances = wanted;
-    }
+    commands.insert_resource(BlockContents::default());
 }
 
 /// Makes the chunks around every player and unloads the chunks no player
@@ -1537,13 +1578,18 @@ fn follow_settings(settings: Res<Settings>, mut distances: ResMut<DistanceSettin
 /// only into one of the eight around it, and the one move that jumps, the
 /// return to the spawn point after death, runs before this system
 /// (`ReturnsToWorld`).
-fn follow_players(
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system: each argument is one thing it reads or changes"
+)]
+fn follow_players<K: KeepsChunks>(
     players: Query<&Body>,
     settings: Res<DistanceSettings>,
     budget: Res<MakeBudget>,
     mut under_way: ResMut<ChunksUnderWay>,
     mut world: ResMut<MadeWorld>,
-    mut store: Option<ResMut<ChunkStore>>,
+    mut keeper: Option<ResMut<K>>,
+    mut contents: ResMut<BlockContents>,
     mut fluids: SpreadingFluids,
 ) {
     // A world with no player in it yet keeps the chunks it has: those of a
@@ -1574,14 +1620,17 @@ fn follow_players(
     // over changes nothing that is drawn.
     under_way.collect(world.bypass_change_detection());
     // The fluids still spreading in a chunk that is unloaded wait with it.
-    if let Some(store) = store.as_deref_mut()
+    if let Some(keeper) = keeper.as_deref_mut()
         && world.made_chunks().any(|chunk| !wanted.contains(&chunk))
     {
-        store.hold_spreading(&world, &mut fluids, |chunk| !wanted.contains(&chunk));
+        keeper.hold_spreading(&world, &mut fluids, |chunk| !wanted.contains(&chunk));
     }
-    let mut follow = |world: &mut MadeWorld, step: &HashSet<IVec2>| match store.as_deref_mut() {
-        Some(store) => store.follow(world, step),
-        None => world.follow(step),
+    let mut follow = |world: &mut MadeWorld, step: &HashSet<IVec2>| match keeper.as_deref_mut() {
+        Some(keeper) => keeper.follow(world, &mut contents, step),
+        None => {
+            contents.keep_only(step);
+            world.follow(step);
+        }
     };
     // First: unload what no player needs and make what the players need at
     // once.
@@ -2011,7 +2060,7 @@ mod tests {
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .init_state::<AppState>()
             .add_sub_state::<crate::app_state::PauseState>()
-            .add_plugins(ChunkStreamingPlugin)
+            .add_plugins(ChunkStreamingPlugin::<KeepsNothing>::default())
             .insert_resource(MadeWorld::new(seed()));
         app.world_mut().spawn(Body::at(feet, 0.0));
         app.update();
@@ -2114,50 +2163,24 @@ mod tests {
     }
 
     #[test]
-    fn the_chunks_in_the_game_follow_the_distances_of_the_settings() {
+    fn the_chunks_in_the_game_follow_the_two_distances() {
         // specification/MENUS.md, Settings: the view distance is how far
         // the world is shown. 81 chunks, then 9 after the player lowers it.
+        // The simulation distance follows it and makes none beyond.
         let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
-        let mut settings = Settings::default();
-        settings.set_view_distance(81);
-        app.insert_resource(settings);
+        app.insert_resource(DistanceSettings::of_view(81));
         settle(&mut app);
         assert_eq!(shown(&app).len(), 81);
-        app.world_mut()
-            .resource_mut::<Settings>()
-            .set_view_distance(9);
+        let lowest = DistanceSettings::of_view(9);
+        app.insert_resource(lowest);
         settle(&mut app);
-        assert_eq!(
-            made(&app),
-            around(
-                IVec2::ZERO,
-                DistanceSettings::of(&{
-                    let mut lowest = Settings::default();
-                    lowest.set_view_distance(9);
-                    lowest
-                })
-            )
-        );
+        assert_eq!(made(&app), around(IVec2::ZERO, lowest));
         assert_eq!(
             shown(&app).len(),
             9,
             "the chunks beyond the view are no longer shown"
         );
         assert_eq!(made(&app).len(), 25, "and beyond its ring unloaded");
-    }
-
-    #[test]
-    fn the_simulation_distance_makes_no_chunks_beyond_the_view() {
-        // The simulation distance follows the view distance, so the
-        // smallest view distance makes its 9 chunks and no more.
-        let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
-        app.insert_resource(Settings {
-            view_distance: 9,
-            ..Settings::default()
-        });
-        settle(&mut app);
-        assert_eq!(shown(&app).len(), 9);
-        assert_eq!(made(&app).len(), 25, "the 9 and the ring around them");
     }
 
     /// The chunk a player stands in and the eight around it.
@@ -2246,7 +2269,7 @@ mod tests {
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .init_state::<AppState>()
             .init_resource::<SeenOnEntering>()
-            .add_plugins(ChunkStreamingPlugin)
+            .add_plugins(ChunkStreamingPlugin::<KeepsNothing>::default())
             .add_systems(OnEnter(AppState::InGame), note_world_on_entering);
         app.update();
         app.world_mut()

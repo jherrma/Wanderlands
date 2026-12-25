@@ -19,11 +19,6 @@ pub(crate) const FIRST_ROW: f32 = 60.0;
 /// The height of the line of a panel's name.
 pub(super) const NAME_HEIGHT: f32 = FIRST_ROW - ABOVE_NAME;
 
-/// The key that closes a submenu and goes back one step. No spec names it;
-/// Escape, the key that opens the in-game menu (`specification/CONTROLS.md`),
-/// already closes it, so it closes every submenu.
-pub const BACK_KEY: KeyCode = KeyCode::Escape;
-
 /// The label of the button that goes back one step, as the back key does.
 pub const BACK_LABEL: &str = "Back";
 

@@ -427,6 +427,7 @@ mod tests {
     use super::*;
     use crate::app::SMALLEST_WINDOW;
     use crate::app_state::{AppState, PauseState, UsedBlock};
+    use crate::blocks::contents::BlockContents;
     use crate::blocks::kinds::chest::{ChestPlaces, UsedChest};
     use crate::blocks::kinds::furnace::{Furnace, FurnaceSlot};
     use crate::controls::simulated::{connect, push_stick, set_button, set_key, tap};
@@ -440,7 +441,6 @@ mod tests {
     use crate::items::stack::ItemStack;
     use crate::menu::{inside, laid_out_menu, place_of};
     use crate::modes::GameMode;
-    use crate::save::load::ChunkStore;
     use crate::storage::DataFolder;
 
     use GamepadButton as Pad;
@@ -476,8 +476,8 @@ mod tests {
         for (slot, stack) in slots.iter_mut().zip(hotbar) {
             *slot = Some(stack.clone());
         }
-        let mut store = ChunkStore::default();
-        if let Some(furnace) = store.furnace_mut(FURNACE_PLACE) {
+        let mut contents = BlockContents::default();
+        if let Some(furnace) = contents.furnace_mut(FURNACE_PLACE) {
             *furnace = Furnace::default();
         }
         app.add_sub_state::<PauseState>()
@@ -493,7 +493,7 @@ mod tests {
             .insert_resource(Inventory::from_slots(slots, [const { None }; 27], 0))
             .insert_resource(GameMode::Survival)
             .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
-            .insert_resource(store)
+            .insert_resource(contents)
             .insert_resource(UsedBlock(FURNACE_PLACE))
             .insert_resource(UsedChest(ChestPlaces::single(FURNACE_PLACE)));
         app.insert_resource(NextState::Pending(AppState::InGame));
@@ -857,8 +857,8 @@ mod tests {
             go_to::<FurnaceSlotView>(&mut app, pad, |view| view.0 == to);
             tap(&mut app, pad, Pad::South);
         }
-        let mut store = app.world_mut().resource_mut::<ChunkStore>();
-        let furnace = store.furnace_mut(FURNACE_PLACE);
+        let mut contents = app.world_mut().resource_mut::<BlockContents>();
+        let furnace = contents.furnace_mut(FURNACE_PLACE);
         let slots = furnace.map(|furnace| {
             let filled = (furnace.slots.input.clone(), furnace.slots.fuel.clone());
             furnace.slots.output = Some(stone(4));
@@ -878,8 +878,8 @@ mod tests {
         let (mut app, pad) = play(WINDOW, &[stone(40)]);
         open(&mut app, pad, InGameOverlay::Chest);
         let in_chest = |app: &App, slot: usize| {
-            let store = app.world().resource::<ChunkStore>();
-            store.chest(FURNACE_PLACE)?.slots.get(slot)?.clone()
+            let contents = app.world().resource::<BlockContents>();
+            contents.chest(FURNACE_PLACE)?.slots.get(slot)?.clone()
         };
         go_to_slot(&mut app, pad, Slot::Hotbar(0));
         tap(&mut app, pad, Pad::RightThumb);
@@ -909,8 +909,8 @@ mod tests {
         }));
         open(&mut app, pad, InGameOverlay::Chest);
         let in_lower = |app: &App, slot: usize| {
-            let store = app.world().resource::<ChunkStore>();
-            store.chest(lower)?.slots.get(slot)?.clone()
+            let contents = app.world().resource::<BlockContents>();
+            contents.chest(lower)?.slots.get(slot)?.clone()
         };
         go_to_slot(&mut app, pad, Slot::Hotbar(0));
         tap(&mut app, pad, Pad::South);

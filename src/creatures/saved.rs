@@ -21,7 +21,40 @@ use super::wandering::Home;
 use super::{Creature, Number, creature};
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
-use crate::save::{SavedCreature, SavedCreatures};
+
+/// One creature as a save keeps it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SavedCreature {
+    /// The full id of its kind, which the game need not know.
+    pub kind: String,
+    pub young: bool,
+    /// The centre of the bottom of its body.
+    pub feet: Vec3,
+    /// Which way it faces, in radians.
+    pub yaw: f32,
+    /// Its health, in points; always above zero.
+    pub health: f32,
+    /// Where it appeared or was born (x and z).
+    pub home: Vec2,
+    /// How long it still burns.
+    pub burning: Burning,
+}
+
+/// The creatures of a save. As a resource, those of the open world that have
+/// not come into it: all of them until play starts, then those of kinds the
+/// game does not know, which the next save keeps as they are.
+#[derive(Resource, Debug, Clone, Default, PartialEq)]
+pub struct SavedCreatures {
+    pub creatures: Vec<SavedCreature>,
+    /// The chunks that had their chance of creatures when their land was made.
+    pub settled: Vec<IVec2>,
+}
+
+impl SavedCreatures {
+    pub fn is_empty(&self) -> bool {
+        self.creatures.is_empty() && self.settled.is_empty()
+    }
+}
 
 /// What a save keeps of a creature.
 type Kept = (
@@ -115,7 +148,6 @@ mod tests {
     use crate::difficulty::Difficulty;
     use crate::light::place::PlaceLight;
     use crate::player::movement::Body;
-    use crate::save::OpenWorld;
     use crate::worldgen::WorldSeed;
     use bevy::ecs::system::RunSystemOnce;
 
@@ -235,7 +267,7 @@ mod tests {
             let gloomer = a_saved(&GLOOMER, Vec3::new(x, 65.0, 0.5), 7.0);
             let mut app = opened(night(), gloomer);
             assert!(there(&mut app), "it is back");
-            app.world_mut().resource_mut::<OpenWorld>().difficulty = difficulty;
+            app.insert_resource(difficulty);
             app.insert_resource(crate::day_night::PlayTime {
                 start: time,
                 ticks: 0,

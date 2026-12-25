@@ -11,7 +11,7 @@ use crate::inventory::Inventory;
 use crate::inventory::drops::DropAtFeet;
 use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
-use crate::sound::play::PlayerSound;
+use crate::player::events::PlayerEvent;
 
 /// A tool or sword that broke in the player's hand, and the hotbar slot it
 /// was in.
@@ -25,7 +25,7 @@ pub struct ToolBroke {
 #[derive(SystemParam)]
 pub(crate) struct ToolWear<'w> {
     broke: MessageWriter<'w, ToolBroke>,
-    sounds: MessageWriter<'w, PlayerSound>,
+    events: MessageWriter<'w, PlayerEvent>,
     leftovers: MessageWriter<'w, DropAtFeet>,
 }
 
@@ -40,7 +40,7 @@ impl ToolWear<'_> {
         }
         let worn = inventory.wear_selected(uses);
         if let Some(item) = worn.broke {
-            self.sounds.write(PlayerSound::ToolBreaks);
+            self.events.write(PlayerEvent::ToolBreaks);
             self.broke.write(ToolBroke {
                 item,
                 slot: inventory.selected(),
@@ -55,6 +55,6 @@ impl ToolWear<'_> {
 /// Registers the messages [`ToolWear`] writes.
 pub(super) fn add_messages(app: &mut App) {
     app.add_message::<ToolBroke>()
-        .add_message::<PlayerSound>()
+        .add_message::<PlayerEvent>()
         .add_message::<DropAtFeet>();
 }

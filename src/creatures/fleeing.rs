@@ -173,7 +173,6 @@ mod tests {
     use crate::creatures::wandering::tests::{START, app_with, watch};
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
-    use crate::save::OpenWorld;
 
     /// The friendly kinds with how fast they wander and flee
     /// (`game-mechanics/CREATURES.md`, Friendly creatures and wolves, Moving).
@@ -310,7 +309,7 @@ mod tests {
         .into_iter()
         .map(|(difficulty, mode)| {
             let (mut app, cow) = app_with(&COW, 5);
-            app.world_mut().resource_mut::<OpenWorld>().difficulty = difficulty;
+            app.insert_resource(difficulty);
             app.insert_resource(mode);
             let mut places = watch(&mut app, cow, 400);
             hit_by_player(&mut app, cow, START);

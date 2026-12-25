@@ -18,10 +18,6 @@ use super::buttons::ControlState;
 use crate::controls::{Action, Controls};
 use crate::theme::{Paint, Ring};
 
-/// The keys that press the selected button.
-pub(crate) const CONFIRM_KEYS: [KeyCode; 3] =
-    [KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space];
-
 /// How many buttons what was pressed this frame moves the selection: one on,
 /// one back, or none. `sides` is whether right and left move it; a screen
 /// whose selected row uses them for its own value passes false.

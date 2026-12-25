@@ -4,7 +4,6 @@
 
 pub mod blocks;
 pub mod creatures;
-pub mod material;
 pub mod play;
 
 use bevy::audio::{AudioSource, GlobalVolume};
@@ -14,6 +13,8 @@ pub use blocks::BlockSoundsPlugin;
 pub use creatures::CreatureSoundsPlugin;
 
 use crate::app_state::playing;
+use crate::creatures::events::CreatureDid;
+use crate::player::events::PlayerEvent;
 
 /// Plays the sounds other areas ask for and applies the volume setting.
 pub struct SoundPlugin;
@@ -29,8 +30,8 @@ impl Plugin for SoundPlugin {
             .init_resource::<play::Variety>()
             .add_message::<play::BlockSound>()
             .add_message::<play::UseSoundAt>()
-            .add_message::<play::PlayerSound>()
-            .add_message::<creatures::CreatureSound>()
+            .add_message::<PlayerEvent>()
+            .add_message::<CreatureDid>()
             .add_systems(Startup, play::load_bank)
             .add_systems(
                 Update,

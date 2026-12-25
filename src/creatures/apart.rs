@@ -177,7 +177,6 @@ mod tests {
     use crate::creatures::ways::Goal;
     use crate::difficulty::Difficulty;
     use crate::player::{GroundPlugin, PlayerPlugin};
-    use crate::save::OpenWorld;
     use bevy::input::mouse::AccumulatedMouseMotion;
     use bevy::window::PrimaryWindow;
 
@@ -324,7 +323,7 @@ mod tests {
     #[test]
     fn two_creatures_that_meet_do_not_stand_inside_each_other() {
         let mut app = app_in_the_meadow();
-        app.world_mut().resource_mut::<OpenWorld>().difficulty = Difficulty::Easy;
+        app.insert_resource(Difficulty::Easy);
         // Each makes for the place of the other, at the speed of a hunt.
         let across = START + Vec3::X * 6.0;
         for (from, to) in [(START, across), (across, START)] {
@@ -405,7 +404,7 @@ mod tests {
         // It comes from the side and across, where two square bodies touch at
         // their corners.
         let mut app = app_in_the_meadow();
-        app.world_mut().resource_mut::<OpenWorld>().difficulty = Difficulty::Easy;
+        app.insert_resource(Difficulty::Easy);
         app.world_mut().spawn(Body::at(START, 0.0));
         put(&mut app, &GLOOMER, START + Vec3::new(5.0, 0.0, 5.0));
         wait(&mut app, 150);

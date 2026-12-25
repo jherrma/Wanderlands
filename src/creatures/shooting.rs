@@ -13,6 +13,7 @@ use bevy::prelude::*;
 
 use super::arrows::{Flight, arrow, body_box, creature_met, first_block};
 use super::body::CreatureBody;
+use super::events::{CreatureDid, CreatureEvent};
 use super::health::Living;
 use super::hunting::Hunt;
 use super::kinds::{Shooter, kind};
@@ -22,7 +23,6 @@ use crate::combat::damage::Health;
 use crate::player::ground::Collision;
 use crate::player::movement::Body;
 use crate::player::pointing::entry_distance;
-use crate::sound::creatures::{CreatureEvent, CreatureSound};
 use crate::tick::TICKS_PER_SECOND;
 
 /// No arrow is aimed at anything that it takes longer to reach than this, in
@@ -157,7 +157,7 @@ pub(super) fn shoot(
     mut commands: Commands,
     mut creatures: Query<Archer, Living>,
     mut attacks: MessageWriter<AttacksPlayer>,
-    mut sounds: MessageWriter<CreatureSound>,
+    mut events: MessageWriter<CreatureDid>,
 ) {
     let creatures = creatures.iter_mut().sort::<&Number>();
     for (entity, _, creature, body, health, hunt, fight, shooting) in creatures {
@@ -191,7 +191,7 @@ pub(super) fn shoot(
                         None => (arrow, end),
                     }
                 }));
-                sounds.write(CreatureSound {
+                events.write(CreatureDid {
                     kind: creature.kind,
                     event: CreatureEvent::Shoot,
                     at: bow,
@@ -220,7 +220,6 @@ mod tests {
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
-    use crate::save::OpenWorld;
 
     const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
 
@@ -228,7 +227,7 @@ mod tests {
     /// player with much health at `player` from there.
     fn app_with(kind: &CreatureKind, player: Vec3) -> (App, Entity) {
         let mut app = app_in_the_meadow();
-        app.world_mut().resource_mut::<OpenWorld>().difficulty = Difficulty::Hard;
+        app.insert_resource(Difficulty::Hard);
         app.world_mut()
             .spawn((Body::at(START + player, 0.0), Health::of(1000.0)));
         let creature = put(&mut app, kind, START);
@@ -259,13 +258,13 @@ mod tests {
         let mut before = points(app);
         for tick in 0..ticks {
             app.world_mut()
-                .resource_mut::<Messages<CreatureSound>>()
+                .resource_mut::<Messages<CreatureDid>>()
                 .clear();
             app.update();
             if app.world().get::<Shooting>(archer) == Some(&Shooting::default()) {
                 drawn.push(tick);
             }
-            let mut sounds = app.world_mut().resource_mut::<Messages<CreatureSound>>();
+            let mut sounds = app.world_mut().resource_mut::<Messages<CreatureDid>>();
             let shots = sounds.drain().filter(|it| it.event == CreatureEvent::Shoot);
             shot.extend(shots.map(|_| tick));
             let now = points(app);

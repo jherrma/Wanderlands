@@ -21,7 +21,6 @@ pub mod tar;
 pub mod version;
 
 pub use chunk::{ChunkSave, GroundItem, LocalPlace, PlacedChest, PlacedFurnace, SpreadingFluid};
-pub use creatures::{SavedCreature, SavedCreatures};
 pub use file::{
     Damage, LoadedChunk, OpenError, OpenedWorld, RenameError, SaveError, open_world, rename_world,
     write_world,
@@ -33,7 +32,5 @@ pub use manage::{
     delete_saved_world, fits_world_name, last_saved, rename_saved_world,
 };
 pub use metadata::{Metadata, PlayerPlace, WorldSettings};
-pub use open_world::{
-    NewWorldSettings, OpenWorld, SaveJob, SavePlugin, SaveWorldError, Saved, WorldSaver,
-};
+pub use open_world::{OpenWorld, SaveJob, SavePlugin, SaveWorldError, Saved, WorldSaver};
 pub use version::{FormatNotice, SAVE_FORMAT, Version, game_version};

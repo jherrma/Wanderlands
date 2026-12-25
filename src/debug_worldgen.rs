@@ -14,9 +14,10 @@ use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
 
 use crate::app_state::{AppState, InGameOverlay, OpensOverlay, playing};
+use crate::blocks::contents::BlockContents;
+use crate::controls::bindings::CONFIRM_KEYS;
 use crate::glass::{GLASS_EDGE, Glass, GlassKind};
 use crate::menu::buttons::{ButtonLabel, ControlState};
-use crate::menu::navigation::CONFIRM_KEYS;
 use crate::menu::slider::{place_fill, place_thumb, slider_track};
 use crate::player::KeepsFlying;
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
@@ -355,6 +356,7 @@ fn remake_the_world(
     dragging: Res<Dragging>,
     world: Option<ResMut<MadeWorld>>,
     store: Option<ResMut<ChunkStore>>,
+    contents: Option<ResMut<BlockContents>>,
     mut bodies: Query<&mut Body>,
 ) {
     let Some(mut world) = world else {
@@ -365,6 +367,9 @@ fn remake_the_world(
     }
     if let Some(mut store) = store {
         *store = ChunkStore::default();
+    }
+    if let Some(mut contents) = contents {
+        *contents = BlockContents::default();
     }
     world.retune(panel.0);
     for mut body in &mut bodies {

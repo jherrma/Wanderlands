@@ -5,9 +5,51 @@ use bevy::math::IVec3;
 use bevy::prelude::Resource;
 
 use super::block_world::BlockWorld;
-use crate::settings::{
-    DISTANCE_CHOICES, DISTANCE_COUNT, STARTING_DISTANCE, Settings, nearest_distance,
+
+/// The side of the smallest and of the largest square of chunks the player
+/// can choose as the view distance (`game-mechanics/WORLD.md`, Simulation
+/// distance).
+const SMALLEST_SIDE: u32 = 3;
+const LARGEST_SIDE: u32 = 25;
+
+/// How many view distances the player can choose: one for each odd side
+/// from the smallest to the largest.
+pub const DISTANCE_COUNT: usize = ((LARGEST_SIDE - SMALLEST_SIDE) / 2 + 1) as usize;
+
+/// The view distances the player can choose, in chunks, which are the
+/// simulation distances too (`game-mechanics/WORLD.md`, Simulation
+/// distance): the odd squares of 3 by 3 to 25 by 25 chunks around the
+/// player, smallest first.
+pub const DISTANCE_CHOICES: [u32; DISTANCE_COUNT] = {
+    let mut choices = [0; DISTANCE_COUNT];
+    let mut i = 0;
+    while i < DISTANCE_COUNT {
+        let side = SMALLEST_SIDE + 2 * i as u32;
+        choices[i] = side * side;
+        i += 1;
+    }
+    choices
 };
+
+/// The distance a new player starts with, for both distances
+/// (`game-mechanics/WORLD.md`, Simulation distance).
+pub const STARTING_DISTANCE: u32 = 25;
+
+/// The choice of [`DISTANCE_CHOICES`] nearest to `chunks`, the smaller one
+/// when two are equally near. A settings file changed by hand, or written
+/// by a game with other choices, so still gives a distance the game has.
+pub const fn nearest_distance(chunks: u32) -> u32 {
+    let mut nearest = DISTANCE_CHOICES[0];
+    let mut i = 1;
+    while i < DISTANCE_COUNT {
+        let choice = DISTANCE_CHOICES[i];
+        if choice.abs_diff(chunks) < nearest.abs_diff(chunks) {
+            nearest = choice;
+        }
+        i += 1;
+    }
+    nearest
+}
 
 /// The distances the player can choose, both for the simulation distance and
 /// for the view distance: the odd squares of 3 by 3 to 25 by 25 chunks, from
@@ -32,8 +74,8 @@ impl ChunkDistance {
         self.side
     }
 
-    /// Every distance, nearest first: one for each of the settings'
-    /// choices.
+    /// Every distance, nearest first: one for each of
+    /// [`DISTANCE_CHOICES`].
     pub const ALL: [ChunkDistance; DISTANCE_COUNT] = {
         let mut all = [ChunkDistance { side: 0 }; DISTANCE_COUNT];
         let mut i = 0;
@@ -66,7 +108,7 @@ impl ChunkDistance {
     }
 }
 
-/// The two distances of the player's settings (`specification/MENUS.md`,
+/// The two distances the player chose (`specification/MENUS.md`,
 /// Settings). The player sets the view distance only; the simulation
 /// distance follows it. Both start at 25 chunks.
 #[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -78,13 +120,14 @@ pub struct DistanceSettings {
 }
 
 impl DistanceSettings {
-    /// The two distances of the player's settings: the view distance, and
-    /// the simulation distance that follows it.
-    pub fn of(settings: &Settings) -> Self {
-        let settings = settings.checked();
+    /// The two distances for a view distance of `chunks` chunks, or the
+    /// nearest one the player can choose: the simulation distance follows it
+    /// (`game-mechanics/WORLD.md`, Simulation distance).
+    pub const fn of_view(chunks: u32) -> Self {
+        let view = ChunkDistance::of_chunks(chunks);
         Self {
-            simulation: ChunkDistance::of_chunks(settings.simulation_distance()),
-            view: ChunkDistance::of_chunks(settings.view_distance),
+            simulation: view,
+            view,
         }
     }
 }
@@ -108,26 +151,31 @@ mod tests {
     }
 
     #[test]
-    fn every_distance_of_the_settings_is_a_distance_of_the_world() {
-        use crate::settings::DISTANCE_CHOICES;
-        let of_settings = DISTANCE_CHOICES.map(|chunks| ChunkDistance::of_chunks(chunks).chunks());
-        assert_eq!(of_settings.map(|chunks| chunks as u32), DISTANCE_CHOICES);
-        assert_eq!(
-            ChunkDistance::ALL.map(|distance| distance.chunks() as u32),
-            DISTANCE_CHOICES
-        );
+    fn the_distances_to_choose_from_are_the_odd_squares_from_3_by_3_to_25_by_25_chunks() {
+        // game-mechanics/WORLD.md, Simulation distance.
+        let odd_squares: Vec<u32> = (3..=25).step_by(2).map(|side| side * side).collect();
+        assert_eq!(DISTANCE_CHOICES.to_vec(), odd_squares);
     }
 
     #[test]
-    fn the_simulation_distance_follows_the_view_distance_of_the_settings() {
+    fn a_distance_that_is_no_choice_becomes_the_nearest_choice() {
+        assert_eq!(nearest_distance(0), 9);
+        assert_eq!(nearest_distance(30), 25);
+        assert_eq!(nearest_distance(48), 49);
+        assert_eq!(nearest_distance(u32::MAX), 625, "25 by 25, the largest");
+        for choice in DISTANCE_CHOICES {
+            assert_eq!(nearest_distance(choice), choice);
+        }
+    }
+
+    #[test]
+    fn the_simulation_distance_follows_the_view_distance() {
         // game-mechanics/WORLD.md, Simulation distance: the view distance is
         // the player's only choice, and the world keeps working as far as it
         // is shown.
         for distance in ChunkDistance::ALL {
-            let mut settings = Settings::default();
-            settings.set_view_distance(distance.chunks() as u32);
             assert_eq!(
-                DistanceSettings::of(&settings),
+                DistanceSettings::of_view(distance.chunks() as u32),
                 DistanceSettings {
                     simulation: distance,
                     view: distance,

@@ -20,10 +20,16 @@ use bevy::prelude::*;
 use bevy::window::{MonitorSelection, PrimaryWindow};
 use serde::{Deserialize, Serialize};
 
+use crate::controls::bindings::Bindings;
+use crate::player::view::STARTING_TURN_SPEED;
+use crate::scripting::{MIB, STARTING_SCRIPT_MEMORY};
 use crate::storage::{DataFolder, write_replacing};
+use crate::world::simulation::{STARTING_DISTANCE, nearest_distance};
 use display::{FULL_RESOLUTION, ScreenMode, nearest_frame_rate, nearest_resolution};
 
+pub mod bindings;
 pub mod display;
+mod follow;
 
 /// The name of the settings file at the top level of the data folder.
 pub const SETTINGS_FILE: &str = "settings.json";
@@ -32,51 +38,6 @@ pub const SETTINGS_FILE: &str = "settings.json";
 /// still read: every setting it holds that this game knows is taken, and
 /// every other setting starts at its default.
 pub const SETTINGS_VERSION: u32 = 1;
-
-/// The side of the smallest and of the largest square of chunks the player
-/// can choose as the view distance (`game-mechanics/WORLD.md`, Simulation
-/// distance).
-const SMALLEST_SIDE: u32 = 3;
-const LARGEST_SIDE: u32 = 25;
-
-/// How many view distances the player can choose: one for each odd side
-/// from the smallest to the largest.
-pub const DISTANCE_COUNT: usize = ((LARGEST_SIDE - SMALLEST_SIDE) / 2 + 1) as usize;
-
-/// The view distances the player can choose, in chunks, which are the
-/// simulation distances too (`game-mechanics/WORLD.md`, Simulation
-/// distance): the odd squares of 3 by 3 to 25 by 25 chunks around the
-/// player, smallest first.
-pub const DISTANCE_CHOICES: [u32; DISTANCE_COUNT] = {
-    let mut choices = [0; DISTANCE_COUNT];
-    let mut i = 0;
-    while i < DISTANCE_COUNT {
-        let side = SMALLEST_SIDE + 2 * i as u32;
-        choices[i] = side * side;
-        i += 1;
-    }
-    choices
-};
-
-/// The distance a new player starts with, for both distances
-/// (`game-mechanics/WORLD.md`, Simulation distance).
-pub const STARTING_DISTANCE: u32 = 25;
-
-/// The choice of [`DISTANCE_CHOICES`] nearest to `chunks`, the smaller one
-/// when two are equally near. A settings file changed by hand, or written
-/// by a game with other choices, so still gives a distance the game has.
-pub const fn nearest_distance(chunks: u32) -> u32 {
-    let mut nearest = DISTANCE_CHOICES[0];
-    let mut i = 1;
-    while i < DISTANCE_COUNT {
-        let choice = DISTANCE_CHOICES[i];
-        if choice.abs_diff(chunks) < nearest.abs_diff(chunks) {
-            nearest = choice;
-        }
-        i += 1;
-    }
-    nearest
-}
 
 /// The value nearest to `value` on the ladder from `least` to `most` in steps
 /// of `step`, the lower one when two are equally near. A settings file changed
@@ -145,9 +106,6 @@ pub const MAX_TURN_SPEED: u32 = 360;
 /// it; it is our own pick.
 pub const TURN_SPEED_STEP: u32 = 10;
 
-/// The turn speed a new player starts with, in degrees per second.
-pub const STARTING_TURN_SPEED: u32 = 180;
-
 /// The turn speed nearest to `degrees` per second that the setting offers: a
 /// multiple of [`TURN_SPEED_STEP`] from [`MIN_TURN_SPEED`] to
 /// [`MAX_TURN_SPEED`].
@@ -181,10 +139,6 @@ pub fn nearest_field_of_view(degrees: u32) -> u32 {
     )
 }
 
-/// One MiB, 1024 times 1024 bytes, the unit of the script memory
-/// (`game-mechanics/MISC.md`, Script memory).
-pub const MIB: u64 = 1024 * 1024;
-
 /// The script memory choices, in MiB, smallest first, before the largest
 /// choice of the computer cuts them off (`game-mechanics/MISC.md`, Script
 /// memory).
@@ -193,9 +147,6 @@ pub const SCRIPT_MEMORY_CHOICES: [u32; 9] = [16, 32, 64, 128, 256, 512, 1024, 20
 /// The recommended minimum of the script memory, in MiB. Less may be chosen;
 /// the settings then warn that scripts may be stopped.
 pub const RECOMMENDED_SCRIPT_MEMORY: u32 = 64;
-
-/// The script memory a new player starts with, in MiB.
-pub const STARTING_SCRIPT_MEMORY: u32 = 256;
 
 /// The largest script memory choice on a computer with `computer` bytes of
 /// memory: the largest choice that is at most a quarter of it, or the
@@ -488,7 +439,7 @@ pub struct Settings {
     /// Display settings).
     pub vsync: bool,
     /// The view distance: how far from the player the world is shown, in
-    /// chunks, one of [`DISTANCE_CHOICES`] (`specification/MENUS.md`,
+    /// chunks, one of [`DISTANCE_CHOICES`](crate::world::simulation::DISTANCE_CHOICES) (`specification/MENUS.md`,
     /// Settings). It is the simulation distance too: see
     /// [`Settings::simulation_distance`]. A file written while the
     /// simulation distance was a setting of its own still reads; its
@@ -744,10 +695,11 @@ pub fn store_settings(folder: Option<&DataFolder>, settings: &Settings) {
     }
 }
 
-/// Reads the settings at start and keeps them as the [`Settings`]
-/// resource, and gives the window the mode and the vertical sync they ask for,
+/// Reads the settings and the key bindings at start and keeps them as the
+/// [`Settings`] and [`Bindings`] resources, hands the rules of the game what
+/// the settings say of them, and gives the window the mode and the vertical sync they ask for,
 /// before it opens and whenever they change. Added after the window plugin and
-/// the storage plugin, whose data folder it reads. A test app can insert its own [`Settings`] first; then
+/// the storage plugin, whose data folder it reads. A test app can insert its own first; then
 /// this plugin leaves them alone.
 pub struct SettingsPlugin;
 
@@ -762,6 +714,11 @@ impl Plugin for SettingsPlugin {
                 .unwrap_or_else(|| Settings::default().checked());
             app.insert_resource(settings);
         }
+        if !app.world().contains_resource::<Bindings>() {
+            let bindings = bindings::load_bindings(app.world().get_resource::<DataFolder>());
+            app.insert_resource(bindings);
+        }
+        follow::build(app);
         let settings = *app.world().resource::<Settings>();
         let mut windows = app
             .world_mut()
@@ -779,6 +736,7 @@ impl Plugin for SettingsPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::world::simulation::DISTANCE_CHOICES;
 
     #[test]
     fn a_new_player_starts_with_25_chunks_for_both_distances() {
@@ -786,13 +744,6 @@ mod tests {
         let settings = Settings::default();
         assert_eq!(settings.view_distance, 25);
         assert_eq!(settings.simulation_distance(), 25);
-    }
-
-    #[test]
-    fn the_distances_to_choose_from_are_the_odd_squares_from_3_by_3_to_25_by_25_chunks() {
-        // game-mechanics/WORLD.md, Simulation distance.
-        let odd_squares: Vec<u32> = (3..=25).step_by(2).map(|side| side * side).collect();
-        assert_eq!(DISTANCE_CHOICES.to_vec(), odd_squares);
     }
 
     #[test]
@@ -809,17 +760,6 @@ mod tests {
                 (settings.view_distance, settings.simulation_distance()),
                 (chunks, chunks)
             );
-        }
-    }
-
-    #[test]
-    fn a_distance_that_is_no_choice_becomes_the_nearest_choice() {
-        assert_eq!(nearest_distance(0), 9);
-        assert_eq!(nearest_distance(30), 25);
-        assert_eq!(nearest_distance(48), 49);
-        assert_eq!(nearest_distance(u32::MAX), 625, "25 by 25, the largest");
-        for choice in DISTANCE_CHOICES {
-            assert_eq!(nearest_distance(choice), choice);
         }
     }
 
@@ -914,7 +854,7 @@ mod file_tests {
             render_resolution: 70,
             frame_rate_limit: Some(144),
             vsync: !start.vsync,
-            view_distance: DISTANCE_CHOICES[0],
+            view_distance: crate::world::simulation::DISTANCE_CHOICES[0],
             corner_shading: !start.corner_shading,
             shadows: QualitySetting {
                 on: !start.shadows.on,

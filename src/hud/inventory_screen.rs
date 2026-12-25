@@ -43,6 +43,7 @@ use bevy::window::PrimaryWindow;
 
 use crate::app_state::{InGameOverlay, UsedBlock, slots_open};
 use crate::assets::lookup::AssetLookup;
+use crate::blocks::contents::BlockContents;
 use crate::blocks::kinds::chest::{self, CHEST_SLOTS, UsedChest};
 use crate::blocks::kinds::furnace::{Furnace, FurnaceSlot};
 use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
@@ -53,7 +54,6 @@ use crate::menu::on_screen_keyboard::PanelGroup;
 use crate::menu::submenu::{panel_head, panel_over};
 use crate::modes::GameMode;
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
-use crate::save::load::ChunkStore;
 use crate::text::font::painted_text;
 use crate::theme::{
     CARD_CORNER, Edge, Fill, PANEL_PADDING, Paint, TextStyle, Tint, soft_shadow, visible_if,
@@ -801,7 +801,7 @@ fn click_slots(
     slots: Query<(&SlotView, &RelativeCursorPosition)>,
     furnace_slots: Query<(&FurnaceSlotView, &RelativeCursorPosition)>,
     chest_slots: Query<(&ChestSlotView, &RelativeCursorPosition)>,
-    mut store: Option<ResMut<ChunkStore>>,
+    mut contents: Option<ResMut<BlockContents>>,
     used: Option<Res<UsedBlock>>,
     used_chest: Option<Res<UsedChest>>,
     mode: Option<Res<GameMode>>,
@@ -829,9 +829,9 @@ fn click_slots(
     }
     if chest_open
         && (presses.takes_most() || presses.buttons().into_iter().any(shift_left))
-        && let Some((store, used)) = store.as_deref_mut().zip(used_chest.as_deref())
+        && let Some((contents, used)) = contents.as_deref_mut().zip(used_chest.as_deref())
     {
-        store.change_chest(used.0, |slots| {
+        contents.change_chest(used.0, |slots| {
             if let Some(slot) = chest_slot {
                 chest::give(slots, slot, &mut inventory);
             } else if let Some(slot) = slot {
@@ -855,8 +855,8 @@ fn click_slots(
                 inventory.click(slot, &mut held.0, button, mode);
             }
         } else if let Some(slot) = chest_slot {
-            if let Some((store, used)) = store.as_deref_mut().zip(used_chest.as_deref()) {
-                store.change_chest(used.0, |slots| {
+            if let Some((contents, used)) = contents.as_deref_mut().zip(used_chest.as_deref()) {
+                contents.change_chest(used.0, |slots| {
                     chest::click(slots, slot, &mut held.0, button);
                 });
             }
@@ -864,10 +864,10 @@ fn click_slots(
             .iter()
             .find(|(_, cursor)| cursor.cursor_over())
         {
-            let furnace = store
+            let furnace = contents
                 .as_deref_mut()
                 .zip(used.as_deref())
-                .and_then(|(store, used)| store.furnace_mut(used.0));
+                .and_then(|(contents, used)| contents.furnace_mut(used.0));
             if let Some(furnace) = furnace {
                 furnace.click(view.0, &mut held.0, button);
             }
@@ -928,7 +928,7 @@ type IsFlame = (
 )]
 fn show_furnace(
     used: Option<Res<UsedBlock>>,
-    store: Option<Res<ChunkStore>>,
+    contents: Option<Res<BlockContents>>,
     mut icons: ResMut<ItemIcons>,
     mut images: Option<ResMut<Assets<Image>>>,
     lookup: Option<Res<AssetLookup>>,
@@ -940,16 +940,16 @@ fn show_furnace(
     mut arrows: Query<&mut Node, IsArrow>,
     mut flames: Query<&mut Visibility, IsFlame>,
 ) {
-    let changed = store.as_ref().is_some_and(DetectChanges::is_changed)
+    let changed = contents.as_ref().is_some_and(DetectChanges::is_changed)
         || used.as_ref().is_some_and(DetectChanges::is_changed);
     if !changed && new_views.is_empty() {
         return;
     }
     let cold = Furnace::default();
-    let furnace = store
+    let furnace = contents
         .as_deref()
         .zip(used.as_deref())
-        .and_then(|(store, used)| store.furnace(used.0))
+        .and_then(|(contents, used)| contents.furnace(used.0))
         .unwrap_or(&cold);
     for (view, children) in &views {
         let stack = match view.0 {
@@ -981,7 +981,7 @@ fn show_furnace(
 )]
 fn show_chest(
     used: Option<Res<UsedChest>>,
-    store: Option<Res<ChunkStore>>,
+    contents: Option<Res<BlockContents>>,
     mut icons: ResMut<ItemIcons>,
     mut images: Option<ResMut<Assets<Image>>>,
     lookup: Option<Res<AssetLookup>>,
@@ -991,14 +991,14 @@ fn show_chest(
     mut labels: SlotLabels,
     mut wear: SlotWearBars,
 ) {
-    let changed = store.as_ref().is_some_and(DetectChanges::is_changed)
+    let changed = contents.as_ref().is_some_and(DetectChanges::is_changed)
         || used.as_ref().is_some_and(DetectChanges::is_changed);
     if !changed && new_views.is_empty() {
         return;
     }
-    let shown = store.as_deref().zip(used.as_deref());
+    let shown = contents.as_deref().zip(used.as_deref());
     for (view, children) in &views {
-        let stack = shown.and_then(|(store, used)| store.chest_slot(used.0, view.0));
+        let stack = shown.and_then(|(contents, used)| contents.chest_slot(used.0, view.0));
         let icon =
             stack.and_then(|stack| icons.icon(stack, images.as_deref_mut(), lookup.as_deref()));
         show_stack(stack, icon, children, &mut pictures, &mut labels, &mut wear);
@@ -1051,6 +1051,7 @@ mod tests {
     use crate::hud::hotbar::HotbarPlugin;
     use crate::hud::slots::{SlotLabel, slot_label};
     use crate::items::stack::ItemStack;
+    use crate::player::movement::Body;
     use bevy::state::app::StatesPlugin;
     use bevy::window::{CursorGrabMode, CursorOptions};
 
@@ -1139,6 +1140,34 @@ mod tests {
             .insert_resource(HeldStack(held));
         set_overlay(&mut app, InGameOverlay::Inventory);
         app
+    }
+
+    #[test]
+    fn a_right_click_outside_the_panel_drops_the_stack_in_the_same_frame() {
+        // specification/ITEMS.md, The inventory screen: a right click outside
+        // the screen's panels drops the stack on the pointer. Dropped at
+        // once, a click in the next frame cannot change which stack drops.
+        use crate::inventory::drops::DroppedItemsPlugin;
+        use crate::world::streaming::MadeWorld;
+        use crate::worldgen::WorldSeed;
+        let mut app = screen_open(Inventory::default(), Some(ItemStack::new(DIRT, 7)));
+        let mut world = MadeWorld::new(WorldSeed::chosen(1));
+        world.make_chunk(IVec2::ZERO);
+        app.insert_resource(world)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_plugins(DroppedItemsPlugin::<MadeWorld>::default());
+        app.world_mut()
+            .spawn(Body::at(Vec3::new(8.0, 200.0, 8.0), 0.0));
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Right);
+        app.update();
+        let lying: Vec<ItemStack> = (app.world().resource::<MadeWorld>().items().iter())
+            .map(|item| item.stack.clone())
+            .collect();
+        assert_eq!(lying, [ItemStack::new(DIRT, 7)]);
+        assert_eq!(app.world().resource::<HeldStack>().0, None);
     }
 
     /// Puts the mouse pointer over the slot `slot` of the screen, if one is
@@ -1557,14 +1586,14 @@ mod tests {
     /// The world app with the furnace screen of `furnace` open, an empty
     /// inventory and `held` on the pointer.
     fn furnace_open(furnace: Furnace, held: Option<ItemStack>) -> App {
-        let mut store = ChunkStore::default();
-        if let Some(placed) = store.furnace_mut(FURNACE_PLACE) {
+        let mut contents = BlockContents::default();
+        if let Some(placed) = contents.furnace_mut(FURNACE_PLACE) {
             *placed = furnace;
         }
         let mut app = app_in_the_world();
         app.insert_resource(Inventory::default())
             .insert_resource(HeldStack(held))
-            .insert_resource(store)
+            .insert_resource(contents)
             .insert_resource(UsedBlock(FURNACE_PLACE));
         set_overlay(&mut app, InGameOverlay::Furnace);
         app
@@ -1575,10 +1604,10 @@ mod tests {
         views.iter(app.world()).map(|v| v.0).collect()
     }
 
-    /// The used furnace as the store holds it.
+    /// The used furnace as the world holds it.
     fn used_furnace(app: &App) -> Option<Furnace> {
-        let store = app.world().resource::<ChunkStore>();
-        store.furnace(FURNACE_PLACE).cloned()
+        let contents = app.world().resource::<BlockContents>();
+        contents.furnace(FURNACE_PLACE).cloned()
     }
 
     /// The width of the filled part of the arrow, one for each arrow.
@@ -1631,7 +1660,7 @@ mod tests {
         assert_eq!(progress_shown(&mut app), vec![percent(0)], "not started");
         if let Some(furnace) = app
             .world_mut()
-            .resource_mut::<ChunkStore>()
+            .resource_mut::<BlockContents>()
             .furnace_mut(FURNACE_PLACE)
         {
             for _ in 0..50 {
@@ -1649,7 +1678,7 @@ mod tests {
         for burn_left in [0, 2, 0] {
             if let Some(furnace) = app
                 .world_mut()
-                .resource_mut::<ChunkStore>()
+                .resource_mut::<BlockContents>()
                 .furnace_mut(FURNACE_PLACE)
             {
                 furnace.burn_left = burn_left;
@@ -1733,8 +1762,8 @@ mod tests {
     /// first slots of the chest, `own` in those of the hotbar, and `held` on
     /// the pointer.
     fn chest_open(chest: &[ItemStack], own: &[ItemStack], held: Option<ItemStack>) -> App {
-        let mut store = ChunkStore::default();
-        if let Some(placed) = store.chest_mut(CHEST_PLACE) {
+        let mut contents = BlockContents::default();
+        if let Some(placed) = contents.chest_mut(CHEST_PLACE) {
             for (slot, stack) in placed.slots.iter_mut().zip(chest) {
                 *slot = Some(stack.clone());
             }
@@ -1747,7 +1776,7 @@ mod tests {
         app.insert_resource(inventory)
             .init_resource::<ButtonInput<KeyCode>>()
             .insert_resource(HeldStack(held))
-            .insert_resource(store)
+            .insert_resource(contents)
             .insert_resource(UsedChest(ChestPlaces::single(CHEST_PLACE)));
         set_overlay(&mut app, InGameOverlay::Chest);
         app
@@ -1758,8 +1787,8 @@ mod tests {
     fn large_chest_open(upper: &[ItemStack], lower: &[ItemStack], own: &[ItemStack]) -> App {
         let mut app = chest_open(upper, own, None);
         set_overlay(&mut app, InGameOverlay::None);
-        let mut store = app.world_mut().resource_mut::<ChunkStore>();
-        if let Some(placed) = store.chest_mut(LOWER_PLACE) {
+        let mut contents = app.world_mut().resource_mut::<BlockContents>();
+        if let Some(placed) = contents.chest_mut(LOWER_PLACE) {
             for (slot, stack) in placed.slots.iter_mut().zip(lower) {
                 *slot = Some(stack.clone());
             }
@@ -1779,8 +1808,8 @@ mod tests {
 
     /// What the slot `slot` of the chest block at `place` holds.
     fn in_half(app: &App, place: IVec3, slot: usize) -> Option<ItemStack> {
-        let store = app.world().resource::<ChunkStore>();
-        store.chest(place)?.slots.get(slot)?.clone()
+        let contents = app.world().resource::<BlockContents>();
+        contents.chest(place)?.slots.get(slot)?.clone()
     }
 
     fn own(app: &App, slot: Slot) -> Option<ItemStack> {

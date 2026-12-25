@@ -54,7 +54,6 @@ mod tests {
     use crate::player::hunger::PlayerHunger;
     use crate::player::poisoning::Poisoning;
     use crate::player::{GroundPlugin, PlayerPlugin};
-    use crate::save::OpenWorld;
     use crate::tick::TICK;
 
     /// A test world: solid at level 64 and below, with fire, lava and water
@@ -122,12 +121,7 @@ mod tests {
             .add_sub_state::<PauseState>()
             .add_sub_state::<InGameOverlay>()
             .init_resource::<Pools>()
-            .insert_resource(OpenWorld {
-                id: None,
-                name: String::new(),
-                difficulty,
-                time_of_day: 0,
-            })
+            .insert_resource(difficulty)
             .add_plugins((PlayerPlugin, GroundPlugin::<Pools>::default()))
             .insert_resource(mode);
         app.world_mut().spawn((Window::default(), PrimaryWindow));

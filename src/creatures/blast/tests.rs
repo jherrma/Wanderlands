@@ -65,13 +65,8 @@ fn app() -> App {
         .init_state::<AppState>()
         .add_sub_state::<InGameOverlay>()
         .insert_resource(world)
-        .init_resource::<ChunkStore>()
-        .insert_resource(OpenWorld {
-            id: None,
-            name: String::new(),
-            difficulty: Difficulty::Hard,
-            time_of_day: 0,
-        })
+        .init_resource::<BlockContents>()
+        .insert_resource(Difficulty::Hard)
         .add_plugins((
             DamagePlugin,
             FallingPlugin::<MadeWorld>::default(),
@@ -184,7 +179,7 @@ fn the_same_blocks_go_on_every_difficulty_and_in_both_modes() {
         .flat_map(|level| [(level, GameMode::Survival), (level, GameMode::Creative)])
         .map(|(difficulty, mode)| {
             let mut app = app_in_stone();
-            app.world_mut().resource_mut::<OpenWorld>().difficulty = difficulty;
+            app.insert_resource(difficulty);
             app.insert_resource(mode);
             set_off(&mut app);
             empty(&app)
@@ -202,11 +197,11 @@ fn what_a_destroyed_furnace_or_chest_held_lies_there() {
     let (furnace, chest) = (CENTRE + IVec3::X * 2, CENTRE + IVec3::Z * 2);
     put(&mut app, furnace, FURNACE_ID);
     put(&mut app, chest, CHEST_ID);
-    let mut store = app.world_mut().resource_mut::<ChunkStore>();
-    if let Some(placed) = store.furnace_mut(furnace) {
+    let mut contents = app.world_mut().resource_mut::<BlockContents>();
+    if let Some(placed) = contents.furnace_mut(furnace) {
         placed.slots.fuel = Some(ItemStack::new(COAL, 5));
     }
-    store.change_chest(ChestPlaces::single(chest), |slots| {
+    contents.change_chest(ChestPlaces::single(chest), |slots| {
         slots[3] = Some(ItemStack::new(COAL, 7));
     });
     set_off(&mut app);
@@ -214,8 +209,8 @@ fn what_a_destroyed_furnace_or_chest_held_lies_there() {
     assert_eq!(lying(&app, furnace, "wanderlands:item:furnace"), 1);
     assert_eq!(lying(&app, chest, COAL), 7);
     assert_eq!(lying(&app, chest, "wanderlands:item:chest"), 1);
-    let store = app.world().resource::<ChunkStore>();
-    assert!(store.furnace(furnace).is_none() && store.chest(chest).is_none());
+    let contents = app.world().resource::<BlockContents>();
+    assert!(contents.furnace(furnace).is_none() && contents.chest(chest).is_none());
 }
 
 #[test]
@@ -306,7 +301,7 @@ fn a_blast_hurts_and_pushes_the_player_less_with_distance() {
     ] {
         for (distance, share) in [(1.5, 0.75), (3.0, 0.5), (6.5, 0.0)] {
             let mut app = app();
-            app.world_mut().resource_mut::<OpenWorld>().difficulty = difficulty;
+            app.insert_resource(difficulty);
             app.insert_resource(mode);
             let hit = put_player(&mut app, distance);
             let before = player(&app, hit).1;
