@@ -2097,6 +2097,82 @@ mod tests {
         );
     }
 
+    /// The feet of the player some ticks after the save says they stood at
+    /// `feet`, in chunk `player_chunk`, and where the world's start is.
+    fn feet_after_opening(feet: Vec3, player_chunk: IVec2) -> (Vec3, Vec3) {
+        use crate::save::metadata::PlayerPlace;
+        let (folder, _scratch) = scratch();
+        let id = test_id();
+        let place = PlayerPlace {
+            feet,
+            yaw: 0.0,
+            pitch: 0.0,
+        };
+        let damaged = IVec2::new(40, -40);
+        write_save_with_a_damaged_band(&folder, id, damaged, player_chunk, Some(place));
+        let mut app = app_with_player_on::<MadeWorld>(&folder);
+        app.add_plugins(FallingPlugin::<MadeWorld>::default())
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                crate::tick::TICK,
+            ));
+        opening(&folder, Some(id)).enter(app.world_mut());
+        for _ in 0..5 {
+            app.update();
+        }
+        let bodies = the_body(&mut app);
+        assert_eq!(bodies.len(), 1, "one player");
+        let start = app.world().resource::<MadeWorld>().start_feet();
+        (bodies[0].feet, start)
+    }
+
+    // AGENTS.md rule 28: a save changed by hand can put the player at the end
+    // of the block coordinates. The world opens with the player at its start.
+    #[test]
+    fn a_player_saved_at_the_end_of_the_world_enters_at_its_start() {
+        let end = i32::MAX as f32;
+        let last = i32::MAX / 16;
+        for (feet, chunk) in [
+            (Vec3::new(-end, 70.0, -end), IVec2::splat(-last - 1)),
+            (Vec3::new(0.5, -end, 0.5), IVec2::ZERO),
+            (Vec3::new(end, 70.0, end), IVec2::splat(last)),
+            (Vec3::new(0.5, end, 0.5), IVec2::ZERO),
+        ] {
+            let (found, start) = feet_after_opening(feet, chunk);
+            assert!(
+                found.distance(start) < 2.0,
+                "at {found}, not {start}, after {feet}"
+            );
+        }
+    }
+
+    // The same rule: the save names the player's chunk on its own, so it can be
+    // at the end of the world while the player is not.
+    #[test]
+    fn a_player_chunk_at_the_end_of_the_world_is_no_trouble() {
+        let feet = Vec3::new(0.5, 200.0, 0.5);
+        for chunk in [i32::MIN / 16, i32::MIN, i32::MAX] {
+            let (found, _) = feet_after_opening(feet, IVec2::splat(chunk));
+            assert!(found.distance(feet) < 2.0, "{found}, chunk {chunk}");
+        }
+    }
+
+    // The same rule: the farthest places a save can still name are kept, and
+    // are no trouble either.
+    #[test]
+    fn a_player_saved_just_within_the_farthest_place_enters_without_a_crash() {
+        let far = ((1 << 30) - 64) as f32;
+        for (feet, chunk) in [
+            (Vec3::new(far, 70.0, far), IVec2::splat((1 << 26) - 4)),
+            (Vec3::new(-far, 70.0, -far), IVec2::splat(4 - (1 << 26))),
+            (Vec3::new(0.5, far, 0.5), IVec2::ZERO),
+            (Vec3::new(0.5, -far, 0.5), IVec2::ZERO),
+        ] {
+            let (found, _) = feet_after_opening(feet, chunk);
+            // Numbers this large are 64 apart.
+            assert!(found.distance(feet) <= 128.0, "{found} after {feet}");
+        }
+    }
+
     // A save that cannot be recovered is an error, never a crash.
     #[test]
     fn a_save_that_cannot_be_recovered_is_an_error() {

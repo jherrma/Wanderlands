@@ -23,8 +23,10 @@ use crate::player::health::MAX_HEALTH;
 use crate::player::hunger::PlayerHunger;
 use crate::player::poisoning::Poisoning;
 use crate::player::spawn::BedSpawn;
+use crate::world::block_world::BlockWorld;
 use crate::worldgen::WorldSeed;
 
+use super::creatures::TOO_FAR;
 use super::stack::StackJson;
 use super::version::Version;
 
@@ -120,8 +122,10 @@ impl PlayerJson {
     }
 
     /// The place, if every number is a finite `f32` and the tilt is between
-    /// straight down and straight up.
-    fn place(&self) -> Result<PlayerPlace, BadMetadata> {
+    /// straight down and straight up. `None` for one where no player can
+    /// stand ([`TOO_FAR`]; a damaged save): the player starts at the world's
+    /// start.
+    fn place(&self) -> Result<Option<PlayerPlace>, BadMetadata> {
         let number = |value: f64| {
             // `as` turns a value beyond the range of f32 into infinity, which
             // is refused below.
@@ -139,12 +143,23 @@ impl PlayerJson {
                 "player pitch {pitch} is beyond straight up or down"
             )));
         }
-        Ok(PlayerPlace {
+        let place = PlayerPlace {
             feet: Vec3::new(number(x)?, number(y)?, number(z)?),
             yaw: number(self.yaw)?,
             pitch,
-        })
+        };
+        Ok((place.feet.abs().max_element() < TOO_FAR).then_some(place))
     }
+}
+
+/// The chunk the player was in. One where no player can stand ([`TOO_FAR`];
+/// a damaged save) is the chunk in the middle of the world instead: the land
+/// around the last chunks cannot be made.
+fn chunk_of_player(chunk: [i32; 2]) -> IVec2 {
+    let chunk = IVec2::from_array(chunk);
+    let near = BlockWorld::chunk_corner(chunk)
+        .is_some_and(|corner| corner.as_vec2().abs().max_element() < TOO_FAR);
+    if near { chunk } else { IVec2::ZERO }
 }
 
 /// The JSON form of [`Inventory`]: the hotbar slots from key 1 to key 9, the
@@ -386,7 +401,10 @@ impl Metadata {
                 json.time_of_day
             )));
         }
-        let player = json.player.as_ref().map(PlayerJson::place).transpose()?;
+        let player = match &json.player {
+            Some(player) => player.place()?,
+            None => None,
+        };
         Ok(Metadata {
             last_saved_with: version(&json.last_saved_with)?,
             save_format: version(&json.save_format)?,
@@ -404,7 +422,7 @@ impl Metadata {
                     GameModeName::Survival => GameMode::Survival,
                     GameModeName::Creative => GameMode::Creative,
                 },
-                player_chunk: IVec2::new(json.player_chunk[0], json.player_chunk[1]),
+                player_chunk: chunk_of_player(json.player_chunk),
                 player,
                 inventory: json.inventory.map(InventoryJson::inventory),
                 vitals: json.vitals.as_ref().map(VitalsJson::vitals),
@@ -502,7 +520,7 @@ mod tests {
         let mut metadata = metadata();
         for (feet, yaw, pitch) in [
             (
-                Vec3::new(f32::MIN_POSITIVE, -0.0, f32::MAX),
+                Vec3::new(f32::MIN_POSITIVE, -0.0, TOO_FAR.next_down()),
                 -7.0e-8,
                 FRAC_PI_2,
             ),
@@ -521,6 +539,48 @@ mod tests {
                 )
             };
             assert_eq!(read.map(bits), metadata.settings.player.map(bits));
+        }
+    }
+
+    /// [`metadata`] read back after `change` was made to its JSON.
+    fn read_changed(change: impl FnOnce(&mut serde_json::Value)) -> Option<WorldSettings> {
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&metadata().to_json().unwrap_or_default()).unwrap_or_default();
+        change(&mut json);
+        Metadata::from_json(json.to_string().as_bytes())
+            .ok()
+            .map(|read| read.settings)
+    }
+
+    // AGENTS.md rule 28: a player at the end of the block coordinates or
+    // beyond, where nobody can stand, never stops a world from opening. The
+    // place is left out and all else is read.
+    #[test]
+    fn a_player_place_at_the_end_of_the_world_is_left_out_not_a_failure() {
+        for far in [f64::from(i32::MAX), f64::from(TOO_FAR), 1e30] {
+            for axis in 0..3 {
+                for far in [far, -far] {
+                    let read =
+                        read_changed(|json| json["player"]["feet"][axis] = serde_json::json!(far));
+                    let mut expected = metadata().settings;
+                    expected.player = None;
+                    assert_eq!(read, Some(expected), "{far} on axis {axis}");
+                }
+            }
+        }
+    }
+
+    // The same rule for the chunk the player was in.
+    #[test]
+    fn a_player_chunk_at_the_end_of_the_world_reads_as_the_middle_one() {
+        let last = i32::MAX / 16;
+        for far in [i32::MIN, -last - 1, -last, last, last + 1, i32::MAX] {
+            for axis in 0..2 {
+                let read = read_changed(|json| json["player_chunk"][axis] = serde_json::json!(far));
+                let mut expected = metadata().settings;
+                expected.player_chunk = IVec2::ZERO;
+                assert_eq!(read, Some(expected), "{far} on axis {axis}");
+            }
         }
     }
 
