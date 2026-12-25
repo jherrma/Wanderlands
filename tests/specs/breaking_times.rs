@@ -9,16 +9,6 @@
 use std::time::Duration;
 
 use wanderlands::blocks::breaking;
-use wanderlands::blocks::def::{self, BlockDef};
-use wanderlands::blocks::kinds::chest::CHEST;
-use wanderlands::blocks::kinds::fence::{self, FENCE, FENCE_GATE};
-use wanderlands::blocks::kinds::leaves::Leaves;
-use wanderlands::blocks::kinds::stairs::Stairs;
-use wanderlands::blocks::kinds::stone::{self, StoneDef};
-use wanderlands::blocks::kinds::wood::{WoodBlock, WoodKind};
-use wanderlands::blocks::kinds::workbench::WORKBENCH_ID;
-use wanderlands::blocks::kinds::{bed, door, furnace};
-use wanderlands::blocks::tree_type::TreeType;
 use wanderlands::items::tools::{Material, Tool, ToolClass};
 use wanderlands::modes::GameMode;
 
@@ -63,102 +53,63 @@ const WOODEN_DOOR_ROW: Row = [4500, 2250, 1150, 900, 750, 400, 600];
 const FENCE_ROW: Row = [3000, 1500, 750, 600, 500, 250, 400];
 const OBSIDIAN: Row = [250000, 125000, 62500, 50000, 41700, 20850, 9400];
 
-/// Checks one block kind against its row. `faster` is the class whose speed
-/// counts, `None` where no class is faster; every other class takes the hand
-/// time.
-fn check(name: &str, faster: Option<ToolClass>, row: Row, time: impl Fn(Option<Tool>) -> Duration) {
-    assert_eq!(time(None), Duration::from_millis(row[0]), "{name} by hand");
-    for (column, material) in MATERIALS.into_iter().enumerate() {
-        for class in CLASSES {
-            // With no faster class, the table gives every tool its column.
-            let expected = if faster.is_none() || Some(class) == faster {
-                row[column + 1]
-            } else {
-                row[0]
-            };
-            assert_eq!(
-                time(Some(Tool { class, material })),
-                Duration::from_millis(expected),
-                "{name} with the {material:?} {class:?}"
-            );
+/// Checks the block kinds `names` against their row, in survival mode. `faster` is the class whose
+/// speed counts, `None` where no class is faster; every other class takes the hand time.
+fn check(names: &[&str], faster: Option<ToolClass>, row: Row) {
+    for name in names {
+        let id = format!("wanderlands:block:{name}");
+        let time = |tool| breaking::break_time(&id, tool, GameMode::Survival);
+        let ms = |millis| Some(Duration::from_millis(millis));
+        assert_eq!(time(None), ms(row[0]), "{name} by hand");
+        for (column, material) in MATERIALS.into_iter().enumerate() {
+            for class in CLASSES {
+                // With no faster class, the table gives every tool its column.
+                let expected = if faster.is_none() || Some(class) == faster {
+                    row[column + 1]
+                } else {
+                    row[0]
+                };
+                assert_eq!(
+                    time(Some(Tool { class, material })),
+                    ms(expected),
+                    "{name} with the {material:?} {class:?}"
+                );
+            }
         }
     }
 }
 
-fn block_def(id: &str) -> &'static BlockDef {
-    let Some(def) = def::block(id) else {
-        unreachable!("{id} is in the block table");
-    };
-    def
-}
-
-fn stone_def(id: &str) -> &'static StoneDef {
-    let Some(def) = stone::stone_block(id) else {
-        unreachable!("{id} is in the stone table");
-    };
-    def
-}
-
-const SURVIVAL: GameMode = GameMode::Survival;
-
 #[test]
 fn dirt_and_sand_break_in_the_times_of_their_row() {
-    for id in ["wanderlands:block:dirt", "wanderlands:block:sand"] {
-        let d = block_def(id);
-        check(id, Some(ToolClass::Shovel), DIRT_SAND, |tool| {
-            def::break_time(d, tool, SURVIVAL)
-        });
-    }
+    check(&["dirt", "sand"], Some(ToolClass::Shovel), DIRT_SAND);
 }
 
 #[test]
 fn the_grass_block_and_gravel_break_in_the_times_of_their_row() {
-    for id in ["wanderlands:block:grass_block", "wanderlands:block:gravel"] {
-        let d = block_def(id);
-        check(id, Some(ToolClass::Shovel), GRASS_BLOCK_GRAVEL, |tool| {
-            def::break_time(d, tool, SURVIVAL)
-        });
-    }
+    check(
+        &["grass_block", "gravel"],
+        Some(ToolClass::Shovel),
+        GRASS_BLOCK_GRAVEL,
+    );
 }
 
 #[test]
 fn leaves_break_in_the_times_of_their_row() {
-    for leaves in Leaves::all() {
-        check(&format!("{leaves:?}"), None, LEAVES, |tool| {
-            leaves.break_time(tool, SURVIVAL)
-        });
-    }
+    check(&["leaves"], None, LEAVES);
 }
 
 #[test]
 fn logs_planks_and_wooden_stairs_break_in_the_times_of_their_row() {
-    for kind in WoodKind::ALL {
-        for tree in TreeType::ALL {
-            let block = WoodBlock { kind, tree };
-            check(
-                &format!("{block:?}"),
-                Some(ToolClass::Axe),
-                LOG_PLANKS_WOODEN_STAIRS,
-                |tool| block.break_time(tool, SURVIVAL),
-            );
-        }
-    }
-    for tree in TreeType::ALL {
-        let stairs = Stairs::Wooden(tree);
-        check(
-            &format!("{stairs:?}"),
-            Some(ToolClass::Axe),
-            LOG_PLANKS_WOODEN_STAIRS,
-            |tool| stairs.break_time(tool, SURVIVAL),
-        );
-    }
+    check(
+        &["log", "planks", "wooden_stairs"],
+        Some(ToolClass::Axe),
+        LOG_PLANKS_WOODEN_STAIRS,
+    );
 }
 
 #[test]
 fn the_workbench_breaks_in_the_times_of_its_row() {
-    check("workbench", Some(ToolClass::Axe), WORKBENCH_ROW, |tool| {
-        breaking::break_time(WORKBENCH_ID, tool, SURVIVAL).unwrap_or_default()
-    });
+    check(&["workbench"], Some(ToolClass::Axe), WORKBENCH_ROW);
 }
 
 #[test]
@@ -166,107 +117,68 @@ fn the_chest_breaks_in_the_times_of_the_workbench() {
     // The table has no row for the chest. game-mechanics/BLOCKS.md, Blocks:
     // drops and tools, gives it the hardness, faster tool and hand time of
     // the workbench, so the formula gives it the same times.
-    check("chest", Some(ToolClass::Axe), WORKBENCH_ROW, |tool| {
-        def::break_time(&CHEST, tool, SURVIVAL)
-    });
+    check(&["chest"], Some(ToolClass::Axe), WORKBENCH_ROW);
 }
 
 #[test]
 fn the_furnace_breaks_in_the_times_of_its_row() {
-    check("furnace", Some(ToolClass::Pickaxe), FURNACE_ROW, |tool| {
-        furnace::break_time(tool, SURVIVAL)
-    });
+    check(&["furnace"], Some(ToolClass::Pickaxe), FURNACE_ROW);
 }
 
 #[test]
 fn stone_breaks_in_the_times_of_its_row() {
-    let d = stone_def("wanderlands:block:stone");
-    check("stone", Some(ToolClass::Pickaxe), STONE_ROW, |tool| {
-        stone::break_time(d, tool, SURVIVAL)
-    });
+    check(&["stone"], Some(ToolClass::Pickaxe), STONE_ROW);
 }
 
 #[test]
 fn cobblestone_breaks_in_the_times_of_its_row() {
-    let d = stone_def("wanderlands:block:cobblestone");
-    check(
-        "cobblestone",
-        Some(ToolClass::Pickaxe),
-        COBBLESTONE,
-        |tool| stone::break_time(d, tool, SURVIVAL),
-    );
+    check(&["cobblestone"], Some(ToolClass::Pickaxe), COBBLESTONE);
 }
 
 #[test]
 fn coal_copper_and_iron_ore_break_in_the_times_of_their_row() {
-    for id in [
-        "wanderlands:block:coal_ore",
-        "wanderlands:block:copper_ore",
-        "wanderlands:block:iron_ore",
-    ] {
-        let d = stone_def(id);
-        check(id, Some(ToolClass::Pickaxe), COAL_COPPER_IRON_ORE, |tool| {
-            stone::break_time(d, tool, SURVIVAL)
-        });
-    }
+    check(
+        &["coal_ore", "copper_ore", "iron_ore"],
+        Some(ToolClass::Pickaxe),
+        COAL_COPPER_IRON_ORE,
+    );
 }
 
 #[test]
 fn gold_and_diamond_ore_break_in_the_times_of_their_row() {
-    for id in [
-        "wanderlands:block:gold_ore",
-        "wanderlands:block:diamond_ore",
-    ] {
-        let d = stone_def(id);
-        check(id, Some(ToolClass::Pickaxe), GOLD_DIAMOND_ORE, |tool| {
-            stone::break_time(d, tool, SURVIVAL)
-        });
-    }
+    check(
+        &["gold_ore", "diamond_ore"],
+        Some(ToolClass::Pickaxe),
+        GOLD_DIAMOND_ORE,
+    );
 }
 
 #[test]
 fn stone_stairs_break_in_the_times_of_their_row() {
-    check(
-        "stone stairs",
-        Some(ToolClass::Pickaxe),
-        STONE_STAIRS,
-        |tool| Stairs::Stone.break_time(tool, SURVIVAL),
-    );
+    check(&["stone_stairs"], Some(ToolClass::Pickaxe), STONE_STAIRS);
 }
 
 #[test]
 fn a_bed_breaks_in_the_times_of_its_row() {
-    check("bed", None, BED, |tool| bed::break_time(tool, SURVIVAL));
+    check(&["bed"], None, BED);
 }
 
 #[test]
 fn the_fence_gate_breaks_in_the_times_of_its_row() {
-    check("fence gate", Some(ToolClass::Axe), FENCE_GATE_ROW, |tool| {
-        fence::break_time(&FENCE_GATE, tool, SURVIVAL)
-    });
+    check(&["fence_gate"], Some(ToolClass::Axe), FENCE_GATE_ROW);
 }
 
 #[test]
 fn the_wooden_door_breaks_in_the_times_of_its_row() {
-    check(
-        "wooden door",
-        Some(ToolClass::Axe),
-        WOODEN_DOOR_ROW,
-        |tool| door::break_time(tool, SURVIVAL),
-    );
+    check(&["wooden_door"], Some(ToolClass::Axe), WOODEN_DOOR_ROW);
 }
 
 #[test]
 fn the_fence_breaks_in_the_times_of_its_row() {
-    check("fence", Some(ToolClass::Axe), FENCE_ROW, |tool| {
-        fence::break_time(&FENCE, tool, SURVIVAL)
-    });
+    check(&["fence"], Some(ToolClass::Axe), FENCE_ROW);
 }
 
 #[test]
 fn obsidian_breaks_in_the_times_of_its_row() {
-    let d = stone_def("wanderlands:block:obsidian");
-    check("obsidian", Some(ToolClass::Pickaxe), OBSIDIAN, |tool| {
-        stone::break_time(d, tool, SURVIVAL)
-    });
+    check(&["obsidian"], Some(ToolClass::Pickaxe), OBSIDIAN);
 }

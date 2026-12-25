@@ -29,6 +29,7 @@
 //! [`LeafDecayPlugin`] for it.
 
 use crate::blocks::access::BlockAccess;
+use crate::blocks::breaking::drops_by_itself;
 use std::cell::Cell;
 use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::marker::PhantomData;
@@ -38,7 +39,7 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
 use crate::blocks::kinds::leaves::{
-    self, CONNECTION_DISTANCE, DropDraws, Holds, decay_tick, log_connected_to,
+    self, CONNECTION_DISTANCE, Holds, decay_tick, log_connected_to,
 };
 use crate::blocks::kinds::wood::WoodKind;
 use crate::faces::FACES;
@@ -187,9 +188,8 @@ pub fn tick(world: &mut (impl LeafWorld + ?Sized), decay: &mut LeafDecay) -> boo
             continue;
         }
         changed = true;
-        let draws = DropDraws::take(|| draws.next_u64());
         // game-mechanics/MISC.md, Drops of decayed leaves.
-        for stack in leaves::drop_stacks(&states, |leaves| leaves.decay_drops(draws)) {
+        for stack in drops_by_itself(leaves::ID, &states, || draws.next_u64()) {
             world.drop_item(pos, stack);
         }
     }

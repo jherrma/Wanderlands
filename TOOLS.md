@@ -377,8 +377,12 @@ creatures appear and vanish, the ore veins and pockets of world generation, and 
 furnace recipes are scripts in `data/scripts/core/`, built into the program
 (`src/assets/built_in.rs`); those files use every format and are the reference for it. Other block
 kinds (wood, leaves, the furnace and so on) keep their shape and behaviour in Rust; what every block
-says (its sound, light, whether it burns and whether it survives a blast) is in the scripts for them
-too, with `properties{...}`. What a creature does is in Rust, but follows from its definition, never
+says (its sound, light, whether it burns and whether it survives a blast, how hard it is to break,
+which tools it takes, what it gives by which chances and states, and whether those joined to it come
+down with it, as a tree does) is in the scripts for them too, with `properties{...}`. How long a block
+of some hardness takes to break is the function `break_time` in `breaking.lua`; the game asks it once
+for every case when the scripts are loaded and keeps the answers with the definitions, so breaking a
+block calls no script. The random bits of a drop come from the place and the time, in Rust. What a creature does is in Rust, but follows from its definition, never
 from which kind it is. Only the base game uses `properties`, `tool_material`, `spawning` and `vein`:
 a mod says what `properties` says in its own `block` and `stone`, its tools are of the materials
 there are, its creatures appear by the base game's numbers, and it changes nothing world generation

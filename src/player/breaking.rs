@@ -42,7 +42,6 @@ use crate::player::pointing::{Pointed, PointedAt};
 use crate::player::wear::ToolWear;
 use crate::scripting::hunger::{Deed, HungerScript};
 use crate::scripting::stopped::answer;
-use crate::worldgen::seed::{SplitMix64, mix};
 
 /// How far the player has come in breaking one block.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -169,8 +168,9 @@ pub(crate) fn break_pointed<G: BlockEditor>(
         progress.go_on(other, half);
     }
     let done = progress.tick(held, block, |_| {
-        let one = breaking::break_time(id.as_deref()?, tool, mode)?;
-        Some(felling_time(one, further.len()))
+        let id = id.as_deref()?;
+        let one = breaking::break_time(id, tool, mode)?;
+        Some(felling_time(id, one, further.len()))
     });
     let Some((pos, id)) = done.zip(id) else {
         return;
@@ -273,7 +273,7 @@ pub(crate) fn break_attached_to<G: BlockEditor>(world: &mut G, pos: IVec3, now: 
     for attached in attached_to(world, pos) {
         if let Some(id) = world.block_id(attached).map(str::to_owned) {
             let tool = breaking::right_tool(&id);
-            break_whole(world, attached, id, Some(tool), now);
+            break_whole(world, attached, id, tool, now);
         }
     }
 }
@@ -291,7 +291,7 @@ pub(crate) fn break_whole<G: BlockEditor>(
     now: u64,
 ) -> Option<BlockBroken> {
     let states = take_whole(world, pos)?;
-    let drops = breaking::drop_stacks(&id, &states, tool, drop_roll(pos, now));
+    let drops = breaking::drop_stacks(&id, &states, tool, breaking::drop_roll(pos, now));
     for stack in &drops {
         world.drop_item(pos, stack.clone());
     }
@@ -316,15 +316,6 @@ pub(crate) fn take_whole<G: BlockEditor>(world: &mut G, pos: IVec3) -> Option<Bl
         world.remove_block(other);
     }
     Some(states)
-}
-
-/// The random bits for what goes by chance at `pos` after `now` ticks of play,
-/// such as the drop of gravel or of high grass: the same on every platform, with
-/// no clock, and others at the same place at another time.
-pub(crate) fn drop_roll(pos: IVec3, now: u64) -> u64 {
-    let place = (u64::from(pos.x as u32) << 32 | u64::from(pos.z as u32))
-        ^ u64::from(pos.y as u32).rotate_left(21);
-    mix(SplitMix64(place).next_u64() ^ now)
 }
 
 #[cfg(test)]

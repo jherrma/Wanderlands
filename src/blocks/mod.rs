@@ -5,6 +5,7 @@ pub mod breaking;
 pub mod contents;
 pub mod crop_growth;
 pub mod def;
+pub mod drops;
 pub mod family;
 pub mod furnace_work;
 pub mod kinds;

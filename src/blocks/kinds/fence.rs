@@ -1,5 +1,5 @@
 //! The fence and the fence gate (issue #136): their ids, the gate's open state,
-//! their collision, how a fence joins to the blocks beside it, and their drops.
+//! their collision and how a fence joins to the blocks beside it.
 //!
 //! There is one fence and one fence gate, whatever wood they are made from, so
 //! neither kind has a tree-type state. The gate is one kind with an open state
@@ -14,19 +14,9 @@
 //! or the east, and a fence joins to a gate as to any solid block. The recipes are in
 //! `recipes`.
 
-use std::time::Duration;
-
 use bevy::math::{Vec3, Vec3Swizzles};
 
-use crate::items::tools::{Tool, ToolClass};
-
 use crate::blocks::state::{BlockStates, OPEN, YES};
-use crate::blocks::times::{self, Hardness};
-
-use crate::modes::GameMode;
-
-// Each kind breaks in the times its hardness gives (`blocks::times`):
-// `game-mechanics/BREAKING-TIMES.md`, rows "Fence" and "Fence gate".
 
 /// The fence's id (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const FENCE_ID: &str = "wanderlands:block:fence";
@@ -52,10 +42,6 @@ pub struct FenceDef {
     pub usable: bool,
     /// The light level it gives (`game-mechanics/LIGHT.md`).
     pub light: u8,
-    /// The full id of the item it drops, one of it, whatever breaks it.
-    pub drop: &'static str,
-    /// Its hardness, which gives its breaking times (`blocks::times`).
-    pub hardness: Hardness,
     /// The logical name of the texture that stands for the block where it is
     /// drawn as a full block, as its item lying on the ground: posts and
     /// rails on a dark ground. Placed, its boxes show [`WOOD_TEXTURE`].
@@ -68,8 +54,6 @@ pub const FENCE: FenceDef = FenceDef {
     placeable: true,
     usable: false,
     light: 0,
-    drop: FENCE_ID,
-    hardness: times::HARDNESS_2_0,
     texture: "wanderlands:block/fence",
 };
 
@@ -79,8 +63,6 @@ pub const FENCE_GATE: FenceDef = FenceDef {
     placeable: true,
     usable: true,
     light: 0,
-    drop: FENCE_GATE_ID,
-    hardness: times::HARDNESS_2_0,
     texture: "wanderlands:block/fence_gate",
 };
 
@@ -94,23 +76,6 @@ pub const FENCES: &[FenceDef] = &[FENCE, FENCE_GATE];
 /// The definition of a kind of this module, by its full id.
 pub fn fence(id: &str) -> Option<&'static FenceDef> {
     FENCES.iter().find(|def| def.id == id)
-}
-
-/// What breaking `def` gives: the item's full id and the count. Both kinds are
-/// soft blocks that drop themselves by hand and with every tool
-/// (`specification/BLOCKS.md`, Breaking rules).
-pub fn drops(def: &FenceDef, tool: Option<Tool>) -> (&'static str, u32) {
-    let _ = tool;
-    (def.drop, 1)
-}
-
-/// How long breaking either kind takes, by hand (`None`) or with a tool. The
-/// axe is faster; a tool of another class works like the hand
-/// (`specification/ITEMS.md`, Tools). In creative mode every block breaks at
-/// once.
-pub fn break_time(def: &FenceDef, tool: Option<Tool>, mode: GameMode) -> Duration {
-    def.hardness
-        .break_time(Some(ToolClass::Axe), true, tool, mode)
 }
 
 /// A fence gate's state: open or closed. A placed gate starts closed.
@@ -294,7 +259,9 @@ pub fn gate_boxes(along_z: bool, state: GateState) -> Vec<(Vec3, Vec3)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::items::tools::Material;
+    use crate::blocks::breaking::drop;
+    use crate::ids::item_of_defined_block;
+    use crate::items::tools::{Material, Tool, ToolClass};
     use std::collections::HashMap;
 
     const MATERIALS: [Material; 6] = [
@@ -332,11 +299,12 @@ mod tests {
     #[test]
     fn both_break_by_hand_and_drop_themselves() {
         for def in FENCES {
-            assert_eq!(drops(def, None), (def.id, 1), "{} by hand", def.id);
+            let itself = Some((item_of_defined_block(def.id), 1));
+            assert_eq!(drop(def.id, None), itself, "{} by hand", def.id);
             for class in CLASSES {
                 for material in MATERIALS {
                     let tool = Some(Tool { class, material });
-                    assert_eq!(drops(def, tool), (def.id, 1), "{class:?} on {}", def.id);
+                    assert_eq!(drop(def.id, tool), itself, "{class:?} on {}", def.id);
                 }
             }
         }

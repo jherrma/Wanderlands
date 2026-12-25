@@ -4,8 +4,7 @@
 //!
 //! Obsidian shares the shape of stone and the ores (a pickaxe breaks it
 //! faster, and it needs a pickaxe of some material to give its drop), so it
-//! is one row of their table, `stone::STONE_BLOCKS`, and the breaking rules
-//! read it from there. Every value comes from the game spec:
+//! is one of their blocks in `data/scripts/core/blocks.lua`. Every value comes from the game spec:
 //! `specification/BLOCKS.md` (Breaking rules, Obsidian),
 //! `game-mechanics/BLOCKS.md` (Ids, properties, drops and tools),
 //! `game-mechanics/OBSIDIAN.md` (Obsidian) and

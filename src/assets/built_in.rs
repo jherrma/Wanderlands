@@ -1729,6 +1729,12 @@ impl BuiltIn {
         include_str!("../../data/scripts/core/falls.lua"),
     );
 
+    /// The script of how long blocks take to break, as (name, source).
+    pub const BREAKING_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/breaking",
+        include_str!("../../data/scripts/core/breaking.lua"),
+    );
+
     /// The base game's content scripts, as (name, source), in the order they are run.
     pub fn scripts() -> &'static [(&'static str, &'static str)] {
         BUILT_IN_SCRIPTS

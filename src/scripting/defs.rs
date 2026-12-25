@@ -4,6 +4,7 @@
 
 use mlua::{Table, Value};
 
+use super::breaking_defs::{Breaking, Felled, parse_breaking, parse_felled};
 use super::content::{
     bad, number_of, optional_bool, optional_string, required_string, texture_name, tool_class,
     tool_material, valid_id, whole_number,
@@ -100,7 +101,7 @@ pub struct ToolMaterialDef {
 }
 
 /// What every block kind says, whatever its shape and behaviour.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BlockData {
     pub id: &'static str,
     /// The material it sounds like; `None` for one that makes no sound.
@@ -113,6 +114,10 @@ pub struct BlockData {
     pub survives_blast: bool,
     /// How well it burns; `None` for one that never does.
     pub flammable: Option<Flammable>,
+    /// How it is broken; `None` for one that never is.
+    pub breaking: Option<Breaking>,
+    /// How it comes down with those joined to it; `None` for one that does not.
+    pub felled: Option<Felled>,
 }
 
 /// How well a block burns (`game-mechanics/FIRE.md`, the table of flammable blocks).
@@ -277,6 +282,8 @@ pub(super) fn parse_block_data(table: &Table, id: &'static str) -> mlua::Result<
         light_when_lit: light("light_when_lit")?,
         survives_blast: optional_bool(table, "survives_blast", false)?,
         flammable: parse_flammable(table)?,
+        breaking: parse_breaking(table, id)?,
+        felled: parse_felled(table)?,
     })
 }
 

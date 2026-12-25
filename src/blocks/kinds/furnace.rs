@@ -1,4 +1,4 @@
-//! The furnace as a block (issue #134): its id, properties, breaking times,
+//! The furnace as a block (issue #134): its id, properties,
 //! light, look, the items it holds and what it drops, and where it keeps
 //! working while the player is away.
 //!
@@ -12,7 +12,6 @@
 //! (Light sources) and `game-mechanics/WORLD.md` (Chunks, Simulation distance).
 
 use std::collections::HashMap;
-use std::time::Duration;
 
 use bevy::input::mouse::MouseButton;
 use bevy::math::IVec3;
@@ -23,10 +22,8 @@ use crate::blocks::state::{BlockStates, FACING, LIT, NO, YES};
 use crate::food;
 
 use crate::blocks::kinds::stairs::Facing;
-use crate::blocks::times;
 use crate::inventory::pointer::click_slot;
 use crate::items::stack::ItemStack;
-use crate::items::tools::{Tool, ToolClass};
 use crate::modes::GameMode;
 #[cfg(test)]
 use crate::{
@@ -69,13 +66,6 @@ pub fn properties() -> Properties {
         placeable: true,
         usable: true,
     }
-}
-
-/// How long a furnace takes to break with `tool` (`None` is the hand). The
-/// hand and every tool give the furnace back; a pickaxe is only faster
-/// (`specification/BLOCKS.md`, Soft blocks give their drop by hand).
-pub fn break_time(tool: Option<Tool>, mode: GameMode) -> Duration {
-    times::HARDNESS_3_5.break_time(Some(ToolClass::Pickaxe), true, tool, mode)
 }
 
 /// The furnace's three slots (`specification/BLOCKS.md`, Furnace). What
@@ -458,7 +448,7 @@ impl Furnaces {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::items::tools::Material;
+    use crate::items::tools::{Material, Tool, ToolClass};
 
     /// The column order of the Breaking times table.
     const MATERIALS: [Material; 6] = [

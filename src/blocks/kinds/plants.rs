@@ -1,6 +1,6 @@
 //! Grass, high grass (issue #130), the small flowers of the plains (issue
 //! #512), the crops and the sapling: small passable plants. Their ids, names,
-//! properties, drops, breaking times and textures.
+//! properties and textures.
 //!
 //! Every value comes from the game spec: `specification/BLOCKS.md` (Plants),
 //! `game-mechanics/BLOCKS.md` (Ids, properties, drops and tools, Blocks:
@@ -11,16 +11,11 @@
 //! broken is open (`specification/BLOCKS.md`, Open questions). Whether grass
 //! and high grass can be placed is open too, so it is `None` here.
 
-use std::time::Duration;
-
-use crate::items::tools::Tool;
-
 use super::air::AIR_ID;
 use super::crops::Crop;
 use super::sapling::{SAPLING_ID, Sapling};
 use crate::blocks::tree_type::TreeType;
 use crate::fire::FIRE_ID;
-use crate::modes::GameMode;
 
 /// The item id of wheat seeds. Item ids are open in the game spec
 /// (`game-mechanics/BLOCKS.md`, Blocks: drops and tools); this one is proposed.
@@ -109,15 +104,6 @@ pub enum Plant {
 const OAK_SAPLING: Sapling = Sapling {
     tree: TreeType::Oak,
 };
-
-/// What breaking a plant gives.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PlantDrop {
-    /// No item.
-    Nothing,
-    /// `count` of the item with this full id.
-    Item(&'static str, u32),
-}
 
 impl Plant {
     /// Every plant kind: grass, high grass, every small flower, the
@@ -239,38 +225,6 @@ impl Plant {
             // A crop is planted from its produce or seeds, never placed as
             // a block item (`specification/BLOCKS.md`, Crops).
             Plant::Crop(_) => Some(false),
-        }
-    }
-
-    /// How long breaking it takes, by hand (`None`) or with a tool. Every
-    /// plant has hardness 0 and breaks at once, with the hand and with every
-    /// tool, in both game modes (`game-mechanics/BREAKING-TIMES.md`, rows
-    /// "Grass, sapling, torch" and "High grass, flowers").
-    pub fn break_time(self, tool: Option<Tool>, mode: GameMode) -> Option<Duration> {
-        let _ = (tool, mode);
-        Some(Duration::ZERO)
-    }
-
-    /// What breaking it gives, by hand (`None`) or with a tool; the hand and
-    /// every tool give the same. `roll` is 64 random bits: high grass drops
-    /// one wheat seeds when its top bit is clear, so with a chance of exactly
-    /// one half, and nothing otherwise (`game-mechanics/CROPS.md`, Crops).
-    /// Grass drops nothing (`game-mechanics/BLOCKS.md`, Blocks: plants); a
-    /// flower drops itself (`specification/BLOCKS.md`, Plants), and so does a
-    /// sapling.
-    pub fn drops(self, tool: Option<Tool>, roll: u64) -> PlantDrop {
-        let _ = tool;
-        match self {
-            Plant::Grass => PlantDrop::Nothing,
-            Plant::HighGrass if roll >> 63 == 0 => PlantDrop::Item(WHEAT_SEEDS_ID, 1),
-            Plant::HighGrass => PlantDrop::Nothing,
-            Plant::Flower(_) | Plant::Sapling => {
-                PlantDrop::Item(crate::ids::item_of_defined_block(self.id()), 1)
-            }
-            // Without its growth stage a crop counts as just planted; the
-            // player's breaking reads the stage ([`super::crops::Crop::drops`]).
-            Plant::Crop(Crop::Wheat) => PlantDrop::Item(WHEAT_SEEDS_ID, 1),
-            Plant::Crop(_) => PlantDrop::Nothing,
         }
     }
 }

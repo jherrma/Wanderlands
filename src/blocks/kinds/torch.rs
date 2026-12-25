@@ -15,16 +15,12 @@
 //! fall (`game-mechanics/BLOCKS.md`, Blocks: shapes; issues #797 and #804).
 //! The light it gives is in `crate::light` (issue #219).
 
-use std::time::Duration;
-
 use bevy::math::{IVec3, Vec3};
 
 use crate::blocks::access::BlockAccess;
+use crate::blocks::breaking::{drop_roll, drop_stacks};
 use crate::blocks::kinds::stairs::Facing;
 use crate::blocks::state::{BlockStates, FACING};
-use crate::items::stack::ItemStack;
-use crate::items::tools::Tool;
-use crate::modes::GameMode;
 
 /// The id of the torch block and of the torch item, which share it
 /// (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
@@ -55,19 +51,6 @@ pub const HEIGHT: f32 = 7.0 / 8.0;
 /// side is than its foot, in blocks (`game-mechanics/BLOCKS.md`, Blocks:
 /// shapes; proposed value).
 pub const LEAN: f32 = 1.0 / 4.0;
-
-/// How long breaking a torch takes: no time, in both game modes, with the
-/// hand and with every tool (`game-mechanics/BREAKING-TIMES.md`, row "Grass,
-/// sapling, torch": hardness 0, at once).
-pub fn break_time(_tool: Option<Tool>, _mode: GameMode) -> Duration {
-    Duration::ZERO
-}
-
-/// What breaking a torch gives, whatever breaks it: one torch
-/// (`game-mechanics/BLOCKS.md`, Blocks: drops and tools).
-pub fn drops() -> (&'static str, u32) {
-    (ITEM_ID, 1)
-}
 
 /// Where a torch is set: on top of a block or on one of its four sides.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,11 +165,14 @@ pub fn set_on(world: &(impl BlockAccess + ?Sized), support: IVec3) -> Vec<IVec3>
 pub fn break_set_on(world: &mut (impl BlockAccess + ?Sized), support: IVec3) -> Vec<IVec3> {
     let mut broken = set_on(&*world, support);
     broken.retain(|&place| {
+        let states = world.block_states(place);
         if !world.remove_block(place) {
             return false;
         }
-        let (item, count) = drops();
-        world.drop_item(place, ItemStack::new(item, count));
+        let roll = drop_roll(place, 0);
+        for stack in drop_stacks(ID, &states, None, roll) {
+            world.drop_item(place, stack);
+        }
         true
     });
     broken
@@ -196,9 +182,11 @@ pub fn break_set_on(world: &mut (impl BlockAccess + ?Sized), support: IVec3) -> 
 mod tests {
     use super::*;
     use crate::blocks::breaking::{break_time, drop};
-    use crate::items::tools::{Material, ToolClass};
+    use crate::items::tools::{Material, Tool, ToolClass};
+    use crate::modes::GameMode;
     use crate::player::ground::Collision;
     use crate::world::block_kinds::collision_of;
+    use std::time::Duration;
 
     const MATERIALS: [Material; 6] = [
         Material::Wood,

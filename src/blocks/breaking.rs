@@ -1,20 +1,15 @@
 //! The breaking and placing rules of a block kind, asked by its full id:
 //! whether it can be broken, how long that takes, what it gives, whether the
-//! player can place it and which texture it shows. Each answer is read from
-//! the block's own table (`def`, `kinds`); nothing here states a time, a drop
-//! or a property of its own.
-//!
-//! Logs, planks and leaves break by their id alone: their tree type changes
-//! only their look, not their breaking time or what they give (issue #522).
-//! A broken log or planks block gives the item of its kind in the block's
-//! tree type, and so does a sapling ([`drop_stack`]). Kinds whose rules need a
-//! state the world does not keep yet (wooden stairs, the facing of stairs,
-//! the growth of plants) are not answered here yet: they never break and
-//! cannot be placed until the world holds their state.
+//! player can place it and which texture it shows. How a block is broken and what
+//! it gives is in the scripts (`data/scripts/core/blocks.lua`, `breaking.lua`); the
+//! rest is read from the block's own table (`def`, `kinds`). Kinds whose placing
+//! needs a state the world does not keep yet, such as stairs, cannot be placed.
 
 use std::time::Duration;
 
-use crate::blocks::def::{self, Face};
+use bevy::math::IVec3;
+
+use crate::blocks::def::Face;
 use crate::blocks::family::{Family, family};
 use crate::blocks::kinds::bed;
 use crate::blocks::kinds::bedrock::BEDROCK;
@@ -22,24 +17,23 @@ use crate::blocks::kinds::chest::CHEST;
 use crate::blocks::kinds::cloud::CLOUD;
 use crate::blocks::kinds::crops::{self, Crop};
 use crate::blocks::kinds::door;
-use crate::blocks::kinds::fence;
 use crate::blocks::kinds::furnace;
 use crate::blocks::kinds::glass;
-use crate::blocks::kinds::leaves::{self, DropDraws, Leaves};
-use crate::blocks::kinds::plants::{Plant, PlantDrop};
+use crate::blocks::kinds::leaves::{self, Leaves};
 use crate::blocks::kinds::sapling::{SAPLING_ID, Sapling};
 use crate::blocks::kinds::snow;
 use crate::blocks::kinds::stairs::Stairs;
-use crate::blocks::kinds::stone;
 use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::{Log, WoodBlock, WoodKind};
-use crate::blocks::state::{BlockStates, TREE_TYPE};
+use crate::blocks::state::BlockStates;
 use crate::blocks::tree_type::{TreeType, tree_of};
-use crate::ids::{block_of_item, item_of_defined_block, parse_id};
+use crate::ids::{block_of_item, parse_id};
 use crate::items::stack::ItemStack;
-use crate::items::tools::{Material, Tool, ToolClass};
+use crate::items::tools::Tool;
 use crate::modes::GameMode;
 use crate::scripting::content::active;
+use crate::tick::TICK;
+use crate::worldgen::seed::{SplitMix64, mix};
 
 /// The id of water (`game-mechanics/BLOCKS.md`, Ids).
 pub const WATER_ID: &str = "wanderlands:fluid:water";
@@ -52,33 +46,8 @@ pub const LAVA_ID: &str = "wanderlands:fluid:lava";
 /// (`game-mechanics/BREAKING-TIMES.md`, row "Bedrock, water, lava";
 /// `specification/GAME-MODES.md`, Creative).
 pub fn break_time(id: &str, tool: Option<Tool>, mode: GameMode) -> Option<Duration> {
-    match family(id) {
-        Family::Table(block) => Some(def::break_time(block, tool, mode)),
-        Family::Stone(block) => Some(stone::break_time(block, tool, mode)),
-        Family::Fence(block) => Some(fence::break_time(block, tool, mode)),
-        Family::Furnace => Some(furnace::break_time(tool, mode)),
-        Family::Chest => Some(def::break_time(&CHEST, tool, mode)),
-        Family::Bed => Some(bed::break_time(tool, mode)),
-        Family::Door => Some(door::break_time(tool, mode)),
-        Family::Glass => Some(glass::break_time(tool, mode)),
-        Family::Snow => Some(snow::snow_break_time(tool, mode)),
-        Family::SnowBlock => Some(snow::block_break_time(tool, mode)),
-        Family::Wood(wood) => Some(wood.break_time(tool, mode)),
-        Family::Leaves => Some(leaves::break_time(tool, mode)),
-        Family::Plant(plant) => plant.break_time(tool, mode),
-        Family::Torch => Some(torch::break_time(tool, mode)),
-        // Hitting a fire puts it out (`specification/FIRE.md`, How fire goes
-        // out).
-        Family::Fire => Some(Duration::ZERO),
-        Family::WoodenStairs
-        | Family::StoneStairs
-        | Family::Bedrock
-        | Family::Cloud
-        | Family::Water
-        | Family::Lava
-        | Family::Air
-        | Family::Other => None,
-    }
+    let ticks = active().break_ticks(id, tool, mode)?;
+    Some(TICK.saturating_mul(ticks))
 }
 
 /// Whether the cackler's blast leaves the block `id` whole, as the scripts
@@ -92,140 +61,54 @@ pub fn survives_blast(id: &str) -> bool {
 }
 
 /// A tool with which the block `id` gives its drop, if it gives any
-/// (`game-mechanics/BLOCKS.md`, Blocks: drops and tools).
-pub fn right_tool(id: &str) -> Tool {
-    let class = match family(id) {
-        Family::Leaves => ToolClass::Scissors,
-        Family::Snow | Family::SnowBlock => ToolClass::Shovel,
-        // Every other block gives its drop to a good enough pickaxe or to
-        // anything.
-        _ => ToolClass::Pickaxe,
-    };
-    Tool {
-        class,
-        material: Material::Diamond,
-    }
-}
-
-/// What breaking the block `id` with `tool` gives: the item's full id and
-/// the count, or `None` when it gives nothing. A block that gives itself
-/// gives the item that stands for it (`game-mechanics/BLOCKS.md`, Ids).
-pub fn drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
-    family_drop(id, tool).map(|(item, count)| (item_of_defined_block(item), count))
-}
-
-/// What the block `id` gives instead of its [`drop`] for the 64 random bits
-/// `roll`, as gravel now and then gives a flint
-/// (`game-mechanics/BLOCKS.md`, Blocks: drops and tools).
-fn rare_drop(id: &str, roll: u64) -> Option<&'static str> {
-    match family(id) {
-        Family::Table(block) => def::rare_drop(block, roll),
-        _ => None,
-    }
-}
-
-/// What breaking the block `id` with `tool` gives, by its family: an item, or
-/// the block itself, which [`drop`] turns into its item.
-fn family_drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
-    match family(id) {
-        Family::Table(block) => Some(def::drops(block, tool)),
-        Family::Stone(block) => stone::drops(block, tool),
-        Family::Fence(block) => Some(fence::drops(block, tool)),
-        Family::Chest => Some(def::drops(&CHEST, tool)),
-        // The furnace itself; what it holds is left by `furnace_work`.
-        Family::Furnace => Some((furnace::FURNACE_ID, 1)),
-        Family::Bed => Some(bed::drops(tool)),
-        // One door, whichever half breaks; the other half gives nothing
-        // (`player::breaking`).
-        Family::Door => Some(door::drops()),
-        // Snow of one layer; [`drop_stacks`] reads the layers.
-        Family::Snow => snow::snow_drops(1, tool),
-        Family::SnowBlock => snow::block_drops(tool),
-        // A torch gives itself, whatever breaks it.
-        Family::Torch => Some(torch::drops()),
-        // Logs and planks give one of themselves to the hand and every tool
-        // (`WoodBlock::drops`).
-        Family::Wood(wood) => Some((wood.id(), 1)),
-        // A flower and a sapling give themselves. The drop of high grass goes
-        // by chance and is given only by [`drop_stack`], which is handed the
-        // roll; grass gives nothing.
-        Family::Plant(plant @ (Plant::Flower(_) | Plant::Sapling)) => Some((plant.id(), 1)),
-        // What the scissors get from leaves goes by chance and is given only
-        // by [`drop_stacks`]. Broken glass gives nothing, whatever breaks it.
-        Family::Plant(_)
-        | Family::Glass
-        | Family::Leaves
-        | Family::WoodenStairs
-        | Family::StoneStairs
-        | Family::Bedrock
-        | Family::Cloud
-        | Family::Water
-        | Family::Lava
-        | Family::Fire
-        | Family::Air
-        | Family::Other => None,
-    }
-}
-
-/// What breaking the block `id` in the states `states` with `tool` gives,
-/// as a stack, or `None` when it gives nothing. `roll` is 64 random bits
-/// for a drop that goes by chance, as that of high grass or gravel. A log, planks or
-/// sapling block gives the item of its own tree type (`specification/ITEMS.md`,
-/// Wood and planks; Saplings); a log's orientation is a state of the placed
-/// block only. Every other item has no state.
-pub fn drop_stack(
-    id: &str,
-    states: &BlockStates,
-    tool: Option<Tool>,
-    roll: u64,
-) -> Option<ItemStack> {
-    let plant = Plant::from_id(id);
-    let (item, count) = match plant.map(|plant| plant.drops(tool, roll)) {
-        Some(PlantDrop::Item(item, count)) => (item, count),
-        Some(PlantDrop::Nothing) => return None,
-        None => match rare_drop(id, roll) {
-            Some(item) => (item, 1),
-            None => drop(id, tool)?,
-        },
-    };
-    let stack = ItemStack::new(item, count);
-    let has_tree = WoodKind::from_id(id).is_some() || plant == Some(Plant::Sapling);
-    let tree = states.get(TREE_TYPE).filter(|_| has_tree);
-    match tree.map(|tree| BlockStates::new().with(TREE_TYPE, tree)) {
-        Some(Ok(item_states)) => Some(stack.with_states(item_states)),
-        _ => Some(stack),
-    }
+/// (`game-mechanics/BLOCKS.md`, Blocks: drops and tools); `None` for the hand,
+/// where that gets the same.
+pub fn right_tool(id: &str) -> Option<Tool> {
+    active().breaking(id)?.right_tool()
 }
 
 /// Every stack breaking the block `id` in the states `states` with `tool`
-/// gives, as [`drop_stack`] does, with `roll` as its 64 random bits. Leaves
-/// broken with the scissors give, by chance, a sapling of their tree type,
-/// sticks, both or nothing (`game-mechanics/MISC.md`, Trees: leaves and
-/// saplings); the hand and every other tool get nothing from them
-/// (`specification/BLOCKS.md`, Breaking rules).
+/// gives, none when it gives nothing. `roll` is 64 random bits for what goes
+/// by chance, as the flint of gravel or the wheat seeds of high grass.
 pub fn drop_stacks(
     id: &str,
     states: &BlockStates,
     tool: Option<Tool>,
     roll: u64,
 ) -> Vec<ItemStack> {
-    // Snow gives a snowball for each of its layers, to a shovel.
-    if family(id) == Family::Snow {
-        let layers = snow::layers(states);
-        return snow::snow_drops(layers, tool)
-            .map(|(item, count)| ItemStack::new(item, count))
-            .into_iter()
-            .collect();
+    let Some(breaking) = active().breaking(id) else {
+        return Vec::new();
+    };
+    if breaking.drops.apart {
+        let mut numbers = SplitMix64(roll);
+        breaking.given(states, tool, || numbers.next_u64())
+    } else {
+        breaking.given(states, tool, || roll)
     }
-    if family(id) == Family::Leaves {
-        let draws = DropDraws::from_roll(roll);
-        return leaves::drop_stacks(states, |leaves| leaves.drops(tool, draws));
-    }
-    // A crop gives what its growth stage gives (`game-mechanics/CROPS.md`).
-    if let Some(crop) = Crop::from_id(id) {
-        return crop.drops(crops::stage(states), roll);
-    }
-    drop_stack(id, states, tool, roll).into_iter().collect()
+}
+
+/// Every stack the block `id` in the states `states` gives when it goes by
+/// itself, as leaves that decay: what the right tool gets of it
+/// (`game-mechanics/MISC.md`, Trees: leaves and saplings). `next` gives the draws
+/// for what goes by chance.
+pub fn drops_by_itself(
+    id: &str,
+    states: &BlockStates,
+    next: impl FnMut() -> u64,
+) -> Vec<ItemStack> {
+    let breaking = active().breaking(id);
+    breaking.map_or_else(Vec::new, |breaking| {
+        breaking.given(states, breaking.right_tool(), next)
+    })
+}
+
+/// The random bits for what goes by chance at `pos` after `now` ticks of play,
+/// such as the drop of gravel or of high grass: the same on every platform, with
+/// no clock, and others at the same place at another time.
+pub fn drop_roll(pos: IVec3, now: u64) -> u64 {
+    let place = (u64::from(pos.x as u32) << 32 | u64::from(pos.z as u32))
+        ^ u64::from(pos.y as u32).rotate_left(21);
+    mix(SplitMix64(place).next_u64() ^ now)
 }
 
 /// Whether the player can place the block `id`, by the placeable flag of its
@@ -376,9 +259,21 @@ pub fn block_face_texture(id: &str, states: &BlockStates, face: Face) -> Option<
     }
 }
 
+/// The one stack the block `id` gives to `tool` when nothing that goes by
+/// chance comes, for the tests of the block kinds.
+#[cfg(test)]
+pub(crate) fn drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
+    let stacks = drop_stacks(id, &BlockStates::new(), tool, 1);
+    assert!(stacks.len() < 2, "{id} gives {stacks:?}");
+    stacks
+        .first()
+        .map(|stack| (crate::ids::intern(&stack.id), stack.count))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocks::def;
     use crate::blocks::kinds::bed::BED;
     use crate::blocks::kinds::furnace::FURNACE_ID;
     use crate::blocks::kinds::plants::{Flower, Plant, WHEAT_SEEDS_ID};
@@ -386,6 +281,7 @@ mod tests {
     use crate::blocks::kinds::stone::{COBBLESTONE_ITEM_ID, STONE_ID};
     use crate::blocks::state::tree_states;
     use crate::crafting::recipes::STICK_ID;
+    use crate::items::tools::{Material, ToolClass};
 
     const DIRT: &str = "wanderlands:block:dirt";
     const WOODEN_PICKAXE: Option<Tool> = Some(Tool {
@@ -445,8 +341,8 @@ mod tests {
         for tree in ["oak", "birch", "beech", "pine"] {
             let states = tree_states(tree);
             assert_eq!(
-                drop_stack(PLANKS, &states, None, 0),
-                Some(ItemStack::of_block(PLANKS, 1).with_states(states.clone())),
+                drop_stacks(PLANKS, &states, None, 0),
+                vec![ItemStack::of_block(PLANKS, 1).with_states(states.clone())],
                 "{tree}"
             );
         }
@@ -460,8 +356,8 @@ mod tests {
         let facing = crate::blocks::kinds::chest::placed_states(0.0);
         for tool in [None, WOODEN_PICKAXE, IRON_SCISSORS] {
             assert_eq!(
-                drop_stack(chest, &facing, tool, 0),
-                Some(ItemStack::new("wanderlands:item:chest", 1)),
+                drop_stacks(chest, &facing, tool, 0),
+                vec![ItemStack::new("wanderlands:item:chest", 1)],
                 "{tool:?}"
             );
         }
@@ -472,8 +368,8 @@ mod tests {
     #[test]
     fn a_block_of_a_kind_without_a_tree_type_gives_an_item_with_no_state() {
         assert_eq!(
-            drop_stack(DIRT, &tree_states("oak"), None, 0),
-            Some(ItemStack::of_block(DIRT, 1))
+            drop_stacks(DIRT, &tree_states("oak"), None, 0),
+            vec![ItemStack::of_block(DIRT, 1)]
         );
     }
 
@@ -616,8 +512,8 @@ mod tests {
             let states = tree_states(tree.state_value());
             for tool in every_breaker() {
                 assert_eq!(
-                    drop_stack(SAPLING_ID, &states, tool, 0),
-                    Some(ItemStack::new(SAPLING_ITEM_ID, 1).with_states(states.clone())),
+                    drop_stacks(SAPLING_ID, &states, tool, 0),
+                    vec![ItemStack::new(SAPLING_ITEM_ID, 1).with_states(states.clone())],
                     "{tree:?} with {tool:?}"
                 );
             }
@@ -632,16 +528,16 @@ mod tests {
             let id = Plant::Flower(flower).id();
             for tool in every_breaker() {
                 assert_eq!(
-                    drop_stack(id, &BlockStates::new(), tool, u64::MAX),
-                    Some(ItemStack::of_block(id, 1)),
+                    drop_stacks(id, &BlockStates::new(), tool, u64::MAX),
+                    vec![ItemStack::of_block(id, 1)],
                     "{id} with {tool:?}"
                 );
             }
         }
         for roll in [0, u64::MAX] {
             assert_eq!(
-                drop_stack(Plant::Grass.id(), &BlockStates::new(), None, roll),
-                None
+                drop_stacks(Plant::Grass.id(), &BlockStates::new(), None, roll),
+                vec![]
             );
         }
     }
@@ -652,10 +548,10 @@ mod tests {
         // with a chance of 50 percent, otherwise nothing.
         let id = Plant::HighGrass.id();
         assert_eq!(
-            drop_stack(id, &BlockStates::new(), None, 0),
-            Some(ItemStack::new(WHEAT_SEEDS_ID, 1))
+            drop_stacks(id, &BlockStates::new(), None, 0),
+            vec![ItemStack::new(WHEAT_SEEDS_ID, 1)]
         );
-        assert_eq!(drop_stack(id, &BlockStates::new(), None, u64::MAX), None);
+        assert_eq!(drop_stacks(id, &BlockStates::new(), None, u64::MAX), vec![]);
     }
 
     #[test]

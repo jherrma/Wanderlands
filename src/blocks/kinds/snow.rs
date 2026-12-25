@@ -13,13 +13,7 @@
 //! (`specification/BLOCKS.md`, Open questions); here it is passable at every
 //! number of layers, and it is drawn as high as its layers.
 
-use std::time::Duration;
-
 use crate::blocks::state::{BlockStates, LAYERS};
-use crate::blocks::times;
-use crate::items::materials::SNOWBALL_ID;
-use crate::items::tools::{Tool, ToolClass};
-use crate::modes::GameMode;
 
 /// The id of snow (`game-mechanics/BLOCKS.md`, Ids).
 pub const SNOW_ID: &str = "wanderlands:block:snow";
@@ -32,10 +26,6 @@ pub const BLOCK_TEXTURE: &str = "wanderlands:block/snow_block";
 
 /// The most layers snow has: eight make a full block's height.
 pub const MOST_LAYERS: u8 = 8;
-/// The snowballs the snow block is made of and gives back
-/// (`game-mechanics/RECIPES.md`, Snow block).
-pub const SNOWBALLS_IN_A_BLOCK: u32 = 9;
-
 /// The number of layers in the states `states`: 1 when they hold none, or
 /// one that is not a whole number from 1 to 8, as a damaged save could
 /// (`AGENTS.md` rule 28).
@@ -66,40 +56,23 @@ pub fn height(layers: u8) -> f32 {
     f32::from(layers.clamp(1, MOST_LAYERS)) / f32::from(MOST_LAYERS)
 }
 
-fn is_shovel(tool: Option<Tool>) -> bool {
-    tool.is_some_and(|tool| tool.class == ToolClass::Shovel)
-}
-
-/// Snow breaks at once, by hand and with every tool.
-pub fn snow_break_time(_tool: Option<Tool>, _mode: GameMode) -> Duration {
-    Duration::ZERO
-}
-
-/// What breaking snow of `layers` layers gives: one snowball for each layer
-/// to a shovel of any material, nothing to anything else.
-pub fn snow_drops(layers: u8, tool: Option<Tool>) -> Option<(&'static str, u32)> {
-    is_shovel(tool).then(|| (SNOWBALL_ID, u32::from(layers.clamp(1, MOST_LAYERS))))
-}
-
-/// How long breaking the snow block takes: hardness 0.2, faster with a
-/// shovel, which alone collects it. In creative mode it breaks at once.
-pub fn block_break_time(tool: Option<Tool>, mode: GameMode) -> Duration {
-    times::HARDNESS_0_2.break_time(Some(ToolClass::Shovel), is_shovel(tool), tool, mode)
-}
-
-/// What breaking the snow block gives: nine snowballs to a shovel, nothing
-/// to anything else.
-pub fn block_drops(tool: Option<Tool>) -> Option<(&'static str, u32)> {
-    is_shovel(tool).then_some((SNOWBALL_ID, SNOWBALLS_IN_A_BLOCK))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::items::tools::Material;
+    use crate::blocks::breaking::{break_time, drop, drop_stacks};
+    use crate::items::materials::SNOWBALL_ID;
+    use crate::items::stack::ItemStack;
+    use crate::items::tools::{Material, Tool, ToolClass};
+    use crate::modes::GameMode;
+    use std::time::Duration;
 
     fn tool(class: ToolClass, material: Material) -> Option<Tool> {
         Some(Tool { class, material })
+    }
+
+    /// What snow of `layers` layers gives to `tool`.
+    fn snow(layers: u8, tool: Option<Tool>) -> Vec<ItemStack> {
+        drop_stacks(SNOW_ID, &layer_states(layers), tool, 0)
     }
 
     #[test]
@@ -109,14 +82,14 @@ mod tests {
             for material in Material::ALL {
                 let shovel = tool(ToolClass::Shovel, material);
                 assert_eq!(
-                    snow_drops(layers, shovel),
-                    Some((SNOWBALL_ID, u32::from(layers)))
+                    snow(layers, shovel),
+                    vec![ItemStack::new(SNOWBALL_ID, u32::from(layers))]
                 );
             }
-            assert_eq!(snow_drops(layers, None), None, "by hand");
+            assert_eq!(snow(layers, None), vec![], "by hand");
             assert_eq!(
-                snow_drops(layers, tool(ToolClass::Pickaxe, Material::Iron)),
-                None
+                snow(layers, tool(ToolClass::Pickaxe, Material::Iron)),
+                vec![]
             );
         }
     }
@@ -125,30 +98,48 @@ mod tests {
     fn the_snow_block_gives_nine_snowballs_to_a_shovel_only() {
         // game-mechanics/BLOCKS.md, Blocks: snow; game-mechanics/RECIPES.md.
         let shovel = tool(ToolClass::Shovel, Material::Wood);
-        assert_eq!(block_drops(shovel), Some((SNOWBALL_ID, 9)));
-        assert_eq!(block_drops(None), None);
-        assert_eq!(block_drops(tool(ToolClass::Axe, Material::Diamond)), None);
+        assert_eq!(drop(SNOW_BLOCK_ID, shovel), Some((SNOWBALL_ID, 9)));
+        assert_eq!(drop(SNOW_BLOCK_ID, None), None);
+        assert_eq!(
+            drop(SNOW_BLOCK_ID, tool(ToolClass::Axe, Material::Diamond)),
+            None
+        );
     }
 
     #[test]
     fn snow_breaks_at_once_and_the_snow_block_takes_its_times() {
         // game-mechanics/BREAKING-TIMES.md, rows "Snow" and "Snow block".
         for t in [None, tool(ToolClass::Shovel, Material::Gold)] {
-            assert_eq!(snow_break_time(t, GameMode::Survival), Duration::ZERO);
+            assert_eq!(
+                break_time(SNOW_ID, t, GameMode::Survival),
+                Some(Duration::ZERO)
+            );
         }
         let s = GameMode::Survival;
-        assert_eq!(block_break_time(None, s), Duration::from_secs(1));
+        assert_eq!(
+            break_time(SNOW_BLOCK_ID, None, s),
+            Some(Duration::from_secs(1))
+        );
         let wood = tool(ToolClass::Shovel, Material::Wood);
-        assert_eq!(block_break_time(wood, s), Duration::from_millis(150));
+        assert_eq!(
+            break_time(SNOW_BLOCK_ID, wood, s),
+            Some(Duration::from_millis(150))
+        );
         let diamond = tool(ToolClass::Shovel, Material::Diamond);
-        assert_eq!(block_break_time(diamond, s), Duration::from_millis(50));
+        assert_eq!(
+            break_time(SNOW_BLOCK_ID, diamond, s),
+            Some(Duration::from_millis(50))
+        );
         let pickaxe = tool(ToolClass::Pickaxe, Material::Diamond);
         assert_eq!(
-            block_break_time(pickaxe, s),
-            Duration::from_secs(1),
+            break_time(SNOW_BLOCK_ID, pickaxe, s),
+            Some(Duration::from_secs(1)),
             "like the hand"
         );
-        assert_eq!(block_break_time(None, GameMode::Creative), Duration::ZERO);
+        assert_eq!(
+            break_time(SNOW_BLOCK_ID, None, GameMode::Creative),
+            Some(Duration::ZERO)
+        );
     }
 
     #[test]

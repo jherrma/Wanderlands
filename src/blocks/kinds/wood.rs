@@ -1,5 +1,5 @@
 //! The logs and planks of the four tree types (issue #127): their ids, tree-type
-//! state, names, properties, drops and breaking times; and the orientation
+//! state, names and properties; and the orientation
 //! state of a log, which faces show its rings and which its bark, and the
 //! orientation a placed log takes (issue #140; `game-mechanics/BLOCKS.md`,
 //! Blocks: log orientation, status open).
@@ -10,16 +10,9 @@
 //! from the game spec: `game-mechanics/BLOCKS.md` (properties, drops and tools)
 //! and `game-mechanics/BREAKING-TIMES.md`.
 
-use std::time::Duration;
-
 use bevy::math::IVec3;
 
-use crate::items::tools::{Tool, ToolClass};
-
-use crate::blocks::state::{BlockStates, GROWN, YES};
-use crate::blocks::times;
 use crate::blocks::tree_type::TreeType;
-use crate::modes::GameMode;
 
 /// The two wood block kinds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -50,14 +43,6 @@ impl WoodKind {
     /// The kind for a full id; `None` for any other id.
     pub fn from_id(id: &str) -> Option<WoodKind> {
         WoodKind::ALL.into_iter().find(|kind| kind.id() == id)
-    }
-
-    /// How long breaking a log or planks block takes, by hand (`None`) or
-    /// with a tool, the same for every tree type, which differ only in their
-    /// look. The axe is faster; a tool of another class works like the hand.
-    /// In creative mode every block breaks at once.
-    pub fn break_time(self, tool: Option<Tool>, mode: GameMode) -> Duration {
-        times::HARDNESS_2_0.break_time(Some(ToolClass::Axe), true, tool, mode)
     }
 }
 
@@ -101,20 +86,6 @@ impl WoodBlock {
     /// Logs and planks can be placed (`game-mechanics/BLOCKS.md`, Blocks: properties).
     pub fn is_placeable(self) -> bool {
         true
-    }
-
-    /// What breaking it gives, by hand (`None`) or with a tool: the item and the count.
-    /// Logs and planks are soft blocks: the hand and every tool get one of the
-    /// same block, of the same tree type (`specification/BLOCKS.md`, Breaking rules).
-    pub fn drops(self, _tool: Option<Tool>) -> Option<(WoodBlock, u32)> {
-        Some((self, 1))
-    }
-
-    /// How long breaking it takes, by hand (`None`) or with a tool.
-    /// The axe is faster; a tool of another class works like the hand. In
-    /// creative mode every block breaks at once.
-    pub fn break_time(self, tool: Option<Tool>, mode: GameMode) -> Duration {
-        self.kind.break_time(tool, mode)
     }
 
     /// The logical name of the texture that stands for the whole block where
@@ -191,13 +162,6 @@ impl LogAxis {
     }
 }
 
-/// Whether the block `id` in the states `states` is a log that grew as part
-/// of a tree (`specification/BLOCKS.md`, Trees, Felling a tree). A log
-/// without the state counts as placed.
-pub fn is_grown_log(id: &str, states: &BlockStates) -> bool {
-    WoodKind::from_id(id) == Some(WoodKind::Log) && states.get(GROWN) == Some(YES)
-}
-
 /// One placed log: its tree-type state and its orientation state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Log {
@@ -253,7 +217,10 @@ impl Log {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::items::tools::Material;
+    use crate::blocks::breaking::drop_stacks;
+    use crate::blocks::state::tree_states;
+    use crate::items::stack::ItemStack;
+    use crate::items::tools::{Material, Tool, ToolClass};
 
     const MATERIALS: [Material; 6] = [
         Material::Wood,
@@ -328,10 +295,12 @@ mod tests {
         // specification/BLOCKS.md, Breaking rules: logs and planks are soft blocks;
         // game-mechanics/BLOCKS.md, Blocks: drops and tools: "itself", one item.
         for block in WoodBlock::all() {
+            let states = tree_states(block.tree.state_value());
+            let itself = ItemStack::new(block.kind.item_id(), 1).with_states(states.clone());
             for tool in breakers() {
                 assert_eq!(
-                    block.drops(tool),
-                    Some((block, 1)),
+                    drop_stacks(block.kind.id(), &states, tool, 0),
+                    vec![itself.clone()],
                     "{block:?} broken with {tool:?}"
                 );
             }

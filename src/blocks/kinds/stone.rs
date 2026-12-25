@@ -1,31 +1,11 @@
-//! Stone, cobblestone and the five ores (issue #126): their ids, properties,
-//! drops and breaking times.
+//! Stone, cobblestone and the five ores (issue #126): their ids and properties.
 //!
 //! Every value comes from the game spec: `specification/BLOCKS.md` (Breaking
 //! rules, Ores), `specification/ITEMS.md` (Tools, Tool tiers),
 //! `game-mechanics/BLOCKS.md` (Ids, properties, drops and tools) and
 //! `game-mechanics/BREAKING-TIMES.md` (Breaking times).
 
-use std::time::Duration;
-
-use crate::items::tools::{Material, Tool, ToolClass};
-
-use crate::blocks::times::Hardness;
-use crate::modes::GameMode;
 use crate::scripting::content::active;
-
-/// Which pickaxe a block needs to give its drop (`specification/BLOCKS.md`,
-/// Which pickaxe an ore needs; `specification/ITEMS.md`, Tool tiers).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Needs {
-    /// A pickaxe of any material.
-    AnyPickaxe,
-    /// An iron, gold or diamond pickaxe.
-    IronGoldOrDiamondPickaxe,
-    /// The diamond pickaxe only (`specification/BLOCKS.md`, Obsidian needs a
-    /// diamond pickaxe).
-    DiamondPickaxe,
-}
 
 /// One block kind of this module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,21 +19,7 @@ pub struct StoneDef {
     /// Whether the player can place it; `None` where the game spec leaves it
     /// open (the ores, `game-mechanics/BLOCKS.md`, Blocks: properties).
     pub placeable: Option<bool>,
-    /// The full id of the item it drops. The item ids are proposed: the game
-    /// spec leaves them open (`game-mechanics/BLOCKS.md`, Blocks: drops and
-    /// tools).
-    pub drop: &'static str,
-    /// Which pickaxe it needs to give its drop.
-    pub needs: Needs,
-    /// Its hardness, which gives its breaking times (`blocks::times`).
-    pub hardness: Hardness,
 }
-
-/// How many items one block of this module gives when it gives its drop.
-/// The ore counts are open in the game spec (`game-mechanics/BLOCKS.md`,
-/// Blocks: drops and tools; issue #93). Until they are stated, every block
-/// here gives one item, the table's rule for a row without a count.
-pub const DROP_COUNT: u32 = 1;
 
 /// The id of cobblestone (`game-mechanics/BLOCKS.md`, Ids).
 pub const COBBLESTONE_ID: &str = "wanderlands:block:cobblestone";
@@ -64,8 +30,7 @@ pub const STONE_ID: &str = "wanderlands:block:stone";
 /// The id of the stone item (`game-mechanics/BLOCKS.md`, Ids).
 pub const STONE_ITEM_ID: &str = "wanderlands:item:stone";
 
-/// Stone, cobblestone, the five ores and obsidian, and the blocks mods add. Their breaking times
-/// follow from their hardness (`game-mechanics/BREAKING-TIMES.md`, Breaking times). They are
+/// Stone, cobblestone, the five ores and obsidian, and the blocks mods add. They are
 /// defined by scripts (`data/scripts/core/blocks.lua`).
 pub fn stone_blocks() -> &'static [&'static StoneDef] {
     active().stones()
@@ -76,46 +41,12 @@ pub fn stone_block(id: &str) -> Option<&'static StoneDef> {
     active().stone(id)
 }
 
-/// Whether breaking `def` with `tool` (`None` is the hand) gives its drop.
-pub fn gives_drop(def: &StoneDef, tool: Option<Tool>) -> bool {
-    match tool {
-        Some(Tool {
-            class: ToolClass::Pickaxe,
-            material,
-        }) => match def.needs {
-            Needs::AnyPickaxe => true,
-            Needs::IronGoldOrDiamondPickaxe => {
-                matches!(
-                    material,
-                    Material::Iron | Material::Gold | Material::Diamond
-                )
-            }
-            Needs::DiamondPickaxe => material == Material::Diamond,
-        },
-        _ => false,
-    }
-}
-
-/// What breaking `def` with `tool` gives: the item's full id and the count,
-/// or `None` when the block breaks with no drop.
-pub fn drops(def: &StoneDef, tool: Option<Tool>) -> Option<(&'static str, u32)> {
-    gives_drop(def, tool).then_some((def.drop, DROP_COUNT))
-}
-
-/// How long `def` takes to break with `tool` (`None` is the hand).
-/// A pickaxe too weak for the block breaks it at the speed of its own
-/// material, with no drop; a tool of another class works like the hand,
-/// which never gives a drop.
-pub fn break_time(def: &StoneDef, tool: Option<Tool>, mode: GameMode) -> Duration {
-    let collects = gives_drop(def, tool);
-    def.hardness
-        .break_time(Some(ToolClass::Pickaxe), collects, tool, mode)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocks::breaking::drop;
     use crate::blocks::def::blocks;
+    use crate::items::tools::{Material, Tool, ToolClass};
 
     const STONE: &str = "wanderlands:block:stone";
     const COBBLESTONE: &str = "wanderlands:block:cobblestone";
@@ -156,17 +87,6 @@ mod tests {
         ToolClass::Lighter,
     ];
 
-    #[expect(
-        clippy::panic,
-        reason = "a test fails by panicking; rule 28 covers non-test code"
-    )]
-    fn def(id: &str) -> &'static StoneDef {
-        match stone_block(id) {
-            Some(def) => def,
-            None => panic!("{id} is not defined"),
-        }
-    }
-
     fn pickaxe(material: Material) -> Option<Tool> {
         Some(Tool {
             class: ToolClass::Pickaxe,
@@ -192,8 +112,8 @@ mod tests {
     fn stone_gives_cobblestone_to_every_pickaxe() {
         for material in MATERIALS {
             assert_eq!(
-                drops(def(STONE), pickaxe(material)),
-                Some((COBBLESTONE_ITEM_ID, DROP_COUNT)),
+                drop(STONE, pickaxe(material)),
+                Some((COBBLESTONE_ITEM_ID, 1)),
                 "{material:?} pickaxe on stone"
             );
         }
@@ -203,8 +123,8 @@ mod tests {
     fn cobblestone_gives_itself_to_every_pickaxe() {
         for material in MATERIALS {
             assert_eq!(
-                drops(def(COBBLESTONE), pickaxe(material)),
-                Some((COBBLESTONE_ITEM_ID, DROP_COUNT)),
+                drop(COBBLESTONE, pickaxe(material)),
+                Some((COBBLESTONE_ITEM_ID, 1)),
                 "{material:?} pickaxe on cobblestone"
             );
         }
@@ -221,7 +141,11 @@ mod tests {
             (DIAMOND_ORE, "wanderlands:item:diamond"),
         ];
         for (ore, item) in expected {
-            assert_eq!(def(ore).drop, item, "{ore}");
+            assert_eq!(
+                drop(ore, pickaxe(Material::Diamond)),
+                Some((item, 1)),
+                "{ore}"
+            );
         }
     }
 
@@ -230,8 +154,8 @@ mod tests {
         for ore in EASY_ORES {
             for material in MATERIALS {
                 assert_eq!(
-                    drops(def(ore), pickaxe(material)),
-                    Some((def(ore).drop, DROP_COUNT)),
+                    drop(ore, pickaxe(material)),
+                    drop(ore, pickaxe(Material::Diamond)),
                     "{material:?} pickaxe on {ore}"
                 );
             }
@@ -247,7 +171,7 @@ mod tests {
                     Material::Iron | Material::Gold | Material::Diamond
                 );
                 assert_eq!(
-                    drops(def(ore), pickaxe(material)).is_some(),
+                    drop(ore, pickaxe(material)).is_some(),
                     strong,
                     "{material:?} pickaxe on {ore}"
                 );
@@ -258,11 +182,11 @@ mod tests {
     #[test]
     fn nothing_drops_by_hand_or_with_a_tool_that_is_not_a_pickaxe() {
         for id in ALL {
-            assert_eq!(drops(def(id), None), None, "{id} by hand");
+            assert_eq!(drop(id, None), None, "{id} by hand");
             for class in NOT_PICKAXES {
                 for material in MATERIALS {
                     let tool = Some(Tool { class, material });
-                    assert_eq!(drops(def(id), tool), None, "{id} with {tool:?}");
+                    assert_eq!(drop(id, tool), None, "{id} with {tool:?}");
                 }
             }
         }

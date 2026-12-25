@@ -21,7 +21,7 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
 use crate::blocks::access::BlockAccess;
-use crate::blocks::breaking::{WATER_ID, drop_stack};
+use crate::blocks::breaking::{WATER_ID, drop_roll, drop_stacks};
 use crate::blocks::def::falls;
 use crate::blocks::kinds::bed::BED;
 use crate::blocks::kinds::door;
@@ -32,7 +32,6 @@ use crate::combat::burning::PlayerBurns;
 use crate::faces::FACES;
 use crate::items::stack::ItemStack;
 use crate::player::PlayerSuffers;
-use crate::player::breaking::drop_roll;
 use crate::player::movement::Body;
 use crate::scripting::falls::FallsScript;
 
@@ -192,12 +191,12 @@ pub enum Ending {
         fallen: u32,
     },
     /// The first block it could not pass was a bed, or passable, such as a
-    /// sapling or a torch: it did not land but broke at `place`, leaving `drop` as an item
+    /// sapling or a torch: it did not land but broke at `place`, leaving `drops` as items
     /// (`specification/FALLING-BLOCKS.md`, How a block lands).
     Broke {
         place: IVec3,
         id: String,
-        drop: Option<ItemStack>,
+        drops: Vec<ItemStack>,
     },
 }
 
@@ -252,14 +251,14 @@ fn land(world: &mut (impl FallingWorld + ?Sized), block: &FallingBlock, level: i
         // As if the player had broken it by hand (`BLOCKS.md`): its drop
         // lies where it broke.
         let roll = drop_roll(place, block.serial);
-        let drop = drop_stack(&block.id, &BlockStates::new(), None, roll);
-        if let Some(stack) = &drop {
+        let drops = drop_stacks(&block.id, &BlockStates::new(), None, roll);
+        for stack in &drops {
             world.drop_item(place, stack.clone());
         }
         return Ending::Broke {
             place,
             id: block.id.clone(),
-            drop,
+            drops,
         };
     }
     if world.block_id(place).is_some() {
@@ -834,7 +833,7 @@ pub(crate) mod tests {
             vec![Ending::Broke {
                 place: sapling + IVec3::Y,
                 id: SAND.to_owned(),
-                drop: Some(ItemStack::new(SAND_ITEM, 1)),
+                drops: vec![ItemStack::new(SAND_ITEM, 1)],
             }],
             "it broke above the sapling into the drop breaking gives"
         );

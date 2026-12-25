@@ -9,28 +9,39 @@ use std::time::Duration;
 use bevy::math::IVec3;
 
 use crate::blocks::access::BlockAccess;
-use crate::blocks::kinds::wood::is_grown_log;
+use crate::blocks::state::YES;
 use crate::faces::FACES;
-use crate::items::tools::{Tool, ToolClass};
+use crate::items::tools::Tool;
+use crate::scripting::breaking_defs::Felled;
+use crate::scripting::content::active;
+
+/// How the block `id` comes down with those joined to it, if it does, as its script says
+/// (`data/scripts/core/blocks.lua`).
+fn felled(id: &str) -> Option<Felled> {
+    active().block_data(id)?.felled
+}
 
 /// The further logs that come down when the player breaks the block at `pos`
 /// with `tool`: every grown log joined to it face to face through grown
 /// logs, none of them lower than `pos`. None when the block is no grown log,
-/// the tool is no axe or the player is `ducking`. The order is the same on
-/// every platform.
+/// the tool is no axe or the player is `ducking`. Which blocks do so, what it
+/// takes and whether the lower ones come too is in the scripts ([`Felled`]). The
+/// order is the same on every platform.
 pub(crate) fn further_logs<W: BlockAccess>(
     world: &W,
     pos: IVec3,
     tool: Option<Tool>,
     ducking: bool,
 ) -> Vec<IVec3> {
-    let grown = |at: IVec3| {
-        world
-            .block_id(at)
-            .is_some_and(|id| is_grown_log(id, &world.block_states(at)))
+    let broken = world.block_id(pos);
+    let Some((id, felled)) = broken.and_then(|id| Some((id, felled(id)?))) else {
+        return Vec::new();
     };
-    let axe = tool.is_some_and(|tool| tool.class == ToolClass::Axe);
-    if ducking || !axe || !grown(pos) {
+    let grown = |at: IVec3| {
+        world.block_id(at) == Some(id) && world.block_states(at).get(felled.state) == Some(YES)
+    };
+    let fells = tool.is_some_and(|tool| tool.class == felled.tool);
+    if (ducking && !felled.ducking) || !fells || !grown(pos) {
         return Vec::new();
     }
     let mut logs = vec![pos];
@@ -40,7 +51,7 @@ pub(crate) fn further_logs<W: BlockAccess>(
         next += 1;
         for face in FACES {
             let beside = log.saturating_add(face);
-            if beside.y >= pos.y && seen.insert(beside) && grown(beside) {
+            if (felled.lower || beside.y >= pos.y) && seen.insert(beside) && grown(beside) {
                 logs.push(beside);
             }
         }
@@ -48,11 +59,14 @@ pub(crate) fn further_logs<W: BlockAccess>(
     logs.split_off(1)
 }
 
-/// How long a break takes that brings `further` more logs down with a block
-/// that takes `one` by itself: half of that time more for each.
-pub(super) fn felling_time(one: Duration, further: usize) -> Duration {
-    let halves = u32::try_from(further).unwrap_or(u32::MAX).saturating_add(2);
-    one.saturating_mul(halves) / 2
+/// How long a break takes that brings `further` more logs down with the block
+/// `id`, which takes `one` by itself.
+pub(super) fn felling_time(id: &str, one: Duration, further: usize) -> Duration {
+    let each = felled(id).map_or(0, |felled| felled.each);
+    let more = u32::try_from(further)
+        .unwrap_or(u32::MAX)
+        .saturating_mul(each);
+    one.saturating_mul(more.saturating_add(1000)) / 1000
 }
 
 #[cfg(test)]
@@ -64,6 +78,7 @@ mod tests {
     use crate::blocks::state::tree_states;
     use crate::blocks::tree_type::TreeType;
     use crate::items::tools::Material;
+    use crate::items::tools::ToolClass;
     use crate::player::bonemeal::use_bonemeal;
     use crate::player::ground::BlockEditor;
     use crate::world::streaming::MadeWorld;

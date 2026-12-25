@@ -1,10 +1,9 @@
 //! The family a block kind belongs to, found once from its full id.
 //!
-//! Every question the game asks of a block kind (how long it takes to
-//! break, what it gives, whether it can be placed, which texture a face
-//! shows, how the body collides with it, whether it burns) is answered by a
-//! match over its family, so a new family is added to the lookup here and
-//! then to each match, which the compiler points out.
+//! Whether a block kind can be placed, which texture a face shows and how the
+//! body collides with it is answered by a match over its family, so a new
+//! family is added to the lookup here and then to each match, which the
+//! compiler points out.
 
 use crate::blocks::breaking::{LAVA_ID, WATER_ID};
 use crate::blocks::def::{self, BlockDef};

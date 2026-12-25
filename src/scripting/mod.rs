@@ -15,6 +15,8 @@
 
 pub mod air;
 pub mod behaviour;
+pub mod breaking;
+pub mod breaking_defs;
 pub mod burning;
 pub mod content;
 pub mod creature_behaviours;

@@ -17,17 +17,12 @@
 //! thick, and its collision is the panel only, open or closed
 //! (`game-mechanics/BLOCKS.md`, Blocks: shapes).
 
-use std::time::Duration;
-
 use bevy::math::{IVec3, Vec3};
 
 use crate::blocks::access::BlockAccess;
+use crate::blocks::breaking::{drop_roll, drop_stacks};
 use crate::blocks::kinds::stairs::Facing;
 use crate::blocks::state::{BlockStates, FACING, HALF, HINGE, NO, OPEN, YES};
-use crate::blocks::times;
-use crate::items::stack::ItemStack;
-use crate::items::tools::{Tool, ToolClass};
-use crate::modes::GameMode;
 
 /// The wooden door's id (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const ID: &str = "wanderlands:block:wooden_door";
@@ -231,19 +226,6 @@ fn partner_of(
         .then_some((at, other))
 }
 
-/// How breaking a wooden door takes, by hand (`None`) or with a tool: the
-/// times of its hardness, faster with an axe; it needs no tool
-/// (`game-mechanics/BREAKING-TIMES.md`, row "Wooden door"). In creative mode
-/// it breaks at once.
-pub fn break_time(tool: Option<Tool>, mode: GameMode) -> Duration {
-    times::HARDNESS_3_0.break_time(Some(ToolClass::Axe), true, tool, mode)
-}
-
-/// What breaking a door gives: one door, whatever breaks it.
-pub fn drops() -> (&'static str, u32) {
-    (ID, 1)
-}
-
 /// Why a door cannot be placed. The item stays in the player's hand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlaceRefused {
@@ -364,11 +346,12 @@ pub fn break_resting_on(world: &mut (impl BlockAccess + ?Sized), support: IVec3)
         return Vec::new();
     }
     let mut emptied = Vec::new();
+    let states = world.block_states(lower);
     if world.remove_block(lower) {
         emptied.push(lower);
-        let (item, count) = drops();
-        let item = crate::ids::item_of_defined_block(item);
-        world.drop_item(lower, ItemStack::new(item, count));
+        for stack in drop_stacks(ID, &states, None, drop_roll(lower, 0)) {
+            world.drop_item(lower, stack);
+        }
     }
     let upper = lower + IVec3::Y;
     if door_at(&*world, upper).is_some() && world.remove_block(upper) {
@@ -379,6 +362,7 @@ pub fn break_resting_on(world: &mut (impl BlockAccess + ?Sized), support: IVec3)
 
 #[cfg(test)]
 mod tests {
+    use crate::items::stack::ItemStack;
     use std::collections::HashMap;
 
     use super::*;
