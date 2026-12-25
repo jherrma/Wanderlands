@@ -25,9 +25,9 @@ use super::compress::checksum;
 
 /// How many chunks one line lists.
 const CHUNKS_IN_A_LINE: usize = 256;
-/// No creature stands this far from the middle of the world, in blocks: the
-/// places around it would leave the range of block coordinates.
-const TOO_FAR: f32 = (1 << 30) as f32;
+/// No creature and no player stands this far from the middle of the world, in
+/// blocks: the places around them would leave the range of block coordinates.
+pub(super) const TOO_FAR: f32 = (1 << 30) as f32;
 
 /// One creature as a save keeps it.
 #[derive(Debug, Clone, PartialEq)]
