@@ -27,7 +27,7 @@ function wait(block)
   return whole // GROWN
 end
 
--- Asked when it has waited that long: which states does it get?
+-- Asked when it has waited that long: what becomes of it? It gets these states.
 function becomes(block)
-  return { growth_stage = block:state("growth_stage") + 1 }
+  return { set = { growth_stage = block:state("growth_stage") + 1 } }
 end

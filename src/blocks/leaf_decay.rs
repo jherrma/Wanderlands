@@ -1,9 +1,11 @@
 //! Leaf decay in the running world (issue #542): leaves that are not
 //! connected to a log decay at random, one after another, and leave the
 //! drops of decayed leaves (`game-mechanics/MISC.md`, Trees: leaves and
-//! saplings). The rules themselves (the connection, the chance and the
-//! drops) are those of [`crate::blocks::kinds::leaves`]; this area hands
-//! them the world's blocks at every tick.
+//! saplings). The rules themselves (what holds leaves and how far away, the
+//! chance and what becomes of leaves that decay) are in the script
+//! `data/scripts/core/leaf_decay.lua`. This area finds the leaves that nothing
+//! holds and draws for them at every tick, and asks the script only about those
+//! that decay.
 //!
 //! Checking the connection of every leaves block at every tick would cost a
 //! search through the leaves around each of them, so the area keeps a list
@@ -38,11 +40,14 @@ use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
-use crate::blocks::kinds::leaves::{
-    self, CONNECTION_DISTANCE, Holds, decay_tick, log_connected_to,
-};
-use crate::blocks::kinds::wood::WoodKind;
+use crate::blocks::kinds::leaves::{self, Holds, connected_to_log, log_connected_to};
+use crate::day_night::PlayTime;
 use crate::faces::FACES;
+use crate::messages::MessageLog;
+use crate::scripting::ScriptError;
+use crate::scripting::block_changes::{Around, Gives};
+use crate::scripting::leaf_decay::DecayScript;
+use crate::scripting::stopped::answer;
 use crate::worldgen::{SeedStream, WorldSeed};
 
 /// The name of the seeded stream the decay draws come from (`AGENTS.md`
@@ -94,25 +99,25 @@ impl LeafDecay {
     }
 }
 
-/// What the place `pos` holds for the connection of leaves. A place whose
-/// block is not known counts as a log, so leaves are never lost to a chunk
-/// that is not made.
-fn holds(world: &(impl LeafWorld + ?Sized), pos: IVec3) -> Holds {
+/// What the place `pos` holds for the connection of leaves, which `log` holds.
+/// A place whose block is not known counts as a log, so leaves are never lost
+/// to a chunk that is not made.
+fn holds(world: &impl LeafWorld, log: &str, pos: IVec3) -> Holds {
     if !world.known(pos) {
         return Holds::Log;
     }
     match world.block_id(pos) {
         Some(leaves::ID) => Holds::Leaves,
-        Some(id) if id == WoodKind::Log.id() => Holds::Log,
+        Some(id) if id == log => Holds::Log,
         _ => Holds::Other,
     }
 }
 
-/// Every leaves block that a path of at most the connection distance through
-/// leaves leads to from `start`, and `start` itself if it holds leaves: the
+/// Every leaves block that a path of at most `within` steps through leaves
+/// leads to from `start`, and `start` itself if it holds leaves: the
 /// leaves a log at `start` holds, and those whose connection a change at
 /// `start` may have cut or joined.
-fn leaves_near(start: IVec3, at: impl Fn(IVec3) -> Holds) -> Vec<IVec3> {
+fn leaves_near(start: IVec3, within: u32, at: impl Fn(IVec3) -> Holds) -> Vec<IVec3> {
     let mut found = Vec::new();
     if at(start) == Holds::Leaves {
         found.push(start);
@@ -120,7 +125,7 @@ fn leaves_near(start: IVec3, at: impl Fn(IVec3) -> Holds) -> Vec<IVec3> {
     let mut seen = HashSet::from([start]);
     let mut queue = VecDeque::from([(start, 0u32)]);
     while let Some((pos, steps)) = queue.pop_front() {
-        if steps >= CONNECTION_DISTANCE {
+        if steps >= within {
             continue;
         }
         for face in FACES {
@@ -136,21 +141,33 @@ fn leaves_near(start: IVec3, at: impl Fn(IVec3) -> Holds) -> Vec<IVec3> {
 
 /// One tick of leaf decay in `world`: the leaves near the places that
 /// changed, and the leaves a save put back, wait for a check; a few of them
-/// are checked; and every unconnected leaves block draws its decay chance.
-/// Returns whether a block changed.
-pub fn tick(world: &mut (impl LeafWorld + ?Sized), decay: &mut LeafDecay) -> bool {
-    for changed in world.take_leaf_changes() {
-        for pos in leaves_near(changed, |at| holds(world, at)) {
+/// are checked; and every unconnected leaves block draws its decay chance, by
+/// the rule of `script`, which is asked at the tick `now` what becomes of those
+/// that decay. Returns whether a block changed. The error of a script that fails
+/// is given once; no leaves decay then.
+pub fn tick(
+    world: &mut impl LeafWorld,
+    decay: &mut LeafDecay,
+    script: &mut DecayScript,
+    now: u64,
+) -> Result<bool, ScriptError> {
+    // Taken also when no leaves decay, so that they do not pile up.
+    let (changes, loaded) = (world.take_leaf_changes(), world.take_loaded_leaves());
+    let Some((rule, script)) = script.ready()? else {
+        return Ok(false);
+    };
+    for changed in changes {
+        for pos in leaves_near(changed, rule.within, |at| holds(world, rule.held_by, at)) {
             decay.pending.insert(pos.into());
         }
     }
-    for pos in world.take_loaded_leaves() {
+    for pos in loaded {
         decay.pending.insert(pos.into());
     }
     let looks = Cell::new(0);
     let look = |at| {
         looks.set(looks.get() + 1);
-        holds(world, at)
+        holds(world, rule.held_by, at)
     };
     while looks.get() < LOOKS_PER_TICK {
         let Some(place) = decay.pending.pop_first() else {
@@ -159,8 +176,8 @@ pub fn tick(world: &mut (impl LeafWorld + ?Sized), decay: &mut LeafDecay) -> boo
         let pos = IVec3::from(place);
         if look(pos) != Holds::Leaves {
             decay.loose.remove(&place);
-        } else if let Some(log) = log_connected_to(pos, CONNECTION_DISTANCE, look) {
-            for held in leaves_near(log, look) {
+        } else if let Some(log) = log_connected_to(pos, rule.within, look) {
+            for held in leaves_near(log, rule.within, look) {
                 decay.pending.remove(&held.into());
                 decay.loose.remove(&held.into());
             }
@@ -172,28 +189,48 @@ pub fn tick(world: &mut (impl LeafWorld + ?Sized), decay: &mut LeafDecay) -> boo
     // no longer waiting.
     decay
         .loose
-        .retain(|&place| holds(world, IVec3::from(place)) == Holds::Leaves);
+        .retain(|&place| holds(world, rule.held_by, IVec3::from(place)) == Holds::Leaves);
     if decay.loose.is_empty() {
-        return false;
+        return Ok(false);
     }
     let seed = world.seed();
-    let places: Vec<IVec3> = decay.loose().collect();
     let draws = decay.draws.get_or_insert_with(|| seed.stream(DRAWS));
-    let gone = decay_tick(&places, |at| holds(world, at), || draws.next_u64());
+    let held = |pos| connected_to_log(pos, rule.within, |at| holds(world, rule.held_by, at));
+    // Each leaves block takes its own draw, so they go one after another. The
+    // connection is searched only for a draw that is a hit: the outcome is the
+    // same, and most draws spare the search.
+    let decaying: Vec<IVec3> = (decay.loose.iter().copied().map(IVec3::from))
+        .filter(|&pos| rule.hit(draws.next_u64()) && !held(pos))
+        .collect();
+    let around = Around {
+        world: &*world,
+        seed,
+        now,
+    };
+    let Some(answers) = script.goes(around, decaying.iter().map(|&pos| (pos, ())))? else {
+        return Ok(false);
+    };
     let mut changed = false;
-    for pos in gone {
+    // Those left over, and those the script lets stay, draw again.
+    for (pos, gives) in decaying.into_iter().zip(answers) {
+        let Some(gives) = gives else {
+            continue;
+        };
         decay.loose.remove(&pos.into());
         let states = world.block_states(pos);
         if !world.remove_block(pos) {
             continue;
         }
         changed = true;
-        // game-mechanics/MISC.md, Drops of decayed leaves.
-        for stack in drops_by_itself(leaves::ID, &states, || draws.next_u64()) {
+        let drops = match gives {
+            Gives::Nothing => Vec::new(),
+            Gives::RightTool => drops_by_itself(leaves::ID, &states, || draws.next_u64()),
+        };
+        for stack in drops {
             world.drop_item(pos, stack);
         }
     }
-    changed
+    Ok(changed)
 }
 
 /// Leaf decay in the world `W`. The world area adds it for the world it
@@ -209,6 +246,7 @@ impl<W> Default for LeafDecayPlugin<W> {
 impl<W: LeafWorld + Resource<Mutability = Mutable>> Plugin for LeafDecayPlugin<W> {
     fn build(&self, app: &mut App) {
         app.init_resource::<LeafDecay>()
+            .init_resource::<DecayScript>()
             .add_systems(FixedUpdate, decay::<W>.run_if(playing))
             .add_systems(OnExit(AppState::InGame), forget);
     }
@@ -219,8 +257,18 @@ impl<W: LeafWorld + Resource<Mutability = Mutable>> Plugin for LeafDecayPlugin<W
 fn decay<W: LeafWorld + Resource<Mutability = Mutable>>(
     mut world: ResMut<W>,
     mut decay: ResMut<LeafDecay>,
+    mut script: ResMut<DecayScript>,
+    time: Option<Res<PlayTime>>,
+    mut messages: Option<ResMut<MessageLog>>,
 ) {
-    if tick(world.bypass_change_detection(), &mut decay) {
+    let now = time.map_or(0, |time| time.now());
+    let ran = tick(
+        world.bypass_change_detection(),
+        &mut decay,
+        &mut script,
+        now,
+    );
+    if answer(ran.map(Some), &mut messages) == Some(true) {
         world.set_changed();
     }
 }
@@ -233,6 +281,7 @@ fn forget(mut decay: ResMut<LeafDecay>) {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
     use std::collections::HashMap;
 
     use super::*;
@@ -244,6 +293,17 @@ mod tests {
     use crate::items::stack::ItemStack;
 
     const LOG: &str = "wanderlands:block:log";
+
+    thread_local! {
+        /// The script of the game. It keeps nothing from one call to the next.
+        static SCRIPT: RefCell<DecayScript> = RefCell::new(DecayScript::default());
+    }
+
+    /// One tick of leaf decay by the script of the game.
+    fn tick(world: &mut TestWorld, decay: &mut LeafDecay) {
+        let ran = SCRIPT.with_borrow_mut(|script| super::tick(world, decay, script, 0));
+        assert!(ran.is_ok(), "{ran:?}");
+    }
 
     /// A world of a few blocks, every place known unless listed as unknown.
     #[derive(Default)]
@@ -503,6 +563,36 @@ mod tests {
             Some(leaves::ID),
             "the unmade chunk could hold its log"
         );
+    }
+
+    #[test]
+    fn a_script_that_lets_leaves_stay_or_fails_leaves_them_where_they_are() {
+        // AGENTS.md rules 28 and 35: the error is given once.
+        let rule = "function decays() return { held_by = 'wanderlands:block:log', within = 6, \
+             chance = 1, out_of = 1 } end";
+        let at = IVec3::new(5, 5, 5);
+        for (becomes, fails, left) in [
+            ("return { take = true }", false, false),
+            ("return nil", false, true),
+            ("return { set = {} }", true, true),
+            ("error('no')", true, true),
+        ] {
+            let mut world = TestWorld::default();
+            world.put(at, leaves::ID);
+            world.loaded.push(at);
+            let source = format!("{rule} function becomes() {becomes} end");
+            let mut script = DecayScript::of(("test", &source));
+            let mut decay = LeafDecay::default();
+            let ran = super::tick(&mut world, &mut decay, &mut script, 0);
+            assert_eq!(ran.is_err(), fails, "{becomes}");
+            assert_eq!(world.block_id(at).is_some(), left, "{becomes}");
+            world.changes.push(at);
+            let ran = super::tick(&mut world, &mut decay, &mut script, 1);
+            assert_eq!(ran, Ok(false), "{becomes}: nothing more happens");
+            assert!(world.changes.is_empty(), "{becomes}: changes pile up");
+            assert_eq!(world.block_id(at).is_some(), left, "{becomes}");
+            assert!(world.items.is_empty(), "{becomes}: gives nothing");
+        }
     }
 
     #[test]

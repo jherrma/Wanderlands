@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 use super::*;
 use crate::blocks::kinds::sapling::{SAPLING_ID, TreeSite, grow_tree};
 use crate::blocks::place::gives_way_to_trees;
+use crate::scripting::leaf_decay::DecayScript;
 use crate::worldgen::generate::{Generated, generate_blocks};
 
 /// The lowest level (`game-mechanics/WORLD.md`, World height).
@@ -496,6 +497,9 @@ fn varied_trees() -> impl Iterator<Item = PlacedTree> {
 // lie on top of the trunk.
 #[test]
 fn every_variation_of_a_tree_keeps_its_leaves_and_its_crown() {
+    let mut decay = DecayScript::default();
+    let rule = decay.ready().ok().flatten().map(|(rule, _)| rule.within);
+    let within = rule.unwrap_or_default();
     for placed in varied_trees() {
         let blocks: HashMap<IVec3, Part> = placed.blocks().into_iter().collect();
         let at = |pos: IVec3| match blocks.get(&pos) {
@@ -509,7 +513,7 @@ fn every_variation_of_a_tree_keeps_its_leaves_and_its_crown() {
             match part {
                 Part::Leaves => {
                     assert!(
-                        leaves::connected_to_log(*pos, leaves::CONNECTION_DISTANCE, at),
+                        leaves::connected_to_log(*pos, within, at),
                         "{placed:?}: leaves at {pos} would decay"
                     );
                     reach = reach.max(-pos.x.min(pos.z));

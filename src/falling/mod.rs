@@ -5,6 +5,11 @@
 //! break it. It falls at the speed of `game-mechanics/FALLING-BLOCKS.md`,
 //! Fall speed, and becomes a placed block again where it lands.
 //!
+//! Which blocks fall and what a falling block does to those in its way, and so
+//! when it starts to fall and what breaks it, is in the scripts
+//! (`data/scripts/core/blocks.lua`, `data/scripts/core/falling.lua`). This area
+//! finds the blocks that may fall, moves them, and carries that out.
+//!
 //! A falling block that lands on the player hurts the player (`hurt`).
 //!
 //! The falling area does not know which world it works in: the world area
@@ -21,15 +26,17 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
 use crate::blocks::access::BlockAccess;
-use crate::blocks::breaking::{WATER_ID, drop_roll, drop_stacks};
+use crate::blocks::breaking::{drop_roll, drop_stacks};
 use crate::blocks::def::falls;
-use crate::blocks::place::{break_resting_on, is_replaceable, place_of};
+use crate::blocks::place::break_resting_on;
 use crate::blocks::state::BlockStates;
 use crate::combat::burning::PlayerBurns;
 use crate::faces::FACES;
 use crate::items::stack::ItemStack;
 use crate::player::PlayerSuffers;
 use crate::player::movement::Body;
+use crate::scripting::content::active;
+use crate::scripting::falling::Meets;
 use crate::scripting::falls::FallsScript;
 
 /// Gravity on a falling block, in blocks per tick squared
@@ -122,11 +129,20 @@ pub struct FallingBlocks {
     next_serial: u64,
 }
 
+/// What happens when a falling block comes to the place `pos`. A place outside
+/// the world holds it up.
+fn meets(world: &(impl FallingWorld + ?Sized), pos: IVec3) -> Meets {
+    if !world.holds(pos) {
+        return Meets::Land;
+    }
+    active().meets_falling(world.block_id(pos))
+}
+
 /// Whether a falling block can be in the place `pos`: it holds air, water or
 /// a replaceable block such as grass (`specification/FALLING-BLOCKS.md`,
-/// When a block falls). A place outside the world holds it up.
+/// When a block falls).
 pub fn lets_fall(world: &(impl FallingWorld + ?Sized), pos: IVec3) -> bool {
-    world.holds(pos) && world.block_id(pos).is_none_or(is_replaceable)
+    meets(world, pos).lets_fall()
 }
 
 impl FallingBlocks {
@@ -215,45 +231,54 @@ fn advance(world: &mut (impl FallingWorld + ?Sized), block: &mut FallingBlock) -
     block.step();
     let to = block.bottom.floor() as i32;
     for level in (to..=from).rev() {
-        if !lets_fall(world, block.place(level)) {
-            return Some(land(world, block, level + 1));
+        if let Some(ending) = come_to(world, block, level) {
+            return Some(ending);
         }
-        pass(world, block.place(level));
     }
     None
 }
 
-/// A falling block passes the place `pos`, which lets it fall: a
-/// replaceable block there is removed, water stays.
-fn pass(world: &mut (impl FallingWorld + ?Sized), pos: IVec3) {
-    if world.block_id(pos).is_some_and(|id| id != WATER_ID) {
-        world.remove_block(pos);
+/// `block` comes to `level` of its column. It passes, and what it crushes there
+/// is removed, or its fall ends in the place above; then returns how.
+fn come_to(
+    world: &mut (impl FallingWorld + ?Sized),
+    block: &FallingBlock,
+    level: i32,
+) -> Option<Ending> {
+    let pos = block.place(level);
+    match meets(world, pos) {
+        Meets::Pass => None,
+        Meets::Crush => {
+            world.remove_block(pos);
+            None
+        }
+        Meets::Break => Some(break_up(world, block, level + 1)),
+        Meets::Land => Some(land(world, block, level + 1)),
+    }
+}
+
+/// Ends the fall of `block` at `level` of its column, above a bed or a passable
+/// block, such as a sapling or a torch: it breaks as if the player had broken it
+/// by hand (`BLOCKS.md`), and its drop lies where it broke.
+fn break_up(world: &mut (impl FallingWorld + ?Sized), block: &FallingBlock, level: i32) -> Ending {
+    let place = block.place(level);
+    let roll = drop_roll(place, block.serial);
+    let drops = drop_stacks(&block.id, &BlockStates::new(), None, roll);
+    for stack in &drops {
+        world.drop_item(place, stack.clone());
+    }
+    Ending::Broke {
+        place,
+        id: block.id.clone(),
+        drops,
     }
 }
 
 /// Ends the fall of `block` at `level` of its column, the free place above
-/// the first block it cannot pass. If that block is a bed, or passable, such
-/// as a sapling or a torch, the falling block breaks into its drop and that
-/// block stays. Its drop is left lying there as an item.
-/// Otherwise it is put back in the grid there, removing the water or
-/// replaceable block that was there.
+/// the first block it cannot pass: it is put back in the grid there, removing
+/// the water or replaceable block that was there.
 fn land(world: &mut (impl FallingWorld + ?Sized), block: &FallingBlock, level: i32) -> Ending {
     let place = block.place(level);
-    let below = world.block_id(block.place(level - 1));
-    if below.is_some_and(|id| place_of(id).breaks_falling) {
-        // As if the player had broken it by hand (`BLOCKS.md`): its drop
-        // lies where it broke.
-        let roll = drop_roll(place, block.serial);
-        let drops = drop_stacks(&block.id, &BlockStates::new(), None, roll);
-        for stack in &drops {
-            world.drop_item(place, stack.clone());
-        }
-        return Ending::Broke {
-            place,
-            id: block.id.clone(),
-            drops,
-        };
-    }
     if world.block_id(place).is_some() {
         world.remove_block(place);
     }
@@ -307,11 +332,13 @@ pub fn settle_all(world: &mut (impl FallingWorld + ?Sized), falling: &mut Fallin
     };
     for block in std::mem::take(&mut falling.blocks) {
         let mut level = block.bottom.floor() as i32;
-        while lets_fall(world, block.place(level)) {
-            pass(world, block.place(level));
-            level -= 1;
-        }
-        ticked.endings.push(land(world, &block, level + 1));
+        let ending = loop {
+            match come_to(world, &block, level) {
+                Some(ending) => break ending,
+                None => level -= 1,
+            }
+        };
+        ticked.endings.push(ending);
     }
     ticked
 }
@@ -381,6 +408,7 @@ pub(crate) mod tests {
     use std::collections::{BTreeSet, HashMap};
 
     use super::*;
+    use crate::blocks::breaking::WATER_ID;
     use crate::blocks::kinds::bed::BED;
     use crate::blocks::kinds::torch;
     use crate::crafting::recipes::FLINT_ID;

@@ -57,7 +57,7 @@
 -- swept_away      true for one that flowing water takes away (specification/FLUIDS.md)
 -- breaks_in_water true for one that breaks into its item where it is placed into water
 -- breaks_falling  true for one that a falling block breaks on, in place of landing on it
---                 (specification/FALLING-BLOCKS.md)
+--                 (specification/FALLING-BLOCKS.md; falling.lua)
 -- space_over      how many blocks high the space over it is, up to 4, in which nothing
 --                 solid is placed and no tree grows
 --
