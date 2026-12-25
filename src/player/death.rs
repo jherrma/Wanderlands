@@ -4,7 +4,9 @@
 //! they died (`crate::inventory::drops`). Returning puts the player at their
 //! spawn point, the bed they used last ([`BedSpawn`]) or else the world's
 //! own, with full health, a full hunger bar and full air, neither
-//! poisoned nor burning.
+//! poisoned nor burning. For a short time after that nothing hurts them, and
+//! they cannot start burning or be poisoned ([`Health::safe_for`]); how long
+//! is in the script `data/scripts/core/returning.lua` ([`ReturningScript`]).
 //!
 //! The land at the spawn point may have been unloaded while the player was
 //! away, and which place there is free shows only on the land. So the return
@@ -122,10 +124,11 @@ type PlayerToReturn = (
 
 /// Lets the player who returns arrive at a place of their spawn point in the
 /// world `G`, with full health, a full hunger bar and full air, neither
-/// poisoned nor burning, and closes the death screen. At a bed
-/// without any room, or at a blocked original spawn point with no good place
-/// in reach, they arrive inside blocks, and are hurt there
-/// (`specification/PLAYER.md`, Spawn point).
+/// poisoned nor burning, and closes the death screen. For a short time from
+/// now on nothing hurts them. At a bed without any room, or at a blocked
+/// original spawn point with no good place in reach, they arrive inside
+/// blocks, and are hurt there once that time is over
+/// (`specification/PLAYER.md`, Death and return, Spawn point).
 pub(super) fn arrive<G: Ground>(
     mut commands: Commands,
     mut returned: MessageWriter<Returned>,
@@ -180,7 +183,8 @@ pub(super) fn arrive<G: Ground>(
         }
         commands.entity(player).remove::<Returning>();
         *at = body;
-        *health = full_health();
+        let safe = answer(script.safe(), &mut messages).unwrap_or_default();
+        *health = full_health().safe_for(safe);
         *fall = Fall::at(body.feet.y);
         if let Some(mut hunger) = hunger {
             *hunger = PlayerHunger::default();
@@ -234,6 +238,8 @@ mod tests {
 
     use super::*;
     use crate::app_state::{AppState, PauseState};
+    use crate::combat::damage::{Damage, Source, Target};
+    use crate::modes::GameMode;
     use crate::player::{GroundPlugin, PlayerPlugin};
     use crate::world::simulation::{ChunkDistance, DistanceSettings};
     use crate::world::streaming::{ChunkStreamingPlugin, KeepsNothing, MadeWorld, chunk_of_feet};
@@ -410,7 +416,30 @@ mod tests {
         let mut app = app_with_a_dead_player();
         return_to_the_world(&mut app);
         let (_, health, _) = player(&mut app);
-        assert_eq!(health, full_health());
+        assert_eq!(health.points, 20.0);
+    }
+
+    #[test]
+    fn nothing_hurts_a_player_for_5_seconds_after_returning() {
+        // specification/PLAYER.md, Death and return: for a short time after
+        // returning nothing can hurt the player; game-mechanics/PLAYER.md,
+        // Player: death and return: 5 seconds, which are 100 ticks.
+        let mut app = app_with_a_dead_player();
+        app.world_mut().write_message(ReturnToWorld);
+        app.update();
+        let hit = Damage {
+            source: Source::Hit,
+            amount: 1.0,
+        };
+        // Each update is a tick.
+        let first = (1..=200).find(|_| {
+            app.update();
+            let mut players = app.world_mut().query::<&mut Health>();
+            players
+                .iter_mut(app.world_mut())
+                .any(|mut health| health.take(Target::Player(GameMode::Survival), hit))
+        });
+        assert_eq!(first, Some(100), "the first tick in which a hit hurts");
     }
 
     #[test]
@@ -436,10 +465,8 @@ mod tests {
 
     #[test]
     fn a_player_who_returns_is_no_longer_poisoned() {
-        // No source of truth: the spec does not say what death does to
-        // poisoning. The choice made here: it ends, as the player returns
-        // with everything else that hurt them gone
-        // (specification/PLAYER.md, Death and return).
+        // specification/PLAYER.md, Death and return: returning takes away
+        // poisoning.
         let mut app = app_with_a_dead_player();
         let mut players = app.world_mut().query::<&mut Poisoning>();
         for mut poisoning in players.iter_mut(app.world_mut()) {
@@ -453,8 +480,8 @@ mod tests {
 
     #[test]
     fn a_player_who_returns_no_longer_burns() {
-        // No source of truth: the spec does not say what death does to
-        // burning. The choice made here: it ends, as poisoning does.
+        // specification/PLAYER.md, Death and return: returning takes away
+        // burning.
         let mut app = app_with_a_dead_player();
         let mut players = app.world_mut().query::<&mut Burning>();
         for mut burning in players.iter_mut(app.world_mut()) {

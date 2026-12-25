@@ -503,6 +503,23 @@ mod tests {
     }
 
     #[test]
+    fn an_arrow_does_not_push_a_player_who_just_returned() {
+        // specification/PLAYER.md, Death and return.
+        for flight in FLIGHTS {
+            let mut app = app_with(Difficulty::Hard, GameMode::Survival, 12);
+            let mut players = app
+                .world_mut()
+                .query_filtered::<&mut Health, Without<Creature>>();
+            for mut health in players.iter_mut(app.world_mut()) {
+                *health = health.safe_for(100);
+            }
+            shoot(&mut app, flight);
+            run(&mut app, 60);
+            assert_eq!(player_of(&mut app), (PLAYER, MAX_HEALTH), "{flight:?}");
+        }
+    }
+
+    #[test]
     fn an_arrow_hurts_the_player_by_the_difficulty_and_not_in_creative() {
         // game-mechanics/CREATURES.md, Hostile creatures: damage: 2, 3 and 4.
         for (difficulty, mode, amount) in [

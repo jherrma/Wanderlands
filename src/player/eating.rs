@@ -21,6 +21,7 @@ use super::hunger::PlayerHunger;
 use super::poisoning::Poisoning;
 use super::using::Using;
 use crate::app_state::{InGameOverlay, overlay_open};
+use crate::combat::damage::Health;
 use crate::controls::{Action, Controls};
 use crate::food::food;
 use crate::inventory::Inventory;
@@ -75,6 +76,15 @@ impl Eating {
     }
 }
 
+/// What one tick of eating reads and changes of a player who eats.
+type Eater = (
+    Entity,
+    &'static mut PlayerHunger,
+    &'static mut Eating,
+    Option<&'static mut Poisoning>,
+    Option<&'static Health>,
+);
+
 /// The hunger points eating `id` gives, or `None` if it cannot be eaten.
 fn hunger_points(id: &str) -> Option<u32> {
     food(id).map(|food| food.hunger)
@@ -116,9 +126,10 @@ pub(super) fn start_eating(
 /// ticks, so that none is lost when several ticks run in one frame. On the
 /// last tick one item is used up, the bar and saturation fill, and food that
 /// can poison may do so, drawn from the seed of the world (without a world
-/// there is no seed, so nothing poisons);
-/// while the button is still held, eating starts again at once with the next
-/// item, until the bar is full or the stack runs out.
+/// there is no seed, so nothing poisons), but not while nothing can hurt a
+/// player who just returned after death (`specification/PLAYER.md`, Death and
+/// return); while the button is still held, eating starts again at once with
+/// the next item, until the bar is full or the stack runs out.
 #[allow(
     clippy::too_many_arguments,
     reason = "a system takes each resource it reads as its own argument"
@@ -128,12 +139,7 @@ pub(super) fn eat(
     overlay: Option<Res<State<InGameOverlay>>>,
     inventory: Option<ResMut<Inventory>>,
     world: Option<Res<MadeWorld>>,
-    mut players: Query<(
-        Entity,
-        &mut PlayerHunger,
-        &mut Eating,
-        Option<&mut Poisoning>,
-    )>,
+    mut players: Query<Eater>,
     mut script: NonSendMut<HungerScript>,
     mut poison: NonSendMut<PoisoningScript>,
     mut messages: Option<ResMut<MessageLog>>,
@@ -142,7 +148,7 @@ pub(super) fn eat(
 ) {
     let held = controls.pressed(Action::Use) && !overlay_open(overlay.as_deref());
     let mut inventory = inventory;
-    for (player, mut hunger, mut eating, poisoning) in &mut players {
+    for (player, mut hunger, mut eating, poisoning, health) in &mut players {
         let Some(inventory) = inventory.as_deref_mut().filter(|_| held) else {
             commands.entity(player).remove::<Eating>();
             continue;
@@ -167,6 +173,7 @@ pub(super) fn eat(
             *hunger = PlayerHunger { starving: 0, ..fed };
             if let (Some(mut poisoning), Some(world)) = (poisoning, world.as_deref())
                 && food(&eating.id).is_some_and(|food| food.can_poison)
+                && !health.is_some_and(Health::is_safe)
             {
                 poisoning.risk(world.seed(), &mut poison, &mut messages);
             }
@@ -554,6 +561,11 @@ mod tests {
     /// Whether a player of the world of `SEED` is poisoned right after eating
     /// one `food`, having eaten `meals` that can poison before.
     fn poisoned_by(food: &str, meals: u32) -> bool {
+        poisoned_with(Health::of(20.0), food, meals)
+    }
+
+    /// [`poisoned_by`] for a player with this `health`.
+    fn poisoned_with(health: Health, food: &str, meals: u32) -> bool {
         let mut app = app_holding(4, 0, ItemStack::new(food, 1));
         app.insert_resource(MadeWorld::new(SEED));
         let mut players = app
@@ -564,7 +576,7 @@ mod tests {
         let player = found[0];
         app.world_mut()
             .entity_mut(player)
-            .insert(Poisoning { left: 0, meals });
+            .insert((Poisoning { left: 0, meals }, health));
         press_right(&mut app);
         run_ticks(&mut app, EATING_TICKS);
         assert_eq!(left_in_hand_slot(&app), 0, "{food} is eaten");
@@ -586,6 +598,15 @@ mod tests {
         for id in [RAW_BEEF_ID, COOKED_PORK_ID, BREAD_ID] {
             assert!(!poisoned_by(id, bad), "{id} never poisons");
         }
+    }
+
+    #[test]
+    fn a_player_who_just_returned_is_not_poisoned() {
+        // specification/PLAYER.md, Death and return: in the time in which
+        // nothing can hurt the player, they also cannot be poisoned.
+        let bad = meals_before(SEED, true).unwrap_or_default();
+        let safe = Health::of(20.0).safe_for(1);
+        assert!(!poisoned_with(safe, RAW_CHICKEN_ID, bad));
     }
 
     #[test]

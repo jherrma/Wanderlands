@@ -19,7 +19,7 @@ use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
 use crate::player::Vitals;
 use crate::player::air::{FULL_AIR, PlayerAir};
-use crate::player::health::MAX_HEALTH;
+use crate::player::health::{LONGEST_SAFE, MAX_HEALTH};
 use crate::player::hunger::PlayerHunger;
 use crate::player::poisoning::Poisoning;
 use crate::player::spawn::BedSpawn;
@@ -252,6 +252,11 @@ struct VitalsJson {
     /// before this was saved, which opens as if the player was just hurt.
     #[serde(default)]
     since_buried_hit: u32,
+    /// Ticks left in which nothing hurts the player, who returned after death.
+    /// Missing in a save made before there was such a time, which opens with
+    /// none.
+    #[serde(default)]
+    safe: u32,
 }
 
 fn full_air() -> u32 {
@@ -281,13 +286,15 @@ impl VitalsJson {
             bed: vitals.bed.0.map(|square| square.to_array()),
             buried: vitals.buried.is_some(),
             since_buried_hit: vitals.buried.unwrap_or_default(),
+            safe: vitals.health.safe_ticks(),
         }
     }
 
     /// The vitals. Numbers out of range never stop the world from opening
     /// (a count that is negative, not whole or too large for a `u32` is an
     /// error already when the file is read): health that is not a number is
-    /// full, health is kept between 0 and the maximum, and the hunger's, the
+    /// full, health is kept between 0 and the maximum, the time in which
+    /// nothing hurts within [`LONGEST_SAFE`], and the hunger's, the
     /// air's, the poisoning's and the burning's numbers within what play can
     /// reach ([`PlayerHunger::within_limits`], [`PlayerAir::within_limits`],
     /// [`Poisoning::within_limits`], [`Burning::saved`],
@@ -301,7 +308,7 @@ impl VitalsJson {
             MAX_HEALTH
         };
         Vitals {
-            health: Health::of(health),
+            health: Health::of(health).safe_for(self.safe.min(LONGEST_SAFE)),
             hunger: PlayerHunger {
                 points: self.hunger,
                 saturation: self.saturation,
@@ -468,7 +475,7 @@ mod tests {
     /// below full, saturation left and every counter running.
     fn some_vitals() -> Vitals {
         Vitals {
-            health: Health::of(13.5),
+            health: Health::of(13.5).safe_for(42),
             hunger: PlayerHunger {
                 points: 17,
                 saturation: 3,
@@ -765,6 +772,29 @@ mod tests {
         assert_eq!(read(&json), Ok(Some(300)), "damaged");
         if let Some(vitals) = json["vitals"].as_object_mut() {
             vitals.remove("burning");
+        }
+        assert_eq!(read(&json), Ok(Some(0)), "missing");
+    }
+
+    // A save made before there was a time without harm after returning opens
+    // with none, and one whose time is damaged with no more of it than
+    // returning gives (game-mechanics/PLAYER.md, Player: death and return: 5
+    // seconds).
+    #[test]
+    fn a_save_with_a_missing_or_damaged_time_without_harm_opens() {
+        let mut metadata = metadata();
+        metadata.settings.vitals = Some(some_vitals());
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
+        let read = |json: &serde_json::Value| {
+            Metadata::from_json(json.to_string().as_bytes())
+                .map(|m| m.settings.vitals.map(|vitals| vitals.health.safe_ticks()))
+        };
+        assert_eq!(read(&json), Ok(Some(42)), "as it was saved");
+        json["vitals"]["safe"] = serde_json::json!(u32::MAX);
+        assert_eq!(read(&json), Ok(Some(100)), "damaged");
+        if let Some(vitals) = json["vitals"].as_object_mut() {
+            vitals.remove("safe");
         }
         assert_eq!(read(&json), Ok(Some(0)), "missing");
     }

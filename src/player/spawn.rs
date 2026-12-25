@@ -392,15 +392,21 @@ mod tests {
     }
 
     // specification/PLAYER.md, Spawn point: the player inside a block takes
-    // damage as under a landed falling block, until they are out of it;
+    // damage as under a landed falling block, until they are out of it. The
+    // damage starts when the time in which nothing can hurt the player is over,
+    // 5 seconds (game-mechanics/PLAYER.md, Player: death and return);
     // game-mechanics/FALLING-BLOCKS.md, Landing damage: 1 HP every 10 ticks.
     #[test]
     fn the_player_in_a_blocked_bed_loses_health_until_they_are_out() {
         let (mut app, _) = returned_under(STONE);
-        for _ in 0..25 {
+        for _ in 0..99 {
             app.update();
         }
-        assert_eq!(player(&mut app).1, MAX_HEALTH - 2.0, "after 25 ticks");
+        assert_eq!(player(&mut app).1, MAX_HEALTH, "after 99 ticks");
+        for _ in 0..11 {
+            app.update();
+        }
+        assert_eq!(player(&mut app).1, MAX_HEALTH - 2.0, "after 110 ticks");
         let out = original_spawn_point(&app);
         let mut bodies = app.world_mut().query::<&mut Body>();
         for mut body in bodies.iter_mut(app.world_mut()) {
@@ -441,7 +447,8 @@ mod tests {
     #[test]
     fn a_torch_over_the_bed_does_not_hurt_the_player_who_returns() {
         let (mut app, bed) = returned_under(TORCH);
-        for _ in 0..25 {
+        // Longer than the 100 ticks in which nothing hurts them.
+        for _ in 0..125 {
             app.update();
         }
         assert_eq!(player(&mut app), (on_top_of(bed), MAX_HEALTH));

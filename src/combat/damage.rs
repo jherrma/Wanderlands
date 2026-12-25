@@ -5,7 +5,8 @@
 //! In creative mode no source lowers the player's health; creatures are hurt
 //! in both modes. A living thing that has just taken damage takes no more for
 //! a short time ([`PROTECTION_TICKS`]); only poisoning hurts all the same, and
-//! starts no such time. The push back of a hit is in [`super::push_back`].
+//! starts no such time. For a longer time after returning from death nothing
+//! hurts the player, poisoning included ([`Health::safe_for`]). The push back of a hit is in [`super::push_back`].
 //!
 //! How a creature shows a hurt and dies is in [`crate::creatures::health`].
 //!
@@ -33,6 +34,8 @@ pub struct Health {
     pub points: f32,
     /// The ticks of short protection left after the last damage.
     protected: u32,
+    /// The ticks left in which nothing hurts ([`Health::safe_for`]).
+    safe: u32,
 }
 
 /// Where a damage comes from (`specification/TOOLS-AND-WEAPONS.md`, Sources
@@ -95,18 +98,41 @@ impl Health {
         Self {
             points,
             protected: 0,
+            safe: 0,
         }
+    }
+
+    /// The same health, which nothing hurts for `ticks` ticks from now, as for
+    /// a player who returned after death (`specification/PLAYER.md`, Death
+    /// and return): damage this many ticks later counts again.
+    pub const fn safe_for(self, ticks: u32) -> Self {
+        Self {
+            safe: ticks,
+            ..self
+        }
+    }
+
+    /// How many more ticks nothing hurts it; 0 outside such a time.
+    pub const fn safe_ticks(&self) -> u32 {
+        self.safe
+    }
+
+    /// Whether nothing hurts it now ([`Self::safe_for`]).
+    pub const fn is_safe(&self) -> bool {
+        self.safe > 0
     }
 
     /// Lowers the health of `target` by `damage`, never below zero, and
     /// protects it from further damage for [`PROTECTION_TICKS`]. In creative
     /// mode the player takes no damage from any source, and nothing that is
     /// still protected takes any. Poisoning stands outside the protection: it
-    /// is neither held back by it nor starts or renews it. Returns whether the
-    /// damage was taken.
+    /// is neither held back by it nor starts or renews it. While the health is
+    /// safe ([`Self::safe_for`]) no source takes any, poisoning included.
+    /// Returns whether the damage was taken.
     pub fn take(&mut self, target: Target, damage: Damage) -> bool {
         let protects = damage.source != Source::Poisoning;
         if target == Target::Player(GameMode::Creative)
+            || self.is_safe()
             || (protects && self.protected > 0)
             || damage.amount <= 0.0
         {
@@ -125,14 +151,15 @@ impl Health {
     }
 }
 
-/// Lets the short protection after damage run out, in the ticks of the
-/// world, which the in-game menu pauses.
+/// Lets the short protection after damage run out, and the time in which
+/// nothing hurts, in the ticks of the world, which the in-game menu pauses.
 pub struct DamagePlugin;
 
 impl Plugin for DamagePlugin {
     fn build(&self, app: &mut App) {
         // Before the sources of damage of the same tick, so that damage
-        // exactly PROTECTION_TICKS after the last one counts.
+        // exactly PROTECTION_TICKS after the last one counts, as does damage
+        // exactly at the end of the time in which nothing hurts.
         app.add_systems(FixedPreUpdate, run_out_protection.run_if(playing));
     }
 }
@@ -141,6 +168,9 @@ fn run_out_protection(mut living: Query<&mut Health>) {
     for mut health in &mut living {
         if health.protected > 0 {
             health.protected -= 1;
+        }
+        if health.safe > 0 {
+            health.safe -= 1;
         }
     }
 }
@@ -264,6 +294,22 @@ mod tests {
                 },
             );
             assert_eq!(health.points, 19.0, "{source:?}");
+        }
+    }
+
+    #[test]
+    fn while_the_player_is_safe_no_source_hurts() {
+        // specification/PLAYER.md, Death and return: for a short time after
+        // returning nothing can hurt the player. Poisoning, which hurts
+        // within the short protection, is no exception.
+        for source in SOURCES {
+            let mut health = Health::of(20.0).safe_for(1);
+            let damage = Damage {
+                source,
+                amount: 9.0,
+            };
+            assert!(!health.take(Target::Player(GameMode::Survival), damage));
+            assert_eq!(health.points, 20.0, "{source:?}");
         }
     }
 

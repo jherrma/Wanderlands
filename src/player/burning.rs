@@ -243,6 +243,41 @@ mod tests {
         assert_eq!(after, burning_hits()[..14]);
     }
 
+    /// A test app in survival whose player nothing hurts for 100 ticks.
+    fn app_with_a_safe_player() -> App {
+        let mut app = app_in_survival();
+        let mut players = app.world_mut().query_filtered::<&mut Health, With<Body>>();
+        for mut health in players.iter_mut(app.world_mut()) {
+            *health = Health::of(HEALTH).safe_for(100);
+        }
+        app
+    }
+
+    #[test]
+    fn a_player_who_just_returned_does_not_start_to_burn() {
+        // specification/PLAYER.md, Death and return: in the time in which
+        // nothing can hurt the player, they also cannot start burning.
+        let mut app = app_with_a_safe_player();
+        assert_eq!(losses(&mut app, at_the_feet, nowhere, 99), [], "in lava");
+        assert_eq!(losses(&mut app, nowhere, nowhere, 400), [], "after lava");
+        let mut app = app_with_a_safe_player();
+        assert_eq!(losses_by_fire(&mut app, at_the_feet, 99), [], "in fire");
+        // The time in fire counts from the end of that time on: 19 ticks more
+        // are only a brief touch.
+        let after = losses_by_fire(&mut app, at_the_feet, 19);
+        assert_eq!(after, [(1, 1.0), (11, 1.0)], "still in fire");
+        assert_eq!(losses(&mut app, nowhere, nowhere, 400), [], "after fire");
+    }
+
+    #[test]
+    fn a_player_who_stays_in_lava_after_returning_is_hurt_when_the_time_is_over() {
+        // specification/PLAYER.md, Death and return: only for a short time can
+        // nothing hurt the player.
+        let mut app = app_with_a_safe_player();
+        let lost = losses(&mut app, at_the_feet, nowhere, 115);
+        assert_eq!(lost, [(100, 4.0), (110, 4.0)]);
+    }
+
     #[test]
     fn lava_takes_4_points_every_10_ticks() {
         // game-mechanics/FLUIDS.md, Lava: 4 points, one hit every 10 ticks,

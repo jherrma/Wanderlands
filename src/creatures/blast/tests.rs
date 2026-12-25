@@ -319,6 +319,19 @@ fn a_blast_hurts_and_pushes_the_player_less_with_distance() {
 }
 
 #[test]
+fn a_blast_does_not_push_a_player_who_just_returned() {
+    // specification/PLAYER.md, Death and return.
+    let mut app = app();
+    let hit = put_player(&mut app, 1.5);
+    app.world_mut()
+        .entity_mut(hit)
+        .insert(full_health().safe_for(100));
+    let before = player(&app, hit).1;
+    set_off(&mut app);
+    assert_eq!(player(&app, hit), (0.0, before));
+}
+
+#[test]
 fn a_push_stops_at_a_block_that_survives() {
     // specification/TOOLS-AND-WEAPONS.md, Being hit: never through a block.
     let mut app = app();

@@ -4,7 +4,9 @@
 //! and set them burning, fire only one who stays in it for a moment; burning
 //! goes on after they leave, until it ends or water puts it out. All of it
 //! hurts through the damage rule, which keeps the player in creative mode safe
-//! and lets fire and lava hurt only once in each short protection. The
+//! and lets fire and lava hurt only once in each short protection. While
+//! nothing hurts a player who just returned after death, nothing sets them
+//! burning either (`specification/PLAYER.md`, Death and return). The
 //! difficulty changes nothing about it (`specification/DIFFICULTY.md`).
 //!
 //! How much each hurts and how long one burns is said by a script
@@ -77,7 +79,8 @@ pub struct Burns<'w> {
 impl Burns<'_> {
     /// One tick of fire, lava and burning for `target`, whose body is touching
     /// `touching`. One who dies of burning is still burning then, also when it
-    /// was about to end.
+    /// was about to end. One whom nothing can hurt now ([`Health::is_safe`])
+    /// does not start to burn, nor does their time in fire count.
     pub fn tick(
         &mut self,
         burning: &mut Burning,
@@ -86,7 +89,7 @@ impl Burns<'_> {
         touching: Touching,
     ) {
         let Touching { fire, lava, .. } = touching;
-        if !fire && !lava && *burning == Burning::default() {
+        if health.is_safe() || (!fire && !lava && *burning == Burning::default()) {
             return;
         }
         let (amount, after) = match self.script.tick(*burning, touching) {

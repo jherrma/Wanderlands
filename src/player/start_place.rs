@@ -652,9 +652,9 @@ mod tests {
     }
 
     // The same rule: no block in a good place would stop the player, and a
-    // closed door does.
+    // closed fence gate does, although it counts as a way through.
     #[test]
-    fn beside_a_closed_door_on_the_spawn_point() {
+    fn beside_a_closed_fence_gate_on_the_spawn_point() {
         let mut land = Land::flat();
         land.close(START);
         let arrival = returned(&land);
