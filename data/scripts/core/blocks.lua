@@ -54,7 +54,8 @@
 --                 `sides = true` for one that is set on the sides of a block too. Its
 --                 state `facing` then says which side: `up` for the top
 -- breaks_with_support  true for one that breaks when what it stands on goes away
--- swept_away      true for one that flowing water takes away (specification/FLUIDS.md)
+-- swept_away      true for one that flowing water takes away (specification/FLUIDS.md;
+--                 fluids.lua)
 -- breaks_in_water true for one that breaks into its item where it is placed into water
 -- breaks_falling  true for one that a falling block breaks on, in place of landing on it
 --                 (specification/FALLING-BLOCKS.md; falling.lua)

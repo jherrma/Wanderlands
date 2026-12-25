@@ -28,6 +28,7 @@ use super::defs::{
     parse_tool_material,
 };
 use super::falling::{FallingWays, Meets};
+use super::fluids::Fluids;
 use super::smelting::Smelting;
 use super::vein_defs::parse_vein;
 use super::{Script, ScriptError, ScriptMemory};
@@ -76,6 +77,8 @@ pub struct Content {
     break_times: BreakTimes,
     /// What a falling block does to each of them.
     falling: FallingWays,
+    /// How water and lava spread and meet.
+    fluids: Fluids,
     blocks: Vec<&'static BlockDef>,
     block_by_id: HashMap<&'static str, &'static BlockDef>,
     stones: Vec<&'static StoneDef>,
@@ -792,6 +795,11 @@ impl Content {
         if let Err(error) = self.falling.ask(memory, BuiltIn::FALLING_SCRIPT, places) {
             errors.push(error);
         }
+        // Where the script fails, the fluids rest.
+        let places = (self.block_data.iter()).map(|(&id, data)| (id, &data.place));
+        if let Err(error) = self.fluids.ask(memory, BuiltIn::FLUIDS_SCRIPT, places) {
+            errors.push(error);
+        }
         if !self.smelting.is_known() {
             match Smelting::ask(memory, BuiltIn::SMELTING_SCRIPT) {
                 Ok(smelting) => self.smelting = smelting,
@@ -1105,6 +1113,11 @@ impl Content {
         self.falling.at(id)
     }
 
+    /// How water and lava spread and meet.
+    pub fn fluids(&self) -> &Fluids {
+        &self.fluids
+    }
+
     /// How the block `id` is broken; `None` for one that never is.
     pub fn breaking(&self, id: &str) -> Option<&Breaking> {
         self.block_data(id)?.breaking.as_ref()
@@ -1339,6 +1352,7 @@ mod tests {
     use crate::crafting::recipes::{Grid, Item, craft_in, plan_in};
     use crate::items::stack::ItemStack;
     use crate::scripting::defs::Flammable;
+    use crate::scripting::fluids::Enters;
 
     /// A mod script by the name `name`.
     fn script(name: &str, source: &str) -> ScriptSource {
@@ -1684,6 +1698,25 @@ mod tests {
         }
         let gone = core().meets_falling(Some("gem:block:b"));
         assert_eq!(gone, Meets::Land, "the block of a mod that is gone");
+    }
+
+    #[test]
+    fn water_and_lava_meet_the_block_of_a_mod_as_it_says() {
+        // specification/FLUIDS.md, Water sweeps small blocks away; How lava spreads;
+        // proposals/MODDING.md, Goals.
+        for (says, water, lava) in [
+            ("swept_away = true", Enters::Sweep, Enters::Stop),
+            ("replaceable = true", Enters::Stop, Enters::Take),
+            ("solid = false", Enters::Stop, Enters::Stop),
+        ] {
+            let (content, errors) = with_mod(&format!(
+                r#"block {{ id = "gem:block:b", tool = "axe", hardness = 1, texture = "t", {says} }}"#
+            ));
+            assert_eq!(errors, vec![], "{says}");
+            let id = Some("gem:block:b");
+            assert_eq!(content.fluids().water.enters(id), water, "{says}");
+            assert_eq!(content.fluids().lava.enters(id), lava, "{says}");
+        }
     }
 
     #[test]

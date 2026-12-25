@@ -988,8 +988,9 @@ mod tests {
     // world beside it is not loaded and goes on when it is.
     #[test]
     fn water_beside_a_chunk_that_is_not_made_flows_into_it_once_it_is() {
-        use crate::fluids::lava::{Lava, LavaRules};
+        use crate::fluids::lava::Lava;
         use crate::fluids::{tick, water::Water};
+        use crate::scripting::content::active;
         let mut world = MadeWorld::new(WorldSeed::chosen(31));
         world.make_chunk(IVec2::ZERO);
         // At the last column of the chunk, on a floor high in the air.
@@ -1004,7 +1005,7 @@ mod tests {
         let (mut lava, mut water) = (Lava::default(), Water::default());
         let mut run = |world: &mut MadeWorld| {
             for _ in 0..50 {
-                tick(world, &mut lava, &mut water, LavaRules::SURFACE);
+                tick(world, &mut lava, &mut water, active().fluids());
             }
         };
         run(&mut world);
@@ -1212,10 +1213,11 @@ mod tests {
     // itself from still water at one end of a channel to the other.
     #[test]
     fn water_that_flows_down_a_channel_carries_an_item_along() {
-        use crate::fluids::lava::{Lava, LavaRules};
+        use crate::fluids::lava::Lava;
         use crate::fluids::tick;
         use crate::fluids::water::Water;
         use crate::inventory::drops::tick_items;
+        use crate::scripting::content::active;
         use bevy::ecs::system::RunSystemOnce;
         let mut world = world();
         let start = world.start_feet().floor().as_ivec3() + IVec3::Y * 4;
@@ -1239,7 +1241,7 @@ mod tests {
         ));
         let (mut lava, mut water) = (Lava::default(), Water::default());
         for _ in 0..50 {
-            tick(&mut world, &mut lava, &mut water, LavaRules::SURFACE);
+            tick(&mut world, &mut lava, &mut water, active().fluids());
         }
         BlockAccess::drop_item(
             &mut world,

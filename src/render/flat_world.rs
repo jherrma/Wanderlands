@@ -6186,9 +6186,10 @@ mod tests {
         // Issue #499: water spreading from a source across a chunk corner,
         // each step drawn as it comes, ends up drawn as a fresh drawing of
         // the world would draw it.
-        use crate::fluids::lava::{Lava, LavaRules};
+        use crate::fluids::lava::Lava;
         use crate::fluids::water::Water;
         use crate::fluids::{FluidWorld, tick};
+        use crate::scripting::content::active;
         use crate::world::streaming::MadeWorld;
         use crate::worldgen::WorldSeed;
 
@@ -6227,7 +6228,7 @@ mod tests {
             .collect();
         let (mut lava, mut water) = (Lava::default(), Water::default());
         for step in 1..=160 {
-            tick(&mut world, &mut lava, &mut water, LavaRules::SURFACE);
+            tick(&mut world, &mut lava, &mut water, active().fluids());
             for chunk in world.drawn_chunks() {
                 let stamp = world.chunk_stamp(chunk);
                 let Some((at, faces)) = drawn.remove(&chunk) else {

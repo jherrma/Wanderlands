@@ -1,6 +1,8 @@
 //! Still lava and flowing lava: how lava spreads, dries up and meets water
 //! (`specification/FLUIDS.md`, Lava; `game-mechanics/FLUIDS.md`, Lava). The
-//! fires it starts are in [`crate::fire`].
+//! fires it starts are in [`crate::fire`]. How far and how fast it spreads and
+//! what comes of it when it meets water, the script `data/scripts/core/fluids.lua`
+//! decides; [`super::spreading`] carries out how it spreads.
 //!
 //! Every lava block has a level. Still lava is level 0; flowing lava that
 //! spreads to the side has one step more for each block it travelled, and
@@ -21,63 +23,16 @@ use bevy::math::IVec3;
 use bevy::prelude::Resource;
 
 use crate::blocks::breaking::LAVA_ID;
-use crate::blocks::kinds::obsidian::OBSIDIAN_ID;
-use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
-use crate::blocks::place::is_replaceable;
+use crate::scripting::fluids::Fluids;
 
 use super::schedule::{Schedule, near};
-use super::water::{is_water, level_at};
-use super::{FluidWorld, SIDES, is_fluid, is_loaded_around};
+use super::spreading::{level_at, spread, take_level};
+use super::water::is_water;
+use super::{FluidWorld, SIDES, is_loaded_around};
 
 // Lava spreads by the rules of water (`specification/FLUIDS.md`, How lava
 // spreads), so its levels are the levels of water.
-pub use super::water::{FALLING, STILL};
-
-/// How far and how fast lava spreads in one world
-/// (`game-mechanics/FLUIDS.md`, Lava: Spreading).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LavaRules {
-    /// How many blocks to the side lava reaches on flat ground from the
-    /// still lava that feeds it.
-    pub reach: u8,
-    /// Ticks lava takes to spread by one block.
-    pub ticks_per_block: u32,
-    /// How much the level grows for each block lava travels to the side.
-    pub step: u8,
-}
-
-impl LavaRules {
-    /// The surface world, the only world of the MVP: 3 blocks, one block
-    /// every 30 ticks, levels 2, 4 and 6.
-    pub const SURFACE: LavaRules = LavaRules {
-        reach: 3,
-        ticks_per_block: 30,
-        step: 2,
-    };
-
-    /// The hot underworld (not in the MVP): 7 blocks, one block every 10
-    /// ticks. The game spec gives no levels for it; with 7 blocks below the
-    /// falling level, the level grows by 1 for each block.
-    pub const HOT_UNDERWORLD: LavaRules = LavaRules {
-        reach: 7,
-        ticks_per_block: 10,
-        step: 1,
-    };
-
-    /// The level of flowing lava `reach` blocks from its still lava: the
-    /// highest level flowing lava on flat ground can have.
-    fn last_level(self) -> u8 {
-        self.reach.saturating_mul(self.step).min(FALLING - 1)
-    }
-
-    /// The level of lava one block to the side of lava of level `level`, if
-    /// lava still reaches that far. Lava that fell counts as fed anew.
-    fn next_level(self, level: u8) -> Option<u8> {
-        let from = if level == FALLING { STILL } else { level };
-        let next = from.saturating_add(self.step.max(1));
-        (next <= self.last_level()).then_some(next)
-    }
-}
+pub use super::water::STILL;
 
 /// The lava that waits to spread, and the game tick it waits for.
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
@@ -104,17 +59,17 @@ impl Lava {
         &mut self,
         world: &mut (impl FluidWorld + ?Sized),
         changes: &[IVec3],
-        rules: LavaRules,
+        rules: &Fluids,
     ) -> bool {
         let mut changed = false;
         for pos in near(changes) {
             if !is_lava(world, pos) {
                 continue;
             }
-            if meet_water(world, pos) {
+            if meet_water(world, pos, rules) {
                 changed = true;
             } else {
-                self.0.wake(pos, rules.ticks_per_block);
+                self.0.wake(pos, rules.lava.pace);
             }
         }
         changed
@@ -129,11 +84,12 @@ impl Lava {
     pub(super) fn run_due(
         &mut self,
         world: &mut (impl FluidWorld + ?Sized),
-        rules: LavaRules,
+        rules: &Fluids,
     ) -> bool {
+        let now = self.0.now();
         let mut changed = false;
         for pos in self.0.take_due(|pos| is_loaded_around(world, pos)) {
-            changed |= update(world, pos, rules);
+            changed |= update(world, pos, rules, now);
         }
         changed
     }
@@ -144,110 +100,39 @@ pub(super) fn is_lava(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
     world.block_id(pos) == Some(LAVA_ID)
 }
 
-/// Whether lava can spread into `pos`: a place of the world that holds air
-/// or a replaceable block (`specification/FLUIDS.md`, How lava spreads).
-/// What lava does to water is another rule. Glass, panes, obsidian and every other block stop it.
-fn is_open(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
-    world.holds(pos)
-        && world
-            .block_id(pos)
-            .is_none_or(|id| is_replaceable(id) && !is_fluid(id))
-}
-
-/// Whether the lava at `pos` flows down: the place below it is open, or holds
-/// flowing lava it can fall into. Lava that flows down does not spread to
-/// the sides (`specification/FLUIDS.md`, How water spreads).
-fn flows_down(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
-    let below = pos - IVec3::Y;
-    is_open(world, below) || (is_lava(world, below) && level_at(world, below) != STILL)
-}
-
-/// Lava and water meeting (`game-mechanics/FLUIDS.md`, Lava and water
-/// meeting): still lava with water on its top or on one of its sides turns
-/// into obsidian, flowing lava with water beside it into cobblestone.
-/// Returns whether the lava at `pos` turned into a block.
-fn meet_water(world: &mut (impl FluidWorld + ?Sized), pos: IVec3) -> bool {
+/// Lava and water meeting: lava with water on its top or on one of its sides can turn into a block.
+/// Returns whether the lava at `pos` did.
+fn meet_water(world: &mut (impl FluidWorld + ?Sized), pos: IVec3, rules: &Fluids) -> bool {
     let beside = SIDES.iter().any(|&side| is_water(world, pos + side));
-    let block = if level_at(world, pos) == STILL {
-        (beside || is_water(world, pos + IVec3::Y)).then_some(OBSIDIAN_ID)
-    } else {
-        beside.then_some(COBBLESTONE_ID)
-    };
+    let above = is_water(world, pos + IVec3::Y);
+    if !beside && !above {
+        return false;
+    }
+    let block = rules.lava_becomes(level_at(world, pos) == STILL, beside, above);
     block.is_some_and(|block| world.replace(pos, Some(block), None))
 }
 
-/// The level that feeds the flowing lava at `pos`: the falling level under
-/// lava, otherwise one step more than the lowest lava beside it that spreads
-/// to the side. `None` when nothing feeds it.
-fn fed_level(world: &(impl FluidWorld + ?Sized), pos: IVec3, rules: LavaRules) -> Option<u8> {
-    if is_lava(world, pos + IVec3::Y) {
-        return Some(FALLING);
-    }
-    SIDES
-        .iter()
-        .map(|&side| pos + side)
-        .filter(|&from| is_lava(world, from) && !flows_down(world, from))
-        .filter_map(|from| rules.next_level(level_at(world, from)))
-        .min()
-}
-
-/// Puts lava of `level` at `pos`. Returns whether it was put there.
-fn put_lava(world: &mut (impl FluidWorld + ?Sized), pos: IVec3, level: u8) -> bool {
-    world.replace(pos, Some(LAVA_ID), Some(level))
-}
-
-/// One update of the lava at `pos`: it meets water, flowing lava takes the
-/// level that feeds it or dries up, and the lava spreads down, or to the
-/// sides where it cannot flow down. Returns whether a block changed.
-fn update(world: &mut (impl FluidWorld + ?Sized), pos: IVec3, rules: LavaRules) -> bool {
+/// One update of the lava at `pos` at the tick `now`: it meets water, flowing lava takes the level
+/// that feeds it or dries up, water below it can turn into a block, and the lava spreads. Returns
+/// whether a block changed.
+fn update(world: &mut (impl FluidWorld + ?Sized), pos: IVec3, rules: &Fluids, now: u64) -> bool {
     if !is_lava(world, pos) {
         return false;
     }
-    if meet_water(world, pos) {
+    if meet_water(world, pos, rules) {
         return true;
     }
-    let mut changed = false;
-    let mut level = level_at(world, pos);
-    if level != STILL {
-        match fed_level(world, pos, rules) {
-            None => return world.replace(pos, None, None),
-            Some(fed) if fed != level => {
-                changed |= put_lava(world, pos, fed);
-                level = fed;
-            }
-            Some(_) => {}
-        }
-    }
-    changed | spread(world, pos, level, rules)
-}
-
-/// The lava at `pos`, of `level`, spreads: down first, into an open place
-/// or flowing lava below it, and to every open side where it cannot flow
-/// down, evenly. Flowing lava that flows down onto water turns the water
-/// into stone. Returns whether a block changed.
-fn spread(world: &mut (impl FluidWorld + ?Sized), pos: IVec3, level: u8, rules: LavaRules) -> bool {
-    let mut changed = false;
-    let below = pos - IVec3::Y;
-    if level != STILL && is_water(world, below) {
-        changed |= world.replace(below, Some(STONE_ID), None);
-    }
-    if is_open(world, below)
-        || (is_lava(world, below) && !matches!(level_at(world, below), STILL | FALLING))
-    {
-        changed |= put_lava(world, below, FALLING);
-    }
-    if flows_down(world, pos) {
-        return changed;
-    }
-    let Some(next) = rules.next_level(level) else {
+    let (level, mut changed) = take_level(world, pos, &rules.lava);
+    let Some(level) = level else {
         return changed;
     };
-    for side in SIDES {
-        if is_open(world, pos + side) {
-            changed |= put_lava(world, pos + side, next);
-        }
+    let below = pos - IVec3::Y;
+    if is_water(world, below)
+        && let Some(block) = rules.water_under_lava_becomes(level == STILL)
+    {
+        changed |= world.replace(below, Some(block), None);
     }
-    changed
+    changed | spread(world, pos, level, &rules.lava, now)
 }
 
 #[cfg(test)]
@@ -256,12 +141,16 @@ mod tests {
 
     use super::*;
     use crate::blocks::breaking::WATER_ID;
+    use crate::blocks::kinds::obsidian::OBSIDIAN_ID;
+    use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
     use crate::fluids::MOST_ROUNDS;
+    use crate::fluids::water::FALLING;
+    use crate::scripting::content::active;
 
     /// Reacts to the places that changed until no change is left: lava at
     /// or next to one meets the water next to it at once, and is woken to
     /// spread. Returns whether a block changed.
-    fn notice(world: &mut (impl FluidWorld + ?Sized), lava: &mut Lava, rules: LavaRules) -> bool {
+    fn notice(world: &mut (impl FluidWorld + ?Sized), lava: &mut Lava, rules: &Fluids) -> bool {
         let mut changed = false;
         for _ in 0..MOST_ROUNDS {
             let changes = world.take_fluid_changes();
@@ -277,7 +166,7 @@ mod tests {
     /// meets water and wakes, and the lava due this tick updates. Returns
     /// whether a block changed. The game runs lava together with water
     /// (`crate::fluids::tick`).
-    fn tick(world: &mut (impl FluidWorld + ?Sized), lava: &mut Lava, rules: LavaRules) -> bool {
+    fn tick(world: &mut (impl FluidWorld + ?Sized), lava: &mut Lava, rules: &Fluids) -> bool {
         lava.advance();
         let mut changed = notice(world, lava, rules);
         changed |= lava.run_due(world, rules);
@@ -295,7 +184,9 @@ mod tests {
     const GRASS: &str = "wanderlands:block:grass";
 
     /// The rules of the MVP's surface world.
-    const RULES: LavaRules = LavaRules::SURFACE;
+    fn rules() -> &'static Fluids {
+        active().fluids()
+    }
 
     /// A world of a few blocks: levels 0 to 63, x and z from -20 to 20, every
     /// place never set is air.
@@ -399,7 +290,7 @@ mod tests {
     /// Runs `ticks` ticks of lava.
     fn run(world: &mut TestWorld, lava: &mut Lava, ticks: u32) {
         for _ in 0..ticks {
-            tick(world, lava, RULES);
+            tick(world, lava, rules());
         }
     }
 
@@ -457,7 +348,7 @@ mod tests {
         let mut lava = Lava::default();
         let mut reached = [None; 3];
         for t in 1..=200u32 {
-            tick(&mut world, &mut lava, RULES);
+            tick(&mut world, &mut lava, rules());
             for (i, slot) in reached.iter_mut().enumerate() {
                 let pos = source + IVec3::X * (i as i32 + 1);
                 if slot.is_none() && world.lava(pos).is_some() {
@@ -552,12 +443,12 @@ mod tests {
         let flowing = world.count(LAVA_ID) - 1;
         assert_eq!(flowing, 24, "settled: the diamond of 3 blocks");
         world.set(source + IVec3::Y, Some(WATER_ID));
-        tick(&mut world, &mut lava, RULES);
+        tick(&mut world, &mut lava, rules());
         assert_eq!(world.at(source), Some(OBSIDIAN_ID));
         assert_eq!(world.count(LAVA_ID), flowing, "not gone at once");
         let mut left = Vec::new();
         for _ in 0..SETTLE {
-            tick(&mut world, &mut lava, RULES);
+            tick(&mut world, &mut lava, rules());
             left.push(world.count(LAVA_ID));
         }
         assert_eq!(world.count(LAVA_ID), 0, "dried up");
@@ -640,8 +531,8 @@ mod tests {
             loaded.go_on(pos, left);
         }
         for t in 0..300 {
-            tick(&mut world, &mut lava, RULES);
-            tick(&mut loaded_world, &mut loaded, RULES);
+            tick(&mut world, &mut lava, rules());
+            tick(&mut loaded_world, &mut loaded, rules());
             assert_eq!(loaded_world.blocks, world.blocks, "tick {t} after loading");
             assert_eq!(loaded_world.levels, world.levels, "tick {t} after loading");
         }
@@ -656,7 +547,7 @@ mod tests {
             world.made(source, LAVA_ID, Some(STILL));
             world.set(source + water, Some(WATER_ID));
             let mut lava = Lava::default();
-            tick(&mut world, &mut lava, RULES);
+            tick(&mut world, &mut lava, rules());
             assert_eq!(world.at(source), Some(OBSIDIAN_ID), "water at {water}");
             assert_eq!(world.at(source + water), Some(WATER_ID), "the water stays");
         }
@@ -672,7 +563,7 @@ mod tests {
         run(&mut world, &mut lava, SETTLE);
         let flowing = source + IVec3::X * 2;
         world.set(flowing + IVec3::Z, Some(WATER_ID));
-        tick(&mut world, &mut lava, RULES);
+        tick(&mut world, &mut lava, rules());
         assert_eq!(world.at(flowing), Some(COBBLESTONE_ID));
         assert_eq!(
             world.at(source),
@@ -710,8 +601,10 @@ mod tests {
         let mut world = poured(source);
         let mut lava = Lava::default();
         let mut first = None;
+        let mut rules = rules().clone();
+        rules.lava = rules.hot_lava.clone();
         for t in 1..=10 * 20u32 {
-            tick(&mut world, &mut lava, LavaRules::HOT_UNDERWORLD);
+            tick(&mut world, &mut lava, &rules);
             if first.is_none() && world.lava(source + IVec3::X).is_some() {
                 first = Some(t);
             }

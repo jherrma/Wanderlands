@@ -5,12 +5,19 @@
 //! [`crate::combat::burning`]; how the player moves in water and lava is in
 //! [`crate::player::movement`].
 //!
+//! The script `data/scripts/core/fluids.lua` decides how the fluids spread and
+//! what they make ([`Fluids`]). It is asked once for each case when the game
+//! loads. Which places are due, in which order they update and what is around
+//! each is found out here: a large flood updates thousands of places in a tick,
+//! and a script called for each would make that tick about twice as long.
+//!
 //! The fluids area does not know which world it works in: the world area
 //! implements [`FluidWorld`] for the world it shows and adds
 //! [`FluidsPlugin`] for it.
 
 pub mod lava;
 mod schedule;
+mod spreading;
 pub mod water;
 
 use crate::blocks::access::BlockAccess;
@@ -22,8 +29,10 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
+use crate::scripting::content::active;
+use crate::scripting::fluids::Fluids;
 use crate::worldgen::seed::SplitMix64;
-use lava::{Lava, LavaRules};
+use lava::Lava;
 use water::Water;
 
 /// The four places beside a place, in a fixed order.
@@ -146,12 +155,13 @@ impl SpreadingFluids<'_> {
         else {
             return Vec::new();
         };
+        let rules = active().fluids();
         for pos in schedule::near(changes) {
             // Noticed at the next tick, one pace before the update.
             if lava::is_lava(world, pos) {
-                lava.go_on(pos, LavaRules::SURFACE.ticks_per_block + 1);
+                lava.go_on(pos, rules.lava.pace + 1);
             } else if water::is_water(world, pos) {
-                water.go_on(pos, water::TICKS_PER_BLOCK + 1);
+                water.go_on(pos, rules.water.pace + 1);
             }
         }
         // A place that no longer holds the fluid it waited with has nothing
@@ -183,17 +193,22 @@ impl SpreadingFluids<'_> {
 
 /// One tick of water and lava in the surface world, the only world of the
 /// MVP. The world counts as changed only when its blocks change, so it is
-/// not drawn again on every tick.
+/// not drawn again on every tick. Without a script that says how they spread,
+/// the fluids rest, and what waits to spread waits on.
 fn flow<W: FluidWorld + Resource<Mutability = Mutable>>(
     mut world: ResMut<W>,
     mut lava: ResMut<Lava>,
     mut water: ResMut<Water>,
 ) {
+    let rules = active().fluids();
+    if !rules.is_known() {
+        return;
+    }
     if tick(
         world.bypass_change_detection(),
         &mut lava,
         &mut water,
-        LavaRules::SURFACE,
+        rules,
     ) {
         world.set_changed();
     }
@@ -205,7 +220,7 @@ fn notice(
     world: &mut (impl FluidWorld + ?Sized),
     lava: &mut Lava,
     water: &mut Water,
-    rules: LavaRules,
+    rules: &Fluids,
 ) -> bool {
     let mut changed = false;
     for _ in 0..MOST_ROUNDS {
@@ -214,7 +229,7 @@ fn notice(
             break;
         }
         changed |= lava.react(world, &changes, rules);
-        water.react(world, &changes);
+        water.react(world, &changes, &rules.water);
     }
     changed
 }
@@ -226,13 +241,13 @@ pub fn tick(
     world: &mut (impl FluidWorld + ?Sized),
     lava: &mut Lava,
     water: &mut Water,
-    rules: LavaRules,
+    rules: &Fluids,
 ) -> bool {
     lava.advance();
     water.advance();
     let mut changed = notice(world, lava, water, rules);
     changed |= lava.run_due(world, rules);
-    changed |= water.run_due(world);
+    changed |= water.run_due(world, &rules.water);
     // What changed this tick wakes its fluids now, so the next block follows
     // one pace after this one.
     changed |= notice(world, lava, water, rules);

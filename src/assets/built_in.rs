@@ -1771,6 +1771,12 @@ impl BuiltIn {
         include_str!("../../data/scripts/core/falling.lua"),
     );
 
+    /// The script of how water and lava spread and meet, as (name, source).
+    pub const FLUIDS_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/fluids",
+        include_str!("../../data/scripts/core/fluids.lua"),
+    );
+
     /// The script of how the furnace works, as (name, source).
     pub const SMELTING_SCRIPT: (&'static str, &'static str) = (
         "wanderlands:core/smelting",
