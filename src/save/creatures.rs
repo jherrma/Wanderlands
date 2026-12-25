@@ -25,9 +25,9 @@ use super::compress::checksum;
 
 /// How many chunks one line lists.
 const CHUNKS_IN_A_LINE: usize = 256;
-/// No creature stands this far from the middle of the world, in blocks: the
-/// places around it would leave the range of block coordinates.
-const TOO_FAR: f32 = (1 << 30) as f32;
+/// No creature and no player stands this far from the middle of the world, in
+/// blocks: the places around them would leave the range of block coordinates.
+pub(super) const TOO_FAR: f32 = (1 << 30) as f32;
 
 /// One creature as a save keeps it.
 #[derive(Debug, Clone, PartialEq)]
@@ -104,7 +104,7 @@ impl CreatureJson {
 
     /// The creature, if its kind is an id, it stands somewhere in the world,
     /// faces somewhere and is alive. It burns no longer than play can make it
-    /// ([`Burning::within_limits`]); a burning that is negative, not whole or
+    /// ([`Burning::saved`]); a burning that is negative, not whole or
     /// too large for a `u32` is an error already when the line is read, and
     /// the creature is left out. One with no usable home has it where it
     /// stands.
@@ -130,7 +130,7 @@ impl CreatureJson {
             yaw,
             health,
             home,
-            burning: Burning { left: self.burning }.within_limits(),
+            burning: Burning::saved(self.burning),
         })
     }
 }
@@ -198,7 +198,7 @@ pub(crate) mod tests {
             yaw: 1.3,
             health: 7.1,
             home: Vec2::new(-30.7, 190.1),
-            burning: Burning { left: 140 },
+            burning: Burning::saved(140),
         };
         let unknown = SavedCreature {
             kind: "faraway:creature:moth".to_owned(),

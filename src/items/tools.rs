@@ -13,6 +13,7 @@ pub enum ToolClass {
     Hoe,
     Sword,
     Scissors,
+    Lighter,
 }
 
 /// A tool material, in the column order of the Breaking times table.
@@ -87,7 +88,7 @@ pub fn uses_of(id: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::crafting::recipes::SCISSORS_ID;
+    use crate::crafting::recipes::{LIGHTER_ID, SCISSORS_ID};
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
 
     /// The tools and swords that are items: the pickaxe, the axe, the shovel
@@ -159,7 +160,7 @@ mod tests {
     }
 
     #[test]
-    fn a_tool_or_sword_lasts_the_uses_of_its_material_and_the_scissors_their_own() {
+    fn a_tool_or_sword_lasts_the_uses_of_its_material_and_scissors_and_lighter_their_own() {
         // game-mechanics/TOOLS-AND-WEAPONS.md, Wear.
         for tool in tools_and_swords() {
             let uses = match tool.material {
@@ -173,5 +174,6 @@ mod tests {
             assert_eq!(tool.id().and_then(uses_of), Some(uses), "{tool:?}");
         }
         assert_eq!(uses_of(SCISSORS_ID), Some(238));
+        assert_eq!(uses_of(LIGHTER_ID), Some(64));
     }
 }

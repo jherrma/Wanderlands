@@ -19,7 +19,6 @@
 
 use std::marker::PhantomData;
 
-use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use super::Creature;
@@ -31,15 +30,16 @@ use super::ground::CreatureWorld;
 use super::health::{Living, live};
 use super::kinds::Blaster;
 use super::move_bodies;
-use crate::app_state::{InGameOverlay, UsedBlock, playing};
+use crate::app_state::playing;
 use crate::blocks::breaking::{right_tool, survives_blast};
 use crate::blocks::furnace_work::drop_what_it_held;
-use crate::blocks::kinds::chest::UsedChest;
+use crate::blocks::open_screen::BlockScreen;
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::push_back::pushed_by;
+use crate::day_night::PlayTime;
 use crate::inventory::drops::tick_items;
 use crate::modes::GameMode;
-use crate::player::breaking::{attached_to, break_whole, take_whole};
+use crate::player::breaking::{break_attached_to, break_whole, places_of, take_whole};
 use crate::player::ground::BlockEditor;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::{PlayerSuffers, move_player};
@@ -123,40 +123,39 @@ fn is_destroyed((centre, by): (IVec3, &Blaster), point: Vec3) -> bool {
 }
 
 /// Destroys the blocks around the centre of `blast`, and breaks what was attached to them,
-/// which gives its drop as ever. Returns the places blocks were taken from.
+/// which gives its drop as ever; `now` is the ticks of play so far. Returns the places blocks
+/// were taken from.
 fn destroy_blocks<W: BlockEditor>(
     world: &mut W,
     mut store: Option<&mut ChunkStore>,
     blast: (IVec3, &Blaster),
+    now: u64,
 ) -> Vec<IVec3> {
     let (centre, by) = blast;
     let mut places: Vec<IVec3> = places_around(centre, by.destroys)
         .filter(|&pos| world.block_id(pos).is_some_and(|id| !survives_blast(id)))
         .collect();
-    // Those that leave something first, so that a door that is only partly in
-    // the middle leaves its item.
+    // Those that leave something first, so that a door or a bed that is only
+    // partly in the middle leaves its item.
     places.sort_by_key(|&pos| leaves_nothing(blast, pos));
+    let mut emptied = Vec::new();
     for &pos in &places {
-        // The other half of a door is gone already.
+        // The other half of a door or a bed is gone already.
         let Some(id) = world.block_id(pos).map(str::to_owned) else {
             continue;
         };
+        emptied.extend(places_of(world, pos));
         if leaves_nothing(blast, pos) {
-            take_whole(world, pos, &id);
+            take_whole(world, pos);
         } else {
-            break_whole(world, pos, id.clone(), Some(right_tool(&id)));
+            break_whole(world, pos, id.clone(), Some(right_tool(&id)), now);
         }
         if let Some(store) = store.as_deref_mut() {
             drop_what_it_held(world, store, pos, &id);
         }
     }
-    for &pos in &places {
-        for attached in attached_to(world, pos) {
-            if let Some(id) = world.block_id(attached).map(str::to_owned) {
-                let tool = right_tool(&id);
-                break_whole(world, attached, id, Some(tool));
-            }
-        }
+    for pos in emptied {
+        break_attached_to(world, pos, now);
     }
     places
 }
@@ -186,33 +185,6 @@ fn hurt(
     }
 }
 
-/// The screen of a block that is open.
-#[derive(SystemParam)]
-struct BlockScreen<'w> {
-    overlay: Option<Res<'w, State<InGameOverlay>>>,
-    next: Option<ResMut<'w, NextState<InGameOverlay>>>,
-    block: Option<Res<'w, UsedBlock>>,
-    chest: Option<Res<'w, UsedChest>>,
-}
-
-impl BlockScreen<'_> {
-    /// Closes the screen if its block was at one of `gone`: nothing can be put
-    /// into a block that is no longer there.
-    fn close_if_gone(&mut self, gone: &[IVec3]) {
-        let is_gone = match self.overlay.as_ref().map(|overlay| *overlay.get()) {
-            Some(InGameOverlay::Furnace | InGameOverlay::Workbench) => {
-                (self.block.as_ref()).is_some_and(|used| gone.contains(&used.0))
-            }
-            Some(InGameOverlay::Chest) => (self.chest.as_ref())
-                .is_some_and(|used| used.0.iter().any(|place| gone.contains(&place))),
-            _ => false,
-        };
-        if is_gone && let Some(next) = &mut self.next {
-            next.set(InGameOverlay::None);
-        }
-    }
-}
-
 /// Carries out the blasts of this tick. The items that were lying near go
 /// before the blocks, whose own items stay; the pushes come last, so that no
 /// destroyed block holds anything back.
@@ -232,7 +204,9 @@ fn blast<W: CreatureWorld + BlockEditor>(
     mut creatures: Query<(Entity, &mut CreatureBody, &mut Health), (With<Creature>, Living)>,
     mut hurts: MessageWriter<HurtBy>,
     mut screen: BlockScreen,
+    time: Option<Res<PlayTime>>,
 ) {
+    let now = time.map_or(0, |time| time.ticks);
     let mode = mode.as_deref().copied().unwrap_or_default();
     let difficulty = difficulty_of(open.as_deref());
     for Blast { at, by } in blasts.read() {
@@ -249,7 +223,7 @@ fn blast<W: CreatureWorld + BlockEditor>(
                 commands.entity(entity).try_despawn();
             }
         }
-        let gone = destroy_blocks(&mut *world, store.as_deref_mut(), (centre, by));
+        let gone = destroy_blocks(&mut *world, store.as_deref_mut(), (centre, by), now);
         screen.close_if_gone(&gone);
         let collision = |pos: IVec3| world.collision(pos);
         for (mut body, mut health) in &mut players {

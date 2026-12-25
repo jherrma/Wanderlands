@@ -169,7 +169,7 @@ Sizes of the panels, at the units above.
 | Settings | panel 800 by 600; each setting one row 66 high |
 | Pause menu | panel 420 wide; buttons 372 wide, 10 apart |
 | Difficulty | panel 420 wide; rows 52 high, 8 apart |
-| Death screen | panel 420 by 196 |
+| Death screen | panel 420 by 196; with a second button 420 by 250, the two buttons 10 apart (status of the size with a second button: open, starting value) |
 | Inventory, workbench and furnace | panel 564 by 610, its bottom edge where the large chest's is; character preview 118 by 226; inner card 326 by 226; 10 between the parts of the top row |
 | Hotbar row in a screen with slots | 12 below the backpack |
 | Chest | panel 564 by 528, its bottom edge where the large chest's is |

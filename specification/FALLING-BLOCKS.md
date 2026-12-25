@@ -24,12 +24,12 @@ This file states which blocks fall, when they fall, how they land and stack, and
 
 - A falling block passes through air and water and through replaceable blocks, which it removes.
 - It lands in the last free place above the first block it cannot pass, such as a solid block or bedrock, and becomes a placed block again. Bedrock is always at the bottom, so every falling block lands (`WORLD.md`).
-- If the first block it cannot pass is passable but not replaceable, such as a torch or a sapling, the falling block does not land. It breaks and leaves its drop as an item, as if the player had broken it (`BLOCKS.md`). The torch or sapling stays.
+- If the first block it cannot pass is a bed, or is passable but not replaceable, such as a torch or a sapling, the falling block does not land. It breaks and leaves its drop as an item, as if the player had broken it (`BLOCKS.md`). The bed, torch or sapling stays.
 - A landed block stacks like any placed block. Sand on sand, gravel on sand and sand on gravel are all allowed.
 
 ## Breaking falling blocks
 
-- Sand and gravel are broken like any other block: by hand, or faster with a shovel (`ITEMS.md`). Each drops itself.
+- Sand and gravel are broken like any other block: by hand, or faster with a shovel (`ITEMS.md`). Sand drops itself. Gravel drops itself or, now and then, a flint instead (`ITEMS.md`, Flint); the chance is in `game-mechanics/BLOCKS.md` (Blocks: drops and tools).
 - Breaking a block under a column makes the whole column above it fall by one or more places, as above.
 - A block cannot be broken while it is falling.
 
@@ -53,4 +53,4 @@ This file states which blocks fall, when they fall, how they land and stack, and
 
 ## Open questions
 
-- Does gravel ever drop something other than itself, such as a material for tools? (The MVP has no such material today.)
+- None open.

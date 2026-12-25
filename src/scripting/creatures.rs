@@ -5,7 +5,8 @@
 //! It is asked in a game tick, so what it gives has to be the same on every platform: it works
 //! with the basic operations alone, as the tick does.
 
-use super::{Script, ScriptError};
+use super::ScriptError;
+use super::behaviour::Behaviour;
 use crate::assets::built_in::BuiltIn;
 
 /// What a murkling knows when it may leap. Distances are in blocks.
@@ -29,45 +30,38 @@ pub struct Leap {
 }
 
 /// The murkling's script. One that fails is dropped, and no murkling leaps from then on.
-pub struct MurklingScript(Option<Result<Script, ScriptError>>);
+pub struct MurklingScript(Behaviour);
 
 impl Default for MurklingScript {
     fn default() -> Self {
         let (name, source) = BuiltIn::MURKLING_SCRIPT;
-        Self::of(name, source)
+        Self(Behaviour::load(name, source))
     }
 }
 
 impl MurklingScript {
-    fn of(name: &str, source: &str) -> Self {
-        Self(Some(Script::load(name, source)))
-    }
-
     /// Whether a murkling leaps now, and how. The error of the script is given once.
     pub fn leap(&mut self, before: BeforeLeap) -> Result<Option<Leap>, ScriptError> {
-        let Some(loaded) = self.0.take() else {
-            return Ok(None);
-        };
-        let script = loaded?;
         let BeforeLeap {
             apart,
             rise,
             can_bite,
             since,
         } = before;
-        let (height, most_rise): (Option<f32>, Option<f32>) =
-            script.call("leap", (apart, rise, can_bite, since))?;
-        let leap = match (height, most_rise) {
-            (None, _) => None,
-            (Some(height), Some(most_rise))
-                if height > 0.0 && height.is_finite() && most_rise >= 0.0 =>
-            {
-                Some(Leap { height, most_rise })
+        let leap = self.0.ask(|script| {
+            let (height, most_rise): (Option<f32>, Option<f32>) =
+                script.call("leap", (apart, rise, can_bite, since))?;
+            match (height, most_rise) {
+                (None, _) => Ok(None),
+                (Some(height), Some(most_rise))
+                    if height > 0.0 && height.is_finite() && most_rise >= 0.0 =>
+                {
+                    Ok(Some(Leap { height, most_rise }))
+                }
+                _ => Err(script.error("leap gave no height and limit above 0")),
             }
-            _ => return Err(script.error("leap gave no height and limit above 0")),
-        };
-        self.0 = Some(Ok(script));
-        Ok(leap)
+        })?;
+        Ok(leap.flatten())
     }
 }
 
@@ -93,7 +87,7 @@ mod tests {
             ("leap = nil", Stop::Error),
             ("function leap(", Stop::Error),
         ] {
-            let mut script = MurklingScript::of("test", source);
+            let mut script = MurklingScript(Behaviour::load("test", source));
             let error = script.leap(before).err().map(|error| error.stop);
             assert_eq!(error, Some(stop), "{source}");
             assert_eq!(script.leap(before), Ok(None), "{source}: only once");

@@ -27,7 +27,8 @@
 -- leaps      true for one that leaps as murkling.lua says
 -- defends    how a neutral one fights whoever attacks it or, tamed, its player
 -- flies      a bird's look as it flies, and by_night = true for one of the night
--- drops      what a grown one leaves: { item, chance in percent, count }
+-- drops      what a grown one leaves: { item, chance in percent, count }, with
+--            `cooked` what a line leaves instead of one that died burning
 -- calls      the sound it makes now and then: once in `every` ticks on average,
 --            `loudness` decibels below the loudest sound
 -- chitters   it chitters once in so many ticks on average while it hunts
@@ -75,7 +76,7 @@ animal("cow", {
   health = 10, home = { "plains", "forest" }, wanders = 1.0, flees = 3.0,
   grown = form("cow", 0.9, 1.4, { 0.9, 1.65, 1.4 }),
   young = form("cow_young", 0.45, 0.7, { 0.51, 0.83, 0.7 }),
-  drops = { { item = item("raw_beef"), count = { 1, 2 } } },
+  drops = { { item = item("raw_beef"), cooked = item("cooked_beef"), count = { 1, 2 } } },
   -- Heavy and calm: one leg after the other, the head nodding slowly.
   gait = { stride = 0.8, motions = {
     swing("leg_back_left", 0.38, 0.0), swing("leg_front_left", 0.38, 0.25),
@@ -89,7 +90,7 @@ animal("pig", {
   health = 10, home = { "plains", "forest" }, wanders = 1.0, flees = 3.5,
   grown = form("pig", 0.9, 0.9, { 0.77, 1.48, 0.9 }),
   young = form("pig_young", 0.45, 0.45, { 0.39, 0.71, 0.45 }),
-  drops = { { item = item("raw_pork"), count = { 1, 2 } } },
+  drops = { { item = item("raw_pork"), cooked = item("cooked_pork"), count = { 1, 2 } } },
   -- Short quick steps, its whole body waddling, its snout going from side to side.
   gait = { stride = 0.5, motions = {
     swing("leg_front_left", 0.5, 0.0), swing("leg_back_right", 0.5, 0.0),
@@ -104,7 +105,10 @@ animal("sheep", {
   health = 8, home = { "plains", "mountains" }, wanders = 1.0, flees = 3.0,
   grown = form("sheep", 0.9, 1.3, { 0.87, 1.61, 1.3 }),
   young = form("sheep_young", 0.45, 0.65, { 0.52, 0.72, 0.65 }),
-  drops = { { item = item("raw_mutton"), count = { 1, 2 } }, { item = item("wool") } },
+  drops = {
+    { item = item("raw_mutton"), cooked = item("cooked_mutton"), count = { 1, 2 } },
+    { item = item("wool") },
+  },
   -- Stiff legs in pairs, front and back, its head bobbing at each step.
   gait = { stride = 0.6, motions = {
     swing("leg_front_left", 0.3, 0.0), swing("leg_front_right", 0.3, 0.1),
@@ -118,7 +122,7 @@ animal("chicken", {
   health = 4, home = { "plains", "forest" }, wanders = 1.0, flees = 3.0,
   grown = form("chicken", 0.4, 0.7, { 0.4, 0.7, 0.7 }),
   young = form("chicken_young", 0.3, 0.4, { 0.33, 0.47, 0.4 }),
-  drops = { { item = item("raw_chicken") } },
+  drops = { { item = item("raw_chicken"), cooked = item("cooked_chicken") } },
   -- Two quick legs, the head jerking forwards at every step.
   gait = { stride = 0.45, motions = {
     swing("leg_left", 0.65, 0.0), swing("leg_right", 0.65, 0.5),
@@ -146,7 +150,7 @@ animal("fish", {
   health = 4, swims = true, home = { "ocean" }, group = { 2, 8 }, wanders = 2.0, flees = 4.0,
   grown = form("fish", 0.5, 0.3, { 0.3, 0.5, 0.3 }),
   young = form("fish_young", 0.25, 0.15, { 0.15, 0.28, 0.15 }),
-  drops = { { item = item("fish") } },
+  drops = { { item = item("fish"), cooked = item("cooked_fish") } },
   -- It swims by beating its tail; its head goes the other way.
   gait = { stride = 0.7, motions = {
     move("tail", "sway", 0.6, 1, 0.0), move("body", "sway", 0.12, 1, 0.5),

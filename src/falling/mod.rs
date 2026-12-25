@@ -21,15 +21,18 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
 use crate::blocks::access::BlockAccess;
-use crate::blocks::breaking::{WATER_ID, drop};
+use crate::blocks::breaking::{WATER_ID, drop_stack};
 use crate::blocks::def::falls;
 use crate::blocks::kinds::door;
 use crate::blocks::kinds::plants::{is_passable_plant, placing_replaces};
 use crate::blocks::kinds::torch;
+use crate::blocks::state::BlockStates;
 use crate::combat::burning::PlayerBurns;
 use crate::faces::FACES;
 use crate::items::stack::ItemStack;
 use crate::player::PlayerSuffers;
+use crate::player::breaking::drop_roll;
+use crate::player::movement::Body;
 
 /// Gravity on a falling block, in blocks per tick squared
 /// (`game-mechanics/FALLING-BLOCKS.md`, Fall speed).
@@ -52,6 +55,12 @@ pub trait FallingWorld: BlockAccess {
     /// The places that changed since the last call, each once, and forgets
     /// them. A freshly made world has no changed places.
     fn take_changed(&mut self) -> Vec<IVec3>;
+    /// Whether a block at `place`, a square `body` reaches into, overlaps
+    /// the body. A world that knows no shapes has full blocks only, which is
+    /// the default.
+    fn overlaps(&self, place: IVec3, _body: &Body) -> bool {
+        self.block_id(place).is_some()
+    }
 }
 
 /// One block while it falls: not in the grid, moving down its column.
@@ -186,7 +195,7 @@ pub enum Ending {
     Broke {
         place: IVec3,
         id: String,
-        drop: Option<(&'static str, u32)>,
+        drop: Option<ItemStack>,
     },
 }
 
@@ -240,9 +249,10 @@ fn land(world: &mut (impl FallingWorld + ?Sized), block: &FallingBlock, level: i
     if below.is_some_and(|id| is_passable_plant(id) || id == torch::ID) {
         // As if the player had broken it by hand (`BLOCKS.md`): its drop
         // lies where it broke.
-        let drop = drop(&block.id, None);
-        if let Some((item, count)) = drop {
-            world.drop_item(place, ItemStack::new(item, count));
+        let roll = drop_roll(place, block.serial);
+        let drop = drop_stack(&block.id, &BlockStates::new(), None, roll);
+        if let Some(stack) = &drop {
+            world.drop_item(place, stack.clone());
         }
         return Ending::Broke {
             place,
@@ -373,14 +383,16 @@ fn settle<W: FallingWorld + Resource<Mutability = Mutable>>(
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::collections::HashMap;
+    use std::collections::{BTreeSet, HashMap};
 
     use super::*;
+    use crate::crafting::recipes::FLINT_ID;
 
     const SAND: &str = "wanderlands:block:sand";
     /// The item sand drops (`game-mechanics/BLOCKS.md`, Ids).
     const SAND_ITEM: &str = "wanderlands:item:sand";
     const GRAVEL: &str = "wanderlands:block:gravel";
+    const GRAVEL_ITEM: &str = "wanderlands:item:gravel";
     const STONE: &str = "wanderlands:block:stone";
     const DIRT: &str = "wanderlands:block:dirt";
     const GRASS: &str = "wanderlands:block:grass";
@@ -663,8 +675,10 @@ pub(crate) mod tests {
             (IVec3::new(0, 2, 0), "wanderlands:block:grass"),
             (IVec3::new(0, 3, 0), STONE),
             (IVec3::new(0, 4, 0), SAND),
+            (IVec3::new(0, 6, 0), crate::fire::FIRE_ID),
         ]);
         assert!(lets_fall(&world, IVec3::new(0, 5, 0)), "air");
+        assert!(lets_fall(&world, IVec3::new(0, 6, 0)), "fire");
         assert!(lets_fall(&world, IVec3::new(0, 1, 0)), "water");
         assert!(
             lets_fall(&world, IVec3::new(0, 2, 0)),
@@ -817,11 +831,31 @@ pub(crate) mod tests {
             vec![Ending::Broke {
                 place: sapling + IVec3::Y,
                 id: SAND.to_owned(),
-                drop: drop(SAND, None),
+                drop: Some(ItemStack::new(SAND_ITEM, 1)),
             }],
             "it broke above the sapling into the drop breaking gives"
         );
-        assert_eq!(drop(SAND, None), Some((SAND_ITEM, 1)), "sand drops itself");
+    }
+
+    #[test]
+    fn gravel_that_breaks_in_its_fall_now_and_then_leaves_a_flint() {
+        // specification/FALLING-BLOCKS.md, How a block lands: as if the player
+        // had broken it.
+        let mut blocks = ground(3);
+        blocks.push((IVec3::new(0, 4, 0), SAPLING));
+        let mut world = TestWorld::made(&blocks);
+        let mut falling = FallingBlocks::default();
+        for _ in 0..100 {
+            assert!(world.put_block(IVec3::new(0, 6, 0), GRAVEL));
+            tick(&mut world, &mut falling);
+            settle_all(&mut world, &mut falling);
+        }
+        assert_eq!(world.items.len(), 100, "each piece breaks");
+        let left: BTreeSet<String> = world.items.into_iter().map(|item| item.1).collect();
+        assert_eq!(
+            left,
+            BTreeSet::from([FLINT_ID, GRAVEL_ITEM].map(str::to_owned))
+        );
     }
 
     #[test]

@@ -35,13 +35,14 @@ This file states the player's hunger, the food of the MVP, how eating works, how
 - Each kind of food fills the bar by its own amount, and adds the same amount of saturation. The amounts are data in `game-mechanics/FOOD.md`.
 - The foods of the MVP are raw and cooked beef, raw and cooked pork, raw and cooked chicken, raw and cooked mutton, fish and cooked fish, the boiled egg, potatoes, baked potatoes, carrots and bread.
 - **Meat** comes from four animals, each as a raw and a cooked item.
-  - **Raw beef, raw pork, raw chicken and raw mutton** are dropped by the cow, the pig, the chicken and the sheep when they die (`MOBS.md`). Mutton is the sheep's meat. The player can eat them as they are, but each fills the hunger bar far less than its cooked form.
-  - **Cooked beef, cooked pork, cooked chicken and cooked mutton** are the raw meats cooked in the furnace (`RECIPES.md`). Each fills the hunger bar far more than its raw form. Cooking food is in the MVP.
+  - **Raw beef, raw pork, raw chicken and raw mutton** are dropped by the cow, the pig, the chicken and the sheep when they die (`MOBS.md`); one that dies while burning drops its meat cooked instead (`FIRE.md`). Mutton is the sheep's meat. The player can eat them as they are, but each fills the hunger bar far less than its cooked form.
+  - **Cooked beef, cooked pork, cooked chicken and cooked mutton** are the raw meats cooked in the furnace (`RECIPES.md`), or dropped by a creature that dies while burning (`FIRE.md`). Each fills the hunger bar far more than its raw form. Cooking food is in the MVP.
 - **Fish.** The fish that the player catches with the fishing rod is a food (`ITEMS.md`). The player can eat it raw, or cook it in the furnace into cooked fish (`RECIPES.md`), which is also a food. The fish creature of the sea also drops the fish item when it dies (`MOBS.md`); a fish caught with the rod takes no creature out of the sea.
 - **Poisoning.** Eating raw pork, raw chicken, raw mutton or raw fish has a chance to poison the player. Raw beef never poisons, and cooked food never poisons. The chance is data in `game-mechanics/FOOD.md`.
   - A poisoned player takes damage, by the damage rule (`TOOLS-AND-WEAPONS.md`), and the poisoning wears off after some time. How much damage it does and how long it lasts are data in `game-mechanics/FOOD.md`.
   - Difficulty does not change poisoning: the same chance, damage and duration on every difficulty.
   - Poisoning cannot kill the player. It stops hurting the player when health is down to the last point, and never lowers health below it (`game-mechanics/FOOD.md`, Poisoning).
+  - For a short time after returning from death, the player cannot be poisoned (`PLAYER.md`, Death and return).
 - **Boiled egg.** A chicken lays an egg now and then (`MOBS.md`). A raw egg cannot be eaten. A raw egg placed in the furnace becomes a boiled egg (`RECIPES.md`), which the player can eat.
 - **Potatoes and carrots** are foods. They are harvested from their crops (`BLOCKS.md`), and the player can eat them as they are.
 - **Baked potato.** A potato cooked in the furnace becomes a baked potato (`RECIPES.md`), which the player can eat.

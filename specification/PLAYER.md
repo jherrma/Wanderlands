@@ -66,14 +66,24 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 - When the player dies, they see that they died and can return to the world, as the death screen offers (`MENUS.md`, The death screen).
 - When the player dies, they drop all their items where they died (`ITEMS.md`).
-- The player returns at their spawn point, with full health, a full hunger bar, empty saturation and full air.
+- The player returns at their spawn point, or at the world's original spawn point when they choose that (see Spawn point), with full health, a full hunger bar, empty saturation and full air. Returning also takes away poisoning (`FOOD-AND-HUNGER.md`) and burning (`FIRE.md`).
+- For a short time after returning, at a bed or at the world's original spawn point, nothing can hurt the player. In that time the player also cannot start burning and cannot be poisoned. How long is data in `game-mechanics/PLAYER.md` (Player: death and return). origin: original.
+- When the player returns after death, hostile creatures close to that place vanish (`MOBS.md`, Where creatures vanish).
 
 ## Spawn point
 
 - A new world places the player at a spawn point on dry grass land in the plains biome (`BIOMES.md`), as near to the middle of the world as such land lies. Only the spawn point is chosen this way: where the biomes lie in the rest of the world does not change.
-- The player changes their spawn point with a bed: using a placed bed sets the spawn point to that bed (`BLOCKS.md`). After that, the player returns at the bed when they die.
-- When the bed that holds the player's spawn point has been broken, the player returns at the world's original spawn point.
-- When the bed that holds the player's spawn point is blocked, for example walled in, but not broken, the player still returns at that spawn point, even inside a block. The player then overlaps the block and takes damage, as under a falling block that has landed on them, until the player moves out of it (`FALLING-BLOCKS.md`).
+- The player changes their spawn point with a bed: using a placed bed sets the spawn point to that bed (`BLOCKS.md`). The spawn point is the bed used last.
+- When a bed becomes the player's spawn point, a short message says so. Using the bed that already is the spawn point shows none.
+- A player whose spawn point is a bed returns beside it: in one of the squares around the bed, at the bed's height, where the player fits and there is ground to stand on. Room to duck is enough: on a square with room only for a ducked player, the player returns there ducked. Lava or fire on such a square does not count as blocked: the player can return there.
+- When every such square is blocked or has a drop below it, the player returns on top of the bed, over whichever of its two squares has free space. When only ducked height is free there, the player returns ducked. The space over a bed is kept free (`BLOCKS.md`, Space over a bed).
+- Only when, in addition, the space over both squares is blocked, so that there is no room even to duck, for example by stone that formed there from water and lava (`FLUIDS.md`), does the player return inside a block, on the bed. The player then overlaps the block and takes damage, as under a falling block that has landed on them, until the player moves out of it (`FALLING-BLOCKS.md`). The damage starts when the time in which nothing can hurt the player is over.
+- When the bed that holds the player's spawn point is gone, for example broken, burned or blown up, the spawn point is the world's original one again, also when an older bed the player used still stands. A new bed in the same place has to be used first.
+- When the player returns after death and the bed that held their spawn point is gone, a short message says so. It comes once, at the first return after the bed is gone.
+- While their spawn point is a bed that is still there, the player can choose on the death screen to return at the world's original spawn point instead (`MENUS.md`, The death screen). The bed stays their spawn point for the next time.
+- A player who returns at the world's original spawn point returns at that point itself when it is a good place, and otherwise at the good place nearest to it, for example when the point is built over or dug away. This holds every time: with no bed used, with the bed gone, and by the player's choice on the death screen.
+- A good place has ground under it, no lava or fire in it, and room for the player's size: no block there would stop the player. Grass, a flower or a torch does not stop the player. Water does not make a place bad: the player can return under water.
+- Around a good place lies safe ground: blocks whose top the player can stand on and can reach on foot from the place, steps and jumps included, without going through lava or fire, and that give their drop when broken by hand (`BLOCKS.md`, Breaking rules). The smallest number of these blocks is data in `game-mechanics/PLAYER.md` (Player: death and return).
 - The spawn point is part of the player and is saved with the world (`WORLD.md`).
 
 ## Sleeping

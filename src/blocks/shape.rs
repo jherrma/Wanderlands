@@ -10,7 +10,7 @@ use crate::blocks::access::BlockAccess;
 use crate::blocks::breaking::block_face_texture;
 use crate::blocks::def::Face;
 use crate::blocks::family::{Family, family};
-use crate::blocks::kinds::bed::BED;
+use crate::blocks::kinds::bed::{self, BED};
 use crate::blocks::kinds::chest::{self, CHEST_ID};
 use crate::blocks::kinds::door::{self, Door};
 use crate::blocks::kinds::fence::{self, FENCE_ID, GateState, Joins, Neighbour};
@@ -134,14 +134,15 @@ fn neighbour(id: Option<&str>) -> Neighbour {
 }
 
 /// The shape of the block at `pos`: as [`shape_in`], a door's panel over both
-/// of the door's blocks and a large chest's box over both of its halves,
-/// whichever of them is at `pos`, and a fence joined to the blocks beside it.
+/// of the door's blocks, a large chest's box over both of its halves and a
+/// bed's over both of its squares, whichever of them is at `pos`, and a fence
+/// joined to the blocks beside it.
 pub fn shape_at(world: &(impl BlockAccess + ?Sized), pos: IVec3) -> Shape {
     if let Some((low, high)) = door::panel_at(world, pos) {
         let square = pos.as_vec3();
         return Shape::Boxes(vec![(low - square, high - square)]);
     }
-    if let Some(whole) = chest::whole_box(world, pos) {
+    if let Some(whole) = chest::whole_box(world, pos).or_else(|| bed::whole_box(world, pos)) {
         return Shape::Boxes(vec![whole]);
     }
     if world.block_id(pos).is_some_and(is_built_of_boxes) {
@@ -292,6 +293,35 @@ mod tests {
                     unreachable!("a chest is drawn as boxes");
                 };
                 assert_eq!(boxes.len(), 1, "one box");
+            }
+        }
+    }
+
+    #[test]
+    fn a_bed_is_one_box_half_a_block_high_over_both_its_squares() {
+        // game-mechanics/BLOCKS.md, Blocks: shapes: a footprint of 2 by 1
+        // squares and a model 0.5 blocks high.
+        use crate::blocks::kinds::bed::{Bed, Half};
+        for facing in Facing::ALL {
+            let square = |half| (BED.id, Bed { facing, half }.states());
+            let step = facing.normal();
+            let near = (IVec3::ZERO, square(Half::Near));
+            let world = Yard([near, (step, square(Half::Far))].into());
+            for (at, other) in [(IVec3::ZERO, step), (step, -step)] {
+                for (out, up, inside) in [
+                    (0.0, 0.45, true),
+                    (1.45, 0.45, true),
+                    (1.55, 0.45, false),
+                    (1.45, 0.55, false),
+                ] {
+                    let point = towards(other, out, up);
+                    assert_eq!(
+                        fills(&world, at, point),
+                        inside,
+                        "{facing:?} {at} {out} {up}"
+                    );
+                }
+                assert!(!fills(&world, at, towards(-other, 0.55, 0.45)));
             }
         }
     }

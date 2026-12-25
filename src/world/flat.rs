@@ -180,9 +180,9 @@ impl ShownWorld {
     }
 
     /// Puts the block `id` at a place inside the square that holds air,
-    /// water or a replaceable plant; the block takes the place of the water
-    /// (`specification/FLUIDS.md`, The player and water) or of the plant
-    /// (`game-mechanics/BLOCKS.md`, Blocks: plants). Returns whether it was
+    /// water or a replaceable block; the block takes the place of the water
+    /// (`specification/FLUIDS.md`, The player and water) or of the
+    /// replaceable block ([`placing_replaces`]). Returns whether it was
     /// put there.
     pub fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
         let free = self.kind_at(pos) == AIR
@@ -363,13 +363,6 @@ impl FluidWorld for ShownWorld {
 
     fn replace(&mut self, pos: IVec3, id: Option<&str>, level: Option<u8>) -> bool {
         ShownWorld::replace(self, pos, id, level)
-    }
-
-    fn lava_places(&self) -> Vec<IVec3> {
-        let places = self.levels.keys().copied();
-        places
-            .filter(|&pos| ShownWorld::block_id(self, pos) == Some(LAVA_ID))
-            .collect()
     }
 
     fn take_fluid_changes(&mut self) -> Vec<IVec3> {

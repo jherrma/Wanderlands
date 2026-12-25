@@ -20,8 +20,8 @@ pub const ORIENTATION: &str = "orientation";
 /// The name of a log's grown state: whether it grew as part of a tree. A log
 /// without it, as one the player placed or one of an older save, did not.
 pub const GROWN: &str = "grown";
-/// The name of the facing state of stairs, the furnace and the wooden door,
-/// and of the side a torch is set on.
+/// The name of the facing state of stairs, the furnace, the chest and the
+/// wooden door, of the way a bed lies and of the side a torch is set on.
 pub const FACING: &str = "facing";
 /// The name of the furnace's lit state: whether it burns.
 pub const LIT: &str = "lit";
@@ -36,7 +36,8 @@ pub const GROWTH_STAGE: &str = "growth_stage";
 pub const WET: &str = "wet";
 /// The name of the open state of a fence gate and a wooden door.
 pub const OPEN: &str = "open";
-/// The name of the half state of a wooden door: its lower or upper block.
+/// The name of the half state of a wooden door, its lower or upper block, and
+/// of a bed, its near or far square.
 pub const HALF: &str = "half";
 /// The name of the hinge state of a wooden door: left or right.
 pub const HINGE: &str = "hinge";
@@ -44,6 +45,8 @@ pub const HINGE: &str = "hinge";
 pub const JOINED: &str = "joined";
 /// The name of the layers state of snow.
 pub const LAYERS: &str = "layers";
+/// The state that says how old a fire is, `0` to `15`.
+pub const AGE: &str = "age";
 
 /// The longest name or value of a state, in characters.
 pub const MAX_PART_LEN: usize = 64;

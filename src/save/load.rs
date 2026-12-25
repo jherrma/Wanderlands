@@ -6,9 +6,10 @@
 //! file and checks its container, index and metadata; the result,
 //! [`OpeningWorld`], gives the notice when the save's format is newer than
 //! the game's, and what was found damaged. [`OpeningWorld::enter`] then puts
-//! the world into the game: the player where the save says, and the chunk
-//! the player was in first. Each other chunk of the save is read and checked
-//! when it is made, or when the world is saved again, whichever comes first.
+//! the world into the game: the player where the save says, and first the
+//! chunk the player was in and the one they enter in. Each other chunk of the
+//! save is read and checked when it is made, or when the world is saved again,
+//! whichever comes first.
 //!
 //! [`ChunkStore`] keeps what the made world does not hold: the chunks of the
 //! save not read yet, the changed chunks that were unloaded, and, for every
@@ -33,7 +34,7 @@ use crate::storage::{DataFolder, WorldId};
 use crate::world::block_world::BlockWorld;
 #[cfg(test)]
 use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
-use crate::world::streaming::MadeWorld;
+use crate::world::streaming::{MadeWorld, chunk_of_feet};
 use crate::worldgen::WorldSeed;
 
 use super::chunk::{ChunkSave, LocalPlace, PlacedChest, PlacedFurnace, SpreadingFluid};
@@ -536,14 +537,21 @@ impl OpeningWorld {
 
     /// Puts the world into the game and starts play in it: its name, seed,
     /// time of day, difficulty and game mode, the player where the save
-    /// says, its creatures and its chunks. The chunk the player was in is
+    /// says (at the world's start when it names no place), its creatures and
+    /// its chunks. The chunk the player was in and the one they enter in are
     /// loaded first, before play starts; every other chunk is read as it is
     /// made.
     pub fn enter(mut self, world: &mut World) {
         let settings = &self.metadata.settings;
-        let player_chunk = settings.player_chunk;
-        self.world.make_chunk(player_chunk);
-        self.store.restore(&mut self.world, player_chunk);
+        // The land the player enters on must be there before the first tick,
+        // or they sink into it. A damaged save can name another chunk.
+        let feet = settings
+            .player
+            .map_or_else(|| self.world.start_feet(), |place| place.feet);
+        for chunk in [settings.player_chunk, chunk_of_feet(feet)] {
+            self.world.make_chunk(chunk);
+            self.store.restore(&mut self.world, chunk);
+        }
         if let Some(place) = settings.player {
             world.insert_resource(EnterAt(Body {
                 feet: place.feet,
@@ -593,10 +601,13 @@ mod tests {
     use crate::combat::damage::Health;
     use crate::creatures::saved::CreaturesToSave;
     use crate::difficulty::Difficulty;
+    use crate::falling::FallingPlugin;
+    use crate::falling::hurt::Buried;
     use crate::modes::GameMode;
     use crate::player::hunger::PlayerHunger;
     use crate::player::movement::Body;
     use crate::player::poisoning::Poisoning;
+    use crate::player::spawn::BedSpawn;
     use crate::save::chunk::tests::sample_chunk;
     use crate::save::compress::compress;
     use crate::save::creatures::tests::some_creatures;
@@ -835,9 +846,7 @@ mod tests {
                     .spawn(creature(kind, young, feet, i as f32 - 2.7))
                     .insert((
                         Health::of(kind.health - 1.3),
-                        Burning {
-                            left: 7 * put as u32,
-                        },
+                        Burning::saved(7 * put as u32),
                     ));
                 put += 1;
             }
@@ -1656,6 +1665,11 @@ mod tests {
     /// the world as the game puts them in. No game time passes, so the
     /// player does not fall.
     fn app_with_player(folder: &DataFolder) -> App {
+        app_with_player_on::<StartGround>(folder)
+    }
+
+    /// [`app_with_player`] with the player on the ground `G`.
+    fn app_with_player_on<G: crate::player::ground::Ground>(folder: &DataFolder) -> App {
         use bevy::input::mouse::AccumulatedMouseMotion;
         use bevy::time::TimeUpdateStrategy;
         use bevy::window::PrimaryWindow;
@@ -1676,7 +1690,7 @@ mod tests {
             })
             .add_plugins((
                 crate::player::PlayerPlugin,
-                crate::player::GroundPlugin::<StartGround>::default(),
+                crate::player::GroundPlugin::<G>::default(),
                 ChunkStreamingPlugin,
                 SavePlugin,
             ));
@@ -1795,7 +1809,7 @@ mod tests {
         let mut app = app_with_player(&folder);
         app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
         set_state(&mut app, AppState::InGame);
-        let saved = Burning { left: 140 };
+        let saved = Burning::saved(140);
         let mut players = app.world_mut().query::<&mut Burning>();
         for mut burning in players.iter_mut(app.world_mut()) {
             *burning = saved;
@@ -1806,6 +1820,117 @@ mod tests {
         let mut players = app.world_mut().query::<&Burning>();
         let found: Vec<_> = players.iter(app.world()).copied().collect();
         assert_eq!(found, [saved]);
+    }
+
+    // specification/PLAYER.md, Spawn point: the spawn point is part of the
+    // player and is saved with the world.
+    #[test]
+    fn a_saved_world_reopens_with_the_bed_that_holds_the_spawn_point() {
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player(&folder);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let saved = BedSpawn(Some(IVec3::new(-3, 70, 21)));
+        let mut players = app.world_mut().query::<&mut BedSpawn>();
+        for mut spawn in players.iter_mut(app.world_mut()) {
+            *spawn = saved;
+        }
+        save(&mut app);
+
+        leave_and_reopen(&mut app, &folder);
+        let mut players = app.world_mut().query::<&BedSpawn>();
+        let found: Vec<_> = players.iter(app.world()).copied().collect();
+        assert_eq!(found, [saved]);
+    }
+
+    /// The health of a player who stood at `feet` on a stone, with stone in
+    /// `blocks`, when the world was saved, 25 ticks after it is open again.
+    /// `buried` is how many ticks before the save they were last hurt inside
+    /// those blocks, `None` when the blocks did not hurt them.
+    fn health_after_reopening_inside(feet: Vec3, blocks: [IVec3; 2], buried: Option<u32>) -> f32 {
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player_on::<MadeWorld>(&folder);
+        app.add_plugins(FallingPlugin::<MadeWorld>::default())
+            .insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let body = Body::at(feet, 0.0);
+        let mut players = app.world_mut().query::<(Entity, &mut Body)>();
+        let mut found = Vec::new();
+        for (player, mut at) in players.iter_mut(app.world_mut()) {
+            *at = body;
+            found.push(player);
+        }
+        for player in found {
+            if let Some(since_hit) = buried {
+                app.world_mut()
+                    .entity_mut(player)
+                    .insert(Buried::saved(&body, since_hit));
+            }
+        }
+        // The land around the new place is made.
+        app.update();
+        let floor = feet.floor().as_ivec3() - IVec3::Y;
+        for pos in [floor, blocks[0], blocks[1]] {
+            set_block(&mut app, pos, "wanderlands:block:stone");
+        }
+        save(&mut app);
+
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            crate::tick::TICK,
+        ));
+        leave_and_reopen(&mut app, &folder);
+        for _ in 0..23 {
+            app.update();
+        }
+        let bodies = the_body(&mut app);
+        assert_eq!(bodies.len(), 1, "one player");
+        assert_eq!(bodies[0].feet, feet, "still inside the blocks");
+        the_vitals(&mut app)[0].0.points
+    }
+
+    // specification/PLAYER.md, Spawn point (a player inside a block takes
+    // damage until they are out of it) and specification/WORLD.md, Saves
+    // (saved worlds load back exactly as they were saved): leaving and coming
+    // back is no way out. game-mechanics/FALLING-BLOCKS.md, Landing damage:
+    // 1 HP every 10 ticks.
+    #[test]
+    fn a_player_hurt_inside_blocks_is_still_hurt_after_reopening() {
+        let feet = middle_of(IVec2::new(2, 3)) + Vec3::new(0.5, 0.0, 0.5);
+        let at = feet.floor().as_ivec3();
+        let health = health_after_reopening_inside(feet, [at, at + IVec3::Y], Some(0));
+        assert_eq!(health, crate::player::health::MAX_HEALTH - 2.0);
+    }
+
+    // The same rule: the time to the next hurt goes on where it was. Last hurt
+    // 5 ticks before the save, the player is hurt for the third time in the
+    // 25th tick after it.
+    #[test]
+    fn reopening_does_not_put_off_the_next_hurt_inside_blocks() {
+        let feet = middle_of(IVec2::new(2, 3)) + Vec3::new(0.5, 0.0, 0.5);
+        let at = feet.floor().as_ivec3();
+        let health = health_after_reopening_inside(feet, [at, at + IVec3::Y], Some(5));
+        assert_eq!(health, crate::player::health::MAX_HEALTH - 3.0);
+    }
+
+    // The same rule, with the player inside blocks of the chunk beside their
+    // own, which is made a little later than their own.
+    #[test]
+    fn a_player_hurt_inside_blocks_of_the_next_chunk_is_still_hurt_after_reopening() {
+        let chunk = corner(IVec2::new(2, 3));
+        let feet = Vec3::new(chunk.x as f32 + 0.1, 200.0, chunk.y as f32 + 8.5);
+        let beside = feet.floor().as_ivec3() - IVec3::X;
+        let health = health_after_reopening_inside(feet, [beside, beside + IVec3::Y], Some(0));
+        assert_eq!(health, crate::player::health::MAX_HEALTH - 2.0);
+    }
+
+    // The same rule: a player whom no block hurt, as in a grown tree, is not
+    // hurt after coming back either.
+    #[test]
+    fn a_player_not_hurt_inside_blocks_is_not_hurt_after_reopening() {
+        let feet = middle_of(IVec2::new(2, 3)) + Vec3::new(0.5, 0.0, 0.5);
+        let at = feet.floor().as_ivec3();
+        let health = health_after_reopening_inside(feet, [at, at + IVec3::Y], None);
+        assert_eq!(health, crate::player::health::MAX_HEALTH);
     }
 
     /// A new player's health and hunger (specification/FOOD-AND-HUNGER.md:
@@ -1978,6 +2103,84 @@ mod tests {
             Some(STONE),
             "a whole band is saved as it was"
         );
+    }
+
+    /// The feet of the player some ticks after the save says they stood at
+    /// `feet`, in chunk `player_chunk`, and where the world's start is.
+    fn feet_after_opening(feet: Vec3, player_chunk: IVec2) -> (Vec3, Vec3) {
+        use crate::save::metadata::PlayerPlace;
+        let (folder, _scratch) = scratch();
+        let id = test_id();
+        let place = PlayerPlace {
+            feet,
+            yaw: 0.0,
+            pitch: 0.0,
+        };
+        let damaged = IVec2::new(40, -40);
+        write_save_with_a_damaged_band(&folder, id, damaged, player_chunk, Some(place));
+        let mut app = app_with_player_on::<MadeWorld>(&folder);
+        app.add_plugins(FallingPlugin::<MadeWorld>::default())
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                crate::tick::TICK,
+            ));
+        opening(&folder, Some(id)).enter(app.world_mut());
+        for _ in 0..5 {
+            app.update();
+        }
+        let bodies = the_body(&mut app);
+        assert_eq!(bodies.len(), 1, "one player");
+        let start = app.world().resource::<MadeWorld>().start_feet();
+        (bodies[0].feet, start)
+    }
+
+    // AGENTS.md rule 28: a save changed by hand can put the player at the end
+    // of the block coordinates. The world opens with the player at its start.
+    #[test]
+    fn a_player_saved_at_the_end_of_the_world_enters_at_its_start() {
+        let end = i32::MAX as f32;
+        let last = i32::MAX / 16;
+        for (feet, chunk) in [
+            (Vec3::new(-end, 70.0, -end), IVec2::splat(-last - 1)),
+            (Vec3::new(0.5, -end, 0.5), IVec2::ZERO),
+            (Vec3::new(end, 70.0, end), IVec2::splat(last)),
+            (Vec3::new(0.5, end, 0.5), IVec2::ZERO),
+            (Vec3::new(-end, 70.0, -end), IVec2::splat(50)),
+        ] {
+            let (found, start) = feet_after_opening(feet, chunk);
+            assert_eq!(found, start, "after {feet}, chunk {chunk}");
+        }
+    }
+
+    // The same rule: the save names the player's chunk on its own, so it can be
+    // at the end of the world while the player is not.
+    #[test]
+    fn a_player_chunk_at_the_end_of_the_world_is_no_trouble() {
+        let feet = Vec3::new(0.5, 200.0, 0.5);
+        for chunk in [i32::MIN / 16, i32::MIN, i32::MAX] {
+            let (found, _) = feet_after_opening(feet, IVec2::splat(chunk));
+            assert!(found.distance(feet) < 2.0, "{found}, chunk {chunk}");
+        }
+        // The land under the feet is made although the save names another chunk.
+        let start = MadeWorld::new(WorldSeed::chosen(SEED)).start_feet();
+        let (found, _) = feet_after_opening(start, IVec2::splat(50));
+        assert_eq!(found, start);
+    }
+
+    // The same rule: the farthest places a save can still name are kept, and
+    // are no trouble either.
+    #[test]
+    fn a_player_saved_just_within_the_farthest_place_enters_without_a_crash() {
+        let far = ((1 << 30) - 64) as f32;
+        for (feet, chunk) in [
+            (Vec3::new(far, 70.0, far), IVec2::splat((1 << 26) - 4)),
+            (Vec3::new(-far, 70.0, -far), IVec2::splat(4 - (1 << 26))),
+            (Vec3::new(0.5, far, 0.5), IVec2::ZERO),
+            (Vec3::new(0.5, -far, 0.5), IVec2::ZERO),
+        ] {
+            let (found, _) = feet_after_opening(feet, chunk);
+            // Numbers this large are 64 apart.
+            assert!(found.distance(feet) <= 128.0, "{found} after {feet}");
+        }
     }
 
     // A save that cannot be recovered is an error, never a crash.

@@ -2,14 +2,17 @@ use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 
 use super::*;
-use crate::app_state::AppState;
+use crate::app_state::{AppState, InGameOverlay, UsedBlock};
 use crate::blocks::breaking::WATER_ID;
+use crate::blocks::kinds::bed::{BED, Bed, Half};
 use crate::blocks::kinds::bedrock::BEDROCK;
 use crate::blocks::kinds::chest::{CHEST_ID, ChestPlaces};
 use crate::blocks::kinds::furnace::FURNACE_ID;
 use crate::blocks::kinds::obsidian::OBSIDIAN_ID;
+use crate::blocks::kinds::stairs::Facing;
 use crate::blocks::kinds::stone::{COBBLESTONE_ITEM_ID, STONE_ID};
 use crate::blocks::kinds::torch;
+use crate::blocks::state::{BlockStates, FACING};
 use crate::combat::damage::DamagePlugin;
 use crate::creatures::arrows::{Flight, arrow, move_arrows};
 use crate::creatures::creature;
@@ -253,6 +256,40 @@ fn a_torch_on_a_destroyed_block_breaks_and_gives_its_drop() {
     set_off(&mut app);
     assert_eq!(world(&app).block_id(above), None);
     assert_eq!(lying(&app, above, "wanderlands:item:torch"), 1);
+}
+
+#[test]
+fn a_bed_partly_in_a_blast_goes_whole_and_gives_one_bed_with_the_torch_on_it() {
+    // specification/BLOCKS.md, Bed: it is one block of two squares, and Torch;
+    // game-mechanics/CREATURES.md, The cackler's blast: what is within 1 leaves
+    // nothing. Its near square lies in that middle, or at the crater's edge.
+    let facing = Facing::East;
+    let bed = |half| (BED.id, Bed { facing, half }.states());
+    for from in [1, 3] {
+        let mut app = app();
+        let [near, far, torch] = [0, 1, 2].map(|x| CENTRE + IVec3::X * (from + x));
+        let east = BlockStates::new().with(FACING, "east").unwrap_or_default();
+        let mut world = app.world_mut().resource_mut::<MadeWorld>();
+        for (pos, (id, states)) in [
+            (near, bed(Half::Near)),
+            (far, bed(Half::Far)),
+            (torch, (torch::ID, east)),
+        ] {
+            assert_eq!(world.set_block_with_states(pos, id, &states), Ok(()));
+        }
+        set_off(&mut app);
+        for pos in [near, far, torch] {
+            assert_eq!(
+                self::world(&app).block_id(pos),
+                None,
+                "{pos}, bed from {from}"
+            );
+        }
+        for item in ["wanderlands:item:bed", "wanderlands:item:torch"] {
+            let lies = cube(6).map(|pos| lying(&app, pos, item)).sum::<u32>();
+            assert_eq!(lies, 1, "{item}, bed from {from}");
+        }
+    }
 }
 
 #[test]

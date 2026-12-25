@@ -12,19 +12,20 @@
 //! The definition formats are written in `data/scripts/core/`, which uses every one of them.
 
 use std::collections::{HashMap, HashSet};
+use std::iter;
 use std::sync::{OnceLock, PoisonError, RwLock};
 
 use mlua::{Lua, Table, Value};
 
 use super::creature_defs::{parse_creature, parse_spawning};
 use super::defs::{
-    BlockData, ItemDef, ToolMaterialDef, parse_block_data, parse_item, parse_properties,
-    parse_tool_material,
+    BlockData, ItemDef, ToolMaterialDef, optional_count, optional_table, parse_block_data,
+    parse_item, parse_properties, parse_tool_material,
 };
 use super::vein_defs::parse_vein;
 use super::{Script, ScriptError, ScriptMemory};
 use crate::assets::built_in::BuiltIn;
-use crate::blocks::def::{BlockDef, SideAndBottom};
+use crate::blocks::def::{BlockDef, RareDrop, SideAndBottom};
 use crate::blocks::kinds::furnace::FurnaceRecipe;
 use crate::blocks::kinds::stone::{Needs, StoneDef};
 use crate::blocks::state::TREE_TYPE;
@@ -50,6 +51,9 @@ const MAX_PATTERN: usize = 3;
 
 /// The most items one craft of a recipe may make.
 const MAX_COUNT: u32 = 64;
+
+/// The most blocks of which one gives its rare drop.
+const MOST_BLOCKS_FOR_A_DROP: u32 = 1_000_000;
 
 /// The content of the game: what the base game's scripts and the loaded mods define.
 #[derive(Debug, Clone, Default)]
@@ -207,6 +211,7 @@ pub(super) fn tool_class(name: &str) -> mlua::Result<ToolClass> {
         "hoe" => Ok(ToolClass::Hoe),
         "sword" => Ok(ToolClass::Sword),
         "scissors" => Ok(ToolClass::Scissors),
+        "lighter" => Ok(ToolClass::Lighter),
         _ => Err(bad(format!("`{name}` is not a tool class"))),
     }
 }
@@ -261,6 +266,18 @@ fn parse_stone(table: &Table) -> mlua::Result<(StoneDef, BlockData)> {
     Ok((stone, parse_block_data(table, id)?))
 }
 
+/// What a block now and then drops instead of its drop: `{ item = ..., one_in = 10 }`.
+fn parse_rare_drop(table: &Table) -> mlua::Result<Option<RareDrop>> {
+    let Some(rare) = optional_table(table, "rare_drop", "a table")? else {
+        return Ok(None);
+    };
+    let one_in = optional_count(&rare, "one_in", MOST_BLOCKS_FOR_A_DROP)?;
+    Ok(Some(RareDrop {
+        item: valid_id(&required_string(&rare, "item")?, "the rare drop")?,
+        one_in: one_in.ok_or_else(|| bad("one_in is missing"))?,
+    }))
+}
+
 fn parse_block(table: &Table) -> mlua::Result<(BlockDef, BlockData)> {
     let id = valid_block_id(&required_string(table, "id")?, "the block")?;
     let hardness = parse_hardness(table)?;
@@ -288,6 +305,7 @@ fn parse_block(table: &Table) -> mlua::Result<(BlockDef, BlockData)> {
         placeable: optional_bool(table, "placeable", true)?,
         falls: optional_bool(table, "falls", false)?,
         drop,
+        rare_drop: parse_rare_drop(table)?,
         faster_with: tool_class(&required_string(table, "tool")?)?,
         hardness,
         texture: Some(texture),
@@ -869,15 +887,26 @@ impl Content {
                 .find(|item| item.id == id)
                 .and_then(|item| item.emptied)
         };
+        for (block, _) in &draft.blocks {
+            if let Some(rare) = block.rare_drop
+                && !known.contains(rare.item)
+            {
+                return Err(format!(
+                    "`{}` drops `{}`, which is not a known item",
+                    block.id, rare.item
+                ));
+            }
+        }
         for creature in &draft.creatures {
             if let Some(drop) = creature
                 .drops
                 .iter()
-                .find(|drop| !known.contains(drop.item))
+                .flat_map(|drop| iter::once(drop.item).chain(drop.cooked))
+                .find(|&item| !known.contains(item))
             {
                 return Err(format!(
                     "`{}` drops `{}`, which is not a known item",
-                    creature.id, drop.item
+                    creature.id, drop
                 ));
             }
         }
@@ -1222,6 +1251,7 @@ mod tests {
     use super::*;
     use crate::blocks::state::BlockStates;
     use crate::crafting::recipes::{Grid, Item, craft_in, plan_in};
+    use crate::scripting::defs::Flammable;
 
     /// A mod script by the name `name`.
     fn script(name: &str, source: &str) -> ScriptSource {
@@ -1280,7 +1310,13 @@ mod tests {
         let blocks = content
             .blocks()
             .iter()
-            .map(|block| (block.id, block.drop))
+            .flat_map(|block| {
+                let rare = block.rare_drop.map(|rare| rare.item);
+                [Some(block.drop), rare]
+                    .into_iter()
+                    .flatten()
+                    .map(|drop| (block.id, drop))
+            })
             .chain(content.stones().iter().map(|stone| (stone.id, stone.drop)));
         for (block, drop) in blocks {
             assert!(of_kind(block, IdKind::Block), "{block} is a block id");
@@ -1441,7 +1477,8 @@ mod tests {
                item { id = "gem:item:ruby_axe", tool = { class = "axe", material = "iron", uses = 7 } }
                item { id = "gem:item:plain_axe", tool = { class = "axe", material = "iron" } }
                block { id = "gem:block:ruby_block", tool = "pickaxe", hardness = 3, texture = "t",
-                       sound = "glass", light = 6, survives_blast = true, flammable = true }"#,
+                       sound = "glass", light = 6, survives_blast = true,
+                       flammable = { spread = 7, burn = 8 } }"#,
         );
         assert_eq!(errors, vec![]);
         let ruby = content.item("gem:item:ruby").expect("the item is defined");
@@ -1470,7 +1507,7 @@ mod tests {
         assert_eq!(block.sound, Some(crate::sound::material::Material::Glass));
         assert_eq!(
             (block.light, block.survives_blast, block.flammable),
-            (6, true, true)
+            (6, true, Some(Flammable { spread: 7, burn: 8 }))
         );
     }
 
@@ -1674,7 +1711,10 @@ mod tests {
             r#"item { id = "gem:item:x", damage = 1 / 0 }"#,
             r#"item { id = "gem:item:x", tool = { class = "axe", material = "wood", uses = 0 } }"#,
             r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 1, texture = "t", sound = "loud" }"#,
-            r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 1, texture = "t", flammable = "yes" }"#,
+            r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 1, texture = "t", flammable = true }"#,
+            r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 1, texture = "t", flammable = { spread = 5 } }"#,
+            r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 1, texture = "t", rare_drop = { item = "wanderlands:item:stick" } }"#,
+            r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 1, texture = "t", rare_drop = { item = "gem:item:nothing", one_in = 2 } }"#,
             r#"properties { id = "gem:block:b", sound = "stone" }"#,
             r#"properties { id = "wanderlands:block:torch", light = 3 }"#,
             r#"tool_material { name = "wood", speed = 1000, uses = 1000 }"#,
@@ -1691,6 +1731,7 @@ mod tests {
             r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, strikes = { damage = { easy = 1 }, every = 20 }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
             r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, strikes = { damage = 1, every = 1 }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
             r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, drops = { { item = "gem:item:nothing" } }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
+            r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, drops = { { item = "wanderlands:item:bone", cooked = "gem:item:nothing" } }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
             r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, drops = { { item = "wanderlands:item:bone", count = { 3, 1 } } }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
             r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, gait = { stride = 0, motions = {} }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
             r#"spawning { too_near = 1 }"#,

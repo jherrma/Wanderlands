@@ -648,6 +648,10 @@ pub(super) const BUILT_IN_ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/ui/icons/items/fishing_rod.png"),
     ),
     (
+        "wanderlands:item/flint",
+        include_bytes!("../../assets/ui/icons/items/flint.png"),
+    ),
+    (
         "wanderlands:item/chest",
         include_bytes!("../../assets/ui/icons/items/chest.png"),
     ),
@@ -746,6 +750,10 @@ pub(super) const BUILT_IN_ICONS: &[(&str, &[u8])] = &[
     (
         "wanderlands:item/iron_water_bucket",
         include_bytes!("../../assets/ui/icons/items/iron_water_bucket.png"),
+    ),
+    (
+        "wanderlands:item/lighter",
+        include_bytes!("../../assets/ui/icons/items/lighter.png"),
     ),
     (
         "wanderlands:item/oak_leaves",
@@ -1671,6 +1679,18 @@ impl BuiltIn {
     pub const WANDERING_SCRIPT: (&'static str, &'static str) = (
         "wanderlands:core/wandering",
         include_str!("../../data/scripts/core/wandering.lua"),
+    );
+
+    /// The script of how a fire grows older and goes out, as (name, source).
+    pub const FIRE_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/fire",
+        include_str!("../../data/scripts/core/fire.lua"),
+    );
+
+    /// The script of how fire, lava and burning hurt, as (name, source).
+    pub const BURNING_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/burning",
+        include_str!("../../data/scripts/core/burning.lua"),
     );
 
     /// The base game's content scripts, as (name, source), in the order they are run.

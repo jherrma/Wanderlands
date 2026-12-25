@@ -68,6 +68,7 @@ pub const CHEST: BlockDef = BlockDef {
     // Itself, to the hand and every tool; an axe is only faster
     // (game-mechanics/BLOCKS.md, Blocks: drops and tools).
     drop: CHEST_ID,
+    rare_drop: None,
     faster_with: ToolClass::Axe,
     hardness: times::HARDNESS_2_5,
     texture: Some(TOP_TEXTURE),

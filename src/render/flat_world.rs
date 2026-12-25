@@ -96,6 +96,11 @@ pub trait DrawnWorld: LitWorld + Resource {
     fn door(&self, _pos: IVec3) -> Option<door::Door> {
         None
     }
+    /// The other square of the bed at `pos`, which breaks with this one. By
+    /// default none.
+    fn other_half_of_bed(&self, _pos: IVec3) -> Option<IVec3> {
+        None
+    }
     /// The boxes the fence, the fence gate, stairs, the bed or the chest at `pos` is
     /// built of, each from its lowest corner to its highest, from the lowest
     /// corner of its square ([`shape::boxes_at`]). By default those of a

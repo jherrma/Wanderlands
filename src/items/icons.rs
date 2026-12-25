@@ -46,6 +46,7 @@ mod tests {
             ToolClass::Hoe,
             ToolClass::Sword,
             ToolClass::Scissors,
+            ToolClass::Lighter,
         ];
         let materials = [
             Material::Wood,

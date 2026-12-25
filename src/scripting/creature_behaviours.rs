@@ -594,8 +594,6 @@ impl Part {
                     *wish.borrow_mut() = Some(wanted);
                     work.begin(CALL_STEPS);
                     let busy = frame.ask.call::<bool>((behaviour + 1, number));
-                    // A script may have caught the error that stopped it.
-                    let busy = busy.and_then(|busy| work.spend(0).map(|()| busy));
                     done = done.saturating_add(work.steps());
                     match busy {
                         Ok(busy) => {

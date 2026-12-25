@@ -21,6 +21,7 @@ use crate::blocks::leaf_decay::LeafDecayPlugin;
 use crate::creatures::CreatureLifePlugin;
 use crate::creatures::blast::BlastPlugin;
 use crate::falling::FallingPlugin;
+use crate::fire::FirePlugin;
 use crate::fluids::FluidsPlugin;
 use crate::hud::block_highlight::BlockHighlightPlugin;
 use crate::hud::debug_overlay::DebugOverlayPlugin;
@@ -37,8 +38,8 @@ use streaming::{ChunkStreamingPlugin, MadeWorld};
 /// areas that read it: its chunks are made from the world's seed and
 /// unloaded around the player, the player stands in it and breaks and
 /// places its blocks, which sound like their material, the highlight and the cracks of a break are drawn in
-/// it, its blocks are drawn, its sand falls, its water and lava flow, items
-/// lie in it, fall and are picked up, clouds drift over it, the debug
+/// it, its blocks are drawn, its sand falls, its water and lava flow, its fires
+/// burn, items lie in it, fall and are picked up, clouds drift over it, the debug
 /// overlay tells about it, and creatures live in it and are heard.
 pub struct WorldPlugin;
 
@@ -64,6 +65,7 @@ impl Plugin for WorldPlugin {
         .add_plugins(BlastPlugin::<MadeWorld>::default())
         .add_plugins(CreatureSoundsPlugin::<MadeWorld>::default())
         .add_plugins(CropGrowthPlugin::<MadeWorld>::default())
+        .add_plugins(FirePlugin::<MadeWorld>::default())
         .add_plugins(DebugOverlayPlugin::<MadeWorld>::default());
     }
 }

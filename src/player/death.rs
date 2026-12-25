@@ -1,8 +1,9 @@
 //! The player's death and return (`specification/PLAYER.md`, Death and
 //! return). When the player's health runs out, the death screen opens
 //! (`crate::menu::death_screen`) and the player's items are dropped where
-//! they died (`crate::inventory::drops`). Returning puts the player at the
-//! spawn point with full health, a full hunger bar and full air, neither
+//! they died (`crate::inventory::drops`). Returning puts the player at their
+//! spawn point, the bed they used last ([`BedSpawn`]) or else the world's
+//! own, with full health, a full hunger bar and full air, neither
 //! poisoned nor burning.
 
 use bevy::prelude::*;
@@ -10,6 +11,7 @@ use bevy::prelude::*;
 use crate::app_state::InGameOverlay;
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
+use crate::falling::hurt::Buried;
 use crate::sound::blocks::Footing;
 
 use super::air::PlayerAir;
@@ -21,6 +23,7 @@ use super::hunger::PlayerHunger;
 use super::input::KeyPresses;
 use super::movement::Body;
 use super::poisoning::Poisoning;
+use super::spawn::{self, BedSpawn};
 use super::view::PreviousFeet;
 
 /// The dead player asks to return to the world: the death screen's button
@@ -47,10 +50,13 @@ pub(super) fn die(
     }
 }
 
-/// Puts the dead player who asked to return at the spawn point of the world
-/// `G`, with full health, a full hunger bar and full air, neither
-/// poisoned nor burning, and closes the death screen.
+/// Puts the dead player who asked to return at their spawn point in the
+/// world `G`, with full health, a full hunger bar and full air, neither
+/// poisoned nor burning, and closes the death screen. At a bed they return
+/// also into blocks that are in the way, and are hurt inside them
+/// (`specification/PLAYER.md`, Spawn point).
 pub(super) fn return_to_world<G: Ground>(
+    mut commands: Commands,
     mut asked: MessageReader<ReturnToWorld>,
     shown: Res<G>,
     mut players: Query<ReturningPlayer>,
@@ -59,8 +65,9 @@ pub(super) fn return_to_world<G: Ground>(
     if asked.read().count() == 0 {
         return;
     }
-    let body = Body::at(shown.start_feet(), 0.0);
     for (
+        player,
+        bed,
         mut at,
         mut health,
         mut fall,
@@ -74,6 +81,11 @@ pub(super) fn return_to_world<G: Ground>(
         eyes,
     ) in &mut players
     {
+        let bed = bed.and_then(|spawn| spawn.0);
+        let body = Body::at(bed.map_or_else(|| shown.start_feet(), spawn::feet_on), 0.0);
+        if bed.is_some() {
+            commands.entity(player).insert(Buried::around(&body));
+        }
         *at = body;
         *health = full_health();
         *fall = Fall::at(body.feet.y);
@@ -105,8 +117,11 @@ pub(super) fn return_to_world<G: Ground>(
     }
 }
 
-/// What returning to the world resets on the player.
+/// The player and their spawn point, and what returning to the world resets
+/// on them.
 type ReturningPlayer = (
+    Entity,
+    Option<&'static BedSpawn>,
     &'static mut Body,
     &'static mut Health,
     &'static mut Fall,

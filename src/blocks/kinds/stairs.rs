@@ -287,13 +287,14 @@ mod tests {
         Material::Gold,
         Material::Diamond,
     ];
-    const CLASSES: [ToolClass; 6] = [
+    const CLASSES: [ToolClass; 7] = [
         ToolClass::Pickaxe,
         ToolClass::Axe,
         ToolClass::Shovel,
         ToolClass::Hoe,
         ToolClass::Sword,
         ToolClass::Scissors,
+        ToolClass::Lighter,
     ];
 
     /// Every breaker: the hand and every tool of every class and material.

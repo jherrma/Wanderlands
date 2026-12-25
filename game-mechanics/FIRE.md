@@ -37,7 +37,7 @@ Flammability of each flammable block kind: the spread value says how readily fir
 
 ## Fire: starting
 
-`specification/FIRE.md` (Open questions: lighting fire, lightning).
+`specification/FIRE.md` (How fire starts; Open questions: lightning).
 
 - In the MVP fire starts from the lighter, from lava next to flammable blocks and from fire that spreads. Status: operator.
 - The lighter wears by one use each time it starts a fire, and lasts 64 uses ([Tools and weapons](TOOLS-AND-WEAPONS.md)). Status: operator.

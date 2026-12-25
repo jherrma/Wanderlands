@@ -18,10 +18,12 @@ pub mod hitting;
 mod hold;
 pub mod hunger;
 pub mod input;
+pub mod lighter;
 pub mod movement;
 pub mod placing;
 pub mod pointing;
 pub mod poisoning;
+pub mod spawn;
 pub mod treading;
 pub mod using;
 pub mod view;
@@ -40,7 +42,9 @@ use crate::app_state::{
 };
 use crate::combat::burning::{Burning, PlayerBurns};
 use crate::controls::{Action, Controls};
+use crate::falling::hurt::Buried;
 use crate::modes::GameMode;
+use crate::scripting::burning::BurningScript;
 use crate::tick::TICKS_PER_SECOND;
 use breaking::{BlockBroken, BreakProgress};
 use cursor::{hold_cursor, hold_cursor_again, release_cursor};
@@ -159,6 +163,7 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
     fn build(&self, app: &mut App) {
         wear::add_messages(app);
         app.init_resource::<hitting::Hitting>()
+            .init_non_send::<BurningScript>()
             .add_message::<treading::Trodden>()
             .add_message::<crate::creatures::hunting::HurtByPlayer>()
             .add_systems(OnEnter(AppState::InGame), spawn_player::<G>)
@@ -181,7 +186,7 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                 // the tick, and healing comes after breathing, so that it
                 // stops in the tick the air runs out. Breathing comes after
                 // starving, so that a drowning hit and a starving hit in one
-                // tick always land in the same order. Lava and burning read
+                // tick always land in the same order. Fire, lava and burning read
                 // where the body ended the tick too, and hurt before
                 // starving and before a landed block the player is inside
                 // ([`PlayerBurns`]), so that the lesser hit does not hold off
@@ -269,6 +274,16 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
                     .in_set(OpensOverlay)
                     .run_if(player_controls),
             )
+            // After the ticks, in which beds break, and before the player
+            // returns, or a chunk they broke a bed in is unloaded, or a new
+            // bed is put in the place of the broken one.
+            .add_systems(
+                Update,
+                spawn::forget_broken_bed::<G>
+                    .before(death::ReturnsToWorld)
+                    .before(placing::place_pointed::<G>)
+                    .run_if(in_state(AppState::InGame)),
+            )
             // A right click that placing used, on a usable block or to
             // plant, starts no eating.
             .add_systems(
@@ -291,8 +306,10 @@ fn forget_progress(mut progress: ResMut<BreakProgress>) {
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct EnterAt(pub Body);
 
-/// The player's health, hunger, air, poisoning and burning: what a saved world
-/// keeps of the player besides the body (`specification/WORLD.md`, Saves;
+/// The player's health, hunger, air, poisoning, burning and spawn point, and
+/// whether they are hurt inside a block: what a saved world keeps of the
+/// player besides the body and the inventory
+/// (`specification/WORLD.md`, Saves; `specification/PLAYER.md`, Spawn point;
 /// `specification/FOOD-AND-HUNGER.md`, Hunger and Saturation;
 /// `specification/FLUIDS.md`, Air under water).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -302,11 +319,15 @@ pub struct Vitals {
     pub air: air::PlayerAir,
     pub poisoning: poisoning::Poisoning,
     pub burning: Burning,
+    pub bed: spawn::BedSpawn,
+    /// How many ticks ago the player was last hurt inside a landed block, or
+    /// inside the blocks at their bed; `None` when they are inside none
+    /// ([`Buried::since_hit`]).
+    pub buried: Option<u32>,
 }
 
-/// The health, hunger, air, poisoning and burning a saved world puts the
-/// player back in; without it the player enters as a new player. It is used
-/// once, when the player enters.
+/// What a saved world puts the player back in ([`Vitals`]); without it the
+/// player enters as a new player. It is used once, when the player enters.
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct EnterWith(pub Vitals);
 
@@ -324,8 +345,8 @@ fn spawn_player<G: Ground>(
         None => Body::at(shown.start_feet(), 0.0),
     };
     // A new player has full health, a full hunger bar, no saturation
-    // (`specification/FOOD-AND-HUNGER.md`) and full air, and is neither
-    // poisoned nor burning.
+    // (`specification/FOOD-AND-HUNGER.md`) and full air, is neither
+    // poisoned nor burning, and has used no bed.
     let vitals = match enter_with {
         Some(with) => {
             commands.remove_resource::<EnterWith>();
@@ -337,9 +358,11 @@ fn spawn_player<G: Ground>(
             air: air::PlayerAir::default(),
             poisoning: poisoning::Poisoning::default(),
             burning: Burning::default(),
+            bed: spawn::BedSpawn::default(),
+            buried: None,
         },
     };
-    commands.spawn((
+    let mut player = commands.spawn((
         DespawnOnExit(AppState::InGame),
         Camera3d::default(),
         body,
@@ -350,10 +373,14 @@ fn spawn_player<G: Ground>(
         eyes::EyesUnder::default(),
         vitals.poisoning,
         vitals.burning,
+        vitals.bed,
         KeyPresses::default(),
         PreviousFeet(body.feet),
         camera_transform(&body, body.feet, 0.0),
     ));
+    if let Some(since_hit) = vitals.buried {
+        player.insert(Buried::saved(&body, since_hit));
+    }
 }
 
 /// Counts the presses that start running and flying as the frames report them,
@@ -470,7 +497,9 @@ mod tests {
     use super::*;
     use crate::blocks::access::BlockAccess;
     use crate::blocks::kinds::chest::{self, ChestPlaces, Joined, UsedChest};
+    use crate::blocks::kinds::plants::placing_replaces;
     use crate::blocks::state::{BlockStates, ORIENTATION};
+    use crate::fire::FIRE_ID;
     use crate::items::stack::ItemStack;
     use crate::light::place::PlaceLight;
     use crate::player::ground::Collision;
@@ -1584,7 +1613,7 @@ mod tests {
         }
 
         fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
-            if self.at(pos).is_some() {
+            if !self.at(pos).is_none_or(placing_replaces) {
                 return false;
             }
             self.set(pos, Some(id));
@@ -1862,8 +1891,8 @@ mod tests {
     }
 
     /// A place where the drop roll of `breaking` gives a sapling to leaves
-    /// broken with the scissors.
-    const SAPLING_PLACE: IVec3 = IVec3::new(2, 66, 1);
+    /// broken with the scissors before any play time has passed.
+    const SAPLING_PLACE: IVec3 = IVec3::new(1, 66, -2);
 
     /// Turns the player to look at the middle of the block at `pos`, from
     /// the eyes of the player standing at the start of `Yard`.
@@ -2029,6 +2058,32 @@ mod tests {
         look_east(&mut app);
         right_click(&mut app);
         assert_eq!(block(&app, BEFORE_AHEAD).as_deref(), Some(COBBLESTONE));
+    }
+
+    #[test]
+    fn a_block_placed_at_a_replaceable_block_goes_in_its_place() {
+        // specification/BLOCKS.md, Replaceable: the block placed takes the
+        // place of the replaceable one, such as a fire or high grass.
+        for gives_way in [FIRE_ID, "wanderlands:block:high_grass"] {
+            let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, gives_way));
+            holding(&mut app, &[(0, ItemStack::of_block(COBBLESTONE, 3))], 0);
+            look_east(&mut app);
+            right_click(&mut app);
+            assert_eq!(block(&app, AHEAD).as_deref(), Some(COBBLESTONE));
+            assert_eq!(block(&app, BEFORE_AHEAD), None, "{gives_way}");
+        }
+    }
+
+    #[test]
+    fn hitting_a_fire_puts_it_out_at_once_and_it_drops_nothing() {
+        // specification/FIRE.md, How fire goes out.
+        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, FIRE_ID));
+        look_east(&mut app);
+        hold_left(&mut app, 1);
+        assert_eq!(block(&app, AHEAD), None);
+        let broken = broken(&app);
+        assert_eq!(broken.len(), 1, "one block broken");
+        assert_eq!(broken[0].drops, vec![]);
     }
 
     #[test]
@@ -2740,6 +2795,29 @@ mod tests {
             stages.insert(stage_ahead(&app));
         }
         assert!(stages.len() > 1, "always {stages:?}");
+    }
+
+    #[test]
+    fn gravel_broken_at_other_times_gives_other_drops() {
+        // game-mechanics/BLOCKS.md, Blocks: drops and tools: a flint now and then,
+        // at random.
+        let mut app = app_in_the_yard(GameMode::Creative, Yard::default());
+        look_east(&mut app);
+        for ticks in 0..64 {
+            app.insert_resource(crate::day_night::PlayTime { start: 0, ticks });
+            app.world_mut()
+                .resource_mut::<Yard>()
+                .set(AHEAD, Some("wanderlands:block:gravel"));
+            app.update();
+            hold_left(&mut app, 1);
+            release_left(&mut app);
+            app.update();
+        }
+        let dropped = &app.world().resource::<Yard>().dropped;
+        assert_eq!(dropped.len(), 64, "each gravel is broken");
+        let kinds: std::collections::BTreeSet<&str> =
+            dropped.iter().map(|(_, stack)| stack.id.as_str()).collect();
+        assert_eq!(kinds.len(), 2, "always {kinds:?}");
     }
 
     #[test]
@@ -3663,5 +3741,182 @@ mod tests {
         assert_eq!(block(&app, DOOR), None);
         assert_eq!(block(&app, DOOR + IVec3::Y), None);
         assert_eq!(doors_dropped(&app), 1);
+    }
+
+    const BED_ITEM: &str = "wanderlands:item:bed";
+
+    /// The square before the player in the bed tests; the player looks at it
+    /// from the west.
+    const BED_NEAR: IVec3 = BEFORE_AHEAD;
+    /// The other square of the bed standing in [`bed_yard`], north of it.
+    const BED_FAR: IVec3 = IVec3::new(2, 66, -1);
+
+    /// A yard with a bed that lies north on two dirt blocks.
+    fn bed_yard() -> Yard {
+        use crate::blocks::kinds::bed::{BED, Bed, Half};
+        let facing = crate::blocks::kinds::stairs::Facing::North;
+        let mut yard = Yard::default();
+        for (pos, half) in [(BED_NEAR, Half::Near), (BED_FAR, Half::Far)] {
+            yard.set(pos - IVec3::Y, Some("wanderlands:block:dirt"));
+            yard.set(pos, Some(BED.id));
+            yard.states.insert(pos, Bed { facing, half }.states());
+        }
+        yard
+    }
+
+    fn is_bed(app: &App, pos: IVec3) -> bool {
+        block(app, pos).as_deref() == Some(crate::blocks::kinds::bed::BED.id)
+    }
+
+    #[test]
+    fn a_placed_bed_goes_away_from_the_player_and_uses_up_one() {
+        // specification/BLOCKS.md, Bed: from the square the player points at
+        // to the next one further away. The player looks east at the ground.
+        let (near, far) = (IVec3::new(2, 65, 0), IVec3::new(3, 65, 0));
+        let mut app = app_in_the_yard(GameMode::Survival, Yard::default());
+        holding(&mut app, &[(0, ItemStack::new(BED_ITEM, 1))], 0);
+        look_at(&mut app, near - IVec3::Y);
+        right_click(&mut app);
+        let yard = app.world().resource::<Yard>();
+        let states = [near, far].map(|pos| {
+            let bed = crate::blocks::kinds::bed::bed_at(yard, pos);
+            bed.map(|bed| (bed.facing.normal(), bed.half.state_value()))
+        });
+        assert_eq!(
+            states,
+            [Some((IVec3::X, "near")), Some((IVec3::X, "far"))],
+            "it lies east"
+        );
+        assert_eq!(hotbar_slot(&app, 0), None, "one bed used up");
+    }
+
+    #[test]
+    fn a_bed_without_room_or_ground_for_its_far_square_stays_in_the_hand() {
+        // specification/BLOCKS.md, Bed: both squares are free, also of
+        // creatures (specification/PLAYER.md, Breaking and placing), and both
+        // stand on a solid block.
+        let (near, far) = (IVec3::new(2, 65, 0), IVec3::new(3, 65, 0));
+        let taken = yard_with(far, "wanderlands:block:dirt");
+        let mut hole = Yard::default();
+        hole.set(far - IVec3::Y, None);
+        for (why, yard) in [
+            ("taken", taken),
+            ("hole", hole),
+            ("creature", Yard::default()),
+        ] {
+            let mut app = app_in_the_yard(GameMode::Survival, yard);
+            if why == "creature" {
+                let kind = crate::creatures::kinds::TEST_CUBE;
+                let feet = far.as_vec3() + Vec3::new(0.5, 0.0, 0.5);
+                app.world_mut()
+                    .spawn(crate::creatures::creature(&kind, false, feet, 0.0));
+            }
+            holding(&mut app, &[(0, ItemStack::new(BED_ITEM, 1))], 0);
+            look_at(&mut app, near - IVec3::Y);
+            right_click(&mut app);
+            assert!(!is_bed(&app, near) && !is_bed(&app, far), "{why}");
+            let held = Some(ItemStack::new(BED_ITEM, 1));
+            assert_eq!(hotbar_slot(&app, 0), held, "{why}");
+        }
+    }
+
+    #[test]
+    fn a_right_click_on_a_bed_places_nothing() {
+        // specification/CONTROLS.md: a right click on a usable block uses it;
+        // game-mechanics/BLOCKS.md, Blocks: properties: the bed is usable.
+        let mut app = app_in_the_yard(GameMode::Survival, bed_yard());
+        let dirt = ItemStack::of_block("wanderlands:block:dirt", 1);
+        holding(&mut app, &[(0, dirt.clone())], 0);
+        look_at(&mut app, BED_NEAR);
+        right_click(&mut app);
+        assert_eq!(hotbar_slot(&app, 0), Some(dirt));
+        assert_eq!(block(&app, BED_NEAR - IVec3::X), None);
+    }
+
+    #[test]
+    fn bread_at_a_bed_is_not_eaten() {
+        // specification/CONTROLS.md, the right mouse button: pointing at a
+        // usable block, it eats nothing with food in hand.
+        let mut app = app_in_the_yard(GameMode::Survival, bed_yard());
+        set_hunger(&mut app, 10);
+        let bread = ItemStack::new(crate::food::BREAD_ID, 3);
+        holding(&mut app, &[(0, bread)], 0);
+        look_at(&mut app, BED_NEAR);
+        hold_right(&mut app, 0);
+        assert!(!is_eating(&mut app));
+    }
+
+    #[test]
+    fn a_button_held_on_from_a_bed_places_nothing_beside_it() {
+        // specification/CONTROLS.md: the press uses the bed, so holding on
+        // while looking away does nothing more, as at a door.
+        let mut app = app_in_the_yard(GameMode::Survival, bed_yard());
+        let dirt = ItemStack::of_block("wanderlands:block:dirt", 1);
+        holding(&mut app, &[(0, dirt.clone())], 0);
+        look_at(&mut app, BED_NEAR);
+        hold_right(&mut app, 0);
+        look_at(&mut app, IVec3::new(2, 64, 2));
+        for _ in 0..20 {
+            app.update();
+        }
+        assert_eq!(hotbar_slot(&app, 0), Some(dirt));
+    }
+
+    #[test]
+    fn breaking_either_square_of_a_bed_removes_it_whole_and_drops_one_bed() {
+        // specification/BLOCKS.md, Bed.
+        for pointed in [BED_NEAR, BED_FAR] {
+            let mut app = app_in_the_yard(GameMode::Creative, bed_yard());
+            look_at(&mut app, pointed);
+            hold_left(&mut app, 1);
+            assert_eq!(block(&app, BED_NEAR), None, "{pointed}");
+            assert_eq!(block(&app, BED_FAR), None, "{pointed}");
+            let dropped = app.world().resource::<Yard>().dropped.clone();
+            assert_eq!(dropped, [(pointed, ItemStack::new(BED_ITEM, 1))]);
+        }
+    }
+
+    #[test]
+    fn the_break_of_a_bed_goes_on_from_one_square_to_the_other() {
+        // specification/BLOCKS.md, Bed: it is broken as one block.
+        // game-mechanics/BREAKING-TIMES.md: a bed takes 0.3 seconds by hand.
+        let mut app = app_in_the_yard(GameMode::Survival, bed_yard());
+        look_at(&mut app, BED_NEAR);
+        let start = app.world().resource::<Seen>().ticks;
+        hold_left(&mut app, ticks_of(300) / 2);
+        look_at(&mut app, BED_FAR);
+        let left = start + ticks_of(300) - 1 - app.world().resource::<Seen>().ticks;
+        hold_left(&mut app, left);
+        assert!(is_bed(&app, BED_FAR), "one tick is left");
+        hold_left(&mut app, 1);
+        assert_eq!(block(&app, BED_FAR), None);
+        assert_eq!(block(&app, BED_NEAR), None);
+    }
+
+    #[test]
+    fn a_torch_on_the_other_square_of_a_broken_bed_breaks_too() {
+        // specification/BLOCKS.md, Torch: none is left hanging in the air.
+        let mut yard = bed_yard();
+        let torch = BED_FAR - IVec3::Z;
+        yard.set(torch, Some(TORCH));
+        let north = BlockStates::new().with(crate::blocks::state::FACING, "north");
+        yard.states.insert(torch, north.unwrap_or_default());
+        let mut app = app_in_the_yard(GameMode::Creative, yard);
+        look_at(&mut app, BED_NEAR);
+        hold_left(&mut app, 1);
+        assert_eq!(block(&app, torch), None);
+        let dropped = &app.world().resource::<Yard>().dropped;
+        assert!(dropped.contains(&(torch, ItemStack::of_block(TORCH, 1))));
+    }
+
+    #[test]
+    fn a_bed_stays_when_the_block_under_it_is_broken() {
+        // specification/BLOCKS.md, Bed: it stays where it is, as a workbench
+        // does.
+        let mut app = app_in_the_yard(GameMode::Creative, bed_yard());
+        look_at(&mut app, BED_NEAR - IVec3::Y);
+        hold_left(&mut app, 1);
+        assert_eq!(block(&app, BED_NEAR - IVec3::Y), None, "the dirt is broken");
+        assert!(is_bed(&app, BED_NEAR) && is_bed(&app, BED_FAR));
     }
 }

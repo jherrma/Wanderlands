@@ -19,6 +19,7 @@ use super::air::AIR_ID;
 use super::crops::Crop;
 use super::sapling::{SAPLING_ID, Sapling};
 use crate::blocks::tree_type::TreeType;
+use crate::fire::FIRE_ID;
 use crate::modes::GameMode;
 
 /// The item id of wheat seeds. Item ids are open in the game spec
@@ -297,10 +298,11 @@ impl Plant {
 }
 
 /// Whether a block placed at a place holding the block `id` goes there: true
-/// for air and for a replaceable plant, which the placed block removes. Any
-/// other id, an unknown one included, keeps its place.
+/// for air, for a replaceable plant and for fire, which the placed block
+/// removes (`specification/FIRE.md`, How fire goes out). Any other id, an
+/// unknown one included, keeps its place.
 pub fn placing_replaces(id: &str) -> bool {
-    id == AIR_ID || Plant::from_id(id).is_some_and(Plant::is_replaceable)
+    id == AIR_ID || id == FIRE_ID || Plant::from_id(id).is_some_and(Plant::is_replaceable)
 }
 
 /// Whether the block `id` is a small passable plant: grass, high grass, a

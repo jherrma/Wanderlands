@@ -1,8 +1,10 @@
 //! What a creature leaves when it dies (`specification/MOBS.md`, What
 //! creatures drop; `game-mechanics/CREATURES.md`, Drops and produce, Hostile
 //! creatures: drops): items lying where it died, once it has faded away. The
-//! drops are the same whatever killed it. A young creature leaves nothing, and
-//! neither does one that vanishes ([`super::vanishing`]), as that is no death.
+//! drops are the same whatever killed it, but one that dies while it burns
+//! leaves its meat cooked (`specification/FIRE.md`, Fire, the player and
+//! creatures). A young creature leaves nothing, and neither does one that
+//! vanishes ([`super::vanishing`]), as that is no death.
 //!
 //! Not here yet: the leather of the cow and the saddle of the horse, which are
 //! no items yet (issue #1086). Every sheep has its wool on, as nothing shears
@@ -16,10 +18,11 @@ use super::ground::CreatureWorld;
 use super::health::Dying;
 use super::kinds::kind;
 use super::{Creature, Number};
+use crate::combat::burning::Burning;
 use crate::items::stack::ItemStack;
 
-/// What `creature` leaves this time.
-fn rolled(creature: &Creature, draws: &mut Draws) -> Vec<ItemStack> {
+/// What `creature` leaves this time, its meat cooked if it was `burning`.
+fn rolled(creature: &Creature, burning: bool, draws: &mut Draws) -> Vec<ItemStack> {
     if creature.young {
         return Vec::new();
     }
@@ -30,7 +33,8 @@ fn rolled(creature: &Creature, draws: &mut Draws) -> Vec<ItemStack> {
             if draws.below(100) >= drop.chance {
                 return None;
             }
-            Some(ItemStack::new(drop.item, draws.between(drop.count)))
+            let item = drop.cooked.filter(|_| burning).unwrap_or(drop.item);
+            Some(ItemStack::new(item, draws.between(drop.count)))
         })
         .collect()
 }
@@ -40,14 +44,15 @@ fn rolled(creature: &Creature, draws: &mut Draws) -> Vec<ItemStack> {
 pub(super) fn leave_drops<W: CreatureWorld>(
     mut world: ResMut<W>,
     draws: Option<Res<CreatureDraws>>,
-    dying: Query<(&Number, &Creature, &CreatureBody, &Dying)>,
+    dying: Query<(&Number, &Creature, &CreatureBody, &Burning, &Dying)>,
 ) {
     let Some(draws) = draws else { return };
-    for (&number, creature, body, dying) in dying.iter().sort::<&Number>() {
+    for (&number, creature, body, burning, dying) in dying.iter().sort::<&Number>() {
         if !dying.is_over() {
             continue;
         }
-        for stack in rolled(creature, &mut draws.of_its_own("creatures/drops", number)) {
+        let mut draws = draws.of_its_own("creatures/drops", number);
+        for stack in rolled(creature, burning.left > 0, &mut draws) {
             world.put_item(body.feet, stack, true);
         }
     }
@@ -73,7 +78,7 @@ mod tests {
         let mut draws = Draws::named(WorldSeed::chosen(3), "test");
         let mut seen: Vec<(String, u32, u32, u32)> = Vec::new();
         for _ in 0..300 {
-            for stack in rolled(&Creature { kind, young: false }, &mut draws) {
+            for stack in rolled(&Creature { kind, young: false }, false, &mut draws) {
                 match seen.iter_mut().find(|line| line.0 == stack.id) {
                     Some((_, least, most, times)) => {
                         *least = stack.count.min(*least);
@@ -138,14 +143,30 @@ mod tests {
     /// The items lying in the meadow after a cow, `young` or grown, died in it
     /// and `ticks` ticks passed.
     fn left_by_a_cow(young: bool, ticks: u32) -> Vec<(String, Vec3)> {
+        left_by(
+            &kinds::COW,
+            young,
+            (Health::of(0.0), Burning::default()),
+            ticks,
+        )
+    }
+
+    /// The items lying in the meadow after `ticks` ticks of a creature of
+    /// `kind` with this health and burning.
+    fn left_by(
+        kind: &CreatureKind,
+        young: bool,
+        state: (Health, Burning),
+        ticks: u32,
+    ) -> Vec<(String, Vec3)> {
         let mut app = app_in_the_meadow();
         app.insert_resource(CreatureDraws::of(WorldSeed::chosen(7)));
         // A place that is not settled, so that no other creature appears.
         app.world_mut().resource_mut::<Meadow>().loaded = 16;
         let feet = Vec3::new(2.5, 65.0, 0.5);
         app.world_mut()
-            .spawn(creature(&kinds::COW, young, feet, 0.0))
-            .insert(Health::of(0.0));
+            .spawn(creature(kind, young, feet, 0.0))
+            .insert(state);
         for _ in 0..ticks {
             app.update();
         }
@@ -165,6 +186,28 @@ mod tests {
         assert_eq!(left_by_a_cow(false, 40), [], "it is still seen");
         let beef = (RAW_BEEF_ID.to_owned(), Vec3::new(2.5, 65.0, 0.5));
         assert_eq!(left_by_a_cow(false, 60), [beef], "once, as one stack");
+    }
+
+    #[test]
+    fn a_creature_that_dies_burning_leaves_its_meat_cooked() {
+        // specification/FIRE.md, Fire, the player and creatures. The last hit
+        // of the burning takes its last point.
+        let burning = (Health::of(1.0), Burning::saved(20));
+        let table: [(&CreatureKind, &[&str]); 5] = [
+            (&kinds::COW, &["wanderlands:item:cooked_beef"]),
+            (&kinds::PIG, &["wanderlands:item:cooked_pork"]),
+            (&kinds::CHICKEN, &["wanderlands:item:cooked_chicken"]),
+            (
+                &kinds::SHEEP,
+                &["wanderlands:item:cooked_mutton", "wanderlands:item:wool"],
+            ),
+            (&kinds::FISH, &["wanderlands:item:cooked_fish"]),
+        ];
+        for (kind, expected) in table {
+            let left = left_by(kind, false, burning, 80);
+            let left: Vec<_> = left.iter().map(|(item, _)| item.as_str()).collect();
+            assert_eq!(left, expected, "{}", kind.id);
+        }
     }
 
     #[test]

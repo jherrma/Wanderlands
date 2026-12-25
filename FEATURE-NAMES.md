@@ -119,7 +119,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - Continue, New world, Saved worlds, Settings, Quit: the main menu buttons. Continue continues the last played world; New world takes its place when no world has been played or the last played world was deleted; Saved worlds opens the world list (the label is the spec writer's choice).
 - in-game menu (also called the pause menu): the menu that Escape opens during play.
 - Resume, Save, Save and quit, Difficulty, Settings: the in-game menu actions. Save and quit returns to the main menu; Difficulty shows the world's difficulty level and changes it.
-- You died, Return to the world: the text and the one button of the death screen; the button returns the player to the world (`specification/MENUS.md`, The death screen; origin: original).
+- You died, Return to the world, Return to the world's start: the text and the buttons of the death screen. The first button returns the player at their spawn point; the second, shown when the spawn point is a bed, returns them at the world's original spawn point (`specification/MENUS.md`, The death screen; origin: original).
 - world list: the submenu that lists the saved worlds with their names and seeds; the player deletes worlds and starts a new world there.
 - auto-save: the setting that saves the world every few minutes.
 - simulation distance: how far from the player the world keeps working, such as a burning furnace; not a setting of its own, it follows the view distance.
@@ -176,6 +176,8 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - Last played: the label of the last played world under Continue in the main menu.
 - Name, Seed, Game mode, Difficulty: the labels of the fields of the new world screen.
 - Messages: the title of the opened message area.
+- Spawn point set: the message when a bed becomes the player's spawn point (`specification/PLAYER.md`, Spawn point).
+- Your bed is gone: the message when the player returns after death and the bed that held their spawn point is gone (`specification/PLAYER.md`, Spawn point).
 - message area: the area at the lower left of the screen for game messages, and later chat (a description, not a label).
 
 ## Packs and ids (plain words)
@@ -225,8 +227,8 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - food (the kind of item that fills the hunger bar)
 - meat (a description of the food from creatures, not an item name; the items are below)
 - raw beef, raw pork, raw chicken (plain words; dropped by the cow, the pig and the chicken; origin: reference)
-- mutton, raw mutton, cooked mutton (plain words; mutton is the sheep's meat, dropped raw by a killed sheep and cooked in the furnace; origin: reference; the reference game uses the same plain word, allowed under rule 20)
-- cooked beef, cooked pork, cooked chicken (plain words; the raw meats cooked in the furnace; origin: reference)
+- mutton, raw mutton, cooked mutton (plain words; mutton is the sheep's meat, dropped raw by a killed sheep and cooked in the furnace, or dropped cooked by a sheep that dies while burning; origin: reference; the reference game uses the same plain word, allowed under rule 20)
+- cooked beef, cooked pork, cooked chicken (plain words; the raw meats cooked in the furnace, or dropped by a creature that dies while burning; origin: reference)
 - fish (as an item: plain word; the raw fish caught with the fishing rod, and dropped by the fish creature, a food; origin: reference)
 - cooked fish (plain words; fish cooked in the furnace; a food; origin: reference)
 - egg (plain word; laid by chickens; a raw egg cannot be eaten; origin: reference)

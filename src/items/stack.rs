@@ -129,6 +129,7 @@ mod tests {
             "gold_shovel",
             "diamond_sword",
             "scissors",
+            "lighter",
             "fishing_rod",
         ] {
             let new = ItemStack::new(&format!("wanderlands:item:{kind}"), 1);

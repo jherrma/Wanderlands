@@ -1,4 +1,4 @@
-//! What creatures want is decided by scripts ([`crate::scripting::behaviours`]). Once in a tick
+//! What creatures want is decided by scripts ([`crate::scripting::creature_behaviours`]). Once in a tick
 //! this module tells them how every creature is, asks them, and carries out what each creature
 //! wants, in the order of their numbers.
 //!
@@ -21,7 +21,7 @@ use super::ways::{Goal, Way};
 use super::wolves::{Fight, Tamed};
 use super::{Creature, Number};
 use crate::messages::MessageLog;
-use crate::scripting::behaviours::{Asked, Asking, Behaviours};
+use crate::scripting::creature_behaviours::{Asked, Asking, Behaviours};
 use crate::scripting::mods::stopped_message;
 
 /// Marks a creature that stands with nothing on its mind: it may feed and look about

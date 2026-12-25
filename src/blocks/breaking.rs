@@ -67,13 +67,15 @@ pub fn break_time(id: &str, tool: Option<Tool>, mode: GameMode) -> Option<Durati
         Family::Leaves => Some(leaves::break_time(tool, mode)),
         Family::Plant(plant) => plant.break_time(tool, mode),
         Family::Torch => Some(torch::break_time(tool, mode)),
+        // Hitting a fire puts it out (`specification/FIRE.md`, How fire goes
+        // out).
+        Family::Fire => Some(Duration::ZERO),
         Family::WoodenStairs
         | Family::StoneStairs
         | Family::Bedrock
         | Family::Cloud
         | Family::Water
         | Family::Lava
-        | Family::Fire
         | Family::Air
         | Family::Other => None,
     }
@@ -110,6 +112,16 @@ pub fn right_tool(id: &str) -> Tool {
 /// gives the item that stands for it (`game-mechanics/BLOCKS.md`, Ids).
 pub fn drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
     family_drop(id, tool).map(|(item, count)| (item_of_defined_block(item), count))
+}
+
+/// What the block `id` gives instead of its [`drop`] for the 64 random bits
+/// `roll`, as gravel now and then gives a flint
+/// (`game-mechanics/BLOCKS.md`, Blocks: drops and tools).
+fn rare_drop(id: &str, roll: u64) -> Option<&'static str> {
+    match family(id) {
+        Family::Table(block) => def::rare_drop(block, roll),
+        _ => None,
+    }
 }
 
 /// What breaking the block `id` with `tool` gives, by its family: an item, or
@@ -157,7 +169,7 @@ fn family_drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
 
 /// What breaking the block `id` in the states `states` with `tool` gives,
 /// as a stack, or `None` when it gives nothing. `roll` is 64 random bits
-/// for a drop that goes by chance, as that of high grass. A log, planks or
+/// for a drop that goes by chance, as that of high grass or gravel. A log, planks or
 /// sapling block gives the item of its own tree type (`specification/ITEMS.md`,
 /// Wood and planks; Saplings); a log's orientation is a state of the placed
 /// block only. Every other item has no state.
@@ -171,7 +183,10 @@ pub fn drop_stack(
     let (item, count) = match plant.map(|plant| plant.drops(tool, roll)) {
         Some(PlantDrop::Item(item, count)) => (item, count),
         Some(PlantDrop::Nothing) => return None,
-        None => drop(id, tool)?,
+        None => match rare_drop(id, roll) {
+            Some(item) => (item, 1),
+            None => drop(id, tool)?,
+        },
     };
     let stack = ItemStack::new(item, count);
     let has_tree = WoodKind::from_id(id).is_some() || plant == Some(Plant::Sapling);
@@ -215,7 +230,7 @@ pub fn drop_stacks(
 
 /// Whether the player can place the block `id`, by the placeable flag of its
 /// table. A kind whose flag is open in the game spec is not placeable, and
-/// so is a kind whose placing is not answered here yet, such as the bed.
+/// so is a kind whose placing is not answered here yet, such as stairs.
 pub fn is_placeable(id: &str) -> bool {
     match family(id) {
         Family::Table(block) => block.placeable,
@@ -231,8 +246,8 @@ pub fn is_placeable(id: &str) -> bool {
         Family::Snow | Family::SnowBlock => true,
         Family::Torch => torch::PLACEABLE,
         Family::Door => true,
-        Family::Bed
-        | Family::Leaves
+        Family::Bed => bed::BED.placeable,
+        Family::Leaves
         | Family::WoodenStairs
         | Family::StoneStairs
         | Family::Cloud
@@ -563,6 +578,7 @@ mod tests {
             ToolClass::Hoe,
             ToolClass::Sword,
             ToolClass::Scissors,
+            ToolClass::Lighter,
         ]
         .into_iter()
         .map(|class| {

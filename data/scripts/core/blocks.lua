@@ -10,8 +10,14 @@
 -- light_when_lit  the light level it gives only while its state `lit` is yes
 -- survives_blast  true for one the cackler's blast leaves whole
 --                 (specification/MOBS.md, The cackler's blast)
--- flammable       true for one that burns (specification/FIRE.md, Which blocks
---                 burn)
+-- flammable       for one that burns: `spread`, how readily fire spreads to it,
+--                 and `burn`, how fast it burns down (game-mechanics/FIRE.md,
+--                 the table of flammable blocks)
+--
+-- One made with `block` may also say:
+--
+-- rare_drop       what it now and then gives instead of its drop: one `item`, with a
+--                 chance of 1 in `one_in`
 
 block {
   id = "wanderlands:block:dirt", tool = "shovel", hardness = 0.5, sound = "earth",
@@ -42,13 +48,15 @@ block {
 
 block {
   id = "wanderlands:block:gravel", tool = "shovel", hardness = 0.6, falls = true, sound = "gravel",
+  rare_drop = { item = "wanderlands:item:flint", one_in = 10 },
   texture = "wanderlands:block/gravel",
 }
 
 -- Its own faces: a work surface on top, a bench with a hammer on the sides,
 -- plain oak planks below.
 block {
-  id = "wanderlands:block:workbench", tool = "axe", hardness = 2.5, sound = "planks", flammable = true,
+  id = "wanderlands:block:workbench", tool = "axe", hardness = 2.5, sound = "planks",
+  flammable = { spread = 5, burn = 20 },
   texture = "wanderlands:block/workbench_top",
   side = "wanderlands:block/workbench_side",
   bottom = "wanderlands:block/oak_planks",
@@ -84,19 +92,19 @@ end
 built_in("bedrock", { sound = "stone", survives_blast = true })
 built_in("snow", { sound = "snow" })
 built_in("snow_block", { sound = "snow" })
-built_in("log", { sound = "log", flammable = true })
-built_in("leaves", { sound = "plant", flammable = true })
-built_in("sapling", { sound = "plant", flammable = true })
-built_in("planks", { sound = "planks", flammable = true })
-built_in("wooden_stairs", { sound = "planks", flammable = true })
+built_in("log", { sound = "log", flammable = { spread = 5, burn = 5 } })
+built_in("leaves", { sound = "plant", flammable = { spread = 30, burn = 60 } })
+built_in("sapling", { sound = "plant", flammable = { spread = 60, burn = 100 } })
+built_in("planks", { sound = "planks", flammable = { spread = 5, burn = 20 } })
+built_in("wooden_stairs", { sound = "planks", flammable = { spread = 5, burn = 20 } })
 built_in("stone_stairs", { sound = "stone" })
 built_in("furnace", { sound = "stone", light_when_lit = 13 })
-built_in("chest", { sound = "planks", flammable = true })
+built_in("chest", { sound = "planks", flammable = { spread = 5, burn = 20 } })
 built_in("torch", { sound = "planks", light = 14 })
-built_in("bed", { sound = "cloth", flammable = true })
-built_in("wooden_door", { sound = "planks", flammable = true })
-built_in("fence", { sound = "planks", flammable = true })
-built_in("fence_gate", { sound = "planks", flammable = true })
+built_in("bed", { sound = "cloth", flammable = { spread = 30, burn = 60 } })
+built_in("wooden_door", { sound = "planks", flammable = { spread = 5, burn = 20 } })
+built_in("fence", { sound = "planks", flammable = { spread = 5, burn = 20 } })
+built_in("fence_gate", { sound = "planks", flammable = { spread = 5, burn = 20 } })
 built_in("glass", { sound = "glass" })
 built_in("glass_pane", { sound = "glass" })
 built_in("fire", { light = 15 })
@@ -105,6 +113,6 @@ for _, plant in ipairs({
   "dandelion", "poppy", "azure_bluet", "red_tulip", "orange_tulip",
   "white_tulip", "pink_tulip", "oxeye_daisy", "cornflower",
 }) do
-  built_in(plant, { sound = "plant" })
+  built_in(plant, { sound = "plant", flammable = { spread = 60, burn = 100 } })
 end
 properties { id = "wanderlands:fluid:lava", light = 15, survives_blast = true }

@@ -193,13 +193,14 @@ mod tests {
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::items::tools::{Material, ToolClass};
 
-    const CLASSES: [ToolClass; 6] = [
+    const CLASSES: [ToolClass; 7] = [
         ToolClass::Pickaxe,
         ToolClass::Axe,
         ToolClass::Shovel,
         ToolClass::Hoe,
         ToolClass::Sword,
         ToolClass::Scissors,
+        ToolClass::Lighter,
     ];
     const MATERIALS: [Material; 6] = [
         Material::Wood,

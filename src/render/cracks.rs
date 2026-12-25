@@ -11,7 +11,7 @@
 //! coordinates as those faces, a hair outside them so the faces do not cover
 //! it. They are lit as those faces are, by the light level of the place they
 //! are in (`game-mechanics/LIGHT.md`, Light sources). A door breaks as one, so
-//! both its halves show them.
+//! both its halves show them, and so do both squares of a bed.
 
 use std::collections::HashMap;
 use std::marker::PhantomData;
@@ -153,19 +153,22 @@ fn draw_cracks<W: DrawnWorld>(
 /// The faces of the cracks on `block`: one over each face of the block that
 /// is drawn, just outside it, with the face's own texture coordinates and
 /// lit as the face is by `light`, the light kept around the block's chunk.
-/// On a door they lie on both halves. None when no block is there.
+/// On a door they lie on both halves, on a bed on both squares. None when no
+/// block is there.
 fn crack_faces(shown: &impl DrawnWorld, block: IVec3, light: Option<&ChunkLight>) -> Faces {
     let mut faces = Faces::default();
     if !shown.is_solid(block) {
         return faces;
     }
     if shown.block_id(block).is_some_and(is_built_of_boxes) {
-        for part in box_faces(&shown.block_boxes(block), 1.0) {
-            let beside = block.saturating_add(part.normal);
-            let covered = shown.is_solid(beside) && !shown.see_through(beside);
-            if !(part.on_edge && covered) {
-                let lit = Lit::on_face(shown, block, part.normal, light);
-                add_crack(&mut faces, block, part.normal, part.corners, part.uvs, lit);
+        for block in std::iter::once(block).chain(shown.other_half_of_bed(block)) {
+            for part in box_faces(&shown.block_boxes(block), 1.0) {
+                let beside = block.saturating_add(part.normal);
+                let covered = shown.is_solid(beside) && !shown.see_through(beside);
+                if !(part.on_edge && covered) {
+                    let lit = Lit::on_face(shown, block, part.normal, light);
+                    add_crack(&mut faces, block, part.normal, part.corners, part.uvs, lit);
+                }
             }
         }
         return faces;
@@ -233,6 +236,7 @@ mod tests {
     use super::super::flat_world::{FlatWorldPlugin, OutOfDepthMaterial, chunk_faces};
     use super::super::test_cave::{Cave, IN_ROOM, TORCH};
     use super::*;
+    use crate::blocks::kinds::bed;
     use crate::blocks::kinds::chest::CHEST_ID;
     use crate::blocks::kinds::door::{Door, Half, Hinge};
     use crate::blocks::kinds::fence::FENCE_ID;
@@ -464,6 +468,45 @@ mod tests {
                 assert_eq!(cracks.positions.len(), door.len() * 4, "each face once");
                 assert_eq!(places(&cracks, 0.0), door, "{pointed}, open: {open}");
             }
+        }
+    }
+
+    #[test]
+    fn the_cracks_lie_on_both_squares_of_a_bed() {
+        // specification/BLOCKS.md, Bed: it is one block of two squares, so
+        // whichever the player points at, both show the cracks. The bed that
+        // follows it in the same line shows none. Only where the faces are is
+        // compared: a crack keeps its own size on the low sides of the bed,
+        // and the second bed changes the light.
+        let mut world = MadeWorld::new(WorldSeed::chosen(1));
+        world.make_chunk(IVec2::ZERO);
+        let facing = Facing::East;
+        let near = IVec3::new(4, 200, 8);
+        let put = |world: &mut MadeWorld, from: IVec3| {
+            for (pos, half) in [(from, bed::Half::Near), (from + IVec3::X, bed::Half::Far)] {
+                let states = bed::Bed { facing, half }.states();
+                assert_eq!(
+                    world.set_block_with_states(pos, bed::BED.id, &states),
+                    Ok(())
+                );
+            }
+        };
+        let corners = |faces: &Faces, out: f32| -> BTreeSet<_> {
+            let places = places(faces, out).into_iter();
+            places.map(|(side, corners, ..)| (side, corners)).collect()
+        };
+        put(&mut world, near);
+        let mut drawn = BTreeSet::new();
+        for (look, faces) in chunk_faces(&world, IVec2::ZERO) {
+            if look.id == bed::BED.id {
+                drawn.extend(corners(&faces, CRACK_GAP));
+            }
+        }
+        assert!(drawn.len() >= 10, "both squares are drawn");
+        put(&mut world, near + IVec3::X * 2);
+        for pointed in [near, near + IVec3::X] {
+            let cracks = corners(&crack_faces(&world, pointed, None), 0.0);
+            assert_eq!(cracks, drawn, "{pointed}");
         }
     }
 

@@ -9,14 +9,18 @@
 //! A script gives the same result every time and on every computer (`steady`).
 //!
 //! A definition script runs only while it is loaded: it defines content through the functions the
-//! game gives it (`content`). A behaviour script (`behaviours`, `creatures`) is asked during play,
-//! each time within a budget of its own.
+//! game gives it (`content`). A behaviour script is asked during play, each time within a budget of
+//! its own: one that answers single questions through `behaviour`, one that says what creatures do
+//! through `creature_behaviours`.
 
-pub mod behaviours;
+pub mod behaviour;
+pub mod burning;
 pub mod content;
+pub mod creature_behaviours;
 pub mod creature_defs;
 pub mod creatures;
 pub mod defs;
+pub mod fire;
 pub mod mods;
 mod power_sign;
 mod steady;

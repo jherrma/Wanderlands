@@ -12,6 +12,7 @@ use crate::blocks::breaking::{LAVA_ID, WATER_ID, block_face_texture};
 use crate::blocks::crop_growth::CropWorld;
 use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::air::AIR_ID;
+use crate::blocks::kinds::bed;
 use crate::blocks::kinds::chest::{self, Joined};
 use crate::blocks::kinds::crops::{self, Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::door::{self, Door, Half};
@@ -32,7 +33,7 @@ use crate::blocks::state::{FACING, ORIENTATION, TREE_TYPE};
 use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::creatures::ground::CreatureWorld;
 use crate::falling::FallingWorld;
-use crate::fire::FIRE_ID;
+use crate::fire::{self, FIRE_ID, FireWorld};
 use crate::fluids::water::{STILL, eye_in_water};
 use crate::fluids::{FluidWorld, is_fluid};
 use crate::hud::debug_overlay::SurveyedWorld;
@@ -42,6 +43,7 @@ use crate::light::BlockLight;
 use crate::light::place::{self, PlaceLight};
 use crate::light::world::{Cell, LitWorld};
 use crate::player::ground::{BlockEditor, Collision, Ground};
+use crate::player::movement::{Body, overlaps_block};
 use crate::player::pointing::Sight;
 use crate::render::clouds::CloudWorld;
 use crate::render::flat_world::{DrawnWorld, face_of};
@@ -59,9 +61,9 @@ impl MadeWorld {
     }
 
     /// Puts the block `id` at a place of a made chunk that holds air, water
-    /// or a replaceable plant; the block takes the place of the water
-    /// (`specification/FLUIDS.md`, The player and water) or of the plant
-    /// (`game-mechanics/BLOCKS.md`, Blocks: plants). Returns whether it was
+    /// or a replaceable block; the block takes the place of the water
+    /// (`specification/FLUIDS.md`, The player and water) or of the
+    /// replaceable block ([`placing_replaces`]). Returns whether it was
     /// put there.
     fn put_into_space(&mut self, pos: IVec3, id: &str) -> bool {
         self.put_into_space_with_states(pos, id, &BlockStates::new())
@@ -121,6 +123,10 @@ impl Ground for MadeWorld {
     fn lava_level(&self, pos: IVec3) -> Option<u8> {
         (self.block_id(pos) == Some(LAVA_ID))
             .then(|| MadeWorld::fluid_level(self, pos).unwrap_or(STILL))
+    }
+
+    fn is_fire(&self, pos: IVec3) -> bool {
+        self.block_id(pos) == Some(FIRE_ID)
     }
 
     fn is_still_fluid(&self, pos: IVec3) -> bool {
@@ -246,6 +252,15 @@ impl FallingWorld for MadeWorld {
     fn take_changed(&mut self) -> Vec<IVec3> {
         self.take_touched()
     }
+
+    fn overlaps(&self, place: IVec3, body: &Body) -> bool {
+        // Land that is not made yet, beside a player who has just come back
+        // to a saved world, may hold a block here. It counts as held until it
+        // is made, in the first frame of play: the save says that the player
+        // was inside a block.
+        !self.is_made(BlockWorld::chunk_of(place))
+            || overlaps_block(body, place, Ground::collision(self, place))
+    }
 }
 
 /// Water and lava flow in the made world.
@@ -265,10 +280,6 @@ impl FluidWorld for MadeWorld {
         // The level goes with the block: set it after the block, which
         // cleared it.
         level.is_none_or(|level| self.load_block(pos, id, &NO_STATES, Some(level)).is_ok())
-    }
-
-    fn lava_places(&self) -> Vec<IVec3> {
-        self.lava_near_flammable()
     }
 
     fn is_loaded(&self, pos: IVec3) -> bool {
@@ -323,6 +334,35 @@ impl CropWorld for MadeWorld {
 
     fn light_of_torch(&self, place: IVec3) -> Option<BlockLight> {
         place::light_of_torch(self, place, place::REACH).map(|torch| torch.light)
+    }
+}
+
+/// Fire burns in the made world.
+impl FireWorld for MadeWorld {
+    fn seed(&self) -> WorldSeed {
+        MadeWorld::seed(self)
+    }
+
+    fn fire_places(&self) -> Vec<IVec3> {
+        MadeWorld::fire_places(self)
+    }
+
+    fn lava_places(&self) -> Vec<IVec3> {
+        self.lava_near_flammable()
+    }
+
+    fn chunks_to_player(&self, pos: IVec3) -> Option<u32> {
+        let chunk = BlockWorld::chunk_of(pos);
+        let players = self.focus().iter();
+        players
+            .map(|&player| player.chebyshev_distance(chunk))
+            .min()
+    }
+
+    /// The block stays what it is, so neither falling nor the fluids wake.
+    fn set_age(&mut self, pos: IVec3, age: u8) -> bool {
+        self.load_block(pos, FIRE_ID, &fire::age_states(age), None)
+            .is_ok()
     }
 }
 
@@ -485,6 +525,11 @@ impl DrawnWorld for MadeWorld {
     /// states of the block.
     fn door(&self, pos: IVec3) -> Option<Door> {
         door::door_at(self, pos)
+    }
+
+    /// The near and the far square of a bed are states of the block.
+    fn other_half_of_bed(&self, pos: IVec3) -> Option<IVec3> {
+        bed::other_half(self, pos)
     }
 
     /// A fence follows the blocks beside it, stairs their facing, a gate
@@ -724,6 +769,20 @@ mod tests {
         }
     }
 
+    // specification/FIRE.md, Fire, the player and creatures: fire hurts whoever
+    // stands in it, at every age.
+    #[test]
+    fn fire_of_every_age_is_fire_to_the_player() {
+        let mut world = world();
+        let pos = world.start_feet().floor().as_ivec3() + IVec3::Y * 20;
+        assert!(!world.is_fire(pos), "an empty place");
+        for age in 0..=fire::OLDEST {
+            let put = world.load_block(pos, FIRE_ID, &fire::age_states(age), None);
+            assert_eq!(put, Ok(()));
+            assert!(world.is_fire(pos), "age {age}");
+        }
+    }
+
     // specification/FLUIDS.md, Lava and the player: flowing lava pushes the
     // player, so the player meets it at the level it has in the world. Lava
     // the world was made with has no level and is still.
@@ -791,6 +850,7 @@ mod tests {
             support,
             planks.to_owned(),
             None,
+            0,
         );
         assert_eq!(broken.len(), 3, "the planks and the two torches on them");
         assert_eq!(
@@ -815,6 +875,31 @@ mod tests {
             .map(|item| item.stack.count)
             .sum();
         assert_eq!(torches, 2, "each broken torch lies as a torch item");
+    }
+
+    #[test]
+    fn gravel_broken_again_and_again_gives_one_flint_in_ten_and_itself_otherwise() {
+        // game-mechanics/BLOCKS.md, Blocks: drops and tools. The same place gives
+        // other drops at other times.
+        let gravel = "wanderlands:block:gravel";
+        let mut world = world();
+        let place = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
+        BlockAccess::remove_block(&mut world, place);
+        for now in 0..1000 {
+            assert!(BlockAccess::put_block(&mut world, place, gravel));
+            let id = gravel.to_owned();
+            crate::player::breaking::break_with_attached(&mut world, place, id, None, now);
+        }
+        let lying = |id: &str| -> u32 {
+            let items = world.lying_items().iter();
+            items
+                .filter(|item| item.stack.id == id)
+                .map(|item| item.stack.count)
+                .sum()
+        };
+        let flints = lying(crate::crafting::recipes::FLINT_ID);
+        assert!((70..=130).contains(&flints), "{flints} flints");
+        assert_eq!(flints + lying("wanderlands:item:gravel"), 1000);
     }
 
     #[test]
@@ -1361,19 +1446,18 @@ mod tests {
         assert!(!MadeWorld::holds(&world, far));
     }
 
-    /// Runs `ticks` game ticks of the fluids in `world`.
-    fn run_fluids(world: &mut MadeWorld, ticks: u32) {
-        use crate::fluids::lava::{Lava, LavaRules};
-        use crate::fluids::{tick, water::Water};
-        let (mut lava, mut water) = (Lava::default(), Water::default());
-        for _ in 0..ticks {
-            tick(world, &mut lava, &mut water, LavaRules::SURFACE);
-        }
+    /// Runs the fires of `world` until one burns at `pos`, for at most 300
+    /// tries of the lava. Returns whether one burned there.
+    fn catches_fire(world: &mut MadeWorld, pos: IVec3) -> bool {
+        use crate::fire::{Done, Fires, tick};
+        use crate::scripting::fire::FireScript;
+        let (mut fires, mut script) = (Fires::default(), FireScript::default());
+        (0..300 * 40).any(|_| {
+            let ran = tick(world, None, &mut fires, &mut script, &mut Done::default());
+            assert_eq!(ran, Ok(()));
+            MadeWorld::block_id(world, pos) == Some(FIRE_ID)
+        })
     }
-
-    /// Enough ticks that lava which can start a fire has started it: many
-    /// tries for each place above it.
-    const MANY_TRIES: u32 = 3000;
 
     // specification/FLUIDS.md, Lava and fire: still lava starts fires, also
     // lava that world generation made and that never flowed (issue #226).
@@ -1402,10 +1486,8 @@ mod tests {
         let lava = found.unwrap_or_default();
         let log = lava + IVec3::Y * 2;
         assert_eq!(world.set_block(log, WoodKind::Log.id()), Ok(()));
-        run_fluids(&mut world, MANY_TRIES);
-        assert_eq!(
-            MadeWorld::block_id(&world, lava + IVec3::Y),
-            Some(FIRE_ID),
+        assert!(
+            catches_fire(&mut world, lava + IVec3::Y),
             "a fire over the lava at {lava}"
         );
     }
@@ -1423,8 +1505,7 @@ mod tests {
         for (pos, id) in [(lava, LAVA_ID), (fire + IVec3::X, WoodKind::Log.id())] {
             assert_eq!(world.load_block(pos, id, &NO_STATES, None), Ok(()));
         }
-        run_fluids(&mut world, MANY_TRIES);
-        assert_eq!(MadeWorld::block_id(&world, fire), Some(FIRE_ID));
+        assert!(catches_fire(&mut world, fire));
     }
 
     // specification/FLUIDS.md, Water and the world: water waits where the

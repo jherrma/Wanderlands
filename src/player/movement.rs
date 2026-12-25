@@ -549,12 +549,12 @@ pub fn tick_in_fluids(
 
 /// The blocks a body `height` blocks high, with its feet at `feet`, covers,
 /// leaving out blocks it only touches.
-fn covered(feet: Vec3, height: f32) -> impl Iterator<Item = IVec3> {
+pub(crate) fn covered(feet: Vec3, height: f32) -> impl Iterator<Item = IVec3> {
     let low = feet - Vec3::new(HALF_WIDTH, 0.0, HALF_WIDTH);
     let high = feet + Vec3::new(HALF_WIDTH, height, HALF_WIDTH);
-    let xs = (low.x + CONTACT).floor() as i32..=(high.x - CONTACT).ceil() as i32 - 1;
-    let ys = low.y.floor() as i32..=(high.y - CONTACT).ceil() as i32 - 1;
-    let zs = (low.z + CONTACT).floor() as i32..=(high.z - CONTACT).ceil() as i32 - 1;
+    let xs = (low.x + CONTACT).floor() as i32..(high.x - CONTACT).ceil() as i32;
+    let ys = low.y.floor() as i32..(high.y - CONTACT).ceil() as i32;
+    let zs = (low.z + CONTACT).floor() as i32..(high.z - CONTACT).ceil() as i32;
     xs.flat_map(move |x| {
         let zs = zs.clone();
         ys.clone()
@@ -574,6 +574,12 @@ pub fn in_water(body: &Body, water: impl Fn(IVec3) -> Option<u8>) -> bool {
 /// Lava).
 pub fn in_lava(body: &Body, lava: impl Fn(IVec3) -> Option<u8>) -> bool {
     covered(body.feet, body.height()).any(|pos| lava(pos).is_some())
+}
+
+/// Whether any part of `body` is in fire, where `fire` says whether a block is
+/// one (`specification/FIRE.md`, Fire, the player and creatures).
+pub fn in_fire(body: &Body, fire: impl Fn(IVec3) -> bool) -> bool {
+    covered(body.feet, body.height()).any(fire)
 }
 
 /// The level of the surface of the water or lava that a body `height` blocks
@@ -935,6 +941,20 @@ fn overlaps_along(low: f32, high: f32, i: usize, pos: IVec3, from: Vec3, to: Vec
     (i != 1 && from[i] == 0.0 && to[i] == 1.0) || (low + CONTACT < end && high - CONTACT > start)
 }
 
+/// Whether `body` overlaps what a block with the collision `shape` fills in
+/// the square at `pos`. Touching faces, such as standing on the block, is not
+/// overlapping.
+pub fn overlaps_block(body: &Body, pos: IVec3, shape: Collision) -> bool {
+    let low = body.feet - Vec3::new(HALF_WIDTH, 0.0, HALF_WIDTH);
+    let high = body.feet + Vec3::new(HALF_WIDTH, body.height(), HALF_WIDTH);
+    boxes_in_the_way(shape).any(|(from, to)| {
+        (0..3).all(|i| {
+            let (start, end) = box_span(pos, from, to, i);
+            low[i] + CONTACT < end && high[i] - CONTACT > start
+        })
+    })
+}
+
 /// Moves `feet` by `distance` along `axis`, stopping at the first face of a
 /// block's collision that the player's box, `height` blocks high, would
 /// enter. Returns what stopped the move, if anything did.
@@ -1089,7 +1109,7 @@ mod tests {
     use std::f32::consts::FRAC_PI_2;
 
     use super::*;
-    use crate::blocks::kinds::bed::{BED, Direction, place};
+    use crate::blocks::kinds::bed::{BED, place};
     use crate::blocks::kinds::chest::CHEST_ID;
     use crate::blocks::kinds::fence::{COLLISION_HEIGHT as FENCE_HEIGHT, GateState};
     use crate::blocks::kinds::stairs::Facing;
@@ -2140,21 +2160,17 @@ mod tests {
 
     #[test]
     fn the_player_cannot_walk_through_or_step_over_a_bed() {
-        // A bed lying east-west, two squares from the player.
+        // A bed lying east, away from the player, two squares off.
         let free = |pos: IVec3| !ground(pos);
-        let squares = match place(
-            IVec3::new(3, GROUND as i32, 0),
-            Direction::East,
-            free,
-            ground,
-        ) {
+        let squares = match place(IVec3::new(3, GROUND as i32, 0), -FRAC_PI_2, free, ground) {
             Ok(squares) => squares,
             Err(refused) => {
                 assert_eq!(Err(refused), Ok(()), "the bed can be placed");
                 return;
             }
         };
-        let solid = |pos: IVec3| ground(pos) || (BED.solid && squares.contains(&pos));
+        let solid =
+            |pos: IVec3| ground(pos) || (BED.solid && squares.iter().any(|(at, _)| *at == pos));
         let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), -FRAC_PI_2);
         let forward = MoveInput {
             forward: true,
