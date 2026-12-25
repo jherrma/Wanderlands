@@ -9,6 +9,7 @@ use super::content::{
     bad, number_of, optional_bool, optional_string, required_string, texture_name, tool_class,
     tool_material, valid_id, whole_number,
 };
+use super::place_defs::{Place, parse_place};
 use crate::blocks::material::Material as SoundMaterial;
 use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::blocks::tree_type::{TreeType, tree_of};
@@ -118,6 +119,8 @@ pub struct BlockData {
     pub breaking: Option<Breaking>,
     /// How it comes down with those joined to it; `None` for one that does not.
     pub felled: Option<Felled>,
+    /// What it stands on, what gives way to it and what passes through it.
+    pub place: Place,
 }
 
 /// How well a block burns (`game-mechanics/FIRE.md`, the table of flammable blocks).
@@ -284,6 +287,7 @@ pub(super) fn parse_block_data(table: &Table, id: &'static str) -> mlua::Result<
         flammable: parse_flammable(table)?,
         breaking: parse_breaking(table, id)?,
         felled: parse_felled(table)?,
+        place: parse_place(table)?,
     })
 }
 

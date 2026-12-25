@@ -40,6 +40,13 @@ pub trait LitWorld {
         self.block_id(pos)
             .map_or(0, |id| super::given(id, &NO_STATES))
     }
+    /// Whether light passes through the block at `pos`
+    /// ([`super::lets_light_through`]). By default as its kind does without states,
+    /// so snow, whose layers are a state, lets it pass.
+    fn lets_light_through(&self, pos: IVec3) -> bool {
+        self.block_id(pos)
+            .is_none_or(|id| super::lets_light_through(id, &NO_STATES))
+    }
     /// How high the top of the block at `pos` is, in blocks, for snow,
     /// which is as high as its layers. By default a full block high.
     fn top_height(&self, _pos: IVec3) -> f32 {

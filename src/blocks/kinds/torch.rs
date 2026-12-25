@@ -17,8 +17,6 @@
 
 use bevy::math::{IVec3, Vec3};
 
-use crate::blocks::access::BlockAccess;
-use crate::blocks::breaking::{drop_roll, drop_stacks};
 use crate::blocks::kinds::stairs::Facing;
 use crate::blocks::state::{BlockStates, FACING};
 
@@ -30,10 +28,6 @@ pub const ITEM_ID: &str = "wanderlands:item:torch";
 
 /// The logical name of the torch block's picture, for the asset lookup.
 pub const TEXTURE: &str = "wanderlands:block/torch";
-
-/// Whether the player can place the torch (`game-mechanics/BLOCKS.md`,
-/// Blocks: properties, column Placeable).
-pub const PLACEABLE: bool = true;
 
 /// The value of the facing state of a torch that stands on top of the block
 /// below it.
@@ -138,44 +132,6 @@ pub fn shape_corner(pos: IVec3, mount: Mount, unit: IVec3) -> Vec3 {
     let across = |bit: i32| (bit as f32 - 0.5) * WIDTH;
     let up = unit.y as f32;
     pos.as_vec3() + foot + Vec3::new(across(unit.x), up * HEIGHT, across(unit.z)) + lean * up
-}
-
-/// The places of the torches set on the block at `support`: on its top or
-/// on one of its four sides, each facing away from it
-/// (`game-mechanics/BLOCKS.md`, Blocks: shapes: a torch needs the block it
-/// is set on).
-pub fn set_on(world: &(impl BlockAccess + ?Sized), support: IVec3) -> Vec<IVec3> {
-    let mounts = std::iter::once(Mount::Top).chain(Facing::ALL.map(Mount::Side));
-    mounts
-        .filter_map(|mount| {
-            let place = support.checked_add(mount.face())?;
-            (world.block_id(place) == Some(ID)
-                && mount_of(&world.block_states(place)) == Some(mount))
-            .then_some(place)
-        })
-        .collect()
-}
-
-/// Breaks every torch set on the block at `support` (see [`set_on`]) when
-/// that block is taken away other than by the player, as sand or gravel
-/// that starts to fall: each torch gives its drop where it stood, as if the
-/// player had broken it (`game-mechanics/BLOCKS.md`, Blocks: shapes). Call
-/// it once the block at `support` is gone. Returns the places of the
-/// torches broken.
-pub fn break_set_on(world: &mut (impl BlockAccess + ?Sized), support: IVec3) -> Vec<IVec3> {
-    let mut broken = set_on(&*world, support);
-    broken.retain(|&place| {
-        let states = world.block_states(place);
-        if !world.remove_block(place) {
-            return false;
-        }
-        let roll = drop_roll(place, 0);
-        for stack in drop_stacks(ID, &states, None, roll) {
-            world.drop_item(place, stack);
-        }
-        true
-    });
-    broken
 }
 
 #[cfg(test)]

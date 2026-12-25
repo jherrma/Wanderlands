@@ -42,7 +42,7 @@ pub struct NumberState {
 impl NumberState {
     /// Its value in `states`: the least where they hold none, or none from the least to the most,
     /// as a damaged save could (`AGENTS.md` rule 28).
-    fn of(self, states: &BlockStates) -> u32 {
+    pub fn of(self, states: &BlockStates) -> u32 {
         states
             .get(self.name)
             .and_then(|value| value.parse().ok())

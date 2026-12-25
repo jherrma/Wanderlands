@@ -44,30 +44,6 @@ use crate::{
 /// block's id is open in the game spec (`game-mechanics/BLOCKS.md`, Ids).
 pub const FURNACE_ID: &str = "wanderlands:block:furnace";
 
-/// The furnace's block properties (`game-mechanics/BLOCKS.md`, Blocks:
-/// properties).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Properties {
-    /// The player stands on it and cannot walk through it.
-    pub solid: bool,
-    /// Light and sight do not pass through it.
-    pub opaque: bool,
-    /// The player places it like any block, on or against a solid block.
-    pub placeable: bool,
-    /// Using it opens its screen.
-    pub usable: bool,
-}
-
-/// The furnace's properties.
-pub fn properties() -> Properties {
-    Properties {
-        solid: true,
-        opaque: true,
-        placeable: true,
-        usable: true,
-    }
-}
-
 /// The furnace's three slots (`specification/BLOCKS.md`, Furnace). What
 /// each slot takes is decided by [`Furnace::click`]; here they only hold.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

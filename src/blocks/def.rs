@@ -8,12 +8,6 @@ use crate::scripting::content::active;
 pub struct BlockDef {
     /// The full id, `namespace:kind:descriptor` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
-    /// The player stands on it and cannot walk through it.
-    pub solid: bool,
-    /// Light and sight do not pass through it.
-    pub opaque: bool,
-    /// The player can place it from the inventory.
-    pub placeable: bool,
     /// It falls when the place below it lets it
     /// (`specification/FALLING-BLOCKS.md`, Which blocks fall).
     pub falls: bool,

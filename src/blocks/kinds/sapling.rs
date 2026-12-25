@@ -17,27 +17,12 @@
 
 use bevy::math::IVec3;
 
-use crate::blocks::breaking::WATER_ID;
 use crate::blocks::tree_type::TreeType;
 
 /// The id of the sapling (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const SAPLING_ID: &str = "wanderlands:block:sapling";
 /// The id of the sapling item (`game-mechanics/BLOCKS.md`, Ids).
 pub const SAPLING_ITEM_ID: &str = "wanderlands:item:sapling";
-
-/// The blocks a sapling can be planted on (`specification/BLOCKS.md`, Sapling;
-/// `game-mechanics/BLOCKS.md`, Blocks: properties).
-const GROUND_IDS: [&str; 2] = ["wanderlands:block:grass_block", "wanderlands:block:dirt"];
-
-/// The blocks that are replaceable (`game-mechanics/BLOCKS.md`, Blocks:
-/// properties, column "Replaceable"). Blocks whose cell is open (leaves,
-/// flowers, crops, lava, fire) are left out, so a growing tree keeps them.
-const REPLACEABLE_IDS: [&str; 4] = [
-    "wanderlands:block:air",
-    "wanderlands:block:grass",
-    "wanderlands:block:high_grass",
-    WATER_ID,
-];
 
 /// How long a sapling takes to grow: at least `least_ticks`, plus up to
 /// `spread_ticks` more that differ from one sapling to the next.
@@ -94,24 +79,6 @@ impl Sapling {
             TreeType::Pine => "wanderlands:block/pine_sapling",
         }
     }
-
-    /// A sapling is a small passable plant (`game-mechanics/BLOCKS.md`, Blocks:
-    /// properties).
-    pub fn is_solid(self) -> bool {
-        false
-    }
-
-    /// A sapling is not replaceable: placing a block in its place is refused,
-    /// and a growing tree does not remove it.
-    pub fn is_replaceable(self) -> bool {
-        false
-    }
-
-    /// Whether the sapling can be planted on the block with id `ground`: only
-    /// on a grass block or dirt.
-    pub fn can_be_planted_on(self, ground: &str) -> bool {
-        GROUND_IDS.contains(&ground)
-    }
 }
 
 /// The ticks a sapling planted now takes to grow, for one random draw from a
@@ -123,12 +90,6 @@ pub fn growth_ticks(growth: GrowthTime, draw: u64) -> u64 {
         None => draw,
     };
     growth.least_ticks.saturating_add(extra)
-}
-
-/// Whether the block with id `id` is replaceable, so a growing tree may fill
-/// its place. An unknown id is not, so nothing unknown is ever removed.
-pub fn is_replaceable_id(id: &str) -> bool {
-    REPLACEABLE_IDS.contains(&id)
 }
 
 /// The ground a tree grows in, as far as growing needs it. The code that holds
@@ -175,6 +136,7 @@ mod tests {
     use crate::blocks::breaking::{break_time, drop_stacks};
     use crate::blocks::kinds::air::AIR_ID;
     use crate::blocks::kinds::stone::STONE_ID;
+    use crate::blocks::place::{can_stand_on, gives_way_to_trees, is_replaceable, place_of};
     use crate::blocks::state::tree_states;
     use crate::items::stack::ItemStack;
     use crate::items::tools::{Material, Tool, ToolClass};
@@ -250,15 +212,17 @@ mod tests {
     fn a_growing_tree_replaces_water_by_its_fluid_id() {
         // game-mechanics/BLOCKS.md: water is replaceable (Blocks: properties)
         // and its id is `wanderlands:fluid:water` (Ids).
-        assert!(is_replaceable_id("wanderlands:fluid:water"));
+        assert!(gives_way_to_trees("wanderlands:fluid:water"));
     }
 
     #[test]
     fn a_sapling_is_passable_and_not_replaceable() {
-        for sapling in Sapling::all() {
-            assert!(!sapling.is_solid(), "{sapling:?} is passable");
-            assert!(!sapling.is_replaceable(), "{sapling:?} is not replaceable");
-        }
+        assert!(!place_of(SAPLING_ID).solid, "passable");
+        assert!(!is_replaceable(SAPLING_ID), "not replaceable");
+        assert!(
+            !gives_way_to_trees(SAPLING_ID),
+            "a growing tree leaves another sapling"
+        );
     }
 
     #[test]
@@ -290,21 +254,20 @@ mod tests {
     #[test]
     fn a_sapling_is_planted_only_on_a_grass_block_or_dirt() {
         // specification/BLOCKS.md, Sapling: "Placed on grass block or dirt".
-        for sapling in Sapling::all() {
-            assert!(sapling.can_be_planted_on("wanderlands:block:grass_block"));
-            assert!(sapling.can_be_planted_on("wanderlands:block:dirt"));
-            for other in [
-                AIR_ID,
-                STONE_ID,
-                "wanderlands:block:sand",
-                "wanderlands:block:tilled_dirt",
-                "wanderlands:block:log",
-                SAPLING_ID,
-                "",
-                "otherpack:dirt",
-            ] {
-                assert!(!sapling.can_be_planted_on(other), "not on {other:?}");
-            }
+        let planted_on = |ground| can_stand_on(SAPLING_ID, Some(ground), true);
+        assert!(planted_on("wanderlands:block:grass_block"));
+        assert!(planted_on("wanderlands:block:dirt"));
+        for other in [
+            AIR_ID,
+            STONE_ID,
+            "wanderlands:block:sand",
+            "wanderlands:block:tilled_dirt",
+            "wanderlands:block:log",
+            SAPLING_ID,
+            "",
+            "otherpack:dirt",
+        ] {
+            assert!(!planted_on(other), "not on {other:?}");
         }
     }
 }

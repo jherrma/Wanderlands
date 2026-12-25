@@ -7,15 +7,15 @@
 //! plants), `game-mechanics/FLOWERS.md`, `game-mechanics/BREAKING-TIMES.md` and
 //! `game-mechanics/CROPS.md` (Crops).
 //!
+//! What each stands on, that it is passable and what takes its place is in the
+//! scripts (`data/scripts/core/blocks.lua`).
+//!
 //! The tall flowers are not here yet: how their two halves are kept and
-//! broken is open (`specification/BLOCKS.md`, Open questions). Whether grass
-//! and high grass can be placed is open too, so it is `None` here.
+//! broken is open (`specification/BLOCKS.md`, Open questions).
 
-use super::air::AIR_ID;
 use super::crops::Crop;
 use super::sapling::{SAPLING_ID, Sapling};
 use crate::blocks::tree_type::TreeType;
-use crate::fire::FIRE_ID;
 
 /// The item id of wheat seeds. Item ids are open in the game spec
 /// (`game-mechanics/BLOCKS.md`, Blocks: drops and tools); this one is proposed.
@@ -198,77 +198,14 @@ impl Plant {
     pub fn takes_grass_colour(self) -> bool {
         matches!(self, Plant::Grass | Plant::HighGrass)
     }
-
-    /// Plants are passable: the player and creatures walk through them
-    /// (`specification/BLOCKS.md`, Plants).
-    pub fn is_solid(self) -> bool {
-        false
-    }
-
-    /// Placing a block in the place of grass or high grass removes the
-    /// plant; a flower and a sapling keep their place
-    /// (`game-mechanics/BLOCKS.md`, Blocks: properties, Blocks: plants).
-    /// Whether a crop is replaceable is open there, so a crop keeps its
-    /// place, and a misplaced block does not destroy a field.
-    pub fn is_replaceable(self) -> bool {
-        matches!(self, Plant::Grass | Plant::HighGrass)
-    }
-
-    /// Whether the player can place it: a flower can be placed
-    /// (`specification/BLOCKS.md`, Plants) and so can a sapling
-    /// (`game-mechanics/BLOCKS.md`, Blocks: properties); for grass and high
-    /// grass the same table leaves it open, so `None`.
-    pub fn is_placeable(self) -> Option<bool> {
-        match self {
-            Plant::Flower(_) | Plant::Sapling => Some(true),
-            Plant::Grass | Plant::HighGrass => None,
-            // A crop is planted from its produce or seeds, never placed as
-            // a block item (`specification/BLOCKS.md`, Crops).
-            Plant::Crop(_) => Some(false),
-        }
-    }
-}
-
-/// The blocks a flower stands on: the soil of the MVP
-/// (`game-mechanics/FLOWERS.md`, Ground).
-pub const SOIL_IDS: [&str; 3] = [
-    "wanderlands:block:grass_block",
-    "wanderlands:block:dirt",
-    "wanderlands:block:tilled_dirt",
-];
-
-impl Plant {
-    /// Whether it can stand on the block `ground`: on soil only
-    /// (`specification/BLOCKS.md`, Plants: a flower stands only on soil;
-    /// grass grows on a grass block; Sapling: on a grass block or dirt).
-    pub fn stands_on(self, ground: &str) -> bool {
-        match self {
-            Plant::Flower(_) => SOIL_IDS.contains(&ground),
-            Plant::Grass | Plant::HighGrass => ground == "wanderlands:block:grass_block",
-            Plant::Crop(crop) => crop.stands_on(ground),
-            Plant::Sapling => OAK_SAPLING.can_be_planted_on(ground),
-        }
-    }
-}
-
-/// Whether a block placed at a place holding the block `id` goes there: true
-/// for air, for a replaceable plant and for fire, which the placed block
-/// removes (`specification/FIRE.md`, How fire goes out). Any other id, an
-/// unknown one included, keeps its place.
-pub fn placing_replaces(id: &str) -> bool {
-    id == AIR_ID || id == FIRE_ID || Plant::from_id(id).is_some_and(Plant::is_replaceable)
-}
-
-/// Whether the block `id` is a small passable plant: grass, high grass, a
-/// flower, a crop or a sapling (`game-mechanics/BLOCKS.md`, Blocks: properties,
-/// Solid or passable). Any other id, an unknown one included, is not.
-pub fn is_passable_plant(id: &str) -> bool {
-    Plant::from_id(id).is_some_and(|plant| !plant.is_solid())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocks::breaking::is_placeable;
+    use crate::blocks::kinds::air::AIR_ID;
+    use crate::blocks::place::{can_stand_on, is_replaceable, place_of};
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
 
     #[test]
@@ -293,20 +230,15 @@ mod tests {
             "wanderlands:block:high_grass",
             SAPLING_ID,
         ] {
-            assert!(is_passable_plant(id), "{id} is passable");
+            assert!(!place_of(id).solid, "{id} is passable");
         }
         // game-mechanics/BLOCKS.md, Blocks: properties: flowers are passable.
         for flower in Flower::ALL {
             let id = Plant::Flower(flower).id();
-            assert!(is_passable_plant(id), "{id} is passable");
+            assert!(!place_of(id).solid, "{id} is passable");
         }
-        for id in [
-            "wanderlands:block:stone",
-            "wanderlands:block:sand",
-            AIR_ID,
-            "",
-        ] {
-            assert!(!is_passable_plant(id), "{id:?} is no passable plant");
+        for id in ["wanderlands:block:stone", "wanderlands:block:sand", ""] {
+            assert!(place_of(id).solid, "{id:?} is no passable plant");
         }
     }
 
@@ -332,12 +264,11 @@ mod tests {
     #[test]
     fn grass_and_high_grass_are_replaceable_and_flowers_are_not() {
         // game-mechanics/BLOCKS.md, Blocks: properties, Blocks: plants.
-        assert!(Plant::Grass.is_replaceable());
-        assert!(Plant::HighGrass.is_replaceable());
+        assert!(is_replaceable(Plant::Grass.id()));
+        assert!(is_replaceable(Plant::HighGrass.id()));
         for flower in Flower::ALL {
             let plant = Plant::Flower(flower);
-            assert!(!plant.is_replaceable(), "{plant:?} keeps its place");
-            assert!(!placing_replaces(plant.id()), "{plant:?} keeps its place");
+            assert!(!is_replaceable(plant.id()), "{plant:?} keeps its place");
         }
     }
 
@@ -347,8 +278,13 @@ mod tests {
         // grass block, dirt and tilled dirt.
         for flower in Flower::ALL {
             let plant = Plant::Flower(flower);
-            for ground in SOIL_IDS {
-                assert!(plant.stands_on(ground), "{plant:?} on {ground}");
+            let stands_on = |ground| can_stand_on(plant.id(), Some(ground), true);
+            for ground in [
+                "wanderlands:block:grass_block",
+                "wanderlands:block:dirt",
+                "wanderlands:block:tilled_dirt",
+            ] {
+                assert!(stands_on(ground), "{plant:?} on {ground}");
             }
             for ground in [
                 "wanderlands:block:stone",
@@ -357,7 +293,7 @@ mod tests {
                 plant.id(),
                 "",
             ] {
-                assert!(!plant.stands_on(ground), "{plant:?} on {ground:?}");
+                assert!(!stands_on(ground), "{plant:?} on {ground:?}");
             }
         }
     }
@@ -366,7 +302,7 @@ mod tests {
     fn a_flower_can_be_placed() {
         // specification/BLOCKS.md, Plants: a flower can be placed.
         for flower in Flower::ALL {
-            assert_eq!(Plant::Flower(flower).is_placeable(), Some(true));
+            assert!(is_placeable(Plant::Flower(flower).id()), "{flower:?}");
         }
     }
 
@@ -383,7 +319,7 @@ mod tests {
 
     #[test]
     fn placing_goes_into_air_but_never_into_other_blocks() {
-        assert!(placing_replaces("wanderlands:block:air"));
+        assert!(is_replaceable("wanderlands:block:air"));
         for id in [
             "wanderlands:block:stone",
             "wanderlands:block:dirt",
@@ -391,7 +327,7 @@ mod tests {
             "otherpack:grass",
             "",
         ] {
-            assert!(!placing_replaces(id), "{id:?} keeps its place");
+            assert!(!is_replaceable(id), "{id:?} keeps its place");
         }
     }
 }

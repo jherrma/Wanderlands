@@ -13,10 +13,11 @@
 //!
 //! The light of the sky falls straight down from the open sky through air with
 //! no loss. Where it goes sideways or upwards it drops by 1 for each block, and
-//! from there on in every direction, straight down as well. Light passing
-//! through a wooden door, open or closed, drops by [`DOOR_DIMMING`] more levels
-//! than through air, through water or leaves by [`WATER_AND_LEAVES_DIMMING`]
-//! and through a bed by [`BED_DIMMING`].
+//! from there on in every direction, straight down as well.
+//!
+//! What light a block gives, whether light passes through it and how many more
+//! levels it takes than air (a wooden door, water, leaves and a bed do) is in
+//! the scripts (`data/scripts/core/blocks.lua`).
 //!
 //! Left open by the game spec, and so not here: whether lava, fire and tilled
 //! dirt let light pass (`game-mechanics/BLOCKS.md`, Blocks: properties; here
@@ -29,27 +30,16 @@ pub mod in_hand;
 pub mod place;
 pub mod world;
 
-use crate::blocks::family::{Family, family};
 use crate::blocks::kinds::{furnace, torch};
-use crate::blocks::state::BlockStates;
+use crate::blocks::place::place_of;
+use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::day_night::DAY_LENGTH_TICKS;
 use crate::faces::FACES;
 use crate::scripting::content::active;
+use crate::scripting::defs::BlockData;
 
 /// The brightest light level (`game-mechanics/LIGHT.md`, Light).
 pub const BRIGHTEST: u8 = 15;
-
-/// How many more levels light drops passing through a wooden door than
-/// through air (`game-mechanics/LIGHT.md`, Light).
-pub const DOOR_DIMMING: u8 = 4;
-
-/// How many more levels light drops passing through a block of water or of
-/// leaves than through air (`game-mechanics/LIGHT.md`, Light sources).
-pub const WATER_AND_LEAVES_DIMMING: u8 = 1;
-
-/// How many more levels light drops passing through one of the two squares of
-/// a bed than through air (`game-mechanics/LIGHT.md`, Light sources).
-pub const BED_DIMMING: u8 = 1;
 
 /// The light level of the open sky by night (`game-mechanics/LIGHT.md`, Sky
 /// light and time of day).
@@ -104,10 +94,17 @@ pub enum Gives {
 /// (`specification/BLOCKS.md`, Light); a kind a feature pack defines gives
 /// the light its definition names.
 pub fn gives(id: &str) -> Gives {
-    match active().block_data(id) {
-        Some(data) if data.light_when_lit > 0 => Gives::WhileLit(data.light_when_lit),
-        Some(data) if data.light > 0 => Gives::Always(data.light),
-        _ => Gives::Nothing,
+    active().block_data(id).map_or(Gives::Nothing, given_by)
+}
+
+/// What light a block that `data` tells of gives.
+fn given_by(data: &BlockData) -> Gives {
+    if data.light_when_lit > 0 {
+        Gives::WhileLit(data.light_when_lit)
+    } else if data.light > 0 {
+        Gives::Always(data.light)
+    } else {
+        Gives::Nothing
     }
 }
 
@@ -128,42 +125,13 @@ pub fn given(id: &str, states: &BlockStates) -> u8 {
 }
 
 /// Whether light passes through a place that holds a block of the kind
-/// `id`: through the transparent blocks (`game-mechanics/BLOCKS.md`, Blocks:
-/// properties, column "Transparent"), the glass block with no loss of light;
-/// never through an opaque block, such as obsidian, nor through stairs. Water,
-/// leaves, a door and a bed let it pass in part. Snow lets it pass while it is
-/// lower than a full block, which its kind does not tell
-/// ([`place::block_at`]).
-pub fn lets_light_through(id: &str) -> bool {
-    match family(id) {
-        Family::Air
-        | Family::Glass
-        | Family::Plant(_)
-        | Family::Torch
-        | Family::Water
-        | Family::Leaves
-        | Family::Door
-        | Family::Fence(_)
-        | Family::Snow
-        | Family::Bed => true,
-        Family::Table(block) => !block.opaque,
-        Family::Stone(block) => !block.opaque,
-        _ => false,
-    }
-}
-
-/// How many more levels light drops passing through a place that holds a
-/// block of the kind `id` than through air: [`DOOR_DIMMING`] for a wooden
-/// door, open or closed, [`WATER_AND_LEAVES_DIMMING`] for water and leaves,
-/// [`BED_DIMMING`] for a bed, and none for every other block light passes.
-/// Light from blocks and light from the sky drop alike.
-pub fn dimming(id: &str) -> u8 {
-    match family(id) {
-        Family::Door => DOOR_DIMMING,
-        Family::Water | Family::Leaves => WATER_AND_LEAVES_DIMMING,
-        Family::Bed => BED_DIMMING,
-        _ => 0,
-    }
+/// `id` in the states `states`: through the transparent blocks
+/// (`game-mechanics/BLOCKS.md`, Blocks: properties, column "Transparent"), the
+/// glass block with no loss of light; never through an opaque block, such as
+/// obsidian, nor through stairs. Water, leaves, a door and a bed let it pass in
+/// part, and snow only while it is lower than a full block.
+pub fn lets_light_through(id: &str, states: &BlockStates) -> bool {
+    place_of(id).lets_light_through(states)
 }
 
 /// The light level of a place lit by the sky with `sky` and by blocks with
@@ -189,6 +157,27 @@ impl LightPlace {
         passes: true,
         dims: 0,
     };
+
+    /// A place that holds a block of the kind `id`, and whether its light
+    /// follows the states of the block, which this leaves out, as that of a
+    /// furnace and of snow does.
+    pub fn of_kind(id: &str) -> (Self, bool) {
+        let Some(data) = active().block_data(id) else {
+            return (Self::default(), false);
+        };
+        let gives = given_by(data);
+        let place = Self {
+            gives: match gives {
+                Gives::Always(level) => level,
+                Gives::Nothing | Gives::WhileLit(_) => 0,
+            },
+            passes: data.place.lets_light_through(&NO_STATES),
+            dims: data.place.dims,
+        };
+        let follows_states =
+            matches!(gives, Gives::WhileLit(_)) || !data.place.opaque_when.is_empty();
+        (place, follows_states)
+    }
 }
 
 /// The light at one place of a [`BlockLight`].
@@ -578,8 +567,7 @@ mod tests {
                     };
                     places.push(block.map_or(LightPlace::AIR, |block| LightPlace {
                         gives: given(block, states),
-                        passes: lets_light_through(block),
-                        dims: dimming(block),
+                        ..LightPlace::of_kind(block).0
                     }));
                 }
             }
@@ -713,8 +701,7 @@ mod tests {
                     places.push(block(IVec3::new(x, y, z)).map_or(LightPlace::AIR, |id| {
                         LightPlace {
                             gives: 0,
-                            passes: lets_light_through(id),
-                            dims: dimming(id),
+                            ..LightPlace::of_kind(id).0
                         }
                     }));
                 }

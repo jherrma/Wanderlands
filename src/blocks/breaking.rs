@@ -25,6 +25,7 @@ use crate::blocks::kinds::snow;
 use crate::blocks::kinds::stairs::Stairs;
 use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::{Log, WoodBlock, WoodKind};
+use crate::blocks::place::place_of;
 use crate::blocks::state::BlockStates;
 use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::ids::{block_of_item, parse_id};
@@ -111,35 +112,11 @@ pub fn drop_roll(pos: IVec3, now: u64) -> u64 {
     mix(SplitMix64(place).next_u64() ^ now)
 }
 
-/// Whether the player can place the block `id`, by the placeable flag of its
-/// table. A kind whose flag is open in the game spec is not placeable, and
-/// so is a kind whose placing is not answered here yet, such as stairs.
+/// Whether the player can place the block `id`, as the scripts define it. A
+/// kind whose placing is open in the game spec is not placeable, and so is a
+/// kind whose placing is not answered yet, such as stairs.
 pub fn is_placeable(id: &str) -> bool {
-    match family(id) {
-        Family::Table(block) => block.placeable,
-        Family::Stone(block) => block.placeable == Some(true),
-        Family::Fence(block) => block.placeable,
-        Family::Furnace => furnace::properties().placeable,
-        Family::Chest => CHEST.placeable,
-        // Logs and planks of every tree type are placed alike.
-        Family::Wood(kind) => WoodBlock::all().any(|wood| wood.kind == kind && wood.is_placeable()),
-        Family::Plant(plant) => plant.is_placeable() == Some(true),
-        Family::Bedrock => BEDROCK.placeable,
-        Family::Glass => glass::PLACEABLE,
-        Family::Snow | Family::SnowBlock => true,
-        Family::Torch => torch::PLACEABLE,
-        Family::Door => true,
-        Family::Bed => bed::BED.placeable,
-        Family::Leaves
-        | Family::WoodenStairs
-        | Family::StoneStairs
-        | Family::Cloud
-        | Family::Water
-        | Family::Lava
-        | Family::Fire
-        | Family::Air
-        | Family::Other => false,
-    }
+    place_of(id).can_be_placed()
 }
 
 /// The logical name of the face texture of the block `id`, if it has one: the

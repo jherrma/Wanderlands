@@ -244,7 +244,7 @@ fn a_torch_on_a_destroyed_block_breaks_and_gives_its_drop() {
     put(&mut app, ground, STONE_ID);
     put(&mut app, above, torch::ID);
     assert_eq!(
-        torch::set_on(world(&app), ground),
+        crate::blocks::place::resting_on(world(&app), ground),
         [above],
         "it is set on it"
     );

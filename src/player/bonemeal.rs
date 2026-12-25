@@ -8,9 +8,9 @@
 
 use bevy::math::IVec3;
 
-use crate::blocks::kinds::bed;
 use crate::blocks::kinds::crops::{self, Crop, GROWN_STAGE};
-use crate::blocks::kinds::sapling::{SAPLING_ID, TreeSite, grow_tree, is_replaceable_id};
+use crate::blocks::kinds::sapling::{SAPLING_ID, TreeSite, grow_tree};
+use crate::blocks::place::{gives_way_to_trees, is_space_over};
 use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::player::ground::BlockEditor;
 use crate::worldgen::features::trees::{Part, grown_states, sapling_tree};
@@ -84,8 +84,8 @@ impl<G: BlockEditor> TreeSite for Site<'_, G> {
 
     fn block_at(&self, pos: IVec3) -> Option<Place> {
         self.world.holds(pos).then(|| {
-            if self.world.block_id(pos).is_none_or(is_replaceable_id)
-                && !bed::is_space_over(&*self.world, pos)
+            if self.world.block_id(pos).is_none_or(gives_way_to_trees)
+                && !is_space_over(&*self.world, pos)
             {
                 Place::Free
             } else {

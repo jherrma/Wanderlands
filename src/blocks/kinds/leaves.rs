@@ -44,7 +44,7 @@ pub const DECAY_OUT_OF: u64 = 4096;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LightPassage {
     /// Light passes through in part: how much it drops is in
-    /// `crate::light::dimming`.
+    /// the scripts (`dims`).
     InPart,
 }
 

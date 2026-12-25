@@ -58,10 +58,6 @@ pub const BOTTOM_TEXTURE: &str = "wanderlands:block/oak_planks";
 /// The chest.
 pub const CHEST: BlockDef = BlockDef {
     id: CHEST_ID,
-    // game-mechanics/BLOCKS.md, Blocks: properties.
-    solid: true,
-    opaque: true,
-    placeable: true,
     falls: false,
     texture: Some(TOP_TEXTURE),
     faces: Some(SideAndBottom {

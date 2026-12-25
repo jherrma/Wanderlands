@@ -36,8 +36,6 @@ pub const COLLISION_HEIGHT: f32 = 1.5;
 pub struct FenceDef {
     /// The full block id, `namespace:block:descriptor` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
-    /// The player can place it from the inventory, on a solid block.
-    pub placeable: bool,
     /// Using it with the right mouse button does something.
     pub usable: bool,
     /// The light level it gives (`game-mechanics/LIGHT.md`).
@@ -51,7 +49,6 @@ pub struct FenceDef {
 /// The fence (`game-mechanics/BLOCKS.md`, row Fence of each table).
 pub const FENCE: FenceDef = FenceDef {
     id: FENCE_ID,
-    placeable: true,
     usable: false,
     light: 0,
     texture: "wanderlands:block/fence",
@@ -60,7 +57,6 @@ pub const FENCE: FenceDef = FenceDef {
 /// The fence gate (`game-mechanics/BLOCKS.md`, row Fence gate of each table).
 pub const FENCE_GATE: FenceDef = FenceDef {
     id: FENCE_GATE_ID,
-    placeable: true,
     usable: true,
     light: 0,
     texture: "wanderlands:block/fence_gate",

@@ -25,9 +25,13 @@ pub fn every_item(content: &Content) -> Vec<ItemStack> {
         |id: &str| block_of_item(id).is_some_and(|block| content.block_data(&block).is_some());
     let (of_blocks, others): (Vec<_>, Vec<_>) =
         (content.items().iter().map(|item| item.id)).partition(|id| is_of_block(id));
+    let can_be_placed = |id: &str| content.block_data(id)?.place.placeable;
     // A block of a mod has an item without defining one.
-    let table = content.blocks().iter().filter(|block| block.placeable);
-    let stones = (content.stones().iter()).filter(|block| block.placeable != Some(false));
+    let table = content
+        .blocks()
+        .iter()
+        .filter(|block| can_be_placed(block.id) == Some(true));
+    let stones = (content.stones().iter()).filter(|block| can_be_placed(block.id) != Some(false));
     let undefined = (table.map(|block| block.id))
         .chain(stones.map(|block| block.id))
         .map(item_of_defined_block);

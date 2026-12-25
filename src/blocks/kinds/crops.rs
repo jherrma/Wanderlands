@@ -137,11 +137,6 @@ impl Crop {
         };
         looks[usize::from(look)]
     }
-
-    /// A crop stands only on tilled dirt (`specification/BLOCKS.md`, Crops).
-    pub fn stands_on(self, ground: &str) -> bool {
-        ground == TILLED_DIRT_ID
-    }
 }
 
 /// The growth stage in the states `states`: 0 when the states hold none, or
@@ -218,6 +213,7 @@ pub fn water_near(soil: IVec3, is_water: impl Fn(IVec3) -> bool) -> [bool; DISTA
 mod tests {
     use super::*;
     use crate::blocks::breaking::drop_stacks;
+    use crate::blocks::place::can_stand_on;
     use crate::items::stack::ItemStack;
 
     use crate::items::tools::Material;
@@ -243,13 +239,14 @@ mod tests {
     #[test]
     fn crops_stand_only_on_tilled_dirt() {
         for crop in Crop::ALL {
-            assert!(crop.stands_on(TILLED_DIRT_ID), "{crop:?}");
+            let stands_on = |ground| can_stand_on(crop.id(), Some(ground), true);
+            assert!(stands_on(TILLED_DIRT_ID), "{crop:?}");
             for ground in [
                 "wanderlands:block:dirt",
                 "wanderlands:block:grass_block",
                 "wanderlands:block:sand",
             ] {
-                assert!(!crop.stands_on(ground), "{crop:?} on {ground}");
+                assert!(!stands_on(ground), "{crop:?} on {ground}");
             }
         }
     }

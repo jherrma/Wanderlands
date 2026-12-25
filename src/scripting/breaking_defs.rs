@@ -138,7 +138,7 @@ fn parse_needs(value: Value, key: &str) -> mlua::Result<Option<Needs>> {
 }
 
 /// The states of a block that are numbers: `{ growth_stage = { 0, 7 } }`.
-fn parse_states(table: &Table) -> mlua::Result<Vec<NumberState>> {
+pub(super) fn parse_states(table: &Table) -> mlua::Result<Vec<NumberState>> {
     let mut states = Vec::new();
     let Some(ranges) = optional_table(table, "states", "a table of number states")? else {
         return Ok(states);
@@ -189,6 +189,25 @@ fn state_of(states: &[NumberState], name: &str) -> mlua::Result<NumberState> {
         .ok_or_else(|| bad(format!("`{name}` is not among the states of the block")))
 }
 
+/// The number each of some of the number states `states` must be: `{ growth_stage = 7 }`.
+pub(super) fn parse_number_states(
+    table: &Table,
+    key: &str,
+    states: &[NumberState],
+) -> mlua::Result<Vec<(NumberState, u32)>> {
+    let mut when = Vec::new();
+    if let Some(wanted) = optional_table(table, key, "a table of number states")? {
+        for pair in wanted.pairs::<String, Value>() {
+            let (name, _) = pair?;
+            let state = state_of(states, &name)?;
+            let is = whole_number(&wanted, &name, &name, 0, (state.least, state.most))?;
+            when.push((state, is));
+        }
+    }
+    when.sort_unstable_by_key(|(state, _)| state.name);
+    Ok(when)
+}
+
 /// One entry of a list of drops of the block whose own item is `own`.
 fn parse_drop(table: &Table, own: &'static str, states: &[NumberState]) -> mlua::Result<DropDef> {
     let item = match optional_string(table, "item")? {
@@ -216,22 +235,12 @@ fn parse_drop(table: &Table, own: &'static str, states: &[NumberState]) -> mlua:
             Some(Chance::Below((share * 2f64.powi(64)) as u64))
         }
     };
-    let mut when = Vec::new();
-    if let Some(wanted) = optional_table(table, "when", "a table of number states")? {
-        for pair in wanted.pairs::<String, Value>() {
-            let (name, _) = pair?;
-            let state = state_of(states, &name)?;
-            let is = whole_number(&wanted, &name, &name, 0, (state.least, state.most))?;
-            when.push((state, is));
-        }
-    }
-    when.sort_unstable_by_key(|(state, _)| state.name);
     Ok(DropDef {
         item,
         count,
         chance,
         needs: parse_needs(table.get("to")?, "to")?,
-        when,
+        when: parse_number_states(table, "when", states)?,
         otherwise: optional_bool(table, "otherwise", false)?,
         tree: match optional_bool(table, "tree_type", false)? {
             false => ItemTree::None,

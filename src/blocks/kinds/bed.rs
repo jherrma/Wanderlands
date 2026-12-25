@@ -9,7 +9,7 @@
 //!
 //! The space over both squares is kept free of blocks that would stop the
 //! player, so that a player whose way out is blocked can return there
-//! ([`is_space_over`]).
+//! ([`crate::blocks::place::is_space_over`]).
 //!
 //! Every value comes from the game spec: `specification/BLOCKS.md` (Shape and
 //! collision, Crafted blocks: Bed, Space over a bed), `game-mechanics/BLOCKS.md` (Ids,
@@ -21,6 +21,7 @@ use bevy::math::{IVec3, Vec3};
 
 use crate::blocks::access::BlockAccess;
 use crate::blocks::kinds::stairs::Facing;
+use crate::blocks::place::place_of;
 use crate::blocks::state::{BlockStates, FACING, HALF};
 
 /// The bed block kind and its properties.
@@ -28,10 +29,6 @@ use crate::blocks::state::{BlockStates, FACING, HALF};
 pub struct BedDef {
     /// The full id, `namespace:kind:descriptor` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
-    /// The player can place it from the inventory.
-    pub placeable: bool,
-    /// The player and creatures cannot pass through it.
-    pub solid: bool,
     /// Using it sets the spawn point (`crate::player::spawn`).
     pub usable: bool,
     /// The light level it gives (`game-mechanics/LIGHT.md`).
@@ -46,17 +43,11 @@ pub struct BedDef {
 /// shapes).
 pub const BED: BedDef = BedDef {
     id: "wanderlands:block:bed",
-    placeable: true,
-    solid: true,
     usable: true,
     light: 0,
     model_height: 0.5,
     collision_height: 1.0,
 };
-
-/// How many blocks high the space over each square of a bed is that is kept
-/// free (`game-mechanics/BLOCKS.md`, Blocks: shapes).
-const SPACE_OVER: i32 = 2;
 
 /// The logical name of the texture of the bed's top: the blanket.
 pub const TOP_TEXTURE: &str = "wanderlands:block/bed_top";
@@ -150,13 +141,6 @@ pub fn whole_box(world: &(impl BlockAccess + ?Sized), pos: IVec3) -> Option<(Vec
     Some((low.min(low + step), high.max(high + step)))
 }
 
-/// Whether `pos` is in the space kept free over a bed: nothing that would
-/// stop the player is placed there and no tree grows there
-/// (`specification/BLOCKS.md`, Space over a bed; A tree with no room).
-pub fn is_space_over(world: &(impl BlockAccess + ?Sized), pos: IVec3) -> bool {
-    (1..=SPACE_OVER).any(|up| world.block_id(pos - IVec3::Y * up) == Some(BED.id))
-}
-
 /// Why a bed cannot be placed. The item stays in the player's hand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlaceRefused {
@@ -193,9 +177,10 @@ pub fn place(
     {
         return Err(PlaceRefused::NoGround(below));
     }
+    let space_over = i32::from(place_of(BED.id).space_over);
     if let Some(blocked) = squares
         .into_iter()
-        .flat_map(|square| (1..=SPACE_OVER).map(move |up| square + IVec3::Y * up))
+        .flat_map(|square| (1..=space_over).map(move |up| square + IVec3::Y * up))
         .find(|&over| !open(over))
     {
         return Err(PlaceRefused::NoSpaceOver(blocked));

@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use super::*;
-use crate::blocks::kinds::sapling::{SAPLING_ID, TreeSite, grow_tree, is_replaceable_id};
+use crate::blocks::kinds::sapling::{SAPLING_ID, TreeSite, grow_tree};
+use crate::blocks::place::gives_way_to_trees;
 use crate::worldgen::generate::{Generated, generate_blocks};
 
 /// The lowest level (`game-mechanics/WORLD.md`, World height).
@@ -363,7 +364,7 @@ fn a_sapling_planted_outside_its_home_biome_grows() {
             .into_iter()
             .map(|(offset, part)| (offset, part.id()))
             .collect();
-        let filled = grow_tree(&mut patch, at, &shape, is_replaceable_id);
+        let filled = grow_tree(&mut patch, at, &shape, gives_way_to_trees);
         assert_eq!(filled, shape.len(), "{tree:?} in {biome:?} grows whole");
         assert_eq!(
             patch.0.get(&at),

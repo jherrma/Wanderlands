@@ -14,9 +14,10 @@ use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::bed;
 use crate::blocks::kinds::crops::{self, TILLED_DIRT_ID};
-use crate::blocks::kinds::plants::{Plant, placing_replaces};
+use crate::blocks::kinds::plants::Plant;
 use crate::blocks::kinds::snow;
 use crate::blocks::leaf_decay::LeafWorld;
+use crate::blocks::place::is_replaceable;
 use crate::blocks::shape::{Shape, shape_at};
 use crate::blocks::soil_water::{SoilWorld, Soils};
 use crate::blocks::state::{BlockStates, NO_STATES};
@@ -49,7 +50,7 @@ impl MadeWorld {
     /// Puts the block `id` at a place of a made chunk that holds air, water
     /// or a replaceable block; the block takes the place of the water
     /// (`specification/FLUIDS.md`, The player and water) or of the
-    /// replaceable block ([`placing_replaces`]). Returns whether it was
+    /// replaceable block ([`is_replaceable`]). Returns whether it was
     /// put there.
     fn put_into_space(&mut self, pos: IVec3, id: &str) -> bool {
         self.put_into_space_with_states(pos, id, &BlockStates::new())
@@ -57,9 +58,7 @@ impl MadeWorld {
 
     /// [`MadeWorld::put_into_space`] with the states `states`.
     fn put_into_space_with_states(&mut self, pos: IVec3, id: &str, states: &BlockStates) -> bool {
-        let free = self
-            .block_id(pos)
-            .is_none_or(|here| here == WATER_ID || placing_replaces(here));
+        let free = self.block_id(pos).is_none_or(is_replaceable);
         if !self.holds(pos) || !free {
             return false;
         }
@@ -415,6 +414,12 @@ impl LitWorld for MadeWorld {
     fn light_given(&self, pos: IVec3) -> u8 {
         self.block_id(pos)
             .map_or(0, |id| crate::light::given(id, self.block_states(pos)))
+    }
+
+    /// Snow of eight layers lets no light pass; the layers are a state of the block.
+    fn lets_light_through(&self, pos: IVec3) -> bool {
+        self.block_id(pos)
+            .is_none_or(|id| crate::light::lets_light_through(id, self.block_states(pos)))
     }
 
     /// Snow is as high as its layers, a state of the block.

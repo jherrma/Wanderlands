@@ -1109,7 +1109,7 @@ mod tests {
     use std::f32::consts::FRAC_PI_2;
 
     use super::*;
-    use crate::blocks::kinds::bed::{BED, place};
+    use crate::blocks::kinds::bed::place;
     use crate::blocks::kinds::chest::CHEST_ID;
     use crate::blocks::kinds::fence::{COLLISION_HEIGHT as FENCE_HEIGHT, GateState};
     use crate::blocks::kinds::stairs::Facing;
@@ -2170,8 +2170,7 @@ mod tests {
                 return;
             }
         };
-        let solid =
-            |pos: IVec3| ground(pos) || (BED.solid && squares.iter().any(|(at, _)| *at == pos));
+        let solid = |pos: IVec3| ground(pos) || squares.iter().any(|(at, _)| *at == pos);
         let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), -FRAC_PI_2);
         let forward = MoveInput {
             forward: true,
