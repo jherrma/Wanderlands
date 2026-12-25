@@ -5,10 +5,14 @@
 //! bed, below it **Return to the world's start**
 //! (`specification/MENUS.md`, The death screen). The mouse and Enter press a
 //! button. Space, the jump key, does not: a tap in play must not skip the
-//! screen. Only returning closes it; the player's death and return themselves
-//! are in `crate::player::death`.
+//! screen. For the same reason a click and a controller button do nothing for a
+//! moment after it opens. Only returning closes it; the player's death and return
+//! themselves are in `crate::player::death`.
+
+use std::time::Duration;
 
 use bevy::prelude::*;
+use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
 use super::buttons::death_button;
@@ -45,9 +49,17 @@ const BETWEEN_BUTTONS: f32 = 10.0;
 const ABOVE_TEXT: f32 = 16.0;
 const UNDER_BUTTON: f32 = 8.0;
 
+/// How long after the screen opens clicks and controller buttons do nothing
+/// (`game-mechanics/INTERFACE.md`, Interface: screens).
+const TOO_EARLY: Duration = Duration::from_millis(700);
+
 /// The death screen.
 #[derive(Component)]
 pub struct DeathScreen;
+
+/// When the screen opened, in the time since the game started.
+#[derive(Component)]
+struct OpenedAt(Duration);
 
 /// The panel of the death screen.
 #[derive(Component)]
@@ -100,6 +112,9 @@ impl Plugin for DeathScreenPlugin {
                     // button is hovered yet in the frame the screen opens.
                     select_hovered::<DeathSelection>.run_if(pointer_moved),
                     navigate_with_keys,
+                    // After the keys: a press read in this frame is from
+                    // before it, for the controller as for the mouse.
+                    take_clicks_after_a_moment,
                     show_button_state::<DeathSelection>,
                 )
                     .chain()
@@ -118,6 +133,7 @@ fn spawn_death_screen(
     mut commands: Commands,
     mut selection: ResMut<DeathSelection>,
     players: Query<&BedSpawn>,
+    time: Res<Time<Real>>,
 ) {
     *selection = DeathSelection::default();
     let two = at_a_bed(&players);
@@ -146,6 +162,7 @@ fn spawn_death_screen(
     commands
         .spawn((
             DeathScreen,
+            OpenedAt(time.elapsed()),
             DespawnOnExit(InGameOverlay::Death),
             world_screen(Paint::DeathWash),
         ))
@@ -159,7 +176,12 @@ fn spawn_death_screen(
                     panel.spawn(content).with_children(|content| {
                         content.spawn((Text::new(DIED_TEXT), interface_text(TextStyle::Died)));
                         content.spawn(buttons).with_children(|buttons| {
-                            let button = |to, label| death_button(ReturnButton(to), label);
+                            let button = |to, label| {
+                                let button = death_button(ReturnButton(to), label);
+                                // Dimmed too, as every control that takes no
+                                // clicks (`specification/INTERFACE.md`).
+                                (button, InteractionDisabled)
+                            };
                             buttons.spawn(button(ReturnToWorld::AtSpawnPoint, RETURN_LABEL));
                             if two {
                                 let start = ReturnToWorld::AtWorldStart;
@@ -169,6 +191,23 @@ fn spawn_death_screen(
                     });
                 });
         });
+}
+
+/// A click still coming from the fight presses nothing: the buttons take clicks
+/// only a moment after the screen opened. One that began before does nothing
+/// when it ends, either.
+fn take_clicks_after_a_moment(
+    mut commands: Commands,
+    time: Res<Time<Real>>,
+    screens: Query<&OpenedAt>,
+    early: Query<Entity, (With<ReturnButton>, With<InteractionDisabled>)>,
+) {
+    let open_for = |opened: &OpenedAt| time.elapsed().saturating_sub(opened.0);
+    if screens.iter().all(|opened| open_for(opened) >= TOO_EARLY) {
+        for button in &early {
+            commands.entity(button).remove::<InteractionDisabled>();
+        }
+    }
 }
 
 /// When the bed goes while the screen is open, **Return to the world's start**
@@ -196,12 +235,14 @@ fn take_away_the_start(
 
 /// The arrow keys, Tab and a controller move between the buttons; Enter, or
 /// the confirm button of a controller, presses the selected one. Space does
-/// not: it is the jump key, tapped in play when the screen opens.
+/// not: it is the jump key, tapped in play when the screen opens. While the
+/// buttons take no clicks, the confirm button does nothing either.
 fn navigate_with_keys(
     mut commands: Commands,
     controls: Controls,
     mut selection: ResMut<DeathSelection>,
     buttons: Query<(Entity, &ReturnButton)>,
+    early: Query<(), (With<ReturnButton>, With<InteractionDisabled>)>,
     players: Query<&BedSpawn>,
 ) {
     let step = selection_step(&controls, true);
@@ -209,7 +250,10 @@ fn navigate_with_keys(
         let both = [ReturnToWorld::AtSpawnPoint, ReturnToWorld::AtWorldStart].map(ReturnButton);
         selection.0 = stepped(&both, selection.0, step);
     }
-    if controls.just_pressed(Action::ConfirmWithoutSpace) {
+    let confirm = Action::ConfirmWithoutSpace;
+    if controls.just_pressed_on_keyboard_or_mouse(confirm)
+        || early.is_empty() && controls.just_pressed_on_controller(confirm)
+    {
         press_selected(&mut commands, &buttons, &selection.0);
     }
 }
@@ -227,13 +271,19 @@ fn on_return(
 
 #[cfg(test)]
 mod tests {
+    use bevy::picking::backend::HitData;
+    use bevy::picking::events::{Pointer, PointerClick, PointerPress, PointerRelease};
     use bevy::picking::hover::Hovered;
+    use bevy::picking::pointer::{Location, PointerButton, PointerId};
     use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
+    use bevy::ui_widgets::ButtonPlugin;
     use bevy::window::PrimaryWindow;
 
     use super::super::buttons::ControlState;
     use super::*;
     use crate::app_state::{AppState, PauseState};
+    use crate::controls::simulated::{connect, set_button, tap as press};
     use crate::player::death::ReturnToWorld::{AtSpawnPoint, AtWorldStart};
 
     /// The spawn point of a player who used a bed.
@@ -254,10 +304,11 @@ mod tests {
     }
 
     /// A test app in the world with the death screen open, for a player with
-    /// this spawn point.
+    /// this spawn point. No time passes until a test [`wait`]s.
     fn app_with_a_dead_player(spawn: BedSpawn) -> App {
         let mut app = App::new();
-        app.add_plugins((MinimalPlugins, StatesPlugin))
+        app.add_plugins((MinimalPlugins, StatesPlugin, ButtonPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO))
             .init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<Asked>()
             .init_state::<AppState>()
@@ -276,6 +327,54 @@ mod tests {
             .set(InGameOverlay::Death);
         app.update();
         app
+    }
+
+    /// Lets this many milliseconds pass.
+    fn wait(app: &mut App, millis: u64) {
+        let passes = |time| TimeUpdateStrategy::ManualDuration(Duration::from_millis(time));
+        app.insert_resource(passes(millis));
+        app.update();
+        app.insert_resource(passes(0));
+    }
+
+    /// Presses the mouse on `button`, or lets go of it there, which is a click.
+    fn set_mouse(app: &mut App, button: Entity, held: bool) {
+        // A pointer event goes from a node up to its window.
+        app.world_mut().register_component::<Window>();
+        let location = Location {
+            target: bevy::camera::NormalizedRenderTarget::None {
+                width: 1280,
+                height: 720,
+            },
+            position: Vec2::ZERO,
+        };
+        let pointer = Pointer::new(PointerId::Mouse, location);
+        let hit = HitData::new(Entity::PLACEHOLDER, 0.0, None, None);
+        if held {
+            app.world_mut().trigger(PointerPress {
+                entity: button,
+                pointer,
+                button: PointerButton::Primary,
+                hit,
+                count: 1,
+            });
+        } else {
+            app.world_mut().trigger(PointerClick {
+                entity: button,
+                pointer: pointer.clone(),
+                button: PointerButton::Primary,
+                hit: hit.clone(),
+                duration: Duration::ZERO,
+                count: 1,
+            });
+            app.world_mut().trigger(PointerRelease {
+                entity: button,
+                pointer,
+                button: PointerButton::Primary,
+                hit,
+            });
+        }
+        app.update();
     }
 
     fn tap(app: &mut App, key: KeyCode) {
@@ -379,12 +478,53 @@ mod tests {
     #[test]
     fn the_confirm_button_returns_the_player_and_the_cancel_button_does_not() {
         // specification/MENUS.md, The death screen.
-        use crate::controls::simulated::{connect, tap as press};
         let mut app = app_with_the_death_screen_open();
         let pad = connect(&mut app);
+        wait(&mut app, 700);
         press(&mut app, pad, GamepadButton::East);
         assert_eq!(asked(&app), []);
         press(&mut app, pad, GamepadButton::South);
+        assert_eq!(asked(&app), [AtSpawnPoint]);
+    }
+
+    // specification/MENUS.md, The death screen: for a short moment after the
+    // screen opens a click does nothing, also one that ends after it;
+    // game-mechanics/INTERFACE.md: 0.7 seconds.
+    #[test]
+    fn a_click_from_the_fight_presses_no_button() {
+        let mut app = app_with_a_dead_player(BED);
+        let second = buttons(&mut app)[1].0;
+        wait(&mut app, 690);
+        set_mouse(&mut app, second, true);
+        set_mouse(&mut app, second, false);
+        assert_eq!(asked(&app), [], "a click in that moment");
+        set_mouse(&mut app, second, true);
+        wait(&mut app, 10);
+        set_mouse(&mut app, second, false);
+        assert_eq!(asked(&app), [], "a click that began in that moment");
+        set_mouse(&mut app, second, true);
+        set_mouse(&mut app, second, false);
+        assert_eq!(asked(&app), [AtWorldStart]);
+    }
+
+    // The same rule for a controller, whose button may also be held since the
+    // fight. Enter is no key of the fight and works at once.
+    #[test]
+    fn a_controller_button_from_the_fight_presses_no_button() {
+        let mut app = app_with_the_death_screen_open();
+        let pad = connect(&mut app);
+        wait(&mut app, 690);
+        set_button(&mut app, pad, GamepadButton::South, true);
+        wait(&mut app, 10);
+        app.update();
+        assert_eq!(asked(&app), []);
+        set_button(&mut app, pad, GamepadButton::South, false);
+        app.update();
+        press(&mut app, pad, GamepadButton::South);
+        assert_eq!(asked(&app), [AtSpawnPoint]);
+
+        let mut app = app_with_the_death_screen_open();
+        tap(&mut app, KeyCode::Enter);
         assert_eq!(asked(&app), [AtSpawnPoint]);
     }
 
