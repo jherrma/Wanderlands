@@ -377,8 +377,9 @@ fn block(given: Value) -> mlua::Result<Option<&'static str>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::assets::built_in::BuiltIn;
 
-    const FLUIDS: &str = include_str!("../../data/scripts/core/fluids.lua");
+    const FLUIDS: &str = BuiltIn::FLUIDS_SCRIPT.1;
 
     /// What the base game's script says with `part` of it replaced by `other`.
     fn ask_with(part: &str, other: &str) -> Result<Fluids, ScriptError> {
