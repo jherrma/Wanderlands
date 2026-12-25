@@ -2,7 +2,8 @@
 //! (`specification/FALLING-BLOCKS.md`, The player and falling blocks): a hit
 //! when it lands, and then a little more every few ticks while the player
 //! stays inside it. The block and the player overlap; the player is not
-//! pushed out. A player who returns at a blocked bed is hurt in the same way
+//! pushed out. A player who returns inside blocks, at a blocked bed or at the
+//! world's original spawn point, is hurt in the same way
 //! ([`Buried::around`]). How much it hurts, and how often, is in the script
 //! `data/scripts/core/falls.lua` ([`FallsScript`]). The player is hurt by the damage rule
 //! ([`crate::combat::damage`]), so in creative mode not at all.

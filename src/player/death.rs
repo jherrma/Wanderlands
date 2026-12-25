@@ -122,8 +122,9 @@ type PlayerToReturn = (
 
 /// Lets the player who returns arrive at a place of their spawn point in the
 /// world `G`, with full health, a full hunger bar and full air, neither
-/// poisoned nor burning, and closes the death screen. Where there is no room
-/// at all they arrive inside blocks, and are hurt there
+/// poisoned nor burning, and closes the death screen. At a bed
+/// without any room, or at a blocked original spawn point with no good place
+/// in reach, they arrive inside blocks, and are hurt there
 /// (`specification/PLAYER.md`, Spawn point).
 pub(super) fn arrive<G: Ground>(
     mut commands: Commands,

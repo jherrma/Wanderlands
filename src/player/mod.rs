@@ -345,7 +345,7 @@ pub struct Vitals {
     pub burning: Burning,
     pub bed: spawn::BedSpawn,
     /// How many ticks ago the player was last hurt inside a landed block, or
-    /// inside the blocks at their bed; `None` when they are inside none
+    /// inside the blocks where they returned; `None` when they are inside none
     /// ([`Buried::since_hit`]).
     pub buried: Option<u32>,
 }

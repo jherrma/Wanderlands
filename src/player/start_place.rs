@@ -79,7 +79,7 @@ impl Search {
     /// The search for a `good` place around the spawn point `start`, where the
     /// player has to be for the first [`Search::look`]. Without `good` nothing
     /// is looked for, and the player returns at the spawn point itself.
-    pub fn from(start: Vec3, good: Option<GoodPlace>) -> Self {
+    pub(super) fn from(start: Vec3, good: Option<GoodPlace>) -> Self {
         let Some(good) = good else {
             let good = GoodPlace {
                 ground: 0,
@@ -117,7 +117,7 @@ impl Search {
     /// eight chunks around it are made. Without any good place in reach the
     /// player returns at the spawn point itself. A player who returns in
     /// another chunk goes there first, as its land may not be made any more.
-    pub fn look(&mut self, world: &impl Ground) -> Found {
+    pub(super) fn look(&mut self, world: &impl Ground) -> Found {
         let looked = self.ahead.pop().map(|(_, chunk)| {
             self.best = self.nearest_in(world, chunk).or(self.best);
             chunk
@@ -197,6 +197,9 @@ impl Walks {
     fn has_safe_ground(&mut self, world: &impl Ground, good: GoodPlace, place: IVec3) -> bool {
         if self.too_little.contains(&place) {
             return false;
+        }
+        if good.ground == 0 {
+            return true;
         }
         let is_safe = |square: IVec3| u32::from(world.drops_by_hand(square - IVec3::Y));
         let mut seen = HashSet::from([place]);
@@ -599,6 +602,16 @@ mod tests {
         let mut land = Land::only(row(0, 1, 0).chain(row(2, 10, 0)));
         land.lava.push(START + IVec3::new(1, -1, 0));
         assert!(has_safe_ground(&land));
+    }
+
+    // A mod may ask for no safe ground at all: then a place with no way out
+    // of it is good too.
+    #[test]
+    fn a_place_with_no_way_out_is_good_when_no_safe_ground_is_asked_for() {
+        let land = Land::only(row(0, 1, 0));
+        let none = GoodPlace { ground: 0, ..GOOD };
+        assert!(Walks::default().has_safe_ground(&land, none, START));
+        assert!(!has_safe_ground(&land), "with ten asked for");
     }
 
     // The same rule, and specification/CONTROLS.md: the player cannot jump

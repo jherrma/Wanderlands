@@ -452,6 +452,36 @@ mod tests {
         assert_eq!(heard, []);
     }
 
+    /// What is heard of a player who gets 3 blocks farther along the ground,
+    /// with `on_the_way` as what else the player has.
+    fn heard_along_the_ground(on_the_way: impl Bundle) -> Vec<BlockEvent> {
+        let ground = (0..4).fold(Patch::default(), |ground, x| {
+            ground.with(IVec3::new(x, 0, 0), "wanderlands:block:dirt")
+        });
+        let mut world = World::new();
+        world.insert_resource(ground);
+        world.init_resource::<Messages<BlockSound>>();
+        let body = Body::at(Vec3::new(0.5, 1.0, 0.5), 0.0);
+        let player = world.spawn((body, Footing::default(), on_the_way)).id();
+        for _ in 0..4 {
+            let _ = world.run_system_once(steps_and_landings::<Patch>);
+            if let Some(mut body) = world.get_mut::<Body>(player) {
+                body.feet.x += 1.0;
+            }
+        }
+        let sounds = world.resource::<Messages<BlockSound>>();
+        let sounds = sounds.iter_current_update_messages();
+        sounds.map(|sound| sound.event).collect()
+    }
+
+    #[test]
+    fn the_places_on_the_way_back_make_no_footsteps() {
+        // The same rule: on the way to the spawn point the player is put from
+        // one place to the next, which is no walk.
+        assert_eq!(heard_along_the_ground(()), [BlockEvent::Step]);
+        assert_eq!(heard_along_the_ground(Returning::ToBed(IVec3::ZERO)), []);
+    }
+
     /// The sound of a fall from `height` blocks onto the ground at 0.
     fn fall(height: f32, flying: bool) -> Option<BlockEvent> {
         let mut footing = Footing::default();

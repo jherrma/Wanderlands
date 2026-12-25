@@ -74,8 +74,6 @@ mod tests {
     use crate::player::movement::Body;
     use crate::player::view::PreviousFeet;
     use crate::player::{BlockEditingPlugin, GroundPlugin, PlayerPlugin};
-    use crate::sound::BlockSoundsPlugin;
-    use crate::sound::play::BlockSound;
     use crate::world::block_world::BlockWorld;
     use crate::world::simulation::{ChunkDistance, DistanceSettings};
     use crate::world::streaming::{ChunkStreamingPlugin, KeepsNothing, MadeWorld, chunk_of_feet};
@@ -333,7 +331,6 @@ mod tests {
     #[test]
     fn nothing_is_trodden_on_or_heard_on_the_way_back_over_several_chunks() {
         let (mut app, _) = app_with_a_bed();
-        app.add_plugins(BlockSoundsPlugin::<MadeWorld>::default());
         let start = original_spawn_point(&app);
         fill_with_stone(&mut app, chunk_of_feet(start), start.y as i32);
         // The player dies under water and high up.
@@ -351,17 +348,15 @@ mod tests {
         put(&mut app, square, AIR_ID);
         put(&mut app, square + IVec3::Y, AIR_ID);
         // What was heard before the way is not asked about.
-        let world = app.world_mut();
-        world.resource_mut::<Messages<PlayerEvent>>().clear();
-        world.resource_mut::<Messages<BlockSound>>().clear();
+        app.world_mut()
+            .resource_mut::<Messages<PlayerEvent>>()
+            .clear();
 
         let mut events = Vec::new();
-        let mut sounds = Vec::new();
         for _ in 0..20 {
             app.update();
-            let world = app.world_mut();
-            events.extend(world.resource_mut::<Messages<PlayerEvent>>().drain());
-            sounds.extend(world.resource_mut::<Messages<BlockSound>>().drain());
+            let mut heard = app.world_mut().resource_mut::<Messages<PlayerEvent>>();
+            events.extend(heard.drain());
         }
         assert_eq!(player(&mut app).1, MAX_HEALTH, "arrived");
         let field = app
@@ -370,7 +365,6 @@ mod tests {
             .block_id(square - IVec3::Y);
         assert_eq!(field, Some(TILLED_DIRT_ID), "trodden on");
         assert_eq!(events, [], "heard of the player");
-        assert_eq!(sounds, [], "heard of the blocks");
     }
 
     /// The player back at their bed, with stone in every square around it
