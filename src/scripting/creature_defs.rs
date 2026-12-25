@@ -432,6 +432,7 @@ pub(super) fn parse_spawning(table: &Table) -> mlua::Result<Spawning> {
         alone_beyond: distance("alone_beyond")?,
         alone_for: count(table, "alone_for", MOST_TICKS)?,
         vanishes_one_in: count(table, "vanishes_one_in", 1_000_000)?,
+        none_near_return: distance("none_near_return")?,
         waits_in_daylight: count(table, "waits_in_daylight", MOST_TICKS)?,
         fades_for: count(table, "fades_for", MOST_TICKS)?,
         birds_appear: (nearest, farthest),

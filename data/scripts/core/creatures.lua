@@ -311,6 +311,7 @@ spawning {
   -- With no player this near for this long, a hostile creature may vanish: at
   -- every tick with a chance of one in this many.
   alone_beyond = 32, alone_for = 600, vanishes_one_in = 800,
+  none_near_return = 24, -- this near to where a player returns after death they vanish
   waits_in_daylight = 320, fades_for = 40, -- the longest wait, and the fade
   birds_appear = { 16, 64 }, -- how near and how far from a player
   day_birds = 8, -- with this many that near no more appear
