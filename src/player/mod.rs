@@ -217,7 +217,9 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                         .run_if(in_state(InGameOverlay::Death)),
                     death::arrive::<G>
                         .in_set(death::Arrives)
-                        .after(death::ReturnsToWorld),
+                        .after(death::ReturnsToWorld)
+                        // The land they arrive on is made only during play.
+                        .run_if(playing),
                 )
                     .run_if(in_state(AppState::InGame)),
             )

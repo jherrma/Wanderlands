@@ -10,7 +10,8 @@
 //! away, and which place there is free shows only on the land. So the return
 //! has two steps: the player goes to the spawn point ([`return_to_world`]),
 //! chunk streaming makes the land around them, and then they arrive at the
-//! place picked on it ([`arrive`]), all in one frame.
+//! place picked on it ([`arrive`]), all in one frame. While the in-game menu
+//! pauses the world no land is made, so they arrive once play goes on.
 
 use bevy::prelude::*;
 
