@@ -1,6 +1,8 @@
 //! Still water and flowing water: how water spreads, sweeps small blocks
 //! away, dries up and makes new still water (`specification/FLUIDS.md`, How
-//! water spreads, New still water; `game-mechanics/FLUIDS.md`, Water).
+//! water spreads, New still water; `game-mechanics/FLUIDS.md`, Water). How far
+//! and how fast, what it sweeps away and when it turns still, the script
+//! `data/scripts/core/fluids.lua` decides; [`super::spreading`] carries it out.
 //!
 //! Every water block has a level. Still water is level 0 (water world
 //! generation made has no level and is still too); flowing water that
@@ -21,13 +23,12 @@
 use bevy::math::{IVec3, Vec3};
 use bevy::prelude::Resource;
 
-use crate::blocks::breaking::{LAVA_ID, WATER_ID, drop_stacks};
-use crate::blocks::place::place_of;
-use crate::blocks::state::BlockStates;
-use crate::items::stack::ItemStack;
+use crate::blocks::breaking::WATER_ID;
+use crate::scripting::fluids::FluidRules;
 
 use super::schedule::{Schedule, near};
-use super::{FluidWorld, SIDES, is_loaded_around, place_draw};
+use super::spreading::{spread, take_level};
+use super::{FluidWorld, is_loaded_around};
 
 /// The level of still water (`game-mechanics/FLUIDS.md`, Water).
 pub const STILL: u8 = 0;
@@ -35,15 +36,6 @@ pub const STILL: u8 = 0;
 /// The level of water that falls straight down (`game-mechanics/FLUIDS.md`,
 /// Water).
 pub const FALLING: u8 = 8;
-
-/// How many blocks to the side water reaches on flat ground from the still
-/// water that feeds it (`game-mechanics/FLUIDS.md`, Water). It is also the
-/// level of the last flowing block.
-pub const REACH: u8 = 7;
-
-/// Ticks water takes to spread by one block (`game-mechanics/FLUIDS.md`,
-/// Water: one block every 5 ticks).
-pub const TICKS_PER_BLOCK: u32 = 5;
 
 /// How high the water at `pos` reaches within its block, from 0 to 1, or
 /// `None` where there is no water. Still water, falling water and water under
@@ -56,8 +48,8 @@ pub fn height(water: impl Fn(IVec3) -> Option<Option<u8>>, pos: IVec3) -> Option
         return Some(1.0);
     }
     Some(match level {
-        Some(level) if (1..=REACH).contains(&level) => {
-            f32::from(REACH + 1 - level) / f32::from(REACH + 1)
+        Some(level) if (1..FALLING).contains(&level) => {
+            f32::from(FALLING - level) / f32::from(FALLING)
         }
         _ => 1.0,
     })
@@ -100,20 +92,29 @@ impl Water {
 
     /// Reacts to the places in `changes`: water at or next to one is woken,
     /// to update one pace from now.
-    pub(super) fn react(&mut self, world: &(impl FluidWorld + ?Sized), changes: &[IVec3]) {
+    pub(super) fn react(
+        &mut self,
+        world: &(impl FluidWorld + ?Sized),
+        changes: &[IVec3],
+        rules: &FluidRules,
+    ) {
         for pos in near(changes) {
             if is_water(world, pos) {
-                self.0.wake(pos, TICKS_PER_BLOCK);
+                self.0.wake(pos, rules.pace);
             }
         }
     }
 
     /// Updates the water due this tick. Returns whether a block changed.
-    pub(super) fn run_due(&mut self, world: &mut (impl FluidWorld + ?Sized)) -> bool {
+    pub(super) fn run_due(
+        &mut self,
+        world: &mut (impl FluidWorld + ?Sized),
+        rules: &FluidRules,
+    ) -> bool {
         let now = self.0.now();
         let mut changed = false;
         for pos in self.0.take_due(|pos| is_loaded_around(world, pos)) {
-            changed |= update(world, pos, now);
+            changed |= update(world, pos, rules, now);
         }
         changed
     }
@@ -124,159 +125,19 @@ pub(super) fn is_water(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
     world.block_id(pos) == Some(WATER_ID)
 }
 
-/// The level of the fluid at `pos`; a fluid with no level is still.
-pub(super) fn level_at(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> u8 {
-    world.fluid_level(pos).unwrap_or(STILL)
-}
-
-/// Whether the water at `pos` is still water.
-fn is_still_water(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
-    is_water(world, pos) && level_at(world, pos) == STILL
-}
-
-/// Whether flowing water sweeps the block `id` away: a passable block that
-/// is not solid, such as grass, high grass, a sapling, a torch or fire
-/// (`specification/FLUIDS.md`, Water sweeps small blocks away; Water and
-/// fire). Leaves, glass, panes, lava and every other block stop water.
-pub fn is_swept_away(id: &str) -> bool {
-    place_of(id).swept_away
-}
-
-/// Whether water can flow into `pos`: a place of the world that holds air
-/// or a block water sweeps away (`specification/FLUIDS.md`, How water
-/// spreads).
-fn is_open(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
-    world.holds(pos) && world.block_id(pos).is_none_or(is_swept_away)
-}
-
-/// Whether the water at `pos` flows down: the place below it is open, or
-/// holds flowing water it can fall into. Water that flows down does not
-/// spread to the sides (`specification/FLUIDS.md`, How water spreads).
-fn flows_down(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
-    let below = pos - IVec3::Y;
-    is_open(world, below) || (is_water(world, below) && level_at(world, below) != STILL)
-}
-
-/// The level of water one block to the side of water of level `level`, if
-/// water still reaches that far. Water that fell counts as fed anew, so a
-/// fall starts the count again.
-fn next_level(level: u8) -> Option<u8> {
-    let from = if level == FALLING { STILL } else { level };
-    let next = from.saturating_add(1);
-    (next <= REACH).then_some(next)
-}
-
-/// The level that the water beside `pos` feeds it with: one more than the
-/// lowest water beside it that spreads to the side. `None` when no water
-/// beside it feeds it.
-fn side_fed_level(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> Option<u8> {
-    SIDES
-        .iter()
-        .map(|&side| pos + side)
-        .filter(|&from| is_water(world, from) && !flows_down(world, from))
-        .filter_map(|from| next_level(level_at(world, from)))
-        .min()
-}
-
-/// Whether the flowing water at `pos` turns into still water: at least two
-/// of the four places beside it hold still water, and the place beneath it
-/// holds a block water cannot flow into, a block that is not a fluid or
-/// still water (`game-mechanics/FLUIDS.md`, Water: New still water). Still
-/// water that touches it only at a corner does not count.
-fn becomes_still(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
-    let beside = SIDES
-        .iter()
-        .filter(|&&side| is_still_water(world, pos + side))
-        .count();
-    let below = pos - IVec3::Y;
-    let held = is_still_water(world, below)
-        || (world.holds(below)
-            && !is_open(world, below)
-            && world
-                .block_id(below)
-                .is_some_and(|id| id != WATER_ID && id != LAVA_ID));
-    beside >= 2 && held
-}
-
-/// What the block `id` in the states `states` drops when water sweeps it
-/// away: the same as when the player breaks it by hand
-/// (`specification/FLUIDS.md`), so a crop gives what its growth stage gives.
-/// `roll` decides a drop that goes by chance.
-fn swept_drops(id: &str, states: &BlockStates, roll: u64) -> Vec<ItemStack> {
-    drop_stacks(id, states, None, roll)
-}
-
-/// Water of `level` flows into the open place `pos`: a block there is swept
-/// away and drops its items. Returns whether the water was put there.
-fn flow_into(world: &mut (impl FluidWorld + ?Sized), pos: IVec3, level: u8, now: u64) -> bool {
-    if let Some(id) = world.block_id(pos)
-        && id != WATER_ID
-    {
-        for stack in swept_drops(id, &world.block_states(pos), place_draw(now, pos)) {
-            world.drop_item(pos, stack);
-        }
-    }
-    world.replace(pos, Some(WATER_ID), Some(level))
-}
-
-/// One update of the water at `pos` at the tick `now`: flowing water turns
-/// into still water where the rule says so, otherwise takes the level that
-/// feeds it or dries up; then the water spreads down, or to the sides where
-/// it cannot flow down. Returns whether a block changed.
-fn update(world: &mut (impl FluidWorld + ?Sized), pos: IVec3, now: u64) -> bool {
+/// One update of the water at `pos` at the tick `now`: flowing water takes the level that feeds it,
+/// turns still or dries up; then it spreads. Returns whether a block changed.
+fn update(
+    world: &mut (impl FluidWorld + ?Sized),
+    pos: IVec3,
+    rules: &FluidRules,
+    now: u64,
+) -> bool {
     if !is_water(world, pos) {
         return false;
     }
-    let mut changed = false;
-    let mut level = level_at(world, pos);
-    if level != STILL {
-        let fed = if becomes_still(world, pos) {
-            Some(STILL)
-        } else if is_water(world, pos + IVec3::Y) {
-            Some(FALLING)
-        } else {
-            match side_fed_level(world, pos) {
-                // Fed only from farther away than before: what fed it is
-                // gone, so it dries up rather than taking a higher level.
-                Some(fed) if level == FALLING || fed <= level => Some(fed),
-                _ => None,
-            }
-        };
-        match fed {
-            None => return world.replace(pos, None, None),
-            Some(fed) if fed != level => {
-                changed |= world.replace(pos, Some(WATER_ID), Some(fed));
-                level = fed;
-            }
-            Some(_) => {}
-        }
-    }
-    changed | spread(world, pos, level, now)
-}
-
-/// The water at `pos`, of `level`, spreads: down first, into an open place
-/// or flowing water below it, and to every open side where it cannot flow
-/// down, evenly. Returns whether a block changed.
-fn spread(world: &mut (impl FluidWorld + ?Sized), pos: IVec3, level: u8, now: u64) -> bool {
-    let mut changed = false;
-    let below = pos - IVec3::Y;
-    if is_open(world, below)
-        || (is_water(world, below) && !matches!(level_at(world, below), STILL | FALLING))
-    {
-        changed |= flow_into(world, below, FALLING, now);
-    }
-    if flows_down(world, pos) {
-        return changed;
-    }
-    let Some(next) = next_level(level) else {
-        return changed;
-    };
-    for side in SIDES {
-        if is_open(world, pos + side) {
-            changed |= flow_into(world, pos + side, next, now);
-        }
-    }
-    changed
+    let (level, changed) = take_level(world, pos, rules);
+    changed | level.is_some_and(|level| spread(world, pos, level, rules, now))
 }
 
 #[cfg(test)]
@@ -285,14 +146,18 @@ mod tests {
 
     use super::*;
     use crate::blocks::access::BlockAccess;
+    use crate::blocks::breaking::LAVA_ID;
     use crate::blocks::kinds::crops::{self, Crop, GROWN_STAGE, WHEAT_ID};
     use crate::blocks::kinds::leaves;
     use crate::blocks::kinds::plants::WHEAT_SEEDS_ID;
     use crate::blocks::kinds::sapling::{SAPLING_ID, SAPLING_ITEM_ID};
     use crate::blocks::kinds::torch;
-    use crate::blocks::state::tree_states;
+    use crate::blocks::state::{BlockStates, tree_states};
     use crate::fire::FIRE_ID;
-    use crate::fluids::MOST_ROUNDS;
+    use crate::fluids::{MOST_ROUNDS, SIDES};
+    use crate::items::stack::ItemStack;
+    use crate::scripting::content::active;
+    use crate::scripting::fluids::Enters;
 
     /// Wakes the water next to every changed place, until no place is left
     /// unseen.
@@ -302,7 +167,7 @@ mod tests {
             if changes.is_empty() {
                 break;
             }
-            water.react(world, &changes);
+            water.react(world, &changes, &active().fluids().water);
         }
     }
 
@@ -312,7 +177,7 @@ mod tests {
     fn tick(world: &mut (impl FluidWorld + ?Sized), water: &mut Water) -> bool {
         water.advance();
         notice(world, water);
-        let changed = water.run_due(world);
+        let changed = water.run_due(world, &active().fluids().water);
         // What changed this tick wakes its water now, so the next block
         // follows one pace after this one.
         notice(world, water);
@@ -842,6 +707,7 @@ mod tests {
     #[test]
     fn only_air_and_passable_blocks_that_are_not_solid_are_swept_away() {
         // specification/FLUIDS.md, How water spreads.
+        let enters = |id| active().fluids().water.enters(Some(id));
         for id in [
             "wanderlands:block:air",
             GRASS,
@@ -850,7 +716,7 @@ mod tests {
             FIRE_ID,
             torch::ID,
         ] {
-            assert!(is_swept_away(id), "{id}");
+            assert_eq!(enters(id), Enters::Sweep, "{id}");
         }
         for id in [
             STONE,
@@ -861,7 +727,7 @@ mod tests {
             WATER_ID,
             "pack:unknown",
         ] {
-            assert!(!is_swept_away(id), "{id}");
+            assert_eq!(enters(id), Enters::Stop, "{id}");
         }
     }
 }

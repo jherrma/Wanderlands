@@ -398,7 +398,15 @@ input starts over, and `work` says for every case (whether it burns, has somethi
 the output and fuel, and whether the game is in creative mode) what a furnace does in a tick: whether
 it lights fuel, burns down and smelts on, and whether fuel and input are used up. However many
 furnaces there are, they call no script while they work; the engine counts their ticks and moves
-their items. The random bits of a drop come from the place and the time, in Rust. What a creature does is in Rust, but follows from its definition, never
+their items.
+How water and lava spread is asked in the same way, in `fluids.lua`: `pace` says how
+many ticks they take from one block to the next, `enters` what happens to each kind of block in their
+way, `goes` whether they go down or to the sides, `level_beside`, `level_fed` and `turns_still` which
+level they have, that is how far they come, when they dry up and when water turns still, and
+`lava_becomes` and `water_under_lava_becomes` which block they make when they meet. The engine keeps
+which places are due, finds out what is around each and changes the blocks (`src/fluids/`). It calls
+no script for that: a large flood updates thousands of places in one tick, and one call for each would
+make that tick about twice as long. The random bits of a drop come from the place and the time, in Rust. What a creature does is in Rust, but follows from its definition, never
 from which kind it is. Only the base game uses `properties`, `tool_material`, `spawning` and `vein`:
 a mod says what `properties` says in its own `block` and `stone`, its tools are of the materials
 there are, its creatures appear by the base game's numbers, and it changes nothing world generation

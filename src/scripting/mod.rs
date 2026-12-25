@@ -29,6 +29,7 @@ pub mod defs;
 pub mod falling;
 pub mod falls;
 pub mod fire;
+pub mod fluids;
 pub mod hunger;
 pub mod leaf_decay;
 pub mod place_defs;
