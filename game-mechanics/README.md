@@ -191,6 +191,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Other damage rules: open (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) |
 | Picking up (heading) | [MISC.md](MISC.md) |
 | Planks | [RECIPES.md](RECIPES.md) |
+| Player: death and return (heading) | [PLAYER.md](PLAYER.md) |
 | Player: falls, air and drowning (heading) | [PLAYER.md](PLAYER.md) |
 | Player: health and healing (heading) | [PLAYER.md](PLAYER.md) |
 | Player: movement (heading) | [PLAYER.md](PLAYER.md) |

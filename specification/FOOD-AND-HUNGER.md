@@ -42,6 +42,7 @@ This file states the player's hunger, the food of the MVP, how eating works, how
   - A poisoned player takes damage, by the damage rule (`TOOLS-AND-WEAPONS.md`), and the poisoning wears off after some time. How much damage it does and how long it lasts are data in `game-mechanics/FOOD.md`.
   - Difficulty does not change poisoning: the same chance, damage and duration on every difficulty.
   - Poisoning cannot kill the player. It stops hurting the player when health is down to the last point, and never lowers health below it (`game-mechanics/FOOD.md`, Poisoning).
+  - For a short time after returning from death, the player cannot be poisoned (`PLAYER.md`, Death and return).
 - **Boiled egg.** A chicken lays an egg now and then (`MOBS.md`). A raw egg cannot be eaten. A raw egg placed in the furnace becomes a boiled egg (`RECIPES.md`), which the player can eat.
 - **Potatoes and carrots** are foods. They are harvested from their crops (`BLOCKS.md`), and the player can eat them as they are.
 - **Baked potato.** A potato cooked in the furnace becomes a baked potato (`RECIPES.md`), which the player can eat.

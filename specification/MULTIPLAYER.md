@@ -84,7 +84,7 @@ origin: reference (playing alone, opening a world, servers); original (sign-in p
 - Commands that change the game for others, such as giving items, moving players, changing the time or the game mode, and spawning creatures, are allowed per world by a game rule. The server checks the permission; a player cannot grant it to themselves.
 - On a server without sign-in, only the server's console or the host has admin rights.
 - One difficulty holds for the whole world, and only the host or an admin can change it.
-- Each player has their own health, hunger, inventory, spawn point and waypoints. Death affects only the player who died.
+- Each player has their own health, hunger, inventory, spawn point and waypoints. Death affects only the player who died, apart from the hostile creatures that vanish when that player returns (`MOBS.md`, Where creatures vanish).
 - One player's menu, inventory or death screen never stops the world for others.
 - Players can write to each other in the message area. Messages from players look different from messages of the game.
 

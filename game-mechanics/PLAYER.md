@@ -1,6 +1,6 @@
 # Player
 
-Player health and healing, movement, falls, air and drowning, and reach. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
+Player health and healing, movement, falls, air and drowning, reach, and death and return. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
 
 ## Player: health and healing
 
@@ -82,3 +82,8 @@ The reach for blocks and the reach for hitting creatures are two separate values
 
 - Reach for breaking and placing blocks: 4.5 blocks in survival mode, 5 in creative mode. Status: operator.
 - Reach for hitting creatures: 3 blocks in survival mode, 5 in creative mode. Status: operator.
+
+## Player: death and return
+
+- After returning, nothing can hurt the player for 5 seconds (`specification/PLAYER.md`, Death and return). Status: operator.
+- A good place to return at near the world's original spawn point has at least 10 blocks of safe ground around it (`specification/PLAYER.md`, Spawn point). Status: operator.

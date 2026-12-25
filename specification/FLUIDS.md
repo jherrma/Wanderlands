@@ -97,6 +97,7 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 - Flowing lava pushes the player in the direction it flows, as flowing water does, but more slowly. Lava that falls straight down pushes the player down in the same way. How fast is data in `game-mechanics/FLUIDS.md` (Lava).
 - In creative mode, a flying player who enters lava keeps flying (`GAME-MODES.md`).
 - In creative mode the player cannot be hurt by lava or by burning (`GAME-MODES.md`).
+- For a short time after returning from death, lava does not set the player burning (`PLAYER.md`, Death and return).
 
 ### Lava and other blocks
 

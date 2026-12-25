@@ -53,10 +53,12 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 Origin: original.
 
-- When the player dies, a screen shows the text "You died" and one button, **Return to the world** (`PLAYER.md`, Death and return).
-- Pressing **Return to the world** closes the screen and returns the player to the world. The mouse and Enter press the button. Space does not press it, and a Space held or pressed at the moment of death does not close the screen.
-- Escape and E do nothing on the death screen. Only **Return to the world** closes it, so the player cannot open the in-game menu or the inventory while dead.
-- With a controller, the confirm button presses **Return to the world**. The cancel button does nothing on the death screen, as Escape does not. Only **Return to the world** closes it.
+- When the player dies, a screen shows the text "You died" and the button **Return to the world** (`PLAYER.md`, Death and return).
+- When the player's spawn point is a bed that is still there, the screen also shows the button **Return to the world's start**, which returns the player at the world's original spawn point (`PLAYER.md`, Spawn point). If that bed goes while the screen is open, **Return to the world's start** goes too, and **Return to the world** has the focus.
+- When the screen opens, **Return to the world** has the focus. The player moves between the buttons with the keyboard or a controller as on other menu screens (see The main menu).
+- Pressing a button closes the screen and returns the player to the world. The mouse and Enter press a button. Space does not press it, and a Space held or pressed at the moment of death does not close the screen.
+- Escape and E do nothing on the death screen. Only its buttons close it, so the player cannot open the in-game menu or the inventory while dead.
+- With a controller, the confirm button presses the selected button. The cancel button does nothing on the death screen, as Escape does not. Only its buttons close it.
 
 ## Settings
 
@@ -101,7 +103,7 @@ Origin: original.
 
 ## Messages
 
-- The game has a message area in the world, where text messages appear as lines the player can read. It is the one area for messages and chat. In single player it shows messages from the game itself, such as a stopped script. Chat between players in multiplayer is a later feature that uses the same area, so the area can also show chat lines. How it looks is in `INTERFACE.md` (Message area).
+- The game has a message area in the world, where text messages appear as lines the player can read. It is the one area for messages and chat. In single player it shows messages from the game itself, such as a stopped script, a bed that became the player's spawn point, or a bed that is gone when the player returns after death (`PLAYER.md`, Spawn point). Chat between players in multiplayer is a later feature that uses the same area, so the area can also show chat lines. How it looks is in `INTERFACE.md` (Message area).
 - A message stays readable for 8 seconds and then fades away over 1 second. The player opens the area with the Enter key (`CONTROLS.md`) to read the older messages of the current session; the area keeps the last 100 messages. Status: open, starting values.
 - Playing is not blocked by a message, and a message never covers the controls the player needs.
 - When a script is stopped, for example because it went over the script memory (see Settings) or because a mod fails, a message appears in the area. It names the mod the script belongs to, or says it is the base game, says what happened (out of memory, out of time or an error) and says that the rest of the game keeps running.
