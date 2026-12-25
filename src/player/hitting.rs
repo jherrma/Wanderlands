@@ -15,13 +15,16 @@ use crate::controls::{Action, Controls};
 use crate::creatures::body::CreatureBody;
 use crate::creatures::hunting::HurtByPlayer;
 use crate::inventory::Inventory;
+use crate::messages::MessageLog;
 use crate::modes::GameMode;
 use crate::player::ground::Ground;
 use crate::player::hold::Hold;
-use crate::player::hunger::{HIT_UNITS, PlayerHunger};
+use crate::player::hunger::PlayerHunger;
 use crate::player::movement::Body;
 use crate::player::pointing::{Pointed, PointedAt};
 use crate::player::wear::ToolWear;
+use crate::scripting::hunger::{Deed, HungerScript};
+use crate::scripting::stopped::answer;
 
 /// The ticks between two hits while the button is held
 /// (`game-mechanics/CONTROLLER.md`).
@@ -66,6 +69,8 @@ pub(super) fn hit_pointed<G: Ground>(
     mut players: Query<(&Body, Option<&mut PlayerHunger>)>,
     mut hurts: MessageWriter<HurtByPlayer>,
     mut wear: ToolWear,
+    mut script: NonSendMut<HungerScript>,
+    mut messages: Option<ResMut<MessageLog>>,
 ) {
     if !hitting.0.now() {
         return;
@@ -105,8 +110,9 @@ pub(super) fn hit_pointed<G: Ground>(
         }
         // A hit is work for the player (`game-mechanics/FOOD.md`, Food:
         // exhaustion and falling hunger).
+        let units = answer(script.work(Deed::Hit), &mut messages).unwrap_or_default();
         for mut hunger in players.iter_mut().filter_map(|(_, hunger)| hunger) {
-            hunger.work += HIT_UNITS;
+            hunger.tire(units);
         }
     }
 }

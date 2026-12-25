@@ -7,7 +7,9 @@
 //! one who still holds the button when an item is eaten goes on with the
 //! next item of the stack. A right click that uses the pointed block or
 //! plants the food in hand eats nothing ([`super::placing`]). Some raw food
-//! may poison the player who ate it ([`super::poisoning`]).
+//! may poison the player who ate it ([`super::poisoning`]). How long eating
+//! takes, who can start to eat and what food gives is in the script
+//! `data/scripts/core/hunger.lua` ([`HungerScript`]).
 //!
 //! While the player eats, a bite sounds every few ticks, as the player's own
 //! sound (`specification/SOUND.md`, Goals). What the player sees while eating
@@ -15,45 +17,52 @@
 
 use bevy::prelude::*;
 
-use super::hunger::{MAX_HUNGER, PlayerHunger};
+use super::hunger::PlayerHunger;
 use super::poisoning::Poisoning;
 use super::using::Using;
 use crate::app_state::{InGameOverlay, overlay_open};
 use crate::controls::{Action, Controls};
 use crate::food::food;
 use crate::inventory::Inventory;
+use crate::messages::MessageLog;
 use crate::player::events::PlayerEvent;
-use crate::tick::TICKS_PER_SECOND;
+use crate::scripting::hunger::HungerScript;
+use crate::scripting::poisoning::PoisoningScript;
+use crate::scripting::stopped::answer;
 use crate::world::streaming::MadeWorld;
-
-/// The ticks eating one food item takes: 1.6 seconds
-/// (`game-mechanics/FOOD.md`, Food).
-pub const EATING_TICKS: u32 = 8 * TICKS_PER_SECOND as u32 / 5;
 
 /// The ticks between two bites while the player eats
 /// (`game-mechanics/SOUND.md`, Reach and timing). The first bite is on the
 /// first tick, as the first tap of digging is (`crate::sound::blocks`).
 pub const BITE_TICKS: u32 = 4;
 
-/// A player who is eating: the hotbar slot and the food being eaten, and
-/// the ticks eaten so far.
+/// A player who is eating: the hotbar slot and the food being eaten, the
+/// ticks eaten so far, and those it takes.
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct Eating {
     pub slot: usize,
     pub id: String,
     pub ticks: u32,
+    pub lasts: u32,
 }
 
 impl Eating {
     /// Eating of the item in hand of `inventory`, or `None` when it is not
     /// food that can be eaten or the bar of `hunger` is full.
-    fn start(inventory: &Inventory, hunger: &PlayerHunger) -> Option<Self> {
+    fn start(
+        inventory: &Inventory,
+        hunger: &PlayerHunger,
+        script: &mut HungerScript,
+        messages: &mut Option<ResMut<MessageLog>>,
+    ) -> Option<Self> {
         let held = inventory.item_in_hand()?;
         hunger_points(&held.id)?;
-        (hunger.points < MAX_HUNGER).then(|| Self {
+        let lasts = answer(script.eating_lasts(hunger.points), messages)??;
+        Some(Self {
             slot: inventory.selected(),
             id: held.id.clone(),
             ticks: 0,
+            lasts,
         })
     }
 
@@ -80,6 +89,8 @@ pub(super) fn start_eating(
     using: Res<Using>,
     inventory: Option<Res<Inventory>>,
     players: Query<(Entity, &PlayerHunger, Has<Eating>)>,
+    mut script: NonSendMut<HungerScript>,
+    mut messages: Option<ResMut<MessageLog>>,
     mut commands: Commands,
 ) {
     let Some(inventory) = inventory else {
@@ -93,7 +104,7 @@ pub(super) fn start_eating(
         if eats && using.repeated() {
             continue;
         }
-        if let Some(eating) = Eating::start(&inventory, hunger) {
+        if let Some(eating) = Eating::start(&inventory, hunger, &mut script, &mut messages) {
             commands.entity(player).insert(eating);
         }
     }
@@ -108,6 +119,10 @@ pub(super) fn start_eating(
 /// there is no seed, so nothing poisons);
 /// while the button is still held, eating starts again at once with the next
 /// item, until the bar is full or the stack runs out.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system takes each resource it reads as its own argument"
+)]
 pub(super) fn eat(
     controls: Controls,
     overlay: Option<Res<State<InGameOverlay>>>,
@@ -119,6 +134,9 @@ pub(super) fn eat(
         &mut Eating,
         Option<&mut Poisoning>,
     )>,
+    mut script: NonSendMut<HungerScript>,
+    mut poison: NonSendMut<PoisoningScript>,
+    mut messages: Option<ResMut<MessageLog>>,
     mut events: MessageWriter<PlayerEvent>,
     mut commands: Commands,
 ) {
@@ -137,20 +155,23 @@ pub(super) fn eat(
             events.write(PlayerEvent::Bite);
         }
         eating.ticks += 1;
-        if eating.ticks < EATING_TICKS {
+        if eating.ticks < eating.lasts {
             continue;
         }
-        if let Some(points) = hunger_points(&eating.id)
+        let fed = hunger_points(&eating.id)
+            .and_then(|points| answer(script.eat(*hunger, points), &mut messages));
+        if let Some(fed) = fed
             && inventory.take_selected(false).is_some()
         {
-            hunger.eat(points);
+            // An empty bar that fills ends starving at once.
+            *hunger = PlayerHunger { starving: 0, ..fed };
             if let (Some(mut poisoning), Some(world)) = (poisoning, world.as_deref())
                 && food(&eating.id).is_some_and(|food| food.can_poison)
             {
-                poisoning.risk(world.seed());
+                poisoning.risk(world.seed(), &mut poison, &mut messages);
             }
         }
-        match Eating::start(inventory, &hunger) {
+        match Eating::start(inventory, &hunger, &mut script, &mut messages) {
             Some(next) => *eating = next,
             None => {
                 commands.entity(player).remove::<Eating>();
@@ -158,6 +179,11 @@ pub(super) fn eat(
         }
     }
 }
+
+/// What eating one item takes, for tests: 1.6 seconds (`game-mechanics/FOOD.md`,
+/// Food).
+#[cfg(test)]
+pub(crate) const EATING_TICKS: u32 = 32;
 
 #[cfg(test)]
 mod tests {
@@ -173,9 +199,10 @@ mod tests {
     };
     use crate::inventory::HOTBAR_SLOTS;
     use crate::items::stack::ItemStack;
+    use crate::player::hunger::MAX_HUNGER;
     use crate::player::poisoning::meals_before;
     use crate::player::using;
-    use crate::tick::TICK;
+    use crate::tick::{TICK, TICKS_PER_SECOND};
     use crate::worldgen::WorldSeed;
 
     /// The seed of the world whose food may poison.
@@ -218,6 +245,8 @@ mod tests {
             .init_resource::<ButtonInput<MouseButton>>()
             .init_resource::<Ticks>()
             .init_resource::<Bites>()
+            .init_non_send::<HungerScript>()
+            .init_non_send::<PoisoningScript>()
             .add_message::<PlayerEvent>()
             .init_resource::<Using>()
             .add_systems(
@@ -563,12 +592,14 @@ mod tests {
     fn eating_ends_starving_at_once() {
         // specification/FOOD-AND-HUNGER.md, Eating: eating ends starving at
         // once, so the wait for the next hurt starts anew.
-        let mut hunger = PlayerHunger {
-            points: 0,
-            starving: 70,
-            ..PlayerHunger::default()
-        };
-        hunger.eat(BREAD_POINTS);
-        assert_eq!(hunger.starving, 0);
+        let mut app = app_holding(0, 0, ItemStack::new(BREAD_ID, 1));
+        let mut players = app.world_mut().query::<&mut PlayerHunger>();
+        for mut hunger in players.iter_mut(app.world_mut()) {
+            hunger.starving = 70;
+        }
+        press_right(&mut app);
+        run_ticks(&mut app, EATING_TICKS);
+        let hunger = hunger_of(&mut app);
+        assert_eq!((hunger.points, hunger.starving), (BREAD_POINTS, 0));
     }
 }

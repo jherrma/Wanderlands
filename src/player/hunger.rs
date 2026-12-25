@@ -11,13 +11,19 @@
 //! A fed player heals over time, and each point healed costs exhaustion
 //! (`specification/FOOD-AND-HUNGER.md`, Hunger and health;
 //! `specification/DIFFICULTY.md`, Health regeneration). Eating fills the bar
-//! and saturation ([`PlayerHunger::eat`], [`super::eating`]). Hunger is saved
+//! and saturation ([`super::eating`]). Hunger is saved
 //! with the world, with the player ([`crate::save::metadata`]); the bar on
 //! screen is [`crate::hud::vitals`].
 //!
+//! How hunger falls, starving, healing and what eating gives are in the script
+//! `data/scripts/core/hunger.lua` ([`HungerScript`]). What the code here says by
+//! itself is what a bar and a saved world can hold, and at which level running
+//! ends, which the movement reads and which stays in Rust with it (`TOOLS.md`,
+//! Game tick and movement).
+//!
 //! Exhaustion is kept in whole units so that a tick sums no inexact floats:
-//! one unit is 1/3000 of exhaustion, so every number of the game spec below is
-//! a whole number of units.
+//! one unit is 1/3000 of exhaustion, so every number of the game spec is a whole
+//! number of units.
 
 use bevy::prelude::*;
 
@@ -26,7 +32,10 @@ use super::health::MAX_HEALTH;
 use super::movement::Body;
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::difficulty::Difficulty;
+use crate::messages::MessageLog;
 use crate::modes::GameMode;
+use crate::scripting::hunger::{Deed, HungerScript};
+use crate::scripting::stopped::answer;
 use crate::tick::TICKS_PER_SECOND;
 
 /// How many points a full hunger bar holds (`game-mechanics/FOOD.md`, Food).
@@ -38,51 +47,19 @@ pub const RUN_LIMIT: u32 = 6;
 /// saturation).
 pub const MAX_SATURATION: u32 = 10;
 
-/// Units in one whole of exhaustion (2.0 is 6000 units).
+/// The most exhaustion that is not spent yet, in units: less than the 4.0 that
+/// use up a hunger point (`game-mechanics/FOOD.md`, Food: exhaustion and falling
+/// hunger).
+const MOST_EXHAUSTION: u32 = 4 * UNITS_PER_EXHAUSTION - 1;
+/// Units in one whole of exhaustion, as the script counts them.
 const UNITS_PER_EXHAUSTION: u32 = 3000;
-/// The exhaustion that uses up one saturation point: 2.0 (`game-mechanics/FOOD.md`,
-/// Food: exhaustion and falling hunger).
-const UNITS_PER_SATURATION_POINT: u32 = 2 * UNITS_PER_EXHAUSTION;
-/// The exhaustion that uses up one hunger point once saturation is empty: 4.0
-/// (`game-mechanics/FOOD.md`, Food: exhaustion and falling hunger). Twice the
-/// cost of a saturation point, as saturation empties twice as fast
-/// (`game-mechanics/FOOD.md`, Food: saturation).
-const UNITS_PER_HUNGER_POINT: u32 = 4 * UNITS_PER_EXHAUSTION;
-/// Time adds 4.0 of exhaustion every 60 seconds (`game-mechanics/FOOD.md`,
-/// Food: exhaustion and falling hunger): 12000 units in 1200 ticks.
-const STEADY_UNITS_PER_TICK: u32 = 4 * UNITS_PER_EXHAUSTION / (60 * TICKS_PER_SECOND as u32);
-/// Running adds 0.1 for each block run (`game-mechanics/FOOD.md`, Food:
-/// exhaustion and falling hunger, table).
-const RUN_UNITS_PER_BLOCK: u32 = UNITS_PER_EXHAUSTION / 10;
-/// Swimming adds 0.01 for each block swum, unless the player runs in the
-/// water, which counts as running.
-const SWIM_UNITS_PER_BLOCK: u32 = UNITS_PER_EXHAUSTION / 100;
-/// A jump adds 0.05.
-const JUMP_UNITS: u32 = UNITS_PER_EXHAUSTION / 20;
-/// A jump while running adds 0.2, in place of the plain jump's.
-const RUNNING_JUMP_UNITS: u32 = UNITS_PER_EXHAUSTION / 5;
-/// Breaking a block adds 0.005.
-pub const BREAK_UNITS: u32 = UNITS_PER_EXHAUSTION / 200;
-/// A hit adds 0.1.
-pub const HIT_UNITS: u32 = UNITS_PER_EXHAUSTION / 10;
-
-/// How long an empty bar takes to hurt the player once: 4 seconds
-/// (`game-mechanics/PLAYER.md`, Player: health and healing, Starving).
-const STARVING_TICKS: u32 = 4 * TICKS_PER_SECOND as u32;
-
-/// The hunger bar level from which a player heals: 18 points
-/// (`game-mechanics/PLAYER.md`, Player: health and healing, Healing while fed).
-const HEALING_LEVEL: u32 = 18;
-/// How long a fed player takes to heal 1 point: 4 seconds (`game-mechanics/PLAYER.md`,
-/// Player: health and healing, Healing while fed).
-const FED_HEALING_TICKS: u32 = 4 * TICKS_PER_SECOND as u32;
-/// How long fast healing, and healing on peaceful, take to heal 1 point: 0.5
-/// seconds, which is 2 points a second (`game-mechanics/PLAYER.md`, Player:
-/// health and healing, Fast healing and Peaceful).
-const FAST_HEALING_TICKS: u32 = TICKS_PER_SECOND as u32 / 2;
-/// Each point healed adds 6.0 exhaustion (`game-mechanics/PLAYER.md`, Player:
-/// health and healing).
-const HEALING_UNITS: u32 = 6 * UNITS_PER_EXHAUSTION;
+/// The most work of one tick, in units: what empties a full bar and full
+/// saturation, 4.0 for each point of the one and 2.0 for each of the other. More
+/// could take nothing more.
+pub const MOST_WORK: u32 = (4 * MAX_HUNGER + 2 * MAX_SATURATION) * UNITS_PER_EXHAUSTION;
+/// The most ticks counted toward the next hurt from starving or the next point of
+/// healing: 4 seconds (`game-mechanics/PLAYER.md`, Player: health and healing).
+pub const MOST_TICKS: u32 = 4 * TICKS_PER_SECOND as u32;
 
 /// The player's hunger bar and saturation, in points, and the exhaustion that
 /// is on its way to using them up. A new player enters the world with a full
@@ -134,23 +111,16 @@ impl PlayerHunger {
         Self {
             points: self.points.min(MAX_HUNGER),
             saturation: self.saturation.min(MAX_SATURATION),
-            exhaustion: self.exhaustion.min(UNITS_PER_HUNGER_POINT - 1),
-            work: self.work.min(
-                MAX_HUNGER * UNITS_PER_HUNGER_POINT + MAX_SATURATION * UNITS_PER_SATURATION_POINT,
-            ),
-            starving: self.starving.min(STARVING_TICKS),
-            healing: self.healing.min(FED_HEALING_TICKS.max(FAST_HEALING_TICKS)),
+            exhaustion: self.exhaustion.min(MOST_EXHAUSTION),
+            work: self.work.min(MOST_WORK),
+            starving: self.starving.min(MOST_TICKS),
+            healing: self.healing.min(MOST_TICKS),
         }
     }
 
-    /// Eats a food of `food` hunger points (`specification/FOOD-AND-HUNGER.md`,
-    /// Eating; `game-mechanics/FOOD.md`, Food: saturation): the bar fills by
-    /// them up to full, the rest is lost, and saturation grows by all of them
-    /// up to [`MAX_SATURATION`]. An empty bar filled ends starving at once.
-    pub fn eat(&mut self, food: u32) {
-        self.points = (self.points + food).min(MAX_HUNGER);
-        self.saturation = (self.saturation + food).min(MAX_SATURATION);
-        self.starving = 0;
+    /// Adds the exhaustion `units` of work the player did.
+    pub fn tire(&mut self, units: u32) {
+        self.work = self.work.saturating_add(units);
     }
 
     /// Fills the bar and saturation at once, as setting a world to peaceful
@@ -167,151 +137,106 @@ impl PlayerHunger {
         mode != GameMode::Creative && self.points <= RUN_LIMIT
     }
 
-    /// Adds `units` of exhaustion and spends it: every full 2.0 uses up one
-    /// saturation point while saturation is left, and every full 4.0 uses up
-    /// one hunger point once it is empty. Hunger never goes below 0.
-    fn add_exhaustion(&mut self, units: u32) {
-        self.exhaustion += units;
-        let saturation_used = (self.exhaustion / UNITS_PER_SATURATION_POINT).min(self.saturation);
-        self.saturation -= saturation_used;
-        self.exhaustion -= saturation_used * UNITS_PER_SATURATION_POINT;
-        let hunger_used = self.exhaustion / UNITS_PER_HUNGER_POINT;
-        self.exhaustion %= UNITS_PER_HUNGER_POINT;
-        self.points = self.points.saturating_sub(hunger_used);
-    }
-
     /// Notes the work of one tick of the body that moved from `from`: a jump
-    /// (more while running) and the blocks run. Running while flying is
-    /// creative only and never counts.
-    pub fn note_movement(&mut self, body: &Body, from: Vec3) {
+    /// (more while running) and the blocks run or swum. Running while flying is
+    /// creative only and never counts. `work` says how many units each costs.
+    pub fn note_movement(&mut self, body: &Body, from: Vec3, mut work: impl FnMut(Deed) -> u32) {
         if body.jumped {
-            self.work += if body.running {
-                RUNNING_JUMP_UNITS
+            self.tire(work(if body.running {
+                Deed::RunningJump
             } else {
-                JUMP_UNITS
-            };
+                Deed::Jump
+            }));
         }
-        let moved = Vec2::new(body.feet.x - from.x, body.feet.z - from.z).length();
-        if body.running && !body.flying {
-            self.work += (moved * RUN_UNITS_PER_BLOCK as f32).round() as u32;
+        let moving = if body.running && !body.flying {
+            Deed::Run
         } else if body.swimming {
-            self.work += (moved * SWIM_UNITS_PER_BLOCK as f32).round() as u32;
-        }
+            Deed::Swim
+        } else {
+            return;
+        };
+        let moved = Vec2::new(body.feet.x - from.x, body.feet.z - from.z).length();
+        self.tire((moved * work(moving) as f32).round() as u32);
     }
 }
 
 /// One tick of time passing: the work done since the last tick and the steady
-/// exhaustion of time are added to the store, unless the player is in
-/// creative mode or the world is on peaceful, where neither hunger nor
-/// saturation falls (`specification/DIFFICULTY.md`, Hunger;
-/// `specification/GAME-MODES.md`). Where there is no world to read a
-/// difficulty from, the difficulty is not peaceful.
+/// exhaustion of time make saturation and the bar fall, unless the player is in
+/// creative mode or the world is on peaceful (`specification/DIFFICULTY.md`,
+/// Hunger; `specification/GAME-MODES.md`).
 pub(super) fn exhaust(
     mode: Res<GameMode>,
     difficulty: Option<Res<Difficulty>>,
+    mut script: NonSendMut<HungerScript>,
+    mut messages: Option<ResMut<MessageLog>>,
     mut players: Query<&mut PlayerHunger>,
 ) {
-    let falls = *mode != GameMode::Creative
-        && difficulty.is_none_or(|level| *level != Difficulty::Peaceful);
+    let creative = *mode == GameMode::Creative;
+    let difficulty = difficulty.as_deref().copied();
     for mut hunger in &mut players {
-        let work = std::mem::take(&mut hunger.work);
-        if falls {
-            hunger.add_exhaustion(STEADY_UNITS_PER_TICK + work);
+        let after = script.exhaust(*hunger, creative, difficulty);
+        match answer(after, &mut messages) {
+            Some(after) => *hunger = after,
+            None => hunger.work = 0,
         }
     }
 }
 
-/// How far starving may lower the health of a player on `difficulty`, as
-/// the health it stops at (`game-mechanics/PLAYER.md`, Player: health and
-/// healing, Starving): easy 10; medium and hard 0, so that it can kill.
-/// Peaceful has none: hunger never hurts there (`specification/DIFFICULTY.md`).
-fn starving_floor(difficulty: Difficulty) -> Option<f32> {
-    match difficulty {
-        Difficulty::Peaceful => None,
-        Difficulty::Easy => Some(10.0),
-        Difficulty::Medium | Difficulty::Hard => Some(0.0),
-    }
-}
-
-/// One tick of an empty bar: every 4 seconds it takes 1 health point, as far
-/// as the world's difficulty allows (`game-mechanics/PLAYER.md`, Player:
-/// health and healing, Starving). The damage rule keeps creative mode safe
-/// (`specification/TOOLS-AND-WEAPONS.md`, The damage rule). Without a world
-/// there is no difficulty to read, so nothing hurts.
+/// One tick of an empty bar, which hurts from time to time, as far as the world's
+/// difficulty allows (`game-mechanics/PLAYER.md`, Player: health and healing,
+/// Starving). The damage rule keeps creative mode safe
+/// (`specification/TOOLS-AND-WEAPONS.md`, The damage rule).
 pub(super) fn starve(
     mode: Res<GameMode>,
     difficulty: Option<Res<Difficulty>>,
+    mut script: NonSendMut<HungerScript>,
+    mut messages: Option<ResMut<MessageLog>>,
     mut players: Query<(&mut PlayerHunger, &mut Health)>,
 ) {
-    let floor = difficulty.and_then(|level| starving_floor(*level));
+    let difficulty = difficulty.as_deref().copied();
     for (mut hunger, mut health) in &mut players {
         if hunger.points > 0 {
             hunger.starving = 0;
             continue;
         }
-        hunger.starving += 1;
-        if hunger.starving < STARVING_TICKS {
+        let starved = script.starve(hunger.starving, health.points, difficulty);
+        let Some((amount, ticks)) = answer(starved, &mut messages) else {
             continue;
-        }
-        hunger.starving = 0;
-        let amount = floor.map_or(0.0, |floor| (health.points - floor).clamp(0.0, 1.0));
-        if amount > 0.0 {
-            health.take(
-                Target::Player(*mode),
-                Damage {
-                    source: Source::Starving,
-                    amount,
-                },
-            );
-        }
+        };
+        hunger.starving = ticks;
+        let source = Source::Starving;
+        health.take(Target::Player(*mode), Damage { source, amount });
     }
 }
 
-/// How many ticks the player waits for each point of health, or `None` where
-/// no health comes back (`game-mechanics/PLAYER.md`, Player: health and
-/// healing). Peaceful heals fast with or without food; on the other
-/// difficulties a full bar with saturation left heals fast and a bar of 18 or
-/// more heals at the fed rate. Without a world there is no difficulty to read,
-/// so nothing heals.
-fn healing_period(difficulty: Option<Difficulty>, hunger: &PlayerHunger) -> Option<u32> {
-    let fast = difficulty? == Difficulty::Peaceful
-        || (hunger.points == MAX_HUNGER && hunger.saturation > 0);
-    if fast {
-        Some(FAST_HEALING_TICKS)
-    } else if hunger.points >= HEALING_LEVEL {
-        Some(FED_HEALING_TICKS)
-    } else {
-        None
-    }
-}
-
-/// One tick of healing: when the player has been allowed to heal for the
-/// period that applies, 1 health point comes back, never above the maximum,
-/// and it adds 6.0 exhaustion for the next tick of [`exhaust`] (which drops it
-/// on peaceful and in creative mode). A player at full health is not healing,
+/// One tick of healing: health comes back from time to time, never above the
+/// maximum, and costs exhaustion, which the next tick of [`exhaust`] spends (and
+/// drops on peaceful and in creative mode). A player at full health is not healing,
 /// and one whose health is gone is left to the death flow. While the air is
 /// empty under water nothing heals, on every difficulty
 /// (`game-mechanics/PLAYER.md`, Player: falls, air and drowning).
 pub(super) fn heal(
     difficulty: Option<Res<Difficulty>>,
+    mut script: NonSendMut<HungerScript>,
+    mut messages: Option<ResMut<MessageLog>>,
     mut players: Query<(&mut PlayerHunger, &mut Health, Option<&PlayerAir>)>,
 ) {
     let difficulty = difficulty.as_deref().copied();
     for (mut hunger, mut health, air) in &mut players {
-        let drowning = air.is_some_and(|air| air.is_empty());
-        let period = healing_period(difficulty, &hunger)
-            .filter(|_| !drowning && !health.is_gone() && health.points < MAX_HEALTH);
-        let Some(period) = period else {
+        if health.is_gone() || health.points >= MAX_HEALTH {
             hunger.healing = 0;
             continue;
-        };
-        hunger.healing += 1;
-        if hunger.healing < period {
-            continue;
         }
-        hunger.healing = 0;
-        health.points = (health.points + 1.0).min(MAX_HEALTH);
-        hunger.work += HEALING_UNITS;
+        let no_air = air.is_some_and(|air| air.is_empty());
+        let healed = script.heal(&hunger, no_air, difficulty);
+        let Some(healed) = answer(healed, &mut messages) else {
+            continue;
+        };
+        hunger.healing = healed.ticks;
+        if healed.points > 0.0 {
+            health.points = (health.points + healed.points).min(MAX_HEALTH);
+        }
+        hunger.tire(healed.work);
     }
 }
 
@@ -333,16 +258,21 @@ mod tests {
             starving: u32::MAX,
             healing: u32::MAX,
         };
-        let mut hunger = damaged.within_limits();
+        let hunger = damaged.within_limits();
         assert_eq!(
             (hunger.points, hunger.saturation),
             (MAX_HUNGER, MAX_SATURATION)
         );
-        let work = std::mem::take(&mut hunger.work);
-        hunger.add_exhaustion(STEADY_UNITS_PER_TICK + work);
-        hunger.starving += 1;
-        hunger.healing += 1;
-        assert_eq!(hunger.points, 0, "the most work empties the bar");
+        let mut script = HungerScript::default();
+        let hard = Some(Difficulty::Hard);
+        assert!(matches!(
+            script.starve(hunger.starving, 20.0, hard),
+            Ok(Some(_))
+        ));
+        assert!(matches!(script.heal(&hunger, false, hard), Ok(Some(_))));
+        let after = script.exhaust(hunger, false, hard).ok().flatten();
+        let points = after.map(|after| after.points);
+        assert_eq!(points, Some(0), "the most work empties the bar");
     }
 
     // Hunger that play can reach is kept as it is.
@@ -351,10 +281,12 @@ mod tests {
         let hunger = PlayerHunger {
             points: 3,
             saturation: 1,
-            exhaustion: UNITS_PER_HUNGER_POINT - 1,
-            work: HEALING_UNITS + RUNNING_JUMP_UNITS,
-            starving: STARVING_TICKS - 1,
-            healing: FED_HEALING_TICKS - 1,
+            // game-mechanics/FOOD.md: just below 4.0; 6.0 for a point healed and
+            // 0.2 for a running jump. game-mechanics/PLAYER.md: 4 seconds.
+            exhaustion: 11_999,
+            work: 18_600,
+            starving: 79,
+            healing: 79,
         };
         assert_eq!(hunger.within_limits(), hunger);
     }
@@ -423,6 +355,7 @@ mod tests {
             .add_sub_state::<PauseState>()
             .init_resource::<GameMode>()
             .init_resource::<Ticks>()
+            .init_non_send::<HungerScript>()
             .add_systems(
                 FixedUpdate,
                 (
@@ -839,8 +772,16 @@ mod tests {
     }
 
     fn work_of(body: &Body) -> u32 {
+        work_from(body, Vec3::ZERO)
+    }
+
+    /// The work of a tick that moved `body` from `from`.
+    fn work_from(body: &Body, from: Vec3) -> u32 {
         let mut hunger = PlayerHunger::default();
-        hunger.note_movement(body, Vec3::ZERO);
+        let mut script = HungerScript::default();
+        hunger.note_movement(body, from, |deed| {
+            script.work(deed).ok().flatten().unwrap_or(u32::MAX)
+        });
         hunger.work
     }
 
@@ -848,17 +789,15 @@ mod tests {
     fn a_jump_adds_0_05_exhaustion() {
         // game-mechanics/FOOD.md, table: jump 0.05, which is 150 units. The
         // body stands where it started, so no run is counted.
-        let mut hunger = PlayerHunger::default();
-        hunger.note_movement(&walker(false, false, true), Vec3::new(1.0, 0.0, 0.0));
-        assert_eq!(hunger.work, 150);
+        let work = work_from(&walker(false, false, true), Vec3::new(1.0, 0.0, 0.0));
+        assert_eq!(work, 150);
     }
 
     #[test]
     fn a_jump_while_running_adds_0_2_in_place_of_the_plain_jump() {
         // game-mechanics/FOOD.md, table: jump while running 0.2 (600 units).
-        let mut hunger = PlayerHunger::default();
-        hunger.note_movement(&walker(true, false, true), Vec3::new(1.0, 0.0, 0.0));
-        assert_eq!(hunger.work, 600);
+        let work = work_from(&walker(true, false, true), Vec3::new(1.0, 0.0, 0.0));
+        assert_eq!(work, 600);
     }
 
     #[test]
@@ -869,11 +808,9 @@ mod tests {
 
     #[test]
     fn running_counts_the_horizontal_distance_only() {
-        let mut hunger = PlayerHunger::default();
         let mut body = walker(true, false, false);
         body.feet.y = 5.0;
-        hunger.note_movement(&body, Vec3::new(1.0, 0.0, 0.0));
-        assert_eq!(hunger.work, 0);
+        assert_eq!(work_from(&body, Vec3::new(1.0, 0.0, 0.0)), 0);
     }
 
     #[test]

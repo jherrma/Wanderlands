@@ -15,7 +15,7 @@ use bevy::prelude::*;
 use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
 use crate::items::stack::ItemStack;
-use crate::player::eating::{BITE_TICKS, EATING_TICKS, Eating};
+use crate::player::eating::{BITE_TICKS, Eating};
 use crate::player::events::PlayerEvent;
 use crate::theme::visible_if;
 use crate::worldgen::seed::SplitMix64;
@@ -44,9 +44,10 @@ const RING_RADIUS: f32 = 52.0;
 const SEGMENT_SIZE: f32 = 4.0;
 /// The edge of the square the ring, the food and the crumbs are placed in.
 const STAGE_SIZE: f32 = 2.0 * (RING_RADIUS + SEGMENT_SIZE);
-/// How many segments the ring has: one for every tick of eating, so a
-/// segment lights with each tick. Placeholder: no spec gives it.
-const RING_SEGMENTS: usize = EATING_TICKS as usize;
+/// How many segments the ring has: one for every tick of eating, which takes
+/// 32 (`game-mechanics/FOOD.md`, Food), so a segment lights with each tick.
+/// Placeholder: no spec gives it.
+const RING_SEGMENTS: usize = 32;
 /// A ring segment that eating has reached. Placeholder: no spec gives it.
 const RING_LIT: Color = Color::srgb(0.95, 0.72, 0.3);
 /// A ring segment that eating has not reached yet. Placeholder: no spec
@@ -260,14 +261,15 @@ fn show_food(
     }
 }
 
-/// Lights the ring segments that eating has reached: segment `i` is lit
-/// when `i` is less than the ticks eaten.
+/// Lights the ring segments that eating has reached: as much of the ring as of
+/// the time that eating takes.
 fn light_ring(eating: Query<&Eating>, mut segments: Query<(&RingSegment, &mut BackgroundColor)>) {
     let Some(eating) = eating.iter().next() else {
         return;
     };
     for (segment, mut background) in &mut segments {
-        let color = if segment.0 < eating.ticks {
+        let reached = u64::from(eating.ticks) * RING_SEGMENTS as u64;
+        let color = if u64::from(segment.0) * u64::from(eating.lasts) < reached {
             RING_LIT
         } else {
             RING_DIM
@@ -377,6 +379,7 @@ mod tests {
     use std::time::Duration;
 
     use crate::food::{BREAD_ID, CARROT_ID};
+    use crate::player::eating::EATING_TICKS;
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
 
@@ -414,6 +417,7 @@ mod tests {
                 slot: 0,
                 id: id.to_owned(),
                 ticks,
+                lasts: EATING_TICKS,
             })
             .id();
         app.update();

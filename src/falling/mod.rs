@@ -34,6 +34,7 @@ use crate::items::stack::ItemStack;
 use crate::player::PlayerSuffers;
 use crate::player::breaking::drop_roll;
 use crate::player::movement::Body;
+use crate::scripting::falls::FallsScript;
 
 /// Gravity on a falling block, in blocks per tick squared
 /// (`game-mechanics/FALLING-BLOCKS.md`, Fall speed).
@@ -336,6 +337,7 @@ impl<W> Default for FallingPlugin<W> {
 impl<W: FallingWorld + Resource<Mutability = Mutable>> Plugin for FallingPlugin<W> {
     fn build(&self, app: &mut App) {
         app.init_resource::<FallingBlocks>()
+            .init_non_send::<FallsScript>()
             .add_message::<FallEnded>()
             .add_systems(
                 FixedUpdate,
