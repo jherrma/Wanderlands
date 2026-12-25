@@ -28,6 +28,7 @@ use super::defs::{
     parse_tool_material,
 };
 use super::falling::{FallingWays, Meets};
+use super::smelting::Smelting;
 use super::vein_defs::parse_vein;
 use super::{Script, ScriptError, ScriptMemory};
 use crate::assets::built_in::BuiltIn;
@@ -80,6 +81,8 @@ pub struct Content {
     stones: Vec<&'static StoneDef>,
     recipes: Vec<Recipe>,
     furnace: Vec<FurnaceRecipe>,
+    /// How furnaces work.
+    smelting: Smelting,
     /// Every item id a recipe takes, to look up the items of a grid.
     taken: HashSet<&'static str>,
     creatures: Vec<&'static CreatureKind>,
@@ -789,6 +792,12 @@ impl Content {
         if let Err(error) = self.falling.ask(memory, BuiltIn::FALLING_SCRIPT, places) {
             errors.push(error);
         }
+        if !self.smelting.is_known() {
+            match Smelting::ask(memory, BuiltIn::SMELTING_SCRIPT) {
+                Ok(smelting) => self.smelting = smelting,
+                Err(error) => errors.push(error),
+            }
+        }
         (self, errors)
     }
 
@@ -1233,6 +1242,11 @@ impl Content {
     /// The furnace recipes.
     pub fn furnace_recipes(&self) -> &[FurnaceRecipe] {
         &self.furnace
+    }
+
+    /// How furnaces work.
+    pub fn smelting(&self) -> &Smelting {
+        &self.smelting
     }
 
     /// What the furnace turns one item of the kind `id` into, if a furnace recipe takes it.

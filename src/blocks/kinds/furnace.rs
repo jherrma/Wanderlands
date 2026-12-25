@@ -4,7 +4,9 @@
 //!
 //! It also holds the furnace's work (issue #173): what each slot takes from the
 //! pointer, which items burn and for how long, which inputs it turns into which
-//! outputs, and one tick of burning and smelting. Every value comes from the
+//! outputs, and one tick of burning and smelting. What a furnace does in a tick,
+//! how long smelting takes and what a player can put into each slot is up to the
+//! script `data/scripts/core/smelting.lua`. Every value comes from the
 //! game spec: `specification/BLOCKS.md` (Furnace, Breaking rules, Light),
 //! `specification/RECIPES.md` (The furnace), `game-mechanics/BLOCKS.md`
 //! (properties, drops and tools), `game-mechanics/BREAKING-TIMES.md` (Breaking
@@ -24,6 +26,8 @@ use crate::blocks::kinds::stairs::Facing;
 use crate::inventory::pointer::click_slot;
 use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
+use crate::scripting::content::{Content, active};
+use crate::scripting::smelting::{FurnaceCase, Takes};
 #[cfg(test)]
 use crate::{
     blocks::kinds::chest::CHEST_ID,
@@ -75,8 +79,8 @@ pub struct Furnace {
     pub slots: FurnaceSlots,
     /// The ticks the fuel item that is burning still burns; 0 when it is cold.
     pub burn_left: u32,
-    /// The ticks the item in the input slot has been worked, up to
-    /// [`SMELT_TICKS`].
+    /// The ticks the item in the input slot has been worked, up to the time
+    /// smelting takes (`Smelting::time`).
     pub progress: u32,
 }
 
@@ -167,13 +171,15 @@ pub fn face_texture(states: &BlockStates, normal: IVec3) -> &'static str {
 }
 
 /// How long the furnace works one input into its output: 10 s, the same for
-/// every recipe (`game-mechanics/FURNACE.md`, Furnace: Speed).
+/// every recipe (`game-mechanics/FURNACE.md`, Furnace: Speed). The game takes it
+/// from the script (`crate::scripting::smelting`).
+#[cfg(test)]
 pub const SMELT_TICKS: u32 = 200;
 
 /// How many ticks one item of `id` burns as fuel, or `None` for an item that
 /// is not fuel (`game-mechanics/FURNACE.md`, Fuel), as the scripts define it.
 pub fn burn_ticks(id: &str) -> Option<u32> {
-    crate::scripting::content::active().item(id)?.fuel
+    active().item(id)?.fuel
 }
 
 /// A furnace recipe: one item of any of `input` gives one `output` (`specification/RECIPES.md`,
@@ -212,9 +218,17 @@ const SAND_ID: &str = "wanderlands:item:sand";
 /// What the furnace turns one item of `input` into, or `None` for an input
 /// that has no furnace recipe.
 pub fn smelted(input: &ItemStack) -> Option<ItemStack> {
-    crate::scripting::content::active()
-        .smelted(&input.id)
-        .map(|to| ItemStack::new(to, 1))
+    active().smelted(&input.id).map(|to| ItemStack::new(to, 1))
+}
+
+/// Takes one item out of `slot`.
+fn take_one(slot: &mut Option<ItemStack>) {
+    if let Some(stack) = slot {
+        stack.count = stack.count.saturating_sub(1);
+        if stack.count == 0 {
+            *slot = None;
+        }
+    }
 }
 
 /// The three slots of the furnace screen.
@@ -226,80 +240,75 @@ pub enum FurnaceSlot {
 }
 
 impl Furnace {
-    /// The output the item in the input slot will give, when the output slot
-    /// has room for it: empty, or a stack of the same kind below the stack
-    /// limit. `None` when the furnace has nothing to work or must wait.
-    fn next_result(&self) -> Option<ItemStack> {
+    /// What the item in the input slot becomes, if a furnace recipe takes it, and whether the
+    /// output slot has room for it: it is empty, or holds a stack of the same kind below the
+    /// stack limit.
+    fn next_result(&self, content: &Content) -> Option<(&'static str, bool)> {
         let input = self.slots.input.as_ref().filter(|input| input.count > 0)?;
-        let result = smelted(input)?;
-        match &self.slots.output {
-            None => Some(result),
-            Some(output) if output.stacks_with(&result) && output.count < output.limit() => {
-                Some(result)
-            }
-            Some(_) => None,
-        }
+        let result = content.smelted(&input.id)?;
+        let room = self.slots.output.as_ref().is_none_or(|output| {
+            output.count < output.limit() && output.stacks_with(&ItemStack::new(result, 1))
+        });
+        Some((result, room))
     }
 
     /// One game tick of the furnace (`specification/RECIPES.md`, The
-    /// furnace). A cold furnace with something to work starts the next fuel
-    /// item, which leaves the fuel slot at once. A fuel item burns its whole
-    /// time, even while the furnace waits. While it burns and the input can
-    /// be worked, the input moves one tick towards its output; after
-    /// [`SMELT_TICKS`] the input becomes its output in the output slot. When
-    /// the fuel runs out, the input and its progress stay. In creative mode
-    /// the fuel item and the input stay in their slots.
+    /// furnace). What it does in the case it is in (whether it lights the next
+    /// fuel item, whether its fire burns down, whether its input gets on and
+    /// what is used up) and how long an input takes are up to the script
+    /// `data/scripts/core/smelting.lua`; here only the ticks are counted and the
+    /// items moved.
     pub fn tick(&mut self, mode: GameMode) {
-        let result = self.next_result();
-        if !self.burning() && result.is_some() {
-            self.start_fuel(mode);
+        let content = active();
+        let smelting = content.smelting();
+        let result = self.next_result(content);
+        let fuel = self.slots.fuel.as_ref().filter(|fuel| fuel.count > 0);
+        let fuel_burns = fuel.and_then(|fuel| content.item(&fuel.id)?.fuel);
+        let work = smelting.work(FurnaceCase {
+            burning: self.burning(),
+            smeltable: result.is_some(),
+            room: result.is_some_and(|(_, room)| room),
+            fuel: fuel_burns.is_some(),
+            creative: mode == GameMode::Creative,
+        });
+        if work.lights
+            && let Some(ticks) = fuel_burns
+        {
+            self.burn_left = ticks;
+            if work.uses_fuel {
+                take_one(&mut self.slots.fuel);
+            }
         }
-        if !self.burning() {
-            return;
+        if work.burns {
+            self.burn_left = self.burn_left.saturating_sub(1);
         }
-        self.burn_left -= 1;
-        let Some(result) = result else {
+        let Some((result, true)) = result.filter(|_| work.smelts) else {
             return;
         };
         // A progress read from a save is not checked, so it may be at the
         // top of its range (AGENTS.md rule 28).
         self.progress = self.progress.saturating_add(1);
-        if self.progress < SMELT_TICKS {
+        if self.progress < smelting.time {
             return;
         }
         self.progress = 0;
-        if mode != GameMode::Creative {
+        if work.uses_input {
             self.slots.input = None;
         }
         match self.slots.output.as_mut() {
-            Some(output) => output.count += result.count,
-            None => self.slots.output = Some(result),
-        }
-    }
-
-    /// Takes one fuel item out of the fuel slot and burns it. In creative
-    /// mode it burns without leaving the slot.
-    fn start_fuel(&mut self, mode: GameMode) {
-        let Some(fuel) = self.slots.fuel.as_mut() else {
-            return;
-        };
-        let Some(ticks) = burn_ticks(&fuel.id).filter(|_| fuel.count > 0) else {
-            return;
-        };
-        self.burn_left = ticks;
-        if mode == GameMode::Creative {
-            return;
-        }
-        fuel.count -= 1;
-        if fuel.count == 0 {
-            self.slots.fuel = None;
+            Some(output) => output.count += 1,
+            None => self.slots.output = Some(ItemStack::new(result, 1)),
         }
     }
 
     /// How far the item in the input slot has got towards its output, from
     /// 0 (not started) to 1 (done).
     pub fn progress_fraction(&self) -> f32 {
-        self.progress.min(SMELT_TICKS) as f32 / SMELT_TICKS as f32
+        let time = active().smelting().time;
+        if time == 0 {
+            return 0.0;
+        }
+        self.progress.min(time) as f32 / time as f32
     }
 
     /// A click of `button` on the slot `slot` of the furnace screen, with
@@ -315,22 +324,40 @@ impl Furnace {
     /// - The output slot takes nothing from the pointer: a click with an
     ///   empty pointer takes from it as from an inventory slot, and a left
     ///   click with the same kind on the pointer takes as much as fits.
+    ///
+    /// Which slot takes what from the pointer, and that a new input starts over,
+    /// is up to the script `data/scripts/core/smelting.lua`.
     pub fn click(&mut self, slot: FurnaceSlot, held: &mut Option<ItemStack>, button: MouseButton) {
         if !matches!(button, MouseButton::Left | MouseButton::Right) {
             return;
         }
+        let content = active();
+        let smelting = content.smelting();
+        let puts = |takes: Takes, held: &Option<ItemStack>| {
+            held.as_ref().is_none_or(|carried| match takes {
+                Takes::Anything => true,
+                Takes::Fuel => burn_ticks(&carried.id).is_some(),
+                Takes::Nothing => false,
+            })
+        };
         match slot {
-            FurnaceSlot::Input => self.click_input(held),
-            FurnaceSlot::Fuel => {
-                if held
-                    .as_ref()
-                    .is_none_or(|carried| burn_ticks(&carried.id).is_some())
+            FurnaceSlot::Input => {
+                if puts(smelting.input_takes, held)
+                    && self.click_input(held)
+                    && smelting.new_input_starts_over
                 {
+                    self.progress = 0;
+                }
+            }
+            FurnaceSlot::Fuel => {
+                if puts(smelting.fuel_takes, held) {
                     click_slot(&mut self.slots.fuel, held, button);
                 }
             }
+            FurnaceSlot::Output if puts(smelting.output_takes, held) => {
+                click_slot(&mut self.slots.output, held, button);
+            }
             FurnaceSlot::Output => match (self.slots.output.as_mut(), held.as_mut()) {
-                (_, None) => click_slot(&mut self.slots.output, held, button),
                 (Some(lying), Some(carried))
                     if button == MouseButton::Left && lying.stacks_with(carried) =>
                 {
@@ -348,8 +375,8 @@ impl Furnace {
         }
     }
 
-    /// A click on the input slot, which holds one item.
-    fn click_input(&mut self, held: &mut Option<ItemStack>) {
+    /// A click on the input slot, which holds one item. Whether it changed what lies there.
+    fn click_input(&mut self, held: &mut Option<ItemStack>) -> bool {
         match (self.slots.input.as_ref(), held.as_mut()) {
             (Some(_), None) => *held = self.slots.input.take(),
             (None, Some(carried)) => {
@@ -362,9 +389,9 @@ impl Furnace {
             (Some(lying), Some(carried)) if carried.count == 1 && !lying.stacks_with(carried) => {
                 std::mem::swap(&mut self.slots.input, held);
             }
-            _ => return,
+            _ => return false,
         }
-        self.progress = 0;
+        true
     }
 }
 
@@ -718,6 +745,19 @@ mod tests {
         assert!(!furnace.burning());
         assert_eq!(furnace.slots.input, stack(RAW_IRON, 1));
         assert_eq!(furnace.progress_fraction(), 0.5, "100 of 200 ticks worked");
+    }
+
+    #[test]
+    fn a_furnace_with_damaged_numbers_works_on_and_makes_one_output() {
+        // AGENTS.md rule 28: a save can hold any number.
+        let mut furnace = furnace_with(stack(RAW_IRON, 1), stack(COAL_ID, 1), None);
+        furnace.burn_left = u32::MAX;
+        furnace.progress = u32::MAX;
+        assert_eq!(furnace.progress_fraction(), 1.0);
+        run(&mut furnace, 1);
+        assert_eq!(furnace.slots.output, stack(IRON_INGOT_ID, 1));
+        assert_eq!((furnace.slots.input.clone(), furnace.progress), (None, 0));
+        assert_eq!(furnace.slots.fuel, stack(COAL_ID, 1), "it still burns");
     }
 
     #[test]
