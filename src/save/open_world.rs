@@ -289,7 +289,7 @@ impl WorldSaver<'_, '_> {
                     poisoning: *poisoning?,
                     burning: *burning?,
                     bed: bed.copied().unwrap_or_default(),
-                    buried: buried.is_some_and(|blocks| !blocks.is_out()),
+                    buried: buried.and_then(Buried::since_hit),
                 })
             },
         );

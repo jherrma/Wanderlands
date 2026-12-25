@@ -1837,8 +1837,9 @@ mod tests {
 
     /// The health of a player who stood at `feet` on a stone, with stone in
     /// `blocks`, when the world was saved, 25 ticks after it is open again.
-    /// `buried` is whether they were being hurt inside those blocks.
-    fn health_after_reopening_inside(feet: Vec3, blocks: [IVec3; 2], buried: bool) -> f32 {
+    /// `buried` is how many ticks before the save they were last hurt inside
+    /// those blocks, `None` when the blocks did not hurt them.
+    fn health_after_reopening_inside(feet: Vec3, blocks: [IVec3; 2], buried: Option<u32>) -> f32 {
         let (folder, _scratch) = scratch();
         let mut app = app_with_player_on::<MadeWorld>(&folder);
         app.add_plugins(FallingPlugin::<MadeWorld>::default())
@@ -1852,10 +1853,10 @@ mod tests {
             found.push(player);
         }
         for player in found {
-            if buried {
+            if let Some(since_hit) = buried {
                 app.world_mut()
                     .entity_mut(player)
-                    .insert(Buried::around(&body));
+                    .insert(Buried::saved(&body, since_hit));
             }
         }
         // The land around the new place is made.
@@ -1888,8 +1889,19 @@ mod tests {
     fn a_player_hurt_inside_blocks_is_still_hurt_after_reopening() {
         let feet = middle_of(IVec2::new(2, 3)) + Vec3::new(0.5, 0.0, 0.5);
         let at = feet.floor().as_ivec3();
-        let health = health_after_reopening_inside(feet, [at, at + IVec3::Y], true);
+        let health = health_after_reopening_inside(feet, [at, at + IVec3::Y], Some(0));
         assert_eq!(health, crate::player::health::MAX_HEALTH - 2.0);
+    }
+
+    // The same rule: the time to the next hurt goes on where it was. Last hurt
+    // 5 ticks before the save, the player is hurt for the third time in the
+    // 25th tick after it.
+    #[test]
+    fn reopening_does_not_put_off_the_next_hurt_inside_blocks() {
+        let feet = middle_of(IVec2::new(2, 3)) + Vec3::new(0.5, 0.0, 0.5);
+        let at = feet.floor().as_ivec3();
+        let health = health_after_reopening_inside(feet, [at, at + IVec3::Y], Some(5));
+        assert_eq!(health, crate::player::health::MAX_HEALTH - 3.0);
     }
 
     // The same rule, with the player inside blocks of the chunk beside their
@@ -1899,7 +1911,7 @@ mod tests {
         let chunk = corner(IVec2::new(2, 3));
         let feet = Vec3::new(chunk.x as f32 + 0.1, 200.0, chunk.y as f32 + 8.5);
         let beside = feet.floor().as_ivec3() - IVec3::X;
-        let health = health_after_reopening_inside(feet, [beside, beside + IVec3::Y], true);
+        let health = health_after_reopening_inside(feet, [beside, beside + IVec3::Y], Some(0));
         assert_eq!(health, crate::player::health::MAX_HEALTH - 2.0);
     }
 
@@ -1909,7 +1921,7 @@ mod tests {
     fn a_player_not_hurt_inside_blocks_is_not_hurt_after_reopening() {
         let feet = middle_of(IVec2::new(2, 3)) + Vec3::new(0.5, 0.0, 0.5);
         let at = feet.floor().as_ivec3();
-        let health = health_after_reopening_inside(feet, [at, at + IVec3::Y], false);
+        let health = health_after_reopening_inside(feet, [at, at + IVec3::Y], None);
         assert_eq!(health, crate::player::health::MAX_HEALTH);
     }
 

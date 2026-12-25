@@ -65,6 +65,22 @@ impl Buried {
         }
     }
 
+    /// The same for a player whom a saved world puts back inside blocks,
+    /// last hurt there `since_hit` ticks ago ([`Self::since_hit`]).
+    pub fn saved(body: &Body, since_hit: u32) -> Self {
+        Self {
+            // A damaged save can hold any number.
+            ticks: since_hit % INSIDE_TICKS,
+            ..Self::around(body)
+        }
+    }
+
+    /// How many ticks ago the player was last hurt inside these blocks, or
+    /// got inside them; `None` when they are inside none.
+    pub fn since_hit(&self) -> Option<u32> {
+        (!self.is_out()).then_some(self.ticks % INSIDE_TICKS)
+    }
+
     /// Adds the block that landed at `place` on the player.
     pub fn add(&mut self, place: IVec3) {
         if !self.places.contains(&place) {
@@ -213,6 +229,17 @@ mod tests {
         let damage: u32 = (0..30).map(|_| buried.tick(&body, |_| false)).sum();
         assert_eq!(damage, 0);
         assert!(buried.is_out());
+    }
+
+    // AGENTS.md rule 28: a damaged save can hold any number of ticks.
+    #[test]
+    fn a_player_back_inside_blocks_is_hurt_within_10_ticks_whatever_the_save_says() {
+        let body = Body::at(Vec3::new(0.5, 4.0, 0.5), 0.0);
+        for since_hit in [0, 9, 10, u32::MAX] {
+            let mut buried = Buried::saved(&body, since_hit);
+            let damage: u32 = (0..10).map(|_| buried.tick(&body, |_| true)).sum();
+            assert_eq!(damage, 1, "last hurt {since_hit} ticks ago");
+        }
     }
 
     /// A test app in game in `mode`: falling in a world of stone up to
