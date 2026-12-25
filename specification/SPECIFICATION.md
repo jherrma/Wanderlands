@@ -72,10 +72,11 @@ Read the files in this order. Each file builds on the ones before it.
 24. `WAYPOINTS.md`: the compass, the compass screen, waypoints and their markers in the HUD.
 25. `MULTIPLAYER.md`: playing alone and together, usernames, sign-in, joining and packs of a server.
 26. `SERVER.md`: the dedicated server.
+27. `PACKS.md`: asset packs and feature packs. Not part of the MVP release.
 
 Fluids and falling blocks have one file each, because they are separate features that only meet where a block falls into water.
 
-Everything else is in `proposals/`: graphics settings and ray tracing, admin commands, asset packs (which only change how the game looks and sounds), feature packs (which add content, new block and item kinds included), statistics, weather, armour, other languages, and the Meowlands-derived features.
+Everything else is in `proposals/`: graphics settings and ray tracing, admin commands, statistics, weather, armour, other languages, and the Meowlands-derived features.
 
 ## When a file is missing or silent
 

@@ -62,11 +62,11 @@ origin: reference (playing alone, opening a world, servers); original (sign-in p
 
 ### Packs of the server
 
-- When the server uses packs the player does not have, the game shows their names, versions, authors and total size, says that they contain scripts if they do, and asks the player to confirm. After that it fetches them by itself and goes on joining. If the player declines, nothing is fetched and the player does not join.
-- The game asks again only when the server's packs have changed.
-- Packs fetched from a server are used only on that server. They never change the player's own worlds, settings or packs.
-- The player can see how much room fetched packs take and delete them.
-- A pack that arrives damaged, or whose scripts fail or run too long, never crashes the game. The player is told which pack it was.
+- A server, dedicated or hosted, says which feature packs its world uses. The game never downloads a pack; the player installs packs themselves (`PACKS.md`).
+- A player who has every one of them, in the same version and with the same content, joins without being asked anything.
+- Otherwise the game shows the list of the server's packs with name, version, author and licence, marks which are missing or differ, says which hold scripts, and does not join.
+- On a server the server's feature packs are used and no other feature packs of the player.
+- A pack whose scripts fail or run too long never crashes the game. The player is told which pack it was.
 - The player's own asset packs keep working on a server. They cannot change the rules there.
 
 ## Playing together
@@ -93,9 +93,8 @@ origin: reference (playing alone, opening a world, servers); original (sign-in p
 
 - The game never trusts a message from another player or a server, a pack, a script or a file. Bad input is refused without crashing the game or damaging a save.
 - A game that sends too much is slowed or disconnected; other players do not notice.
-- A script from a server may define content and show an expected result early; the server's result always counts.
+- A pack's script on a player's computer may define content and show an expected result early; the server's result always counts.
 - A failing or malicious mod never crashes the game or damages a save, and its error names the mod.
-- A script from a server can do only what a pack may do in the game. It cannot read or change the player's files, reach the network or start other programs, and it uses no more memory and time than the game allows.
 - A player's network address and account are shown to nobody but the person who runs the server.
 
 ## Later: appearance

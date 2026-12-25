@@ -17,7 +17,7 @@ How a game and a server talk. It serves `specification/MULTIPLAYER.md` and `spec
 | Channel | Delivery | Carries |
 | --- | --- | --- |
 | Control | reliable, in order | joining, content, inventory, actions and results, block changes, chat |
-| Bulk | reliable, any order | whole chunks, pack files |
+| Bulk | reliable, any order | whole chunks |
 | Motion | unreliable | movement input; positions of players, creatures and moving things |
 
 Motion messages carry a tick number; older ones are dropped. A chunk carries a revision. The client holds back a block change for a chunk it does not have yet, up to a limit, and drops changes older than the chunk's revision.
@@ -42,7 +42,7 @@ connected -> hello -> [sign-in] -> [packs] -> joining -> playing -> closed
 | connected | `Hello` | 5 s |
 | hello | `SignInStart`, `Resume`, `Enter`, or close (a query only) | 5 min, as the player may be typing a password |
 | sign-in | `SignInFinish`, `SignInCancel` | 5 min |
-| packs | `PackRequest`, `PacksReady` | 5 min for the player to confirm; then 30 s without progress |
+| packs | `PacksReady`, or close | 30 s |
 | joining | `Ready` | 60 s |
 | playing | all of section 5 | 15 s without any message |
 
@@ -58,15 +58,15 @@ Connections in every state before `joining` count towards the limit for connecti
 | 4 | `Enter` | client | username, password if needed, wished view distance |
 | 5 | `Refused` | server | error code, details for that code |
 | 6 | `Admitted` | server | player id, username, granted view distance, tick rate |
-| 7 | `PackList` | server | packs of the world, in load order: id, version, name, author, licence, whether it has scripts, files with size and digest; empty when there are none |
-| 8 | pack transfer | both | section 11; ends with `PacksReady` |
+| 7 | `PackList` | server | feature packs of the world, in load order: id, version, name, author, licence, whether it has scripts, digest; empty when there are none |
+| 8 | `PacksReady` | client | it has every pack of the list and has loaded them; section 11 |
 | 9 | `Content` | server | number table for the kinds, digest of the finished definitions |
 | 10 | `WorldState` | server | tick, time of day, difficulty, own game mode, body, health, hunger, air, inventory, waypoints, players present |
 | 11 | `Chunk` | server | see section 5 |
 | 12 | `Ready` | client | sent once the chunks around the player are there |
 
 - A server query, as the Multiplayer screen uses, is steps 1 and 2 and then a close. It shows no player names.
-- The pack list and files are sent only after `Admitted`, so a password or sign-in also protects them.
+- The pack list is sent only after `Admitted`, so a password or sign-in also protects them.
 - After loading the packs, the client compares its definitions with the digest in `Content`. If they differ, it leaves with `content_differs`. This catches a script that does not give the same result everywhere.
 - `Refused` is also sent in answer to `Hello` when the versions do not fit. `Hello` and `Refused` never change their format, so any two versions can tell each other why they cannot talk.
 - A player is in the world from `Ready` on. Until then nothing can hurt them.
@@ -129,13 +129,13 @@ Connections in every state before `joining` count towards the limit for connecti
 | Motion message | one datagram, about 1.2 KB |
 | Message from the server | 1 MiB |
 | Chunk after unpacking | the size of a chunk in the game spec; unpacking stops there |
-| Packs of one server | 256 MiB, 4096 files, 64 packs |
+| Packs of one server | 64 |
 | One script file | 256 KiB, as for local mods today |
 | Client messages | 64 a second reliable, 32 a second input; short bursts of twice that |
 | Chat | 256 characters, 1 a second, bursts of 4 |
 | Connections not yet joined | 4 per address, 64 in all |
 | Failed passwords and joins | 8 a minute per address |
-| Unsent data per client, packs not counted | 16 MiB, then the client is disconnected as too slow |
+| Unsent data per client | 16 MiB, then the client is disconnected as too slow |
 
 A client over a rate is first ignored, then disconnected with `too_fast`. The client applies its own limits to the server's messages: a bad server must not crash a game.
 
@@ -150,7 +150,7 @@ Codes are stable text, shown through translation keys. The server's own text is 
 | `sign_in_required`, `sign_in_failed`, `sign_in_expired` | methods |
 | `name_invalid`, `name_in_use`, `name_taken` | |
 | `full`, `not_allowed`, `banned`, `kicked` | reason, if given |
-| `pack_declined`, `pack_damaged`, `pack_failed`, `content_differs` | the pack, if known |
+| `pack_missing`, `pack_failed`, `content_differs` | the pack, if known |
 | `bad_message`, `too_fast`, `too_slow`, `timeout` | |
 | `stopping`, `host_left`, `closed`, `internal` | |
 | For `Denied`: `reach`, `gone`, `no_item`, `no_room`, `permission`, `mode`, `not_now` | |
@@ -227,18 +227,16 @@ Tests use a mock service, never a real one (rule 33).
 
 ## 11. Packs and scripts
 
-1. The client compares `PackList` with the packs it fetched before, by digest. If nothing is missing it sends `PacksReady`.
-2. Otherwise it shows names, versions, authors, licences, total size and whether there are scripts, and waits for the player. Declining closes the connection with `pack_declined`.
-3. After the player confirms, it sends `PackRequest` with the digests of the missing files. The server sends them as `PackPart` (digest, offset, bytes). An interrupted transfer goes on from the last whole file.
-4. The client checks each file's size and digest, and then checks it like any local pack. Sizes are checked during the transfer, not after it.
-5. It loads the packs in the order of the list and sends `PacksReady`.
+No pack files travel over the connection.
 
-- Files are stored by digest in an area for fetched packs, apart from the player's own. File names from the server are only labels: they never form a path outside that area. Only known file types are accepted.
-- The player's agreement is remembered per server for exactly this list. Any change in the list asks again.
+1. The client compares `PackList` with the packs it has installed, by id, version and digest.
+2. If one is missing or differs, it closes the connection with `pack_missing` and shows the list, marking those.
+3. Otherwise it loads the packs in the order of the list, without the player's other feature packs, and sends `PacksReady`.
+
 - Scripts run in the sandbox with no files, no network and no other programs, within the script memory of the player's settings and a time limit per call and per tick. They are unloaded when the player leaves the server.
 - A script's result on the client is only a forecast. The server's result replaces it.
 - Asset packs of the player are the player's own business and are not mentioned in the protocol.
-- Until a pack format is specified, a "pack" is one script file of the mods folder, with its name as id and its digest as version.
+- Until a pack format is specified, a "pack" is one script file of the mods folder, with its name as id and its digest as version and digest.
 
 ## 12. Later: appearance
 

@@ -182,8 +182,8 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 
 ## Packs and ids (plain words)
 
-- asset pack: a pack that replaces textures, icons, music or sounds and never changes gameplay. Texture pack, icon pack and music pack are its kinds. Not in the MVP: `proposals/PACKS.md`.
-- feature pack: a pack that adds game content as data, new block and item kinds included, under its own namespace. Not in the MVP: `proposals/FEATURE-PACKS.md`.
+- asset pack: a pack that replaces textures, icons, music or sounds and never changes gameplay. Texture pack, icon pack and music pack are its kinds. Not in the MVP: `specification/PACKS.md`.
+- feature pack: a pack that adds game content as data, new block and item kinds included, under its own namespace. Not in the MVP: `specification/PACKS.md`. One that a player wrote is also called a mod.
 - id: the one stable name of a block, item or fluid kind (MVP; format: `game-mechanics/BLOCKS.md`, Ids).
 - namespace: the first part of an id (MVP; `game-mechanics/BLOCKS.md`, Ids).
 - kind (of an id): the second part of an id, `block`, `item` or `fluid` (MVP; `game-mechanics/BLOCKS.md`, Ids).

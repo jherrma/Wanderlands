@@ -9,7 +9,6 @@ Numbers for `specification/MULTIPLAYER.md` and `specification/SERVER.md`. Status
 | Players in a world opened to the local network | 8 |
 | Players on a server, at most | 16 |
 | How long a player stays signed in | 32 days |
-| Fetched packs of one server, at most | 256 MiB |
 | Largest view distance on a server, starting value | 169 chunks |
 | Simulation distance on a server, starting value | 25 chunks |
 | Simulation distance on a server | one of the view distances of [WORLD.md](WORLD.md), not above the largest view distance |

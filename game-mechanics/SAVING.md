@@ -57,7 +57,7 @@ Inside the data folder:
 | `worlds/` | One `.wlworld` file per saved world (Save file). | operator |
 | The last played world, at the top level | Which world was played last, and when (`specification/MENUS.md`, The main menu). | operator |
 
-Asset packs and feature packs, when they arrive (`proposals/PACKS.md`, `proposals/FEATURE-PACKS.md`), are kept in the data folder too; their place in it is set with the packs.
+Asset packs and feature packs (`specification/PACKS.md`) are kept in the data folder too, in its packs folder.
 
 Override:
 

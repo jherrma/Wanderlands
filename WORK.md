@@ -64,11 +64,11 @@ One check command, and the harnesses for seed determinism across targets and thr
 
 ## 3. PAK: asset pack system
 
-The single asset lookup with asset packs in priority order and fallback to built-in assets (rule 48), the pack manifest (`proposals/PACKS.md`), and the report that names a broken asset or pack. Needs ENG-01. Every lane that loads an asset (REN, UI, AUD, ANI, I18N fonts) needs PAK-02. Goal states: `proposals/PACKS.md`.
+The single asset lookup with asset packs in priority order and fallback to built-in assets (rule 48), the pack manifest (`specification/PACKS.md`), and the report that names a broken asset or pack. Needs ENG-01. Every lane that loads an asset (REN, UI, AUD, ANI, I18N fonts) needs PAK-02. Goal states: `specification/PACKS.md`.
 
 | ID | Title | Role | Depends on | Blocked by | Parallel with | Paths |
 | --- | --- | --- | --- | --- | --- | --- |
-| PAK-01 | Spec: pack manifest, priority order, fallback and problem report (reference) | spec writer | none | none | all | `specs/asset-packs.md` |
+| PAK-01 | Spec: pack manifest, priority order, fallback and problem report (reference) | spec writer | none | none | all | `specification/PACKS.md` |
 | PAK-02 | Asset lookup with fallback to the built-in asset; no direct asset paths in code | implementer | ENG-01, PAK-01 | none | all but ENG | `src/packs/` |
 | PAK-03 | Read pack manifests with checked input, including the licence field | implementer | PAK-02, TST-02 | none | all but ENG | `src/packs/`, `tests/malformed/packs/` |
 | PAK-04 | Problem report: name each broken or missing pack asset, never crash | implementer | PAK-03 | none | all but ENG | `src/packs/` |
