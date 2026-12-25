@@ -282,12 +282,14 @@ pub(super) fn turn(mut wolves: Query<(&Fight, &Steering, &mut CreatureBody), Liv
 mod tests {
     use super::*;
     use crate::blocks::kinds::fence::FENCE;
-    use crate::creatures::fleeing::Flight;
+    use crate::creatures::draws::CreatureDraws;
     use crate::creatures::kinds::{CACKLER, COW, CreatureKind, GLOOMER, HORSE, WOLF};
     use crate::creatures::strikes::Striking;
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
+    use crate::scripting::creature_behaviours::Behaviours;
+    use crate::worldgen::WorldSeed;
 
     const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
     /// Enough health to be bitten many times.
@@ -510,12 +512,14 @@ mod tests {
     fn a_horse_bitten_by_a_tamed_wolf_runs_away_from_it() {
         // specification/MOBS.md, Wandering and fleeing: from whatever hurt it.
         let (mut app, _, _) = app_tamed(8.0);
+        app.insert_resource(CreatureDraws::of(WorldSeed::chosen(1)));
         let horse = put_strong(&mut app, &HORSE, Vec3::X * 2.0);
         player_hits(&mut app, horse);
-        // The player's hit makes it flee too, so that flight is taken away.
+        // The player's hit makes it flee too, so it is made to forget that.
         let mut bitten = false;
         for _ in 0..200 {
-            app.world_mut().entity_mut(horse).remove::<(Flight, Goal)>();
+            app.world_mut().entity_mut(horse).remove::<Goal>();
+            app.insert_resource(Behaviours::default());
             bitten = !losses(&mut app, horse, 1).is_empty();
             if bitten {
                 break;

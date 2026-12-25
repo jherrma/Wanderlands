@@ -401,21 +401,23 @@ the damage rule. A behaviour script that fails is reported and not called again.
 game tick uses only basic operations, as the tick does. Mods have no behaviour scripts yet.
 
 **Creature behaviours.** One kind of behaviour script says what creatures do. It calls
-`behaviour(name, { before_move = function(me) ... end })` while it loads; `wandering.lua` in
-`data/scripts/core/` is the example. In every tick, after the players moved and before the
+`behaviour(name, { before_move = function(me) ... end })` while it loads; `fleeing.lua` and
+`wandering.lua` in `data/scripts/core/` are the examples. In every tick, after the players moved and before the
 creatures do, the game calls `before_move` for each creature (`src/scripting/creature_behaviours.rs`,
 `src/creatures/minds.rs`). It returns true if it keeps the creature busy; then the less important
-behaviours, named after it, are not asked and forget what they remembered. Scripts only decide.
+behaviours are not asked and forget what they remembered. The most important script is loaded first
+(`CREATURE_SCRIPTS` in `src/assets/built_in.rs`). Scripts only decide.
 The game finds ways, moves bodies and looks at blocks.
 
 - `me` tells how the creature is: `x`, `y`, `z`; `moved_x`, `moved_z` (its last tick); `home_x`,
-  `home_z`; `kind` (`id`, `swims`, `wanders`, `area`); `way` (`"going"`, `"arrived"`, `"none"` for
-  no way there, or nil if it never had a goal); `tamed`.
+  `home_z`; `kind` (`id`, `swims`, `wanders`, `area`, `flees`); `way` (`"going"`, `"arrived"`,
+  `"none"` for no way there, or nil without a goal); `tamed`; `yaw`, the way it looks; `hurt_x`,
+  `hurt_y`, `hurt_z`, where an attack came from that hurt it since the last tick, or nil.
 - `me.memory` is a table for whatever the behaviour remembers of this creature. It is not saved.
 - Draws: `me:whole(least, most)`, `me:number(least, most)`. They follow from the world's creature
   seed, the creature's number, the tick and the behaviour's name.
 - Questions: `me:place_to_stand(x, y, z)` gives a place near there, or nil.
-- Wishes: `me:go(x, y, z, speed, within)`, `me:stop()`, `me:stand_at_ease()` (it may feed and look
+- Wishes: `me:go(x, y, z, speed, within)` (a new goal, to which it looks for a way anew), `me:stop()`, `me:stand_at_ease()` (it may feed and look
   about in this tick). A creature that no behaviour keeps busy stands.
 - The creatures are shared out by number over eight parts, each with its own Lua state, which run on
   as many threads as there are. The number of threads never changes the result. So a script MUST NOT

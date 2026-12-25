@@ -1675,11 +1675,17 @@ impl BuiltIn {
         include_str!("../../data/scripts/core/murkling.lua"),
     );
 
-    /// The script of how creatures wander, as (name, source).
-    pub const WANDERING_SCRIPT: (&'static str, &'static str) = (
-        "wanderlands:core/wandering",
-        include_str!("../../data/scripts/core/wandering.lua"),
-    );
+    /// The scripts of what creatures do, as (name, source), the most important one first.
+    pub const CREATURE_SCRIPTS: &'static [(&'static str, &'static str)] = &[
+        (
+            "wanderlands:core/fleeing",
+            include_str!("../../data/scripts/core/fleeing.lua"),
+        ),
+        (
+            "wanderlands:core/wandering",
+            include_str!("../../data/scripts/core/wandering.lua"),
+        ),
+    ];
 
     /// The script of how a fire grows older and goes out, as (name, source).
     pub const FIRE_SCRIPT: (&'static str, &'static str) = (

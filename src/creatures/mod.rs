@@ -228,7 +228,6 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                     cackling::cackle,
                     shooting::shoot,
                     wolves::fight::<W>,
-                    fleeing::flee::<W>,
                     minds::decide::<W>,
                     birds::live_as_birds::<W>,
                     idle::hold_heads,

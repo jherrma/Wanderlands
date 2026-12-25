@@ -2,35 +2,11 @@
 //! for a while, then calms down and wanders again (`specification/MOBS.md`,
 //! Wandering and fleeing; `game-mechanics/CREATURES.md`, Friendly creatures and
 //! wolves, Moving). It never fights back. Difficulty and game mode play no
-//! part.
-//!
-//! Only an attack has a place to run away from: a fall, drowning, fire, lava
-//! and burning make no creature flee.
+//! part. How it does is in the script `data/scripts/core/fleeing.lua`, which
+//! [`super::minds`] asks; here is how it hears of an attack, and the tests of
+//! the rules.
 
-use bevy::math::ops;
 use bevy::prelude::*;
-
-use super::Creature;
-use super::body::CreatureBody;
-use super::ground::CreatureWorld;
-use super::health::Living;
-use super::hunting::HurtByPlayer;
-use super::kinds::kind;
-use super::steps::{Squares, column_of};
-use super::ways::{Goal, Progress, Way};
-use crate::tick::TICKS_PER_SECOND;
-
-/// How long it flees after it was hurt: 4 seconds.
-const FLEE_TICKS: u32 = 4 * TICKS_PER_SECOND as u32;
-
-/// The ways it tries to flee, one after the other: by how much they turn from
-/// straight away, in radians, first for the whole distance, then for less. No
-/// rule of the game: they get it past what stands behind it.
-const TURNS: [f32; 7] = [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5];
-const SHARES: [f32; 4] = [1.0, 0.5, 0.25, 0.0];
-/// How much farther each of them leads, in blocks, so that it does not get
-/// there before it calms down.
-const BEYOND: f32 = 1.5;
 
 /// Something other than a player has hurt a creature with an attack.
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
@@ -42,137 +18,19 @@ pub struct HurtBy {
     pub from: Vec3,
 }
 
-/// A creature that flees. While it does, only this module gives it a [`Goal`].
-#[derive(Component, Debug, Clone, Copy, PartialEq)]
-pub struct Flight {
-    /// Where the attack came from.
-    from: Vec3,
-    /// The ticks until it calms down.
-    left: u32,
-    /// Which of the ways to flee it takes.
-    way: usize,
-}
-
-/// `towards` turned by `angle` radians.
-fn turned(towards: Vec2, angle: f32) -> Vec2 {
-    let (sin, cos) = ops::sin_cos(angle);
-    Vec2::new(
-        towards.x * cos - towards.y * sin,
-        towards.x * sin + towards.y * cos,
-    )
-}
-
-impl Flight {
-    /// Where it runs to get `far` blocks away, along the first way it can take
-    /// from its present one on, which becomes its way. `None` where there is
-    /// none left.
-    fn place<W: CreatureWorld>(
-        &mut self,
-        squares: &Squares<W>,
-        (body, swims): (&CreatureBody, bool),
-        far: f32,
-    ) -> Option<Vec3> {
-        let feet = body.feet;
-        // Straight above or below what hurt it, it runs where it looks.
-        let away = (feet - self.from).xz().try_normalize();
-        let away = away.unwrap_or_else(|| turned(Vec2::NEG_Y, -body.yaw));
-        let ways = SHARES
-            .into_iter()
-            .flat_map(|share| TURNS.map(|turn| turned(away, turn) * (far * share + BEYOND)));
-        let (way, place) = ways.enumerate().skip(self.way).find_map(|(way, by)| {
-            let to = feet + Vec3::new(by.x, 0.0, by.y);
-            let place = squares.standing_near(body.form, swims, to)?;
-            (column_of(place) != column_of(feet)).then_some((way, place))
-        })?;
-        self.way = way;
-        Some(place)
-    }
-}
-
-/// What fleeing reads and changes of a creature.
-type Fleeing = (
-    Entity,
-    &'static Creature,
-    &'static CreatureBody,
-    Option<&'static mut Flight>,
-    Option<&'static Way>,
-);
-
-/// One tick of fleeing: a creature that was attacked starts to run, and one
-/// that has run for long enough calms down.
-pub(super) fn flee<W: CreatureWorld>(
-    mut commands: Commands,
-    world: Res<W>,
-    mut players: MessageReader<HurtByPlayer>,
-    mut others: MessageReader<HurtBy>,
-    mut creatures: Query<Fleeing, Living>,
-) {
-    let hits: Vec<(Entity, Vec3)> = players
-        .read()
-        .map(|hit| (hit.creature, hit.from))
-        .chain(others.read().map(|hit| (hit.creature, hit.from)))
-        .collect();
-    let squares = Squares::of(&*world);
-    for (entity, creature, body, flight, way) in &mut creatures {
-        let Some((kind, speed)) = kind(creature.kind).and_then(|kind| Some((kind, kind.flees?)))
-        else {
-            continue;
-        };
-        let hit = hits.iter().rfind(|(hurt, _)| *hurt == entity);
-        let mut next = match (hit, flight.as_deref()) {
-            (Some(&(_, from)), _) => Flight {
-                from,
-                left: FLEE_TICKS,
-                way: 0,
-            },
-            (None, Some(&flight)) => flight,
-            (None, None) => continue,
-        };
-        if next.left == 0 {
-            commands.entity(entity).remove::<(Flight, Goal)>();
-            continue;
-        }
-        let far = speed * next.left as f32 / TICKS_PER_SECOND as f32;
-        next.left -= 1;
-        let progress = way.filter(|_| hit.is_none()).map(Way::progress);
-        if progress != Some(Progress::OnTheWay) {
-            next.way = match progress {
-                Some(Progress::NoWay) => next.way + 1,
-                _ => 0,
-            };
-            match next.place(&squares, (body, kind.swims), far) {
-                Some(place) => {
-                    let goal = Goal {
-                        place,
-                        speed,
-                        within: 0.0,
-                    };
-                    commands.entity(entity).insert((goal, Way::default()));
-                }
-                // It stands, and tries them all again.
-                None => {
-                    commands.entity(entity).remove::<Goal>();
-                }
-            }
-        }
-        match flight {
-            Some(mut flight) => *flight = next,
-            None => {
-                commands.entity(entity).insert(next);
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::blocks::kinds::stone::STONE_ID;
+    use crate::creatures::hunting::HurtByPlayer;
     use crate::creatures::kinds::{COW, CreatureKind, GLOOMER, WOLF, all};
+    use crate::creatures::minds::AtEase;
     use crate::creatures::tests::Meadow;
     use crate::creatures::wandering::tests::{START, app_with, watch};
+    use crate::creatures::ways::Goal;
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
+    use crate::tick::TICKS_PER_SECOND;
 
     /// The friendly kinds with how fast they wander and flee
     /// (`game-mechanics/CREATURES.md`, Friendly creatures and wolves, Moving).
@@ -276,10 +134,14 @@ mod tests {
         }
         watch(&mut app, cow, 5);
         hit_by_player(&mut app, cow, START + Vec3::Z * 1.0);
-        let places = watch(&mut app, cow, 200);
+        let mut places = watch(&mut app, cow, 80);
+        let calm = |app: &App| app.world().get::<AtEase>(cow).is_some();
+        assert!(!calm(&app), "it flees");
+        places.extend(watch(&mut app, cow, 2));
+        assert!(calm(&app), "it is calm");
+        places.extend(watch(&mut app, cow, 120));
         let inside = |place: &Vec3| (*place - START).abs().max_element() < 1.5;
         assert!(places.iter().all(inside));
-        assert!(app.world().get::<Flight>(cow).is_none(), "it is calm");
     }
 
     #[test]
@@ -294,7 +156,7 @@ mod tests {
                 from,
             });
             watch(&mut app, creature, 3);
-            assert!(app.world().get::<Flight>(creature).is_none(), "{}", kind.id);
+            assert!(app.world().get::<Goal>(creature).is_none(), "{}", kind.id);
         }
     }
 

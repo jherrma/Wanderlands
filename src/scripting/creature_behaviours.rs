@@ -111,9 +111,12 @@ end
 
 -- What the game calls.
 return {
-  -- The names of the behaviours. No more can be named from now on.
+  -- No more behaviours can be named from now on.
   close = function()
     closed = true
+  end,
+  -- The names of the behaviours so far.
+  names = function()
     local names = {}
     for i, it in order do
       names[i] = it.name
@@ -124,7 +127,8 @@ return {
     host = functions
   end,
   -- How the creature `number` is now.
-  now = function(number, kind, x, y, z, moved_x, moved_z, home_x, home_z, way, tamed)
+  now = function(number, kind, x, y, z, moved_x, moved_z, home_x, home_z, way, tamed, yaw,
+      hurt_x, hurt_y, hurt_z)
     local me = known[number]
     if not me then
       me = setmetatable({ kind = kind }, creature)
@@ -139,6 +143,10 @@ return {
     rawset(me, "home_z", home_z)
     rawset(me, "way", way)
     rawset(me, "tamed", tamed)
+    rawset(me, "yaw", yaw)
+    rawset(me, "hurt_x", hurt_x)
+    rawset(me, "hurt_y", hurt_y)
+    rawset(me, "hurt_z", hurt_z)
   end,
   -- Asks the behaviour `i` about the creature `number`: whether it is busy with it.
   ask = function(i, number)
@@ -180,6 +188,10 @@ pub struct Asked {
     /// How its way to its goal stands, if it has one.
     pub way: Option<Progress>,
     pub tamed: bool,
+    /// The way it looks, in radians.
+    pub yaw: f32,
+    /// Where an attack came from that hurt it since the last tick.
+    pub hurt_from: Option<Vec3>,
     /// Whether something keeps it busy that no script decides: then it forgets what it kept for
     /// its behaviours.
     pub busy: bool,
@@ -223,7 +235,8 @@ pub struct Asking<'a> {
 /// what creatures remember ends with the player's stay in the world.
 #[derive(Resource)]
 pub struct Behaviours {
-    source: (String, String),
+    /// The scripts, as (name, source), the most important one first.
+    sources: Vec<(String, String)>,
     memory: ScriptMemory,
     /// None before the first creature is asked, and none at all if the script did not load.
     parts: Option<Vec<Part>>,
@@ -233,15 +246,17 @@ pub struct Behaviours {
 
 impl Default for Behaviours {
     fn default() -> Self {
-        let (name, source) = BuiltIn::WANDERING_SCRIPT;
-        Self::of(name, source, ScriptMemory::game().clone())
+        Self::of(BuiltIn::CREATURE_SCRIPTS, ScriptMemory::game().clone())
     }
 }
 
 impl Behaviours {
-    fn of(name: &str, source: &str, memory: ScriptMemory) -> Self {
+    fn of(sources: &[(&str, &str)], memory: ScriptMemory) -> Self {
         Self {
-            source: (name.to_owned(), source.to_owned()),
+            sources: sources
+                .iter()
+                .map(|(name, source)| ((*name).to_owned(), (*source).to_owned()))
+                .collect(),
             memory,
             parts: None,
             off: HashSet::new(),
@@ -259,8 +274,7 @@ impl Behaviours {
         }
         let mut answers = Answers::default();
         if self.parts.is_none() {
-            let (name, source) = &self.source;
-            let parts = (0..PARTS).map(|_| Part::load(&self.memory, name, source));
+            let parts = (0..PARTS).map(|_| Part::load(&self.memory, &self.sources));
             self.parts = Some(parts.collect::<Result<_, _>>().unwrap_or_else(|error| {
                 answers.stopped.push(error);
                 Vec::new()
@@ -339,8 +353,8 @@ struct Failure {
 /// One of the parts the creatures are shared out over.
 struct Part {
     script: Script,
-    /// The names of the behaviours, the most important one first.
-    names: Vec<String>,
+    /// The behaviours, the most important one first.
+    behaviours: Vec<Named>,
     frame: Frame,
     /// The tables that tell the script about the kinds of creatures.
     kinds: HashMap<&'static str, Table>,
@@ -348,6 +362,14 @@ struct Part {
     known: HashMap<Number, bool>,
     /// The first creature that was left over in the last tick.
     left_over: Option<Number>,
+    /// Where the attacks came from that creatures left over do not know of yet.
+    untold: HashMap<Number, Vec3>,
+}
+
+/// A behaviour: its name and that of its script.
+struct Named {
+    name: String,
+    script: String,
 }
 
 /// The functions of [`FRAME`] the game calls.
@@ -367,33 +389,54 @@ struct Whose<'a> {
 }
 
 impl Part {
-    fn load(memory: &ScriptMemory, name: &str, source: &str) -> Result<Self, ScriptError> {
+    /// A part with the scripts `sources`, all in one state.
+    fn load(memory: &ScriptMemory, sources: &[(String, String)]) -> Result<Self, ScriptError> {
+        let Some(((first, source), others)) = sources.split_first() else {
+            return Err(ScriptError::new("", "there is no behaviour script"));
+        };
         let mut frame = None;
-        let script = Script::load_within(memory, name, source, |lua| {
+        let script = Script::load_within(memory, first, source, |lua| {
             frame = Some(lua.load(FRAME).set_name("behaviours").eval::<Table>()?);
             Ok(())
         })?;
-        let functions = |frame: Option<Table>| {
-            let frame = frame.ok_or_else(|| mlua::Error::runtime("no frame"))?;
-            let names = frame.get::<Function>("close")?.call::<Vec<String>>(())?;
-            let functions = Frame {
-                begin: frame.get("begin")?,
-                now: frame.get("now")?,
-                ask: frame.get("ask")?,
-                forget: frame.get("forget")?,
-                gone: frame.get("gone")?,
-            };
-            Ok((names, functions))
+        let fail = |error: mlua::Error| ScriptError::from_lua(first, &error, &script.work);
+        let frame = frame.ok_or_else(|| ScriptError::new(first, "no frame"))?;
+        let get = |function: &str| frame.get::<Function>(function).map_err(fail);
+        let names = get("names")?;
+        let mut behaviours: Vec<Named> = Vec::new();
+        let mut note = |script: &str| {
+            let all: Vec<String> = names.call(()).map_err(fail)?;
+            let its = all.into_iter().skip(behaviours.len());
+            let its: Vec<Named> = its
+                .map(|name| Named {
+                    name,
+                    script: script.to_owned(),
+                })
+                .collect();
+            behaviours.extend(its);
+            Ok(())
         };
-        let (names, frame) =
-            functions(frame).map_err(|error| ScriptError::from_lua(name, &error, &script.work))?;
+        note(first)?;
+        for (name, source) in others {
+            script.add(name, source)?;
+            note(name)?;
+        }
+        get("close")?.call::<()>(()).map_err(fail)?;
+        let frame = Frame {
+            begin: get("begin")?,
+            now: get("now")?,
+            ask: get("ask")?,
+            forget: get("forget")?,
+            gone: get("gone")?,
+        };
         Ok(Self {
             script,
-            names,
+            behaviours,
             frame,
             kinds: HashMap::new(),
             known: HashMap::new(),
             left_over: None,
+            untold: HashMap::new(),
         })
     }
 
@@ -408,7 +451,7 @@ impl Part {
             let error = ScriptError::from_lua(&self.script.name, &error, &self.script.work);
             given.failed.push(Failure {
                 who: own[0],
-                behaviours: 0..self.names.len(),
+                behaviours: 0..self.behaviours.len(),
                 error,
             });
         }
@@ -424,11 +467,12 @@ impl Part {
     ) -> mlua::Result<()> {
         let Self {
             script,
-            names,
+            behaviours,
             frame,
             kinds,
             known,
             left_over,
+            untold,
         } = self;
         let (lua, work) = (&script.state, &script.work);
         let start = left_over.take().map_or(0, |first| {
@@ -535,6 +579,7 @@ impl Part {
                 let asked = &asking.creatures[creature];
                 let number = asked.number.value();
                 if asked.busy {
+                    untold.remove(&asked.number);
                     if let Some(remembers) = known.get_mut(&asked.number).filter(|it| **it) {
                         *remembers = false;
                         work.begin(CALL_STEPS);
@@ -544,6 +589,9 @@ impl Part {
                 }
                 if done >= PART_STEPS {
                     left_over.get_or_insert(asked.number);
+                    if let Some(from) = asked.hurt_from {
+                        untold.insert(asked.number, from);
+                    }
                     continue;
                 }
                 work.begin(CALL_STEPS);
@@ -560,6 +608,8 @@ impl Part {
                     Progress::Arrived => "arrived",
                     Progress::NoWay => "none",
                 });
+                let earlier = untold.remove(&asked.number);
+                let hurt_from = asked.hurt_from.or(earlier);
                 known.insert(asked.number, true);
                 frame.now.call::<()>((
                     number,
@@ -573,6 +623,10 @@ impl Part {
                     asked.home.y,
                     way,
                     asked.tamed,
+                    asked.yaw,
+                    hurt_from.map(|from| from.x),
+                    hurt_from.map(|from| from.y),
+                    hurt_from.map(|from| from.z),
                 ))?;
                 who.set(creature);
                 let nothing = Wish {
@@ -582,7 +636,7 @@ impl Part {
                     busy: false,
                 };
                 let mut wanted = nothing;
-                for (behaviour, name) in names.iter().enumerate() {
+                for (behaviour, Named { name, script }) in behaviours.iter().enumerate() {
                     if off.contains(&behaviour) || failed.contains(&behaviour) {
                         continue;
                     }
@@ -609,7 +663,7 @@ impl Part {
                             given.failed.push(Failure {
                                 who: creature,
                                 behaviours: behaviour..behaviour + 1,
-                                error: ScriptError::from_lua(&script.name, &error, work),
+                                error: ScriptError::from_lua(script, &error, work),
                             });
                         }
                     }
@@ -621,6 +675,7 @@ impl Part {
     }
 
     fn keep_only(&mut self, there: &HashSet<Number>) {
+        self.untold.retain(|number, _| there.contains(number));
         let gone = &self.frame.gone;
         self.known.retain(|number, _| {
             // One that cannot be forgotten only takes memory.
@@ -646,6 +701,7 @@ fn kind_table(lua: &Lua, kind: &CreatureKind) -> mlua::Result<Table> {
     table.raw_set("swims", kind.swims)?;
     table.raw_set("wanders", kind.wanders)?;
     table.raw_set("area", kind.area)?;
+    table.raw_set("flees", kind.flees)?;
     table.set_readonly(true);
     Ok(table)
 }
@@ -654,7 +710,7 @@ fn kind_table(lua: &Lua, kind: &CreatureKind) -> mlua::Result<Table> {
 impl Behaviours {
     /// Those of the script `source`, for a test.
     pub(crate) fn test(source: &str) -> Self {
-        Self::of("test", source, ScriptMemory::new(64 * 1024 * 1024))
+        Self::of(&[("test", source)], ScriptMemory::new(64 * 1024 * 1024))
     }
 
     /// For how many creatures a script keeps something.
@@ -687,6 +743,8 @@ mod tests {
                 home: Vec2::ZERO,
                 way: None,
                 tamed: false,
+                yaw: 0.0,
+                hurt_from: None,
                 busy: false,
             })
             .collect()
@@ -918,5 +976,48 @@ mod tests {
             seen.push(goal.map(|goal| goal.place.x));
         }
         assert_eq!(seen, [Some(1.0), Some(2.0), None, Some(1.0)]);
+    }
+
+    #[test]
+    fn a_creature_left_over_as_it_was_hurt_is_told_of_that_later() {
+        // Each goes to where it was hurt from; nobody but the last one was.
+        let mut creatures: Vec<Asked> = cows(80).into_iter().step_by(PARTS).collect();
+        let last = creatures.len() - 1;
+        creatures[last].hurt_from = Some(Vec3::new(5.0, 6.0, 7.0));
+        let mut behaviours = doing(
+            "for _ = 1, 15000 do end
+             if me.hurt_x then me:go(me.hurt_x, me.hurt_y, me.hurt_z, 1) end
+             return true",
+        );
+        assert!(
+            go(&ask(&mut behaviours, &creatures)).is_empty(),
+            "left over"
+        );
+        creatures[last].hurt_from = None;
+        let mut told = Vec::new();
+        for _ in 0..10 {
+            let wishes = ask(&mut behaviours, &creatures).wishes;
+            let goals = wishes.iter().filter_map(|wish| wish.goal.flatten());
+            told.extend(goals.map(|goal| goal.place));
+        }
+        assert_eq!(told, [Vec3::new(5.0, 6.0, 7.0)], "once");
+    }
+
+    #[test]
+    fn the_error_of_a_behaviour_names_its_script_among_several() {
+        let sources = [
+            (
+                "one",
+                "behaviour('good', { before_move = function() return false end })",
+            ),
+            (
+                "two",
+                "behaviour('bad', { before_move = function() error('oh no') end })",
+            ),
+        ];
+        let memory = ScriptMemory::new(64 * 1024 * 1024);
+        let stopped = ask(&mut Behaviours::of(&sources, memory), &cows(1)).stopped;
+        let scripts: Vec<&str> = stopped.iter().map(|error| error.script.as_str()).collect();
+        assert_eq!(scripts, ["two"]);
     }
 }
