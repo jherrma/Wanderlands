@@ -178,3 +178,5 @@ Sizes of the panels, at the units above.
 | Item list | panel 288 wide, 12 from the inventory panel, padding 24; slots and gaps as in the inventory; scrollbar as in every panel |
 | Every panel with a title | its first row begins 60 below its top edge |
 | Panels side by side | at least 16 free at each window edge |
+
+On the death screen, a mouse click and a controller button press no button for 0.7 seconds after the screen opens (status: open, starting value).

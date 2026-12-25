@@ -59,6 +59,7 @@ Origin: original.
 - Pressing a button closes the screen and returns the player to the world. The mouse and Enter press a button. Space does not press it, and a Space held or pressed at the moment of death does not close the screen.
 - Escape and E do nothing on the death screen. Only its buttons close it, so the player cannot open the in-game menu or the inventory while dead.
 - With a controller, the confirm button presses the selected button. The cancel button does nothing on the death screen, as Escape does not. Only its buttons close it.
+- For a short moment after the screen opens, neither a mouse click nor a controller button presses one of its buttons. A click or a press that begins in that moment presses no button of the screen, also when it is let go after the moment. A mouse button or controller button already held when the screen opens presses none either and needs a new press. After that moment they press the buttons as usual. The moment does not hold back Enter, and Space never presses a button. How long the moment lasts is data in `game-mechanics/INTERFACE.md` (Interface: screens).
 
 ## Settings
 
@@ -135,6 +136,5 @@ Origin: original. A tool for tuning world generation. It exists only in debug bu
 ## Open questions
 
 - What range, steps and starting value does the mouse sensitivity have? They are to become data in the game spec (issue #653).
-- On the death screen, does a controller button held or pressed at the moment of death close the screen, as Space does not on the keyboard?
 - Which settings, besides the keys and controller buttons, the controller turn speed, the auto-save and the view distance, does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).
 - Script memory: are the choices, the recommended minimum, the starting value and the rule for the largest choice in `game-mechanics/MISC.md` (Script memory) right? Does the setting belong in a section **Mods** of its own? Where does the player see the message about a stopped script: on the main menu, in the world, or both?
