@@ -237,6 +237,11 @@ impl Script {
             .map_err(|error| ScriptError::from_lua(&self.name, &error, &self.work))
     }
 
+    /// Runs `source`, the script `name`, in the state of this one, which it shares from then on.
+    fn add(&self, name: &str, source: &str) -> Result<(), ScriptError> {
+        run(&self.state, &self.work, name, source)
+    }
+
     /// Notes what the script holds by now, and lets it take a `share`th of what is left of the
     /// script memory besides.
     fn settle(&mut self, share: usize) -> mlua::Result<()> {
@@ -289,14 +294,7 @@ impl Script {
         let counted = work.clone();
         lua.set_interrupt(move |_| counted.spend(1).map(|()| VmState::Continue));
         lua.sandbox(true).map_err(fail)?;
-        work.begin(WORK_BUDGET);
-        // Only text: what is already compiled could not be looked through.
-        let script = lua.load(source).set_name(name).set_mode(ChunkMode::Text);
-        let run = script.into_function().map_err(fail)?;
-        if let Some(refusal) = power_sign::refusal(source) {
-            return Err(ScriptError::new(name, refusal));
-        }
-        run.call::<()>(()).map_err(fail)?;
+        run(&lua, &work, name, source)?;
         let held = lua.used_memory();
         memory.hold(held);
         Ok(Script {
@@ -307,6 +305,19 @@ impl Script {
             held,
         })
     }
+}
+
+/// Runs the top level of `source`, the script `name`, in the state `lua`, within the work budget.
+fn run(lua: &Lua, work: &Work, name: &str, source: &str) -> Result<(), ScriptError> {
+    let fail = |error: mlua::Error| ScriptError::from_lua(name, &error, work);
+    work.begin(WORK_BUDGET);
+    // Only text: what is already compiled could not be looked through.
+    let script = lua.load(source).set_name(name).set_mode(ChunkMode::Text);
+    let run = script.into_function().map_err(fail)?;
+    if let Some(refusal) = power_sign::refusal(source) {
+        return Err(ScriptError::new(name, refusal));
+    }
+    run.call::<()>(()).map_err(fail)
 }
 
 #[cfg(test)]

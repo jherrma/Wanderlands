@@ -2,18 +2,20 @@
 //! this module tells them how every creature is, asks them, and carries out what each creature
 //! wants, in the order of their numbers.
 //!
-//! Wandering is the first behaviour there (`data/scripts/core/wandering.lua`). Hunting, fighting
-//! and fleeing are still decided by [`super::hunting`], [`super::wolves`],
-//! [`super::fighting_back`] and [`super::fleeing`], and come before every script.
+//! Fleeing and wandering are there (`fleeing.lua` and `wandering.lua` in `data/scripts/core/`).
+//! Hunting and fighting are still decided by [`super::hunting`], [`super::wolves`] and
+//! [`super::fighting_back`], and come before every script.
+
+use std::collections::HashMap;
 
 use bevy::prelude::*;
 
 use super::body::CreatureBody;
 use super::draws::CreatureDraws;
-use super::fleeing::Flight;
+use super::fleeing::HurtBy;
 use super::ground::CreatureWorld;
 use super::health::Living;
-use super::hunting::Hunt;
+use super::hunting::{Hunt, HurtByPlayer};
 use super::kinds::{Form, kind};
 use super::steps::Squares;
 use super::wandering::Home;
@@ -37,7 +39,7 @@ type Mind = (
     &'static CreatureBody,
     &'static Home,
     Option<&'static Way>,
-    (Has<Hunt>, Has<Flight>, Has<Fight>, Has<Tamed>),
+    (Has<Hunt>, Has<Fight>, Has<Tamed>),
     (Has<Goal>, Has<AtEase>),
 );
 
@@ -56,15 +58,19 @@ pub(super) fn decide<W: CreatureWorld>(
     draws: Option<Res<CreatureDraws>>,
     mut behaviours: ResMut<Behaviours>,
     mut messages: Option<ResMut<MessageLog>>,
-    creatures: Query<Mind, Living>,
-    all: Query<&Number, With<Creature>>,
+    (mut by_players, mut by_others): (MessageReader<HurtByPlayer>, MessageReader<HurtBy>),
+    (creatures, all): (Query<Mind, Living>, Query<&Number, With<Creature>>),
 ) {
+    let by_players = by_players.read().map(|hit| (hit.creature, hit.from));
+    let by_others = by_others.read().map(|hit| (hit.creature, hit.from));
+    // Of several attacks on one creature the last one counts.
+    let hurts: HashMap<Entity, Vec3> = by_players.chain(by_others).collect();
     let Some(draws) = draws else { return };
     behaviours.keep_only(all.iter().len(), all.iter().copied());
     let mut minds: Vec<(Asked, Its)> = creatures
         .iter()
         .filter_map(|(entity, &number, creature, body, home, way, busy, now)| {
-            let (hunts, flees, fights, tamed) = busy;
+            let (hunts, fights, tamed) = busy;
             let (has_goal, at_ease) = now;
             let asked = Asked {
                 number,
@@ -74,7 +80,9 @@ pub(super) fn decide<W: CreatureWorld>(
                 home: home.0,
                 way: way.map(Way::progress),
                 tamed,
-                busy: hunts || flees || fights,
+                yaw: body.yaw,
+                hurt_from: hurts.get(&entity).copied(),
+                busy: hunts || fights,
             };
             let its = Its {
                 entity,
@@ -113,7 +121,7 @@ pub(super) fn decide<W: CreatureWorld>(
                 entity.remove::<Goal>();
             }
             Some(Some(goal)) => {
-                entity.insert(goal);
+                entity.insert((goal, Way::default()));
             }
         }
         if wish.at_ease && !its.at_ease {
