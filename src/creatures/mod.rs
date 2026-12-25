@@ -71,16 +71,18 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
 use crate::combat::burning::{Burning, Burns, Touching};
-use crate::combat::damage::{Damage, Health, Source, Target};
+use crate::combat::damage::{Health, Target};
 use crate::inventory::drops::tick_items;
+use crate::messages::MessageLog;
 use crate::player::events::PlayerEvent;
-use crate::player::fall::{Fall, fall_damage};
+use crate::player::fall::{Fall, Falls};
 use crate::player::{PlayerMoves, PlayerSuffers, move_player};
 use crate::scripting::air::AirScript;
 use crate::scripting::burning::BurningScript;
 use crate::scripting::creature_behaviours::Behaviours;
 use crate::scripting::creature_life::CreatureLifeScript;
 use crate::scripting::creatures::MurklingScript;
+use crate::scripting::falls::FallsScript;
 use crate::worldgen::WorldSeed;
 use appearing::Appearing;
 use body::{CreatureBody, Steering, squares_in};
@@ -212,6 +214,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
         app.init_non_send::<MurklingScript>()
             .init_non_send::<BurningScript>()
             .init_non_send::<AirScript>()
+            .init_non_send::<FallsScript>()
             .init_non_send::<CreatureLifeScript>()
             .init_resource::<Behaviours>()
             .add_message::<summon::SummonCreature>()
@@ -394,8 +397,14 @@ type Moving = (
 /// until they die.
 pub(crate) fn move_bodies<W: CreatureWorld>(
     world: Res<W>,
+    mut script: NonSendMut<FallsScript>,
+    mut messages: Option<ResMut<MessageLog>>,
     mut creatures: Query<Moving, Without<Asleep>>,
 ) {
+    let mut falls = Falls {
+        script: &mut script,
+        messages: &mut messages,
+    };
     for (creature, steering, mut body, mut stride, mut fall, mut health, dying) in &mut creatures {
         let kind = kind(creature.kind);
         if !dying && kind.is_some_and(|kind| kind.flies.is_some()) {
@@ -416,16 +425,7 @@ pub(crate) fn move_bodies<W: CreatureWorld>(
         });
         // One that climbs is held by the wall: it does not fall.
         let fallen = fall.follow(body.feet.y, landed, wet || body.climbing);
-        let amount = fall_damage(fallen);
-        if amount > 0.0 {
-            health.take(
-                Target::Creature,
-                Damage {
-                    source: Source::Fall,
-                    amount,
-                },
-            );
-        }
+        falls.hurt(fallen, Target::Creature, &mut health);
     }
 }
 

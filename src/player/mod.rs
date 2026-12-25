@@ -44,9 +44,14 @@ use crate::app_state::{
 use crate::combat::burning::{Burning, PlayerBurns};
 use crate::controls::{Action, Controls};
 use crate::falling::hurt::Buried;
+use crate::messages::MessageLog;
 use crate::modes::GameMode;
 use crate::scripting::air::AirScript;
 use crate::scripting::burning::BurningScript;
+use crate::scripting::falls::FallsScript;
+use crate::scripting::hunger::HungerScript;
+use crate::scripting::poisoning::PoisoningScript;
+use crate::scripting::stopped::answer;
 use crate::tick::TICKS_PER_SECOND;
 use breaking::{BlockBroken, BreakProgress};
 use cursor::{hold_cursor, hold_cursor_again, release_cursor};
@@ -93,6 +98,8 @@ impl Plugin for PlayerPlugin {
             .init_resource::<MouseCounts>()
             .init_resource::<GameMode>()
             .init_resource::<BreakProgress>()
+            .init_non_send::<HungerScript>()
+            .init_non_send::<PoisoningScript>()
             .add_message::<BlockBroken>()
             // The bites of eating are told, to be heard and shown.
             .add_message::<events::PlayerEvent>()
@@ -166,6 +173,8 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
         app.init_resource::<hitting::Hitting>()
             .init_non_send::<BurningScript>()
             .init_non_send::<AirScript>()
+            .init_non_send::<FallsScript>()
+            .init_non_send::<HungerScript>()
             .add_message::<treading::Trodden>()
             .add_message::<crate::creatures::hunting::HurtByPlayer>()
             .add_systems(OnEnter(AppState::InGame), spawn_player::<G>)
@@ -251,6 +260,7 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
     fn build(&self, app: &mut App) {
         wear::add_messages(app);
         app.init_resource::<using::Using>()
+            .init_non_send::<HungerScript>()
             .add_message::<placing::BlockPlaced>()
             .add_message::<placing::DoorUsed>()
             .add_message::<treading::Trodden>()
@@ -417,6 +427,10 @@ type MovingPlayer<'a> = (
     Has<KeepsFlying>,
 );
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system takes each resource it reads as its own argument"
+)]
 pub(crate) fn move_player<G: Ground>(
     controls: Controls,
     shown: Res<G>,
@@ -424,6 +438,9 @@ pub(crate) fn move_player<G: Ground>(
     overlay: Option<Res<State<InGameOverlay>>>,
     mut players: Query<MovingPlayer>,
     mut trodden: MessageWriter<treading::Trodden>,
+    mut hungry: NonSendMut<HungerScript>,
+    mut falls: NonSendMut<FallsScript>,
+    mut messages: Option<ResMut<MessageLog>>,
 ) {
     // While an overlay such as the inventory is open, the body still falls
     // and slows down, but the player's input does not move it.
@@ -463,10 +480,24 @@ pub(crate) fn move_player<G: Ground>(
             |pos| shown.lava_level(pos),
         );
         if let Some(hunger) = hunger.as_deref_mut() {
-            hunger.note_movement(&body, previous.0);
+            hunger.note_movement(&body, previous.0, |deed| {
+                answer(hungry.work(deed), &mut messages).unwrap_or_default()
+            });
         }
         let touching = burning::touching(&*shown, &body);
-        let fallen = fall::hurt_by_fall(&mut fall, &mut health, *mode, &body, landed, touching);
+        let mut falls = fall::Falls {
+            script: &mut falls,
+            messages: &mut messages,
+        };
+        let fallen = fall::hurt_by_fall(
+            &mut fall,
+            &mut health,
+            *mode,
+            &body,
+            landed,
+            touching,
+            &mut falls,
+        );
         // Landing comes before the walk of the tick, so the player fell onto
         // what was under them before it.
         let landed_on = landed

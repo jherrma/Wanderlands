@@ -3,36 +3,19 @@
 //! when it lands, and then a little more every few ticks while the player
 //! stays inside it. The block and the player overlap; the player is not
 //! pushed out. A player who returns at a blocked bed is hurt in the same way
-//! ([`Buried::around`]). The numbers are those of `game-mechanics/FALLING-BLOCKS.md`,
-//! Landing damage. The player is hurt by the damage rule
+//! ([`Buried::around`]). How much it hurts, and how often, is in the script
+//! `data/scripts/core/falls.lua` ([`FallsScript`]). The player is hurt by the damage rule
 //! ([`crate::combat::damage`]), so in creative mode not at all.
 
 use bevy::prelude::*;
 
 use super::{Ending, FallEnded, FallingWorld};
 use crate::combat::damage::{Damage, Health, Source, Target};
+use crate::messages::MessageLog;
 use crate::modes::GameMode;
 use crate::player::movement::{Body, WIDTH, covered};
-
-/// The landing hit for each place fallen, in health points: 1 heart
-/// (`game-mechanics/FALLING-BLOCKS.md`, Landing damage).
-pub const DAMAGE_PER_PLACE: u32 = 2;
-/// The most a landing hit takes, in health points: 20 hearts
-/// (`game-mechanics/FALLING-BLOCKS.md`, Landing damage).
-pub const MOST_LANDING_DAMAGE: u32 = 40;
-/// What staying inside a landed block takes each time, in health points
-/// (`game-mechanics/FALLING-BLOCKS.md`, Landing damage).
-pub const INSIDE_DAMAGE: u32 = 1;
-/// Every how many ticks staying inside a landed block hurts
-/// (`game-mechanics/FALLING-BLOCKS.md`, Landing damage).
-pub const INSIDE_TICKS: u32 = 10;
-
-/// The landing hit of a block that fell `fallen` places.
-pub fn landing_damage(fallen: u32) -> u32 {
-    fallen
-        .saturating_mul(DAMAGE_PER_PLACE)
-        .min(MOST_LANDING_DAMAGE)
-}
+use crate::scripting::falls::FallsScript;
+use crate::scripting::stopped::answer;
 
 /// Whether the player's body and the block at `place` overlap. Touching
 /// faces, such as standing on the block, is not overlapping.
@@ -46,11 +29,11 @@ pub fn inside(body: &Body, place: IVec3) -> bool {
 }
 
 /// The landed blocks the player is inside, or the squares a player returned
-/// into, and the ticks spent inside them.
+/// into, and the ticks since they were last hurt there or got inside.
 #[derive(Component, Debug, Clone, Default, PartialEq)]
 pub struct Buried {
     places: Vec<IVec3>,
-    ticks: u32,
+    since_hit: u32,
 }
 
 impl Buried {
@@ -61,7 +44,7 @@ impl Buried {
     pub fn around(body: &Body) -> Self {
         Self {
             places: covered(body.feet, body.height()).collect(),
-            ticks: 0,
+            since_hit: 0,
         }
     }
 
@@ -69,8 +52,7 @@ impl Buried {
     /// last hurt there `since_hit` ticks ago ([`Self::since_hit`]).
     pub fn saved(body: &Body, since_hit: u32) -> Self {
         Self {
-            // A damaged save can hold any number.
-            ticks: since_hit % INSIDE_TICKS,
+            since_hit,
             ..Self::around(body)
         }
     }
@@ -78,7 +60,7 @@ impl Buried {
     /// How many ticks ago the player was last hurt inside these blocks, or
     /// got inside them; `None` when they are inside none.
     pub fn since_hit(&self) -> Option<u32> {
-        (!self.is_out()).then_some(self.ticks % INSIDE_TICKS)
+        (!self.is_out()).then_some(self.since_hit)
     }
 
     /// Adds the block that landed at `place` on the player.
@@ -95,28 +77,33 @@ impl Buried {
 
     /// One tick of staying inside: forgets each block the player has moved
     /// out of, or that `held` says is gone, and returns the damage this tick
-    /// takes.
-    pub fn tick(&mut self, body: &Body, held: impl Fn(IVec3) -> bool) -> u32 {
+    /// takes. `hurts` gives it for the ticks since the last hurt, with those
+    /// ticks after it, if anything says it.
+    pub fn tick(
+        &mut self,
+        body: &Body,
+        held: impl Fn(IVec3) -> bool,
+        hurts: impl FnOnce(u32) -> Option<(f32, u32)>,
+    ) -> f32 {
         self.places
             .retain(|&place| held(place) && inside(body, place));
         if self.places.is_empty() {
-            self.ticks = 0;
-            return 0;
+            self.since_hit = 0;
+            return 0.0;
         }
-        self.ticks += 1;
-        if self.ticks.is_multiple_of(INSIDE_TICKS) {
-            INSIDE_DAMAGE
-        } else {
-            0
-        }
+        let Some((damage, since_hit)) = hurts(self.since_hit) else {
+            return 0.0;
+        };
+        self.since_hit = since_hit;
+        damage
     }
 }
 
-/// A landed block's damage of `points` health points.
-fn landed_block(points: u32) -> Damage {
+/// A landed block's damage of `amount` health points.
+fn landed_block(amount: f32) -> Damage {
     Damage {
         source: Source::LandedBlock,
-        amount: points as f32,
+        amount,
     }
 }
 
@@ -127,6 +114,8 @@ pub(super) fn hurt_player<W: FallingWorld + Resource>(
     world: Res<W>,
     mode: Option<Res<GameMode>>,
     mut ended: MessageReader<FallEnded>,
+    mut script: NonSendMut<FallsScript>,
+    mut messages: Option<ResMut<MessageLog>>,
     mut players: Query<(Entity, &Body, &mut Health, Option<&mut Buried>)>,
 ) {
     let mode = mode.as_deref().copied().unwrap_or_default();
@@ -139,7 +128,11 @@ pub(super) fn hurt_player<W: FallingWorld + Resource>(
         .collect();
     for (player, body, mut health, mut buried) in &mut players {
         if let Some(buried) = buried.as_deref_mut() {
-            let damage = buried.tick(body, |place| world.overlaps(place, body));
+            let damage = buried.tick(
+                body,
+                |place| world.overlaps(place, body),
+                |since| answer(script.buried(since), &mut messages),
+            );
             health.take(Target::Player(mode), landed_block(damage));
         }
         let hits: Vec<(IVec3, u32)> = landings
@@ -156,7 +149,9 @@ pub(super) fn hurt_player<W: FallingWorld + Resource>(
             None => &mut added,
         };
         for (place, fallen) in hits {
-            health.take(Target::Player(mode), landed_block(landing_damage(fallen)));
+            if let Some(damage) = answer(script.block_lands(fallen), &mut messages) {
+                health.take(Target::Player(mode), landed_block(damage));
+            }
             buried.add(place);
         }
         if added != Buried::default() {
@@ -186,12 +181,18 @@ mod tests {
     fn the_landing_hit_is_one_heart_for_each_place_fallen_and_at_most_20_hearts() {
         // game-mechanics/FALLING-BLOCKS.md, Landing damage: 2 HP for each
         // block fallen, at most 40 HP.
-        assert_eq!(landing_damage(0), 0);
-        assert_eq!(landing_damage(1), 2);
-        assert_eq!(landing_damage(6), 12);
-        assert_eq!(landing_damage(20), 40);
-        assert_eq!(landing_damage(21), 40, "at most 40");
-        assert_eq!(landing_damage(u32::MAX), 40, "at most 40");
+        let mut script = FallsScript::default();
+        for (fallen, damage) in [
+            (0, 0.0),
+            (1, 2.0),
+            (6, 12.0),
+            (20, 40.0),
+            (21, 40.0),
+            (u32::MAX, 40.0),
+        ] {
+            let hit = script.block_lands(fallen);
+            assert_eq!(hit, Ok(Some(damage)), "{fallen} blocks");
+        }
     }
 
     #[test]
@@ -209,16 +210,25 @@ mod tests {
         );
     }
 
+    /// The damage of each of `ticks` ticks of `body` in `buried`, whose blocks
+    /// are still `there` or gone.
+    fn ticks_inside(buried: &mut Buried, body: &Body, ticks: u32, there: bool) -> Vec<f32> {
+        let mut script = FallsScript::default();
+        (0..ticks)
+            .map(|_| buried.tick(body, |_| there, |since| script.buried(since).ok().flatten()))
+            .collect()
+    }
+
     #[test]
     fn inside_a_landed_block_the_player_loses_1_hp_every_10_ticks() {
         // game-mechanics/FALLING-BLOCKS.md, Landing damage.
         let body = Body::at(Vec3::new(0.5, 4.0, 0.5), 0.0);
         let mut buried = Buried::default();
         buried.add(IVec3::new(0, 4, 0));
-        let damage: Vec<u32> = (0..30).map(|_| buried.tick(&body, |_| true)).collect();
-        let hurt_at: Vec<usize> = (0..30).filter(|&n| damage[n] > 0).collect();
+        let damage = ticks_inside(&mut buried, &body, 30, true);
+        let hurt_at: Vec<usize> = (0..30).filter(|&n| damage[n] > 0.0).collect();
         assert_eq!(hurt_at, vec![9, 19, 29], "every tenth tick");
-        assert_eq!(damage.iter().sum::<u32>(), 3, "1 HP each time");
+        assert_eq!(damage.iter().sum::<f32>(), 3.0, "1 HP each time");
     }
 
     #[test]
@@ -226,8 +236,8 @@ mod tests {
         let mut buried = Buried::default();
         buried.add(IVec3::new(0, 4, 0));
         let body = Body::at(Vec3::new(0.5, 4.0, 0.5), 0.0);
-        let damage: u32 = (0..30).map(|_| buried.tick(&body, |_| false)).sum();
-        assert_eq!(damage, 0);
+        let damage = ticks_inside(&mut buried, &body, 30, false);
+        assert_eq!(damage, vec![0.0; 30]);
         assert!(buried.is_out());
     }
 
@@ -237,8 +247,12 @@ mod tests {
         let body = Body::at(Vec3::new(0.5, 4.0, 0.5), 0.0);
         for since_hit in [0, 9, 10, u32::MAX] {
             let mut buried = Buried::saved(&body, since_hit);
-            let damage: u32 = (0..10).map(|_| buried.tick(&body, |_| true)).sum();
-            assert_eq!(damage, 1, "last hurt {since_hit} ticks ago");
+            let damage = ticks_inside(&mut buried, &body, 10, true);
+            assert_eq!(
+                damage.iter().sum::<f32>(),
+                1.0,
+                "last hurt {since_hit} ticks ago"
+            );
         }
     }
 

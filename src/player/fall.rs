@@ -8,25 +8,20 @@
 //! does no damage, and the fall counts again from where the player leaves
 //! the water. Lava shortens a fall: each tick in it halves the fall so far
 //! (`game-mechanics/FLUIDS.md`, Lava), also the tick that lands in it.
+//! How much a fall hurts and what lava leaves of it is in the script
+//! `data/scripts/core/falls.lua` ([`FallsScript`]). Where a fall starts and ends is
+//! followed here, with the move of the body.
 
 use bevy::prelude::*;
 
 use crate::combat::burning::Touching;
 use crate::combat::damage::{Damage, Health, Source, Target};
+use crate::messages::MessageLog;
 use crate::modes::GameMode;
+use crate::scripting::falls::FallsScript;
+use crate::scripting::stopped::answer;
 
 use super::movement::Body;
-
-/// The highest fall that does no damage, in blocks (`game-mechanics/PLAYER.md`,
-/// Player: falls, air and drowning).
-pub const SAFE_FALL: f32 = 3.0;
-
-/// The damage of a fall of `fallen` blocks: 1 point for each block beyond
-/// [`SAFE_FALL`], rounded down, and none for a shorter fall
-/// (`game-mechanics/PLAYER.md`, Player: falls, air and drowning).
-pub fn fall_damage(fallen: f32) -> f32 {
-    (fallen - SAFE_FALL).floor().max(0.0)
-}
 
 /// The level a fall counts from: the highest level the player's feet reached
 /// since the player last landed, flew or was in water, brought nearer to the
@@ -56,10 +51,39 @@ impl Fall {
         fallen
     }
 
-    /// Halves the fall so far, with the feet now at the level `feet_y`, as
-    /// each tick in lava does (`game-mechanics/FLUIDS.md`, Lava).
-    fn halve(&mut self, feet_y: f32) {
-        self.top = feet_y + (self.top - feet_y).max(0.0) / 2.0;
+    /// How many blocks it is so far, with the feet at the level `feet_y`.
+    fn so_far(&self, feet_y: f32) -> f32 {
+        (self.top - feet_y).max(0.0)
+    }
+}
+
+/// The script of falls, and where its error is told.
+pub struct Falls<'a, 'w> {
+    pub script: &'a mut FallsScript,
+    pub messages: &'a mut Option<ResMut<'w, MessageLog>>,
+}
+
+impl Falls<'_, '_> {
+    /// Hurts `target`, whose `health` it is and who landed after a fall of
+    /// `fallen` blocks, by the damage rule.
+    pub fn hurt(&mut self, fallen: f32, target: Target, health: &mut Health) {
+        if fallen <= 0.0 {
+            return;
+        }
+        let Some(amount) = answer(self.script.fall(fallen), self.messages) else {
+            return;
+        };
+        let source = Source::Fall;
+        health.take(target, Damage { source, amount });
+    }
+
+    /// Shortens `fall` by a tick in lava, with the feet now at the level
+    /// `feet_y` (`game-mechanics/FLUIDS.md`, Lava).
+    fn in_lava(&mut self, fall: &mut Fall, feet_y: f32) {
+        let left = self.script.fall_in_lava(fall.so_far(feet_y));
+        if let Some(left) = answer(left, self.messages) {
+            fall.top = feet_y + left;
+        }
     }
 }
 
@@ -67,7 +91,7 @@ impl Fall {
 /// `landed` that the tick gave, takes the damage of their fall. The fall ends
 /// at that level, not where a walk of the same tick left the feet. A body
 /// that touches water after the tick falls no further: its fall ends with no
-/// damage. One that touches lava has its fall halved first.
+/// damage. One that touches lava has its fall shortened first.
 /// Gives how many blocks the player fell if they landed, else 0.
 pub(super) fn hurt_by_fall(
     fall: &mut Fall,
@@ -76,23 +100,15 @@ pub(super) fn hurt_by_fall(
     body: &Body,
     landed: Option<f32>,
     touching: Touching,
+    falls: &mut Falls,
 ) -> f32 {
     let feet_y = landed.unwrap_or(body.feet.y);
     if touching.lava {
-        fall.halve(feet_y);
+        falls.in_lava(fall, feet_y);
     }
     let held = body.flying || touching.water;
     let fallen = fall.follow(feet_y, landed.is_some(), held);
-    let amount = fall_damage(fallen);
-    if amount > 0.0 {
-        health.take(
-            Target::Player(mode),
-            Damage {
-                source: Source::Fall,
-                amount,
-            },
-        );
-    }
+    falls.hurt(fallen, Target::Player(mode), health);
     fallen
 }
 
@@ -114,6 +130,11 @@ mod tests {
         water: false,
     };
 
+    /// The damage of a fall of `blocks` blocks.
+    fn fall_damage(script: &mut FallsScript, blocks: f32) -> Option<f32> {
+        script.fall(blocks).ok().flatten()
+    }
+
     #[test]
     fn each_tick_in_lava_halves_the_fall_also_the_one_that_lands() {
         // game-mechanics/FLUIDS.md, Lava: each tick in lava halves the fall
@@ -123,6 +144,11 @@ mod tests {
         let body = Body::at(Vec3::new(0.5, 65.0, 0.5), 0.0);
         let mut fall = Fall::at(97.0);
         let mut health = full_health();
+        let (mut script, mut messages) = (FallsScript::default(), None);
+        let mut falls = Falls {
+            script: &mut script,
+            messages: &mut messages,
+        };
         let mut tick = |landed, touching| {
             hurt_by_fall(
                 &mut fall,
@@ -131,6 +157,7 @@ mod tests {
                 &body,
                 landed,
                 touching,
+                &mut falls,
             )
         };
         assert_eq!(tick(None, lava), 0.0, "still falling");
@@ -156,6 +183,11 @@ mod tests {
             ..MoveInput::default()
         };
         let mut walked_off = 0;
+        let (mut script, mut messages) = (FallsScript::default(), None);
+        let mut falls = Falls {
+            script: &mut script,
+            messages: &mut messages,
+        };
         for start in 0..200 {
             let mut body = Body::at(Vec3::new(0.5, 13.0, start as f32 * 0.01), 0.0);
             let mut fall = Fall::at(body.feet.y);
@@ -174,6 +206,7 @@ mod tests {
                     &body,
                     landed,
                     DRY,
+                    &mut falls,
                 );
             }
             if reached_the_pillar {
@@ -214,6 +247,11 @@ mod tests {
         // move down first stops can only have stopped on the ground.
         let clear_of_the_stair = |body: &Body| body.feet.z - WIDTH / 2.0 >= 0.0;
         let mut lifted_starts = 0;
+        let (mut script, mut messages) = (FallsScript::default(), None);
+        let mut falls = Falls {
+            script: &mut script,
+            messages: &mut messages,
+        };
         for start in 0..300 {
             let mut body = Body::at(Vec3::new(0.5, 5.0, 3.0 - start as f32 * 0.005), 0.0);
             let mut fall = Fall::at(body.feet.y);
@@ -233,6 +271,7 @@ mod tests {
                     &body,
                     landed,
                     DRY,
+                    &mut falls,
                 );
             }
             if on_the_ground_first == Some(true) {
@@ -252,8 +291,10 @@ mod tests {
     #[test]
     fn a_fall_of_up_to_three_blocks_does_no_damage() {
         // game-mechanics/PLAYER.md: a fall of up to 3 blocks does no damage.
+        let mut script = FallsScript::default();
         for fallen in [0.0, 1.0, 2.0, 2.5, 3.0] {
-            assert_eq!(fall_damage(fallen), 0.0, "a fall of {fallen} blocks");
+            let damage = fall_damage(&mut script, fallen);
+            assert_eq!(damage, Some(0.0), "a fall of {fallen} blocks");
         }
     }
 
@@ -262,11 +303,12 @@ mod tests {
         // game-mechanics/PLAYER.md: 1 point for each whole block fallen
         // beyond 3. Every tenth of a block up to 300 blocks, against a count
         // in whole tenths.
+        let mut script = FallsScript::default();
         for tenths in 0..=3000_u32 {
             let whole_blocks_beyond_three = tenths.saturating_sub(30) / 10;
             assert_eq!(
-                fall_damage(tenths as f32 / 10.0),
-                whole_blocks_beyond_three as f32,
+                fall_damage(&mut script, tenths as f32 / 10.0),
+                Some(whole_blocks_beyond_three as f32),
                 "a fall of {tenths} tenths of a block"
             );
         }
@@ -345,6 +387,11 @@ mod tests {
     ) -> f32 {
         let (blocks, water) = pool(top);
         let mut health = full_health();
+        let (mut script, mut messages) = (FallsScript::default(), None);
+        let mut falls = Falls {
+            script: &mut script,
+            messages: &mut messages,
+        };
         for _ in 0..ticks {
             let landed = tick_in_fluids(body, input, &blocks, &water, |_| false, |_| None);
             let touching = Touching {
@@ -358,6 +405,7 @@ mod tests {
                 body,
                 landed,
                 touching,
+                &mut falls,
             );
         }
         MAX_HEALTH - health.points
@@ -401,8 +449,8 @@ mod tests {
         let damage = damage_in_pool(&mut body, &mut fall, MoveInput::default(), 1, 200);
         assert_eq!(body.feet.y, 1.0, "landed on the ground");
         assert_eq!(
-            damage,
-            fall_damage(left_the_water - 1.0),
+            Some(damage),
+            fall_damage(&mut FallsScript::default(), left_the_water - 1.0),
             "the fall counts from where the water ended, level {left_the_water}"
         );
     }

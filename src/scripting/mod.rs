@@ -22,7 +22,10 @@ pub mod creature_defs;
 pub mod creature_life;
 pub mod creatures;
 pub mod defs;
+pub mod falls;
 pub mod fire;
+pub mod hunger;
+pub mod poisoning;
 mod power_sign;
 mod steady;
 pub mod stopped;
@@ -273,6 +276,14 @@ impl Script {
     /// An error of this script that the game found in what it gave.
     fn error(&self, message: &str) -> ScriptError {
         ScriptError::new(&self.name, message)
+    }
+
+    /// `points`, which `function` of the script gave, if they are health points to take or give.
+    fn points(&self, function: &str, points: f32) -> Result<f32, ScriptError> {
+        if !points.is_finite() || points < 0.0 {
+            return Err(self.error(&format!("{function} gave no health points")));
+        }
+        Ok(points)
     }
 
     /// Loads `source` as the script `name`, within the game's script memory. The top level of

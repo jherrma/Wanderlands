@@ -32,13 +32,16 @@ use crate::day_night::PlayTime;
 use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
+use crate::messages::MessageLog;
 use crate::modes::GameMode;
 use crate::player::felling::{felling_time, further_logs};
 use crate::player::ground::BlockEditor;
-use crate::player::hunger::{BREAK_UNITS, PlayerHunger};
+use crate::player::hunger::PlayerHunger;
 use crate::player::movement::Body;
 use crate::player::pointing::{Pointed, PointedAt};
 use crate::player::wear::ToolWear;
+use crate::scripting::hunger::{Deed, HungerScript};
+use crate::scripting::stopped::answer;
 use crate::worldgen::seed::{SplitMix64, mix};
 
 /// How far the player has come in breaking one block.
@@ -142,6 +145,8 @@ pub(crate) fn break_pointed<G: BlockEditor>(
     bodies: Query<&Body>,
     mut wear: ToolWear,
     time: Option<Res<PlayTime>>,
+    mut script: NonSendMut<HungerScript>,
+    mut messages: Option<ResMut<MessageLog>>,
 ) {
     let mode = mode.map_or_else(GameMode::default, |mode| *mode);
     // The tool in hand; `None` is the bare hand, also when the item in hand
@@ -187,7 +192,13 @@ pub(crate) fn break_pointed<G: BlockEditor>(
     }
     for done in all_broken {
         broken.write(done);
-        tire(&mut players);
+        // A block broken by the player is work for them (`game-mechanics/FOOD.md`,
+        // Food: exhaustion and falling hunger).
+        let work = script.work(Deed::BreakBlock);
+        let units = answer(work, &mut messages).unwrap_or_default();
+        for mut hunger in &mut players {
+            hunger.tire(units);
+        }
     }
 }
 
@@ -305,14 +316,6 @@ pub(crate) fn take_whole<G: BlockEditor>(world: &mut G, pos: IVec3) -> Option<Bl
         world.remove_block(other);
     }
     Some(states)
-}
-
-/// A block broken by the player is work for them (`game-mechanics/FOOD.md`,
-/// Food: exhaustion and falling hunger).
-fn tire(players: &mut Query<&mut PlayerHunger>) {
-    for mut hunger in players {
-        hunger.work += BREAK_UNITS;
-    }
 }
 
 /// The random bits for what goes by chance at `pos` after `now` ticks of play,

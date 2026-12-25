@@ -401,7 +401,18 @@ the damage rule. In `air.lua`, `breathe` says how much air a tick under water or
 player or a creature of the land and how much drowning hurts, and `dies_out_of_water` whether a
 creature of the water dies out of it. In `creature_life.lua`, `heal` says how many health points a
 hurt creature gets back, and `leaves` which items a dead one leaves; the engine gives it the drops
-of the creature's kind and a function for random numbers. A behaviour script that fails is reported and not called again. A script called in a
+of the creature's kind and a function for random numbers. In `hunger.lua`, `work` says how much
+exhaustion each thing a player does costs, `exhaust` what a tick leaves of the bar, saturation and
+exhaustion, `starve` and `heal` how much health a tick with an empty bar takes and a tick of healing
+gives, `eating_lasts` how long eating takes and who can start it, and `eat` what a food gives. In
+`poisoning.lua`, `ate` says whether a meal poisons and for how long, and `tick` how much that hurts.
+In `falls.lua`, `fall` says how much a fall hurts the player or a creature, `fall_in_lava` what a
+tick in lava leaves of a fall, `block_lands` how much a block hurts the player it lands on, and
+`buried` how much being inside it does. The level of hunger at which running ends stays a number in
+Rust, as movement reads it. A script is told about one player at a time and never which one: it MUST
+NOT keep anything about a player from one call to the next.
+
+A behaviour script that fails is reported and not called again. A script called in a
 game tick uses only basic operations, as the tick does. Mods have no behaviour scripts yet.
 
 **Creature behaviours.** One kind of behaviour script says what creatures do. It calls

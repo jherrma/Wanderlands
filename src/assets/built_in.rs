@@ -1711,6 +1711,24 @@ impl BuiltIn {
         include_str!("../../data/scripts/core/burning.lua"),
     );
 
+    /// The script of how hunger falls and what it does, as (name, source).
+    pub const HUNGER_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/hunger",
+        include_str!("../../data/scripts/core/hunger.lua"),
+    );
+
+    /// The script of poisoning by raw food, as (name, source).
+    pub const POISONING_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/poisoning",
+        include_str!("../../data/scripts/core/poisoning.lua"),
+    );
+
+    /// The script of how falls and landed blocks hurt, as (name, source).
+    pub const FALLS_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/falls",
+        include_str!("../../data/scripts/core/falls.lua"),
+    );
+
     /// The base game's content scripts, as (name, source), in the order they are run.
     pub fn scripts() -> &'static [(&'static str, &'static str)] {
         BUILT_IN_SCRIPTS
