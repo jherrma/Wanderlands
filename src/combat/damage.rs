@@ -6,7 +6,8 @@
 //! in both modes. A living thing that has just taken damage takes no more for
 //! a short time ([`PROTECTION_TICKS`]); only poisoning hurts all the same, and
 //! starts no such time. For a longer time after returning from death nothing
-//! hurts the player, poisoning included ([`Health::safe_for`]). The push back of a hit is in [`super::push_back`].
+//! hurts the player, poisoning included ([`Health::safe_for`]). The push back
+//! of a hit is in [`super::push_back`].
 //!
 //! How a creature shows a hurt and dies is in [`crate::creatures::health`].
 //!

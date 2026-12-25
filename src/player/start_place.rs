@@ -351,7 +351,8 @@ mod tests {
             land
         }
 
-        /// Puts a closed door on `square`.
+        /// Puts a closed door on `square`. It stands for a closed fence gate too:
+        /// both stop the player and count as a way through.
         fn close(&mut self, square: IVec3) {
             for half in [square, square + IVec3::Y] {
                 self.put.insert(half, Collision::FULL);

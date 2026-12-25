@@ -15,7 +15,7 @@ function good_place()
   return SAFE_GROUND, SAFE_GROUND_REACH, FARTHEST_CHUNK
 end
 
--- For how long can nothing hurt a player who returns now?
+-- For how long can nothing hurt a player who returns now (no more than 100 ticks)?
 function safe()
   return SAFE
 end

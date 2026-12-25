@@ -10,7 +10,8 @@
 //! ([`crate::save::metadata`]).
 //!
 //! Whether a meal poisons is drawn from the world's seed and the count of
-//! such meals the player ate (`AGENTS.md` rule 27). The count is saved, so
+//! such meals the player ate (`AGENTS.md` rule 27), without those eaten while
+//! nothing could hurt them after a return from death. The count is saved, so
 //! opening a save again neither repeats the draws from the first one nor
 //! gives the next meal another outcome.
 
@@ -36,7 +37,8 @@ const DRAWS: &str = "food_poisoning";
 pub struct Poisoning {
     /// Ticks until it wears off; 0 while the player is not poisoned.
     pub left: u32,
-    /// How many meals that can poison the player ate in this world.
+    /// How many meals that could poison the player ate in this world. One eaten
+    /// while nothing could hurt them after a return from death does not count.
     pub meals: u32,
 }
 
