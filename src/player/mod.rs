@@ -447,7 +447,7 @@ pub(crate) fn move_player<G: Ground>(
     shown: Res<G>,
     mode: Res<GameMode>,
     overlay: Option<Res<State<InGameOverlay>>>,
-    mut players: Query<MovingPlayer>,
+    mut players: Query<MovingPlayer, Without<death::Returning>>,
     mut trodden: MessageWriter<treading::Trodden>,
     mut hungry: NonSendMut<HungerScript>,
     mut falls: NonSendMut<FallsScript>,

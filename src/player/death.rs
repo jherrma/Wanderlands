@@ -59,9 +59,11 @@ pub struct ReturnsToWorld;
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Arrives;
 
-/// The player is on the way back into the world.
+/// The player is on the way back into the world. Until they arrive, no tick
+/// moves or hears them: the places they are put at on the way are only for
+/// the land there to be made.
 #[derive(Component, Debug, Clone, PartialEq)]
-pub(super) enum Returning {
+pub(crate) enum Returning {
     /// To the bed that has a square here.
     ToBed(IVec3),
     /// To the good place nearest to the world's original spawn point.

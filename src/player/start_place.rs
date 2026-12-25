@@ -54,7 +54,7 @@ const SIDES: [IVec3; 4] = [IVec3::X, IVec3::Z, IVec3::NEG_X, IVec3::NEG_Z];
 /// The search for the good place nearest to the spawn point. The player is in
 /// the chunk that is looked at next.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct Search {
+pub(crate) struct Search {
     start: Vec3,
     /// What it looks for.
     good: GoodPlace,
@@ -599,6 +599,18 @@ mod tests {
         let mut land = Land::only(row(0, 1, 0).chain(row(2, 10, 0)));
         land.lava.push(START + IVec3::new(1, -1, 0));
         assert!(has_safe_ground(&land));
+    }
+
+    // The same rule, and specification/CONTROLS.md: the player cannot jump
+    // over a fence (one and a half blocks high in game-mechanics/BLOCKS.md),
+    // so there is no way over it, also not onto higher ground behind it.
+    #[test]
+    fn no_jump_crosses_a_fence_onto_higher_ground() {
+        let mut land = Land::only(row(0, 2, 0).chain(row(2, 10, 1)));
+        assert!(has_safe_ground(&land), "without the fence");
+        land.put
+            .insert(START + IVec3::X, Collision::Box { height: 1.5 });
+        assert!(!has_safe_ground(&land), "over the fence");
     }
 
     // The same rule: wider gaps and diagonal jumps do not count.

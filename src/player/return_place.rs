@@ -98,7 +98,10 @@ pub(super) fn fits(world: &impl Ground, body: &Body) -> bool {
 
 /// The places of the blocks that are in the way of `body`.
 pub(super) fn in_the_way(world: &impl Ground, body: &Body) -> impl Iterator<Item = IVec3> {
-    covered(body.feet, body.height()).filter(|&pos| overlaps_block(body, pos, world.collision(pos)))
+    // From one square under the body: what a block there fills, as a fence
+    // does, may reach up into it.
+    covered(body.feet - Vec3::Y, body.height() + 1.0)
+        .filter(|&pos| overlaps_block(body, pos, world.collision(pos)))
 }
 
 #[cfg(test)]

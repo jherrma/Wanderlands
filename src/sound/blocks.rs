@@ -14,7 +14,7 @@ use crate::blocks::access::BlockAccess;
 use crate::blocks::kinds::chest::UsedChest;
 use crate::blocks::material::{Material, material};
 use crate::player::breaking::{BlockBroken, BreakProgress, break_pointed};
-use crate::player::death::{Arrives, Returned};
+use crate::player::death::{Arrives, Returned, Returning};
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::movement::{Body, HEIGHT, WIDTH, rests_on_something, stands_on_something};
 use crate::player::placing::{BlockPlaced, DoorUsed};
@@ -187,7 +187,7 @@ fn start_footing_anew(mut returned: MessageReader<Returned>, mut players: Query<
 /// the block stood on, under the feet.
 fn steps_and_landings<G: BlockEditor>(
     world: Res<G>,
-    mut players: Query<(&Body, &mut Footing)>,
+    mut players: Query<(&Body, &mut Footing), Without<Returning>>,
     mut sounds: MessageWriter<BlockSound>,
 ) {
     for (body, mut footing) in &mut players {

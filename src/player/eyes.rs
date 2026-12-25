@@ -6,6 +6,7 @@ use bevy::prelude::*;
 
 use crate::player::events::PlayerEvent;
 
+use super::death::Returning;
 use super::ground::Ground;
 use super::movement::Body;
 
@@ -20,7 +21,7 @@ pub struct EyesUnder(Option<bool>);
 /// the eye height of the body, as for breathing ([`super::air::breathe`]).
 pub(super) fn hear_the_surface<G: Ground>(
     shown: Res<G>,
-    mut players: Query<(&Body, &mut EyesUnder)>,
+    mut players: Query<(&Body, &mut EyesUnder), Without<Returning>>,
     mut events: MessageWriter<PlayerEvent>,
 ) {
     for (body, mut eyes) in &mut players {

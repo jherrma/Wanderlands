@@ -64,14 +64,18 @@ mod tests {
     use crate::blocks::breaking::WATER_ID;
     use crate::blocks::kinds::air::AIR_ID;
     use crate::blocks::kinds::bed::{Bed, Half};
+    use crate::blocks::kinds::crops::TILLED_DIRT_ID;
     use crate::blocks::kinds::stairs::Facing;
     use crate::combat::damage::Health;
     use crate::falling::FallingPlugin;
     use crate::player::death::ReturnToWorld;
+    use crate::player::events::PlayerEvent;
     use crate::player::health::MAX_HEALTH;
     use crate::player::movement::Body;
     use crate::player::view::PreviousFeet;
     use crate::player::{BlockEditingPlugin, GroundPlugin, PlayerPlugin};
+    use crate::sound::BlockSoundsPlugin;
+    use crate::sound::play::BlockSound;
     use crate::world::block_world::BlockWorld;
     use crate::world::simulation::{ChunkDistance, DistanceSettings};
     use crate::world::streaming::{ChunkStreamingPlugin, KeepsNothing, MadeWorld, chunk_of_feet};
@@ -158,6 +162,15 @@ mod tests {
             put(app, square - IVec3::Y, STONE);
             put(app, square, block);
             put(app, square + IVec3::Y, block);
+        }
+    }
+
+    /// Fills `chunk` with stone around the level `level`.
+    fn fill_with_stone(app: &mut App, chunk: IVec2, level: i32) {
+        for column in BlockWorld::chunk_columns(chunk).unwrap_or_default() {
+            for y in level - 10..level + 15 {
+                put(app, IVec3::new(column.x, y, column.y), STONE);
+            }
         }
     }
 
@@ -299,12 +312,7 @@ mod tests {
         let (mut app, _) = app_with_a_bed();
         let start = original_spawn_point(&app);
         let chunk = chunk_of_feet(start);
-        let level = start.y as i32;
-        for column in BlockWorld::chunk_columns(chunk).unwrap_or_default() {
-            for y in level - 10..level + 15 {
-                put(&mut app, IVec3::new(column.x, y, column.y), STONE);
-            }
-        }
+        fill_with_stone(&mut app, chunk, start.y as i32);
         die_and_return(&mut app, Vec3::Z * 5.0);
         let (feet, health) = player(&mut app);
         assert_ne!(chunk_of_feet(feet), chunk, "on to where land is made");
@@ -317,6 +325,52 @@ mod tests {
         let away = (chunk_of_feet(feet) - chunk).abs();
         assert!(away.max_element() <= 1, "{away} chunks away");
         assert_eq!(health, MAX_HEALTH, "arrived");
+    }
+
+    // specification/PLAYER.md, Spawn point: the player returns at the spawn
+    // point. They do not walk or fall there, so nothing on the way is trodden
+    // on or heard, also when the way leads over several chunks.
+    #[test]
+    fn nothing_is_trodden_on_or_heard_on_the_way_back_over_several_chunks() {
+        let (mut app, _) = app_with_a_bed();
+        app.add_plugins(BlockSoundsPlugin::<MadeWorld>::default());
+        let start = original_spawn_point(&app);
+        fill_with_stone(&mut app, chunk_of_feet(start), start.y as i32);
+        // The player dies under water and high up.
+        let away = Vec3::new(0.0, 30.0, 5.0);
+        for up in -1..=3 {
+            let square = (start + away).floor().as_ivec3() + IVec3::Y * up;
+            put(&mut app, square, WATER_ID);
+        }
+        die_and_return(&mut app, away);
+        let (stop, health) = player(&mut app);
+        assert_eq!(health, 0.0, "still on the way");
+        // A field where the player is put on the way.
+        let square = stop.floor().as_ivec3();
+        put(&mut app, square - IVec3::Y, TILLED_DIRT_ID);
+        put(&mut app, square, AIR_ID);
+        put(&mut app, square + IVec3::Y, AIR_ID);
+        // What was heard before the way is not asked about.
+        let world = app.world_mut();
+        world.resource_mut::<Messages<PlayerEvent>>().clear();
+        world.resource_mut::<Messages<BlockSound>>().clear();
+
+        let mut events = Vec::new();
+        let mut sounds = Vec::new();
+        for _ in 0..20 {
+            app.update();
+            let world = app.world_mut();
+            events.extend(world.resource_mut::<Messages<PlayerEvent>>().drain());
+            sounds.extend(world.resource_mut::<Messages<BlockSound>>().drain());
+        }
+        assert_eq!(player(&mut app).1, MAX_HEALTH, "arrived");
+        let field = app
+            .world()
+            .resource::<MadeWorld>()
+            .block_id(square - IVec3::Y);
+        assert_eq!(field, Some(TILLED_DIRT_ID), "trodden on");
+        assert_eq!(events, [], "heard of the player");
+        assert_eq!(sounds, [], "heard of the blocks");
     }
 
     /// The player back at their bed, with stone in every square around it
