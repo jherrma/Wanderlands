@@ -1,8 +1,8 @@
 //! Hostile creatures vanish (`specification/MOBS.md`, Where creatures
 //! vanish; `game-mechanics/CREATURES.md`, Creatures: appearing and vanishing,
 //! Hostile creatures: daylight fade): far from every player, left alone, in
-//! daylight and on peaceful. No other creature does, and one that vanishes
-//! drops nothing.
+//! daylight, on peaceful and where a player returns after death. No other
+//! creature does, and one that vanishes drops nothing.
 
 use bevy::prelude::*;
 
@@ -17,6 +17,7 @@ use super::{Asleep, Creature, Number, is_hostile};
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
 use crate::light::open_sky_level;
+use crate::player::death::Returned;
 use crate::player::movement::Body;
 
 /// How long a hostile creature has had no player near, in ticks.
@@ -64,6 +65,27 @@ pub(super) fn vanish_on_peaceful(
     for (entity, creature) in &creatures {
         if is_hostile(creature) {
             commands.entity(entity).despawn();
+        }
+    }
+}
+
+/// When a player has returned after death, every hostile creature close to them
+/// vanishes at once.
+pub(super) fn vanish_on_return(
+    mut commands: Commands,
+    mut returned: MessageReader<Returned>,
+    players: Query<&Body>,
+    creatures: Query<(Entity, &Creature, &CreatureBody)>,
+) {
+    let Some(rules) = spawning() else {
+        return;
+    };
+    let near = rules.none_near_return * rules.none_near_return;
+    for player in returned.read().filter_map(|to| players.get(to.0).ok()) {
+        for (entity, creature, body) in &creatures {
+            if is_hostile(creature) && player.feet.distance_squared(body.feet) <= near {
+                commands.entity(entity).try_despawn();
+            }
         }
     }
 }
@@ -295,6 +317,41 @@ mod tests {
             assert!(is_there(&app, creature));
             assert!(app.world().get::<Fading>(creature).is_none());
         }
+    }
+
+    #[test]
+    fn hostile_creatures_close_to_a_player_who_returns_vanish_at_once() {
+        // specification/MOBS.md, Where creatures vanish, The player returns;
+        // game-mechanics/CREATURES.md: within 24 blocks of the place.
+        let mut app = app_in_the_meadow();
+        app.insert_resource(Difficulty::Hard);
+        set_pause(&mut app, PauseState::Paused);
+        let feet = Vec3::new(0.5, 65.0, 0.5);
+        let player = app.world_mut().spawn(Body::at(feet, 0.0)).id();
+        let put_at = |app: &mut App, kind, x: f32| {
+            put(app, kind, feet + Vec3::X * x);
+        };
+        for x in [2.0, 23.5, 24.5] {
+            put_at(&mut app, &GLOOMER, x);
+        }
+        put_at(&mut app, &COW, 2.0);
+        put_at(&mut app, &WOLF, 3.0);
+        app.update();
+        assert_eq!(creatures(&mut app), 5, "nobody has returned");
+        app.world_mut().write_message(Returned(player));
+        app.update();
+        let mut left = app.world_mut().query::<(&Creature, &CreatureBody)>();
+        let mut hostile = left
+            .iter(app.world())
+            .filter(|(creature, _)| is_hostile(creature))
+            .map(|(_, body)| body.feet.x);
+        assert_eq!(
+            hostile.next(),
+            Some(25.0),
+            "only the one farther away stays"
+        );
+        assert_eq!(hostile.next(), None);
+        assert_eq!(creatures(&mut app), 3, "the cow and the wolf stay");
     }
 
     #[test]

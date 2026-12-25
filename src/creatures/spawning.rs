@@ -37,6 +37,9 @@ pub struct Spawning {
     pub alone_for: u32,
     /// It then vanishes with a chance of one in this many at every tick.
     pub vanishes_one_in: u32,
+    /// Hostile creatures within this many blocks of the place where a player
+    /// returns after death vanish.
+    pub none_near_return: f32,
     /// The longest a hostile creature in daylight waits before it fades.
     pub waits_in_daylight: u32,
     /// How long the fade takes.

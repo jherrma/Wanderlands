@@ -74,6 +74,7 @@ use crate::combat::burning::{Burning, Burns, Touching};
 use crate::combat::damage::{Health, Target};
 use crate::inventory::drops::tick_items;
 use crate::messages::MessageLog;
+use crate::player::death::Returned;
 use crate::player::events::PlayerEvent;
 use crate::player::fall::{Fall, Falls};
 use crate::player::{PlayerMoves, PlayerSuffers, move_player};
@@ -224,6 +225,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
             .add_message::<strikes::Bite>()
             .add_message::<blast::Blast>()
             .add_message::<PlayerEvent>()
+            .add_message::<Returned>()
             .add_systems(
                 FixedUpdate,
                 // After the players have moved: creatures decide by where they
@@ -323,7 +325,8 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
             .add_systems(OnExit(AppState::InGame), forget_draws)
             .add_systems(
                 Update,
-                vanishing::vanish_on_peaceful.run_if(in_state(AppState::InGame)),
+                (vanishing::vanish_on_peaceful, vanishing::vanish_on_return)
+                    .run_if(in_state(AppState::InGame)),
             );
     }
 }
