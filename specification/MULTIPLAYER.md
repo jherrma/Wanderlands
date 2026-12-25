@@ -44,6 +44,7 @@ origin: reference (playing alone, opening a world, servers); original (sign-in p
 - The in-game menu of a single-player world offers **Open to network**. The world keeps running, without a reload.
 - Anyone on the local network can join. The host can set a password when opening the world; then only those who enter it can join.
 - From then on it is a multiplayer world: the host's game is the server and decides.
+- The host's settings are the server's: the host's view distance is the largest view distance a guest gets, the simulation distance follows it for everyone, and the world saves as the host's game saves. A change by the host takes effect for everyone at once. The same holds when playing alone.
 - The world then no longer stops while the host has the in-game menu open.
 - The host sees that the world is open and who is in it, and can remove a player or close the world to the network again. Closing it sends the guests away with a message and leaves the host playing.
 - When the host leaves, the world is saved and closes for everyone. Guests are told why and return to the main menu.
