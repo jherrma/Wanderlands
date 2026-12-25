@@ -83,7 +83,7 @@ There are four hostile creatures, and each has one thing of its own: the gloomer
 
 ## Where creatures vanish
 
-Three rules make hostile creatures vanish. Each one applies on its own, in the case it names; whichever applies first makes the creature vanish. The distances, times and chances are data in `game-mechanics/CREATURES.md` (Creatures: appearing and vanishing).
+Four rules make hostile creatures vanish. Each one applies on its own, in the case it names; whichever applies first makes the creature vanish. The distances, times and chances are data in `game-mechanics/CREATURES.md` (Creatures: appearing and vanishing).
 
 - **Far away.** A hostile creature that is farther than the far distance from every player vanishes at once, in any light, so the world does not fill up with them.
 - **Left alone.** A hostile creature that has had no player within the near distance for longer than a set time may vanish, in any light: from then on, at every tick, it vanishes with a small chance. As soon as a player comes within the near distance, the wait starts over.
@@ -91,7 +91,8 @@ Three rules make hostile creatures vanish. Each one applies on its own, in the c
   - A creature stands in the open when there is nothing but air between it and the sky. A roof protects it, and so do leaves.
   - A creature in water does not fade.
   - A creature that gets into shade or water while it is fading stops fading and stays.
-- A hostile creature in a dark place, with a player within the near distance, stays: none of the three rules applies to it.
+- **The player returns.** When a player returns after death, every hostile creature close to the place where that player returns vanishes at once.
+- A hostile creature in a dark place, with a player within the near distance, stays: the Far away, Left alone and Daylight rules do not apply to it.
 - Hostile creatures are saved with the world (`WORLD.md`). Across save and load they keep their places, their health and their state. Saving and loading never makes a hostile creature vanish; it vanishes only by the rules in this section.
 - When the world's difficulty is peaceful, every hostile creature vanishes at once (`DIFFICULTY.md`).
 - A creature that vanishes drops nothing. Only death gives drops.

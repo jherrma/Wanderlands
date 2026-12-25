@@ -173,7 +173,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 ## Death screen
 
-- A panel with "You died" and one primary button, **Return to the world**, with the focus ring (`MENUS.md`, The death screen).
+- A panel with "You died" and the primary button **Return to the world**, with the focus ring. When the screen offers **Return to the world's start**, that button lies below it (`MENUS.md`, The death screen).
 
 ## Message area
 

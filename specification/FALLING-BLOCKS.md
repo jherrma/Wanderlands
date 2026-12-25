@@ -24,7 +24,7 @@ This file states which blocks fall, when they fall, how they land and stack, and
 
 - A falling block passes through air and water and through replaceable blocks, which it removes.
 - It lands in the last free place above the first block it cannot pass, such as a solid block or bedrock, and becomes a placed block again. Bedrock is always at the bottom, so every falling block lands (`WORLD.md`).
-- If the first block it cannot pass is passable but not replaceable, such as a torch or a sapling, the falling block does not land. It breaks and leaves its drop as an item, as if the player had broken it (`BLOCKS.md`). The torch or sapling stays.
+- If the first block it cannot pass is a bed, or is passable but not replaceable, such as a torch or a sapling, the falling block does not land. It breaks and leaves its drop as an item, as if the player had broken it (`BLOCKS.md`). The bed, torch or sapling stays.
 - A landed block stacks like any placed block. Sand on sand, gravel on sand and sand on gravel are all allowed.
 
 ## Breaking falling blocks

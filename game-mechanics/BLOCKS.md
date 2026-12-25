@@ -115,7 +115,7 @@ How to read the table:
 | Furnace | yes | yes | solid | full | no | no | yes: opens its screen | yes: one input, one fuel and one output slot | 13 while it burns, 0 otherwise | reference |
 | Chest | yes | yes | solid | a box 14 of 16 wide and deep and 14 of 16 high; a large chest is one box over both places | no | no | yes: opens its screen | yes: 27 slots (9 by 3); a large chest 54 (9 by 6) | 0 | reference |
 | Torch | yes | yes, on the side or top of a solid block | passable | a small block | yes | no | no | no | 14 | reference |
-| Bed | yes | yes, where both squares are free and both stand on a solid block | solid | 2 by 1 squares; see [Blocks: shapes](#blocks-shapes) | light: in part; sight: open | no | yes: sets the spawn point; sleeping at night | no | 0 | reference |
+| Bed | yes | yes, where both squares are free, both stand on a solid block and the space over them is free | solid | 2 by 1 squares; see [Blocks: shapes](#blocks-shapes) | light: in part; sight: open | no | yes: sets the spawn point; sleeping at night | no | 0 | reference |
 | Fence | yes | yes, on a solid block | solid | joins to the solid blocks next to it; see [Blocks: shapes](#blocks-shapes) | light: yes; sight: open | no | no | no | 0 | reference |
 | Wooden door | yes | yes, on a solid block; two blocks high | only its thin panel is solid, open or closed (see [Blocks: shapes](#blocks-shapes)) | a thin panel on one edge of each of its two blocks | light: in part, open or closed; sight: open | no | yes: opens and closes | no | 0 | reference |
 | Fence gate | yes | yes, on a solid block | solid while closed, passable while open | as the fence while closed; see [Blocks: shapes](#blocks-shapes) | light: yes, open or closed; sight: open | no | yes: opens and closes | no | 0 | reference |
@@ -220,6 +220,7 @@ Open questions:
 - A closed fence gate's collision is 1.5 blocks high, like the fence's.
 - A wooden door's panel is 1/8 block thick and as high as its two blocks; its collision is the panel only, open or closed. Status: operator.
 - The bed's footprint is 2 by 1 squares; its model is 0.5 blocks high, and its collision fills the full block height of 1.
+- The space kept free over a bed (`specification/BLOCKS.md`, Space over a bed) is 2 blocks high over each of its two squares. Status: operator.
 - The torch's shape is a thin stick 1/8 block wide and deep (2 to the power of -3) and 7/8 block high, its foot at the bottom of its square; it is not a power of two because the torch reaches nearly to the top of its square. Status: open, proposed value.
 - A torch placed on the ground, on top of a block (`facing` `up`), stands upright in the centre of that block's top face: the middle of its foot is above the middle of the face, and its top is straight above its foot. Status: operator.
 - A torch on the side of a block stands with its foot against that block: the side of its foot touches the block's face, in the middle of that face's width. It leans away from the block: its top is 1/4 block (2 to the power of -2) further from the block than its foot. Status: open, proposed value.

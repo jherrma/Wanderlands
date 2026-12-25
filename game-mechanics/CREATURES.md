@@ -40,6 +40,7 @@ Hostile creatures vanish:
 - Far away: a hostile creature more than 128 blocks from every player vanishes at once. Status: reference.
 - Left alone: a hostile creature with no player within 32 blocks for more than 30 seconds may vanish, with a chance of 1 in 800 at every tick (about 2.5 percent each second). Status: reference.
 - Daylight: hostile creatures in daylight in the open fade one after another, with some randomness (`specification/MOBS.md`). The timing is in Hostile creatures: daylight fade. Status: operator.
+- A player returns after death: hostile creatures within 24 blocks of the place where the player returns vanish. Status: operator.
 
 ## Creatures: sight
 
