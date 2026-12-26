@@ -14,12 +14,14 @@
 //! through `creature_behaviours`.
 
 pub mod air;
+pub mod appearing;
 pub mod attacks;
 pub mod behaviour;
 pub mod block_changes;
 pub mod breaking;
 pub mod breaking_defs;
 pub mod burning;
+pub mod calling;
 pub mod content;
 pub mod creature_behaviours;
 pub mod creature_defs;
@@ -42,6 +44,7 @@ pub mod smelting;
 mod steady;
 pub mod stopped;
 pub mod using;
+pub mod vanishing;
 mod vein_defs;
 
 use std::fmt;

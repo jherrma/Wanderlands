@@ -1,8 +1,8 @@
 //! Creatures: their kinds, their bodies and their health
 //! (`specification/MOBS.md`). Other areas find a creature by its components:
 //! the player points at its hit box and hits it, the highlight outlines that
-//! box and drawing gives it a look. Creatures appear by the rules of
-//! [`appearing`], and hostile ones vanish by those of [`vanishing`]. How they
+//! box and drawing gives it a look. How creatures appear is in [`appearing`],
+//! and how hostile ones vanish in [`vanishing`]. How they
 //! are hurt, heal and die is in [`health`], and what they leave in [`drops`].
 //! All of them are saved with the world ([`saved`]). The arrows they shoot are in
 //! [`arrows`], and the cackler's blast in [`blast`].
@@ -79,6 +79,7 @@ use crate::player::events::PlayerEvent;
 use crate::player::fall::{Fall, Falls};
 use crate::player::{PlayerMoves, PlayerSuffers, move_player};
 use crate::scripting::air::AirScript;
+use crate::scripting::appearing::AppearingScript;
 use crate::scripting::attacks::{BlastScript, ShootingScript, StrikingScript};
 use crate::scripting::burning::BurningScript;
 use crate::scripting::creature_behaviours::Behaviours;
@@ -219,6 +220,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
             .init_non_send::<BlastScript>()
             .init_non_send::<BurningScript>()
             .init_non_send::<AirScript>()
+            .init_non_send::<AppearingScript>()
             .init_non_send::<FallsScript>()
             .init_non_send::<CreatureLifeScript>()
             .init_resource::<Behaviours>()
@@ -278,8 +280,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
             )
             .add_systems(
                 FixedUpdate,
-                (calling::calls, calling::chitters)
-                    .chain()
+                calling::calls
                     .after(move_bodies::<W>)
                     .run_if(playing)
                     .run_if(resource_exists::<W>),
@@ -330,7 +331,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
             .add_systems(OnExit(AppState::InGame), forget_draws)
             .add_systems(
                 Update,
-                vanishing::vanish_on_peaceful.run_if(in_state(AppState::InGame)),
+                vanishing::vanish_on_difficulty.run_if(in_state(AppState::InGame)),
             )
             // In the frame in which the player arrives, and once nothing in it
             // changes a creature any more, as one that is gone cannot be.

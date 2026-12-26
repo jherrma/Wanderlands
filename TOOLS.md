@@ -373,7 +373,7 @@ built-in sandbox and an interrupt hook that stops a script that never ends.
 defines. All items of the base game (name, picture, food, fuel, tool, damage), its tool materials,
 the block table (dirt, grass block, tilled dirt, sand, gravel, workbench), the stone family, all
 creature kinds (health, sizes, speeds, attacks, drops, sounds, gaits), the numbers by which
-creatures appear and vanish, the ore veins and pockets of world generation, and all crafting and
+birds appear, the ore veins and pockets of world generation, and all crafting and
 furnace recipes are scripts in `data/scripts/core/`, built into the program
 (`src/assets/built_in.rs`); those files use every format and are the reference for it. Other block
 kinds (wood, leaves, the furnace and so on) keep their shape and behaviour in Rust; what every block
@@ -413,10 +413,17 @@ game mode, whether they are still protected or have just returned after death) w
 how long it protects from more and whether it pushes. So hurting many at once, as a blast does, calls
 no script for that rule. `rules` in `striking.lua` says how far a creature reaches and when its hit
 lands, and `begins` in which cases one begins a strike. The engine keeps the health, finds the way of a push (straight away from what hit) and stops
-it at blocks. What a creature does follows from
+it at blocks. How creatures vanish is asked in the same way, in `vanishing.lua`: `lives_on` which
+natures can be on which difficulty, `near_return` how near to a returning player they vanish,
+`vanishes` by which chance one far away or left alone does, `fades` at which light of the sky, where
+and whether wet one fades, and `rules` the distances and times. The engine finds out what is around
+each creature and counts the ticks. When creatures call and chitter by themselves is asked in
+`calling.lua`, for every case of flying, sitting, hunting and dying; how often is in the kind, and the
+engine draws. The sounds of being hurt, dying, striking, shooting and laughing are told by the engine
+when that happens. What a creature does follows from
 its definition and the scripts below, never from which kind it is. Only the base game uses `properties`, `tool_material`, `spawning` and `vein`:
 a mod says what `properties` says in its own `block` and `stone`, its tools are of the materials
-there are, its creatures appear by the base game's numbers, and it changes nothing world generation
+there are, its creatures appear and vanish by the base game's rules, and it changes nothing world generation
 makes. Where the veins lie is worked out in Rust, from the seed.
 
 **Behaviour scripts.** A behaviour script defines global functions that the game calls during play,
@@ -437,7 +444,14 @@ that touches a flammable block catches fire then; `wait` says how long a fire wa
 and `burns` whether it burns at all then; `try` says how old it is from then on, or that it goes out;
 `reaches`, `catches` and `burns_down` say how far it spreads, which places catch fire and which blocks
 burn down. The engine finds out what is around the fire and the lava, changes the blocks, and gives
-the random numbers, drawn from the seed of the world. In `burning.lua`, `tick`
+the random numbers, drawn from the seed of the world. In `appearing.lua`,
+`new_land` says which creatures appear in a chunk that is made for the first time, `new_group` whether
+and where a new group comes near a player, and `hostile` whether and where a hostile creature comes
+that is due for a player; `rules` and `hostile_most` say, once, how often it is asked, how many hostile
+creatures can be around a player and by which chance one falls due, and `carries_hostile` on which
+solid blocks they appear. Its `land` draws, tells of the land, the blocks, the light, the players
+and the creatures there, and finds room for a body; the script explains it. The engine keeps which
+chunks had their creatures. In `burning.lua`, `tick`
 says how much fire, lava and burning hurt someone in a tick and how long they burn on. The engine
 asks it only for the player and creatures who touch fire or lava or burn, and takes the health by
 the damage rule. In `air.lua`, `breathe` says how much air a tick under water or out of it leaves the

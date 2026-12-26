@@ -293,26 +293,9 @@ bird("owl", { health = 4, by_night = true, calls = { every = 320, loudness = -10
               size = { 0.29, 0.5 }, sitting = { 0.29, 0.32, 0.5 }, flying = { 0.93, 0.62, 0.31 },
               stride = 2.0, wings = 0.6, tail = 0.05, aside = 2.6 })
 
--- How creatures appear and vanish (game-mechanics/CREATURES.md, Creatures:
--- appearing and vanishing, Hostile creatures: spawn limits, daylight fade,
--- Friendly creatures and wolves; game-mechanics/BIRDS.md). Only the base game
--- says this.
+-- How birds appear (game-mechanics/BIRDS.md). Only the base game says this. How all others do is in
+-- appearing.lua, and how they vanish in vanishing.lua.
 spawning {
-  too_near = 24, -- creatures appear farther than this from every player
-  around = 128, -- and within this many blocks of one; hostile ones farther away vanish
-  dark_enough = 7, -- the brightest light in which a hostile creature appears
-  chunks_for_a_group = 8, -- one new chunk in this many gets a group
-  young_one_in = 16, -- one in this many friendly creatures is young
-  new_group_every = 4800, -- after this time a new group may appear near a player
-  enough_friendly = 16, -- unless this many friendly creatures are around them
-  most_hostile = { easy = 8, medium = 16, hard = 32 }, -- the most around a player
-  -- In each second one appears for a player with a chance of one in this many.
-  hostile_one_in = { easy = 12, medium = 10, hard = 8 },
-  -- With no player this near for this long, a hostile creature may vanish: at
-  -- every tick with a chance of one in this many.
-  alone_beyond = 32, alone_for = 600, vanishes_one_in = 800,
-  none_near_return = 24, -- this near to where a player returns after death they vanish
-  waits_in_daylight = 320, fades_for = 40, -- the longest wait, and the fade
   birds_appear = { 16, 64 }, -- how near and how far from a player
   day_birds = 8, -- with this many that near no more appear
   owl_one_in = 4, -- the chance of an owl at a dusk

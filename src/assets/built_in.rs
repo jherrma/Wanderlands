@@ -1675,6 +1675,24 @@ impl BuiltIn {
         include_str!("../../data/scripts/core/murkling.lua"),
     );
 
+    /// The script of which creatures appear where and when, as (name, source).
+    pub const APPEARING_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/appearing",
+        include_str!("../../data/scripts/core/appearing.lua"),
+    );
+
+    /// The script of how creatures vanish, as (name, source).
+    pub const VANISHING_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/vanishing",
+        include_str!("../../data/scripts/core/vanishing.lua"),
+    );
+
+    /// The script of when creatures call, as (name, source).
+    pub const CALLING_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/calling",
+        include_str!("../../data/scripts/core/calling.lua"),
+    );
+
     /// The script of how damage hurts, as (name, source).
     pub const HITS_SCRIPT: (&'static str, &'static str) = (
         "wanderlands:core/hits",

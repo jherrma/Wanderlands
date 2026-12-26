@@ -18,7 +18,6 @@ use crate::creatures::kinds::{
 };
 use crate::creatures::spawning::Spawning;
 use crate::ids::IdKind;
-use crate::light::BRIGHTEST;
 use crate::tick::TICKS_PER_SECOND;
 use crate::worldgen::Biome;
 
@@ -394,50 +393,10 @@ pub(super) fn parse_creature(table: &Table) -> mlua::Result<CreatureKind> {
 }
 
 pub(super) fn parse_spawning(table: &Table) -> mlua::Result<Spawning> {
-    let each = |key: &str, most: u32| {
-        part(table, key, |each| {
-            by_difficulty(0, |name| {
-                let there = each.contains_key(name)?;
-                let number = whole_number(each, name, key, 0, (0, most))?;
-                Ok(there.then_some(number))
-            })
-        })?
-        .ok_or_else(|| bad(format!("{key} is missing")))
-    };
-    let distance = |key: &str| real(table, key, (0.0, MOST_DISTANCE));
     let birds = counts(table, "birds_appear", 128)?;
-    let (nearest, farthest) = birds.ok_or_else(|| bad("birds_appear is missing"))?;
-    let rules = Spawning {
-        too_near: distance("too_near")?,
-        around: distance("around")?,
-        // From 0 to 15, so it fits.
-        dark_enough: whole_number(
-            table,
-            "dark_enough",
-            "dark_enough",
-            0,
-            (0, u32::from(BRIGHTEST)),
-        )? as u8,
-        chunks_for_a_group: count(table, "chunks_for_a_group", 10_000)?,
-        young_one_in: count(table, "young_one_in", 10_000)?,
-        new_group_every: count(table, "new_group_every", MOST_TICKS)?,
-        enough_friendly: count(table, "enough_friendly", 1000)?,
-        most_hostile: each("most_hostile", 1000)?,
-        hostile_one_in: each("hostile_one_in", 10_000)?,
-        alone_beyond: distance("alone_beyond")?,
-        alone_for: count(table, "alone_for", MOST_TICKS)?,
-        vanishes_one_in: count(table, "vanishes_one_in", 1_000_000)?,
-        none_near_return: distance("none_near_return")?,
-        waits_in_daylight: count(table, "waits_in_daylight", MOST_TICKS)?,
-        fades_for: count(table, "fades_for", MOST_TICKS)?,
-        birds_appear: (nearest, farthest),
+    Ok(Spawning {
+        birds_appear: birds.ok_or_else(|| bad("birds_appear is missing"))?,
         day_birds: count(table, "day_birds", 1000)?,
         owl_one_in: count(table, "owl_one_in", 10_000)?,
-    };
-    // The light of a torch in a player's hand is not asked for where creatures appear, so they
-    // appear farther away than any light reaches (`specification/PLAYER.md`, Light in hand).
-    if rules.too_near <= f32::from(BRIGHTEST) {
-        return Err(bad(format!("too_near must be more than {BRIGHTEST}")));
-    }
-    Ok(rules)
+    })
 }
