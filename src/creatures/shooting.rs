@@ -5,6 +5,8 @@
 //! stands, draws its bow and lets the arrow go. It aims at where its target is
 //! as the arrow leaves, high enough to make up for the fall. If it loses its
 //! line while it draws, it lowers the bow and starts over once it has one again.
+//! When it does which is said by the script `data/scripts/core/shooting.lua`;
+//! here is how it aims.
 //!
 //! What an arrow does after it left the bow is in [`super::arrows`]. Not here
 //! yet: the sound of an arrow that hits.
@@ -20,9 +22,12 @@ use super::kinds::{Shooter, kind};
 use super::wolves::{AttacksPlayer, Fight, Foe};
 use super::{Creature, Number};
 use crate::combat::damage::Health;
+use crate::messages::MessageLog;
 use crate::player::ground::Collision;
 use crate::player::movement::Body;
 use crate::player::pointing::entry_distance;
+use crate::scripting::attacks::{BowDoes, ShootingScript};
+use crate::scripting::stopped::answer;
 use crate::tick::TICKS_PER_SECOND;
 
 /// No arrow is aimed at anything that it takes longer to reach than this, in
@@ -155,6 +160,8 @@ type Archer = (
 /// One tick of every archer that draws or may draw its bow.
 pub(super) fn shoot(
     mut commands: Commands,
+    mut script: NonSendMut<ShootingScript>,
+    mut messages: Option<ResMut<MessageLog>>,
     mut creatures: Query<Archer, Living>,
     mut attacks: MessageWriter<AttacksPlayer>,
     mut events: MessageWriter<CreatureDid>,
@@ -178,11 +185,15 @@ pub(super) fn shoot(
             shooting.ticks += 1;
             shooting.ticks
         });
-        match (ticks, aim) {
-            // It rests between two shots.
-            (Some(ticks), _) if (shooter.draws + 1..shooter.every).contains(&ticks) => {}
-            (Some(ticks), Some(_)) if (1..shooter.draws).contains(&ticks) => {}
-            (Some(ticks), Some(direction)) if ticks == shooter.draws => {
+        if ticks.is_none() && aim.is_none() {
+            continue;
+        }
+        let times = (shooter.draws, shooter.every);
+        // Once the script failed it lowers its bow.
+        let does = answer(script.shoot(ticks, times, aim.is_some()), &mut messages)
+            .unwrap_or(ticks.map(|_| BowDoes::Lowers));
+        match (does, aim) {
+            (Some(BowDoes::Shoots), Some(direction)) => {
                 let shot = arrow(bow, direction, shooter.flight);
                 commands.spawn_batch(shot.map(|(arrow, end)| {
                     let arrow = arrow.dealing(shooter.damages);
@@ -197,16 +208,17 @@ pub(super) fn shoot(
                     at: bow,
                 });
             }
-            (_, Some(_)) => {
+            (Some(BowDoes::Draws), Some(_)) => {
                 commands.entity(entity).insert(Shooting::default());
                 if foe.is_none() {
                     attacks.write(AttacksPlayer { creature: entity });
                 }
             }
-            (Some(_), None) => {
+            // Without a line of flight there is nothing to shoot at.
+            (Some(_), _) => {
                 commands.entity(entity).remove::<Shooting>();
             }
-            (None, None) => {}
+            (None, _) => {}
         }
     }
 }
@@ -428,5 +440,22 @@ mod tests {
             let (drawn, shot, _) = watch(&mut app, creature, 60);
             assert!(drawn.is_empty() && shot.is_empty(), "{} {mode:?}", kind.id);
         }
+    }
+
+    #[test]
+    fn an_archer_lowers_its_bow_when_its_script_fails() {
+        // AGENTS.md rules 28 and 35.
+        let (mut app, archer) = app_with(&ARCHER, Vec3::NEG_Z * 10.0);
+        app.insert_non_send(ShootingScript::test(
+            "function shoot(since)
+                 if since == 5 then error('oh no') end
+                 return not since and 'draws' or nil
+             end",
+        ));
+        assert_eq!(watch(&mut app, archer, 4).0.len(), 1);
+        assert!(app.world().get::<Shooting>(archer).is_some());
+        let (drawn, shot, _) = watch(&mut app, archer, 60);
+        assert!(drawn.is_empty() && shot.is_empty(), "{drawn:?} {shot:?}");
+        assert!(app.world().get::<Shooting>(archer).is_none());
     }
 }

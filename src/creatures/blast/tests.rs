@@ -473,3 +473,16 @@ fn sand_over_the_crater_falls_into_it() {
     assert_eq!(world(&app).block_id(sand), None);
     assert_eq!(world(&app).block_id(CENTRE - IVec3::Y * 3), Some(SAND));
 }
+
+#[test]
+fn a_blast_whose_script_fails_does_nothing() {
+    // AGENTS.md rules 28 and 35.
+    let mut app = app_in_stone();
+    app.insert_non_send(BlastScript::test("function takes() error('oh no') end"));
+    let hit = put_player(&mut app, 1.5);
+    let before = player(&app, hit);
+    set_off(&mut app);
+    set_off(&mut app);
+    assert_eq!(empty(&app), []);
+    assert_eq!(player(&app, hit), before);
+}

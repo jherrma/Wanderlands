@@ -1,10 +1,13 @@
 //! The damage rule (`specification/TOOLS-AND-WEAPONS.md`, The damage rule):
-//! the player and every creature have health and are hurt in one way. A
+//! the player and every creature have health and are hurt in one way. Whom
+//! damage hurts, whom it pushes and for how long it protects from more is said
+//! by the script `data/scripts/core/hits.lua`, once for every case
+//! ([`crate::scripting::hits`]); [`Health::hit`] carries it out. A
 //! damage has a source and an amount and lowers the health of its target;
 //! health never goes below zero, and a living thing with none left is dead.
 //! In creative mode no source lowers the player's health; creatures are hurt
 //! in both modes. A living thing that has just taken damage takes no more for
-//! a short time ([`PROTECTION_TICKS`]); only poisoning hurts all the same, and
+//! a short time; only poisoning hurts all the same, and
 //! starts no such time. For a longer time after returning from death nothing
 //! hurts the player, poisoning included ([`Health::safe_for`]). The push back
 //! of a hit is in [`super::push_back`].
@@ -21,11 +24,8 @@ use bevy::prelude::*;
 
 use crate::app_state::playing;
 use crate::modes::GameMode;
-
-/// How long a living thing takes no further damage after it took some, in
-/// ticks: damage this many ticks later counts again
-/// (`game-mechanics/TOOLS-AND-WEAPONS.md`, Short protection and push back).
-pub const PROTECTION_TICKS: u32 = 10;
+use crate::scripting::content::active;
+use crate::scripting::hits::{HitCase, HitDoes};
 
 /// The health of a living thing, the player or a creature, in points. A
 /// point can be split: a hit may take half a point
@@ -43,9 +43,10 @@ pub struct Health {
 /// of damage). Only the sources the game has so far.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
-    /// A hit: the player hitting a creature, an arrow hitting the player, or
-    /// the cackler's blast hurting either.
+    /// A hit: the player hitting a creature, a creature striking, or an arrow.
     Hit,
+    /// The cackler's blast, for the player and creatures.
+    Blast,
     /// A falling block that landed on the player, and staying inside it
     /// (`specification/FALLING-BLOCKS.md`, The player and falling blocks).
     LandedBlock,
@@ -76,6 +77,22 @@ pub enum Source {
     /// (`specification/TOOLS-AND-WEAPONS.md`, Sources of damage;
     /// `specification/FLUIDS.md`, Lava).
     Burning,
+}
+
+impl Source {
+    /// All of them, with their names in the scripts, in their order.
+    pub const ALL: [(&'static str, Source); 10] = [
+        ("hit", Source::Hit),
+        ("blast", Source::Blast),
+        ("landed_block", Source::LandedBlock),
+        ("fall", Source::Fall),
+        ("starving", Source::Starving),
+        ("drowning", Source::Drowning),
+        ("poisoning", Source::Poisoning),
+        ("lava", Source::Lava),
+        ("fire", Source::Fire),
+        ("burning", Source::Burning),
+    ];
 }
 
 /// One damage: where it comes from and how many points it takes.
@@ -123,27 +140,31 @@ impl Health {
         self.safe > 0
     }
 
-    /// Lowers the health of `target` by `damage`, never below zero, and
-    /// protects it from further damage for [`PROTECTION_TICKS`]. In creative
-    /// mode the player takes no damage from any source, and nothing that is
-    /// still protected takes any. Poisoning stands outside the protection: it
-    /// is neither held back by it nor starts or renews it. While the health is
-    /// safe ([`Self::safe_for`]) no source takes any, poisoning included.
-    /// Returns whether the damage was taken.
+    /// Lets `damage` do to `target`, whose health this is, what the script of
+    /// the damage rule says for its case: it lowers the health, never below
+    /// zero, and protects it from further damage for a while. Returns what it
+    /// did, and whether it pushes the target as well.
+    pub fn hit(&mut self, target: Target, damage: Damage) -> HitDoes {
+        let does = active().hits().does(HitCase {
+            source: damage.source,
+            target,
+            protected: self.protected > 0,
+            safe: self.is_safe(),
+            nothing: damage.amount <= 0.0,
+        });
+        if does.hurts {
+            self.points = (self.points - damage.amount.max(0.0)).max(0.0);
+        }
+        if does.protects > 0 {
+            self.protected = does.protects;
+        }
+        does
+    }
+
+    /// [`Self::hit`] by something that pushes nobody. Returns whether the
+    /// damage was taken.
     pub fn take(&mut self, target: Target, damage: Damage) -> bool {
-        let protects = damage.source != Source::Poisoning;
-        if target == Target::Player(GameMode::Creative)
-            || self.is_safe()
-            || (protects && self.protected > 0)
-            || damage.amount <= 0.0
-        {
-            return false;
-        }
-        self.points = (self.points - damage.amount).max(0.0);
-        if protects {
-            self.protected = PROTECTION_TICKS;
-        }
-        true
+        self.hit(target, damage).hurts
     }
 
     /// Whether no health is left: the living thing is dead.
@@ -159,7 +180,7 @@ pub struct DamagePlugin;
 impl Plugin for DamagePlugin {
     fn build(&self, app: &mut App) {
         // Before the sources of damage of the same tick, so that damage
-        // exactly PROTECTION_TICKS after the last one counts, as does damage
+        // exactly at the end of the short protection counts, as does damage
         // exactly at the end of the time in which nothing hurts.
         app.add_systems(FixedPreUpdate, run_out_protection.run_if(playing));
     }
@@ -176,6 +197,17 @@ fn run_out_protection(mut living: Query<&mut Health>) {
     }
 }
 
+/// How long a hit protects a creature from the next, for tests that wait it out.
+#[cfg(test)]
+pub(crate) fn protection_ticks() -> u32 {
+    let mut health = Health::of(2.0);
+    let damage = Damage {
+        source: Source::Hit,
+        amount: 1.0,
+    };
+    health.hit(Target::Creature, damage).protects
+}
+
 #[cfg(test)]
 mod tests {
 
@@ -183,8 +215,9 @@ mod tests {
 
     use super::*;
 
-    const SOURCES: [Source; 9] = [
+    const SOURCES: [Source; 10] = [
         Source::Hit,
+        Source::Blast,
         Source::LandedBlock,
         Source::Fall,
         Source::Starving,

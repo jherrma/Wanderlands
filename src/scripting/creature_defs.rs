@@ -17,7 +17,6 @@ use crate::creatures::kinds::{
     Shooter, Strike,
 };
 use crate::creatures::spawning::Spawning;
-use crate::creatures::strikes::LANDS_AFTER;
 use crate::ids::IdKind;
 use crate::light::BRIGHTEST;
 use crate::tick::TICKS_PER_SECOND;
@@ -206,15 +205,11 @@ fn hunter(table: &Table) -> mlua::Result<Hunter> {
 }
 
 fn strike(table: &Table) -> mlua::Result<Strike> {
-    let every = count(table, "every", MOST_TICKS)?;
-    if every <= LANDS_AFTER {
-        return Err(bad(format!(
-            "every must be more than the {LANDS_AFTER} ticks after which a strike lands"
-        )));
-    }
+    // That it leaves time for the hit to land is checked with the rules of strikes
+    // (`super::content`).
     Ok(Strike {
+        every: count(table, "every", MOST_TICKS)?,
         damages: damages(table)?,
-        every,
     })
 }
 

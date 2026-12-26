@@ -838,7 +838,7 @@ mod tests {
         };
         let rest = arm(&mut app);
         let mut raised: f32 = 0.0;
-        for ticks in 1..=crate::creatures::strikes::LANDS_AFTER {
+        for ticks in 1..=crate::creatures::strikes::lands_after() {
             app.world_mut()
                 .entity_mut(gloomer)
                 .insert(Striking::begun(ticks));

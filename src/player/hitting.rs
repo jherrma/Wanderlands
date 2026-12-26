@@ -81,27 +81,33 @@ pub(super) fn hit_pointed<G: Ground>(
         let held = inventory
             .as_deref()
             .and_then(|inventory| inventory.item_in_hand());
-        let hurt = health.take(
+        let does = health.hit(
             Target::Creature,
             Damage {
                 source: Source::Hit,
                 amount: hit_damage(held.map(|stack| stack.id.as_str())),
             },
         );
-        if hurt && let Some((player, _)) = players.iter().next() {
-            hurts.write(HurtByPlayer {
-                creature,
-                from: player.feet,
-            });
-            target.feet = pushed_back(
-                target.feet,
-                (target.form.width, target.form.height),
-                player.feet,
-                player.yaw,
-                |pos| shown.collision(pos),
-            );
+        if let Some((player, _)) = players.iter().next() {
+            if does.hurts {
+                hurts.write(HurtByPlayer {
+                    creature,
+                    from: player.feet,
+                });
+            }
+            if does.pushes {
+                target.feet = pushed_back(
+                    target.feet,
+                    (target.form.width, target.form.height),
+                    player.feet,
+                    player.yaw,
+                    |pos| shown.collision(pos),
+                );
+            }
         }
-        if hurt && let Some(inventory) = inventory.as_mut() {
+        if does.hurts
+            && let Some(inventory) = inventory.as_mut()
+        {
             wear.wear(
                 inventory,
                 mode.map_or_else(GameMode::default, |mode| *mode),

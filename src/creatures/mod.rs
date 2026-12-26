@@ -79,6 +79,7 @@ use crate::player::events::PlayerEvent;
 use crate::player::fall::{Fall, Falls};
 use crate::player::{PlayerMoves, PlayerSuffers, move_player};
 use crate::scripting::air::AirScript;
+use crate::scripting::attacks::{BlastScript, ShootingScript, StrikingScript};
 use crate::scripting::burning::BurningScript;
 use crate::scripting::creature_behaviours::Behaviours;
 use crate::scripting::creature_life::CreatureLifeScript;
@@ -213,6 +214,9 @@ impl<W> Default for CreatureLifePlugin<W> {
 impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
     fn build(&self, app: &mut App) {
         app.init_non_send::<MurklingScript>()
+            .init_non_send::<StrikingScript>()
+            .init_non_send::<ShootingScript>()
+            .init_non_send::<BlastScript>()
             .init_non_send::<BurningScript>()
             .init_non_send::<AirScript>()
             .init_non_send::<FallsScript>()
@@ -288,6 +292,9 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                 (strikes::strike::<W>, strikes::bite_creatures::<W>)
                     .chain()
                     .after(apart::keep_apart::<W>)
+                    // Whom a creature reaches depends on how it is turned.
+                    .after(hunting::turn)
+                    .after(wolves::turn)
                     .after(PlayerSuffers)
                     .before(live)
                     .run_if(playing)

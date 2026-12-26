@@ -2,7 +2,8 @@
 //! `game-mechanics/CREATURES.md`, The cackler's blast). One that sees the
 //! player and has come close stops and laughs. A player who gets far enough
 //! away before the laugh ends calms it, and it hunts again; otherwise it sets
-//! off its blast ([`super::blast`]) and is gone.
+//! off its blast ([`super::blast`]) and is gone. All of that is said by the
+//! script `data/scripts/core/blast.lua`.
 //!
 //! One that dies or vanishes while it laughs sets nothing off. Not here yet:
 //! how the laughing and the blast look, and how the blast sounds (issue #892).
@@ -19,8 +20,11 @@ use super::ways::Goal;
 use super::wolves::AttacksPlayer;
 use super::{Creature, Number};
 use crate::combat::damage::Health;
+use crate::messages::MessageLog;
 use crate::modes::GameMode;
 use crate::player::movement::Body;
+use crate::scripting::attacks::{BlastScript, LaughGoes};
+use crate::scripting::stopped::answer;
 
 /// A cackler that laughs. It neither walks nor hunts meanwhile.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -41,34 +45,48 @@ type Cackler = (
 );
 
 /// One tick of every cackler that is close to a player it sees, or laughs.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system takes each resource it reads as its own argument"
+)]
 pub(super) fn cackle(
     mut commands: Commands,
     mode: Option<Res<GameMode>>,
+    mut script: NonSendMut<BlastScript>,
+    mut messages: Option<ResMut<MessageLog>>,
     players: Query<(&Body, Option<&Health>), Without<Creature>>,
     mut creatures: Query<Cackler, Living>,
     mut blasts: MessageWriter<Blast>,
     mut events: MessageWriter<CreatureDid>,
     mut attacks: MessageWriter<AttacksPlayer>,
 ) {
-    // In creative mode hostile creatures ignore the player.
-    let ignored = mode.is_some_and(|mode| *mode == GameMode::Creative);
-    let players: Vec<Vec3> = players
-        .iter()
-        .filter(|(_, health)| !ignored && !health.is_some_and(Health::is_gone))
-        .map(|(body, _)| body.feet)
-        .collect();
+    let creative = mode.is_some_and(|mode| *mode == GameMode::Creative);
+    // Where the players are whom it heeds: asked once in a tick in which one may laugh.
+    let mut heeded: Option<Vec<Vec3>> = None;
     let creatures = creatures.iter_mut().sort::<&Number>();
     for (entity, _, creature, body, health, hunt, laughing) in creatures {
         let blaster = kind(creature.kind).and_then(|kind| kind.blasts.as_ref());
         let Some(blaster) = blaster.filter(|_| !health.is_gone()) else {
             continue;
         };
-        let is_within = |far: f32| {
-            let mut apart = players.iter().map(|feet| feet.distance_squared(body.feet));
-            apart.any(|apart| apart <= far * far)
-        };
+        if hunt.is_none() && laughing.is_none() {
+            continue;
+        }
+        let heeded = heeded.get_or_insert_with(|| {
+            let players = players.iter();
+            let heeded = players.filter(|(_, health)| {
+                let dead = health.is_some_and(Health::is_gone);
+                answer(script.heeds(dead, creative), &mut messages).unwrap_or(false)
+            });
+            heeded.map(|(body, _)| body.feet).collect()
+        });
+        let apart = heeded
+            .iter()
+            .map(|feet| f64::from(feet.distance_squared(body.feet)).sqrt())
+            .fold(f64::INFINITY, f64::min);
         let Some(mut laughing) = laughing else {
-            if hunt.is_some_and(Hunt::sees) && is_within(blaster.near) {
+            let laughs = script.laughs(hunt.is_some_and(Hunt::sees), apart, blaster);
+            if answer(laughs, &mut messages).unwrap_or(false) {
                 commands
                     .entity(entity)
                     .insert(Laughing::default())
@@ -83,14 +101,20 @@ pub(super) fn cackle(
             continue;
         };
         laughing.ticks += 1;
-        if !is_within(blaster.far) {
-            commands.entity(entity).remove::<Laughing>();
-        } else if laughing.ticks >= blaster.laughs {
-            blasts.write(Blast {
-                at: body.feet + Vec3::Y * body.form.height / 2.0,
-                by: *blaster,
-            });
-            commands.entity(entity).despawn();
+        let goes = script.laughs_on(laughing.ticks, apart, blaster);
+        // Once the script failed it calms down.
+        match answer(goes, &mut messages).unwrap_or(Some(LaughGoes::Calms)) {
+            Some(LaughGoes::Calms) => {
+                commands.entity(entity).remove::<Laughing>();
+            }
+            Some(LaughGoes::Explodes) => {
+                blasts.write(Blast {
+                    at: body.feet + Vec3::Y * body.form.height / 2.0,
+                    by: *blaster,
+                });
+                commands.entity(entity).despawn();
+            }
+            None => {}
         }
     }
 }
@@ -216,5 +240,25 @@ mod tests {
             let (blasts, laughs) = watch(&mut app, 60);
             assert!(blasts.is_empty() && laughs.is_empty(), "{}", kind.id);
         }
+    }
+
+    #[test]
+    fn a_cackler_calms_down_when_its_script_fails_and_the_player_reads_it_once() {
+        // AGENTS.md rules 28 and 35: it does not stand and laugh for ever.
+        let (mut app, cackler) = app_with(&CACKLER, 2.0);
+        app.init_resource::<MessageLog>();
+        app.insert_non_send(BlastScript::test(
+            "function heeds() return true end
+             function laughs() return true end
+             function laughs_on(since) if since == 5 then error('oh no') end end",
+        ));
+        assert_eq!(watch(&mut app, 4).1.len(), 1);
+        assert!(app.world().get::<Laughing>(cackler).is_some());
+        let (blasts, laughs) = watch(&mut app, 40);
+        assert!(blasts.is_empty() && laughs.is_empty());
+        assert!(app.world().get::<Laughing>(cackler).is_none());
+        let log = app.world().resource::<MessageLog>();
+        let told = log.messages().filter(|it| it.text.contains("oh no"));
+        assert_eq!(told.count(), 1);
     }
 }

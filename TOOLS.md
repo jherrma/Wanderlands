@@ -406,8 +406,15 @@ level they have, that is how far they come, when they dry up and when water turn
 `lava_becomes` and `water_under_lava_becomes` which block they make when they meet. The engine keeps
 which places are due, finds out what is around each and changes the blocks (`src/fluids/`). It calls
 no script for that: a large flood updates thousands of places in one tick, and one call for each would
-make that tick about twice as long. The random bits of a drop come from the place and the time, in Rust. What a creature does is in Rust, but follows from its definition, never
-from which kind it is. Only the base game uses `properties`, `tool_material`, `spawning` and `vein`:
+make that tick about twice as long. The random bits of a drop come from the place and the time, in Rust.
+How damage hurts is asked in the same way, in `hits.lua`: `rules` says what the bare hand takes and
+how far a hit pushes, and `hit` says for every case (where the damage comes from, who takes it, the
+game mode, whether they are still protected or have just returned after death) whether it hurts, for
+how long it protects from more and whether it pushes. So hurting many at once, as a blast does, calls
+no script for that rule. `rules` in `striking.lua` says how far a creature reaches and when its hit
+lands, and `begins` in which cases one begins a strike. The engine keeps the health, finds the way of a push (straight away from what hit) and stops
+it at blocks. What a creature does follows from
+its definition and the scripts below, never from which kind it is. Only the base game uses `properties`, `tool_material`, `spawning` and `vein`:
 a mod says what `properties` says in its own `block` and `stone`, its tools are of the materials
 there are, its creatures appear by the base game's numbers, and it changes nothing world generation
 makes. Where the veins lie is worked out in Rust, from the seed.
@@ -416,7 +423,15 @@ makes. Where the veins lie is worked out in Rust, from the seed.
 each call within a work budget of its own. They are in `data/scripts/core/`. In `murkling.lua`,
 `leap` says whether a murkling leaps, how high and how far up or down. The engine calls it only for
 a murkling that could leap, and does what needs the blocks: it finds out whether the way is clear,
-and moves the body. In `fire.lua`, `lights` says where the lighter starts a fire, `lava_wait` how
+and moves the body. In `striking.lua`, `goes_on` says for a creature
+in the middle of a strike whether the hit lands now or it may strike again. In `shooting.lua`, `shoot` says when an archer draws, shoots
+and lowers its bow. In `blast.lua`, `heeds`, `laughs` and `laughs_on` say when a cackler laughs, calms
+down and explodes; `takes`, asked for each place at the first blast of a kind, which blocks go and
+which of them leave something; and `hurts` how much a blast takes from someone and how far it pushes
+them by how near they are. The engine asks only about creatures that hunt, fight or are in the middle
+of an attack. It finds out who is in reach, aims and flies arrows, counts the ticks and takes the
+blocks away (`src/creatures/`). When one of these scripts fails, that attack ends and none begins
+again. In `fire.lua`, `lights` says where the lighter starts a fire, `lava_wait` how
 long lava waits until it tries next to start fires and `lava_lights` whether a place just above it
 that touches a flammable block catches fire then; `wait` says how long a fire waits until its next try
 and `burns` whether it burns at all then; `try` says how old it is from then on, or that it goes out;
@@ -524,7 +539,7 @@ they shoot and laugh, and then all others are asked, so that a tamed wolf joins 
   if it `shoots`, and give the place on the ground where it is. `me:search()` hunts without seeing
   the player; then `me:turn(by)` turns it if it stands and `me:face(x, z)` even if it walks.
   `me:hold()` leaves whom it is after as it was. How it strikes, shoots, leaps and explodes once it is
-  near enough is not decided there.
+  near enough is decided in the behaviour scripts above.
 - The creatures are shared out by number over eight parts, each with its own Lua state, which run on
   as many threads as there are. The number of threads never changes the result. So a script MUST NOT
   keep anything about creatures outside `me.memory`: another creature may be in another part.

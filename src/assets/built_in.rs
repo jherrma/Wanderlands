@@ -1675,6 +1675,30 @@ impl BuiltIn {
         include_str!("../../data/scripts/core/murkling.lua"),
     );
 
+    /// The script of how damage hurts, as (name, source).
+    pub const HITS_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/hits",
+        include_str!("../../data/scripts/core/hits.lua"),
+    );
+
+    /// The script of how creatures strike up close, as (name, source).
+    pub const STRIKING_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/striking",
+        include_str!("../../data/scripts/core/striking.lua"),
+    );
+
+    /// The script of how creatures shoot, as (name, source).
+    pub const SHOOTING_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/shooting",
+        include_str!("../../data/scripts/core/shooting.lua"),
+    );
+
+    /// The script of how creatures laugh and blow themselves up, as (name, source).
+    pub const BLAST_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/blast",
+        include_str!("../../data/scripts/core/blast.lua"),
+    );
+
     /// The script of air and drowning, as (name, source).
     pub const AIR_SCRIPT: (&'static str, &'static str) = (
         "wanderlands:core/air",

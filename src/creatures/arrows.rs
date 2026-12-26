@@ -309,21 +309,24 @@ pub(crate) fn move_arrows<W: CreatureWorld>(
                 amount: arrow.damages.on(difficulty),
             };
             if let Some((share, creature, by, mut body, mut health)) = foe {
-                if health.take(Target::Creature, damage) {
-                    // Away from where the arrow came from.
-                    let from = body.feet - velocity;
+                let does = health.hit(Target::Creature, damage);
+                // Away from where the arrow came from.
+                let from = body.feet - velocity;
+                if does.hurts {
                     hurts.write(HurtBy {
                         creature,
                         by: Some(by),
                         from,
                     });
+                }
+                if does.pushes {
                     let size = (body.form.width, body.form.height);
                     body.feet = pushed_back(body.feet, size, from, body.yaw, collision);
                 }
                 arrow.place += velocity * share;
                 arrow.let_fall();
             } else if let Some((share, mut body, mut health)) = hit {
-                if health.take(Target::Player(mode), damage) {
+                if health.hit(Target::Player(mode), damage).pushes {
                     let size = (WIDTH, body.height());
                     // Away from where the arrow came from.
                     let from = body.feet - velocity;

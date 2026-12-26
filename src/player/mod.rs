@@ -1318,7 +1318,7 @@ pub(crate) mod tests {
 
     /// Runs longer than a creature is protected after damage.
     fn wait_out_the_protection(app: &mut App) {
-        let ticks = crate::combat::damage::PROTECTION_TICKS;
+        let ticks = crate::combat::damage::protection_ticks();
         for _ in 0..=(crate::tick::TICK * ticks).div_duration_f32(UPDATE_STEP) as u32 {
             app.update();
         }
