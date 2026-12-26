@@ -23,7 +23,7 @@ use super::hunting::Hunt;
 use super::kinds::kind;
 use super::sight::is_room_behind_a_block;
 use super::steps::Squares;
-use super::strikes::{REACH, Striking};
+use super::strikes::{Striking, reach};
 use super::ways::Way;
 use super::wolves::{Fight, Foe};
 use crate::combat::damage::Health;
@@ -190,7 +190,7 @@ fn can_bite(body: &CreatureBody, target: &Room) -> bool {
         min: target.feet - half,
         max: target.feet + half + Vec3::Y * target.height,
     };
-    body.hit_box().distance_to(area) <= REACH
+    body.hit_box().distance_to(area) <= reach()
 }
 
 /// The ticks a leap that begins with the upward `speed` takes until it comes down to

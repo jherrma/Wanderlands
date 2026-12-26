@@ -12,7 +12,7 @@ use bevy::math::ops;
 use bevy::prelude::*;
 
 use super::kinds::CreatureKind;
-use super::strikes::LANDS_AFTER;
+use super::strikes::lands_after;
 
 /// The axis a part turns about at its joint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,13 +78,13 @@ pub struct Pull {
 /// `ticks` ticks after the strike began: it is drawn back slowly, comes down
 /// just as the hit lands, a little beyond where it rests, and goes back.
 pub fn blow_turned(by: f32, ticks: f32) -> Quat {
-    const LANDS: f32 = LANDS_AFTER as f32;
-    let share = if ticks < LANDS * 0.7 {
-        ticks / (LANDS * 0.7)
-    } else if ticks < LANDS {
-        1.0 - 1.2 * (ticks - LANDS * 0.7) / (LANDS * 0.3)
+    let lands = lands_after().max(1) as f32;
+    let share = if ticks < lands * 0.7 {
+        ticks / (lands * 0.7)
+    } else if ticks < lands {
+        1.0 - 1.2 * (ticks - lands * 0.7) / (lands * 0.3)
     } else {
-        -0.2 * (1.0 - (ticks - LANDS) / (LANDS * 0.7)).max(0.0)
+        -0.2 * (1.0 - (ticks - lands) / (lands * 0.7)).max(0.0)
     };
     if share == 0.0 {
         return Quat::IDENTITY;

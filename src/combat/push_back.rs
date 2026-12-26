@@ -9,15 +9,12 @@ use bevy::prelude::*;
 
 use crate::player::ground::Collision;
 use crate::player::movement::move_across;
-
-/// How far a hit pushes its target back, in blocks
-/// (`game-mechanics/TOOLS-AND-WEAPONS.md`, Short protection and push back).
-pub const PUSH_BACK: f32 = 1.0;
+use crate::scripting::content::active;
 
 /// Where a body of this `width` and `height` standing at `feet` stands after
 /// a hit from something standing at `from` and looking along `yaw`: pushed
-/// away from it by [`PUSH_BACK`], or less where a block of `collision` stops
-/// it. Straight above or below what hit it, it is pushed the way that looks.
+/// away from it as far as `data/scripts/core/hits.lua` says, or less where a
+/// block of `collision` stops it. Straight above or below what hit it, it is pushed the way that looks.
 pub fn pushed_back(
     feet: Vec3,
     size: (f32, f32),
@@ -25,7 +22,7 @@ pub fn pushed_back(
     yaw: f32,
     collision: impl Fn(IVec3) -> Collision,
 ) -> Vec3 {
-    pushed_by(PUSH_BACK, feet, size, from, yaw, collision)
+    pushed_by(active().hits().push_back, feet, size, from, yaw, collision)
 }
 
 /// [`pushed_back`] by `distance` blocks.

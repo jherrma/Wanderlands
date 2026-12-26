@@ -6,6 +6,11 @@
 //! Whatever sets one off sends a [`Blast`], as the cackler does after its laugh
 //! ([`super::cackling`]). How the blast looks and sounds is issue #892.
 //!
+//! Which blocks go, which of them leave something, how much it hurts and how far
+//! it pushes with distance is said by the script `data/scripts/core/blast.lua`,
+//! and whom it hurts and pushes by the damage rule ([`crate::combat::damage`]).
+//! This module finds out what is around the blast and takes it away.
+//!
 //! How the spec is read where it leaves room:
 //! - The blocks are counted from the block that holds the centre: those whose
 //!   middle is within 3 blocks of its middle go, a rough ball, and the 3 by 3
@@ -40,11 +45,14 @@ use crate::combat::push_back::pushed_by;
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
 use crate::inventory::drops::tick_items;
+use crate::messages::MessageLog;
 use crate::modes::GameMode;
 use crate::player::breaking::{break_attached_to, break_whole, places_of, take_whole};
 use crate::player::ground::BlockEditor;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::{PlayerSuffers, move_player};
+use crate::scripting::attacks::{BlastScript, Crater};
+use crate::scripting::stopped::answer;
 
 /// Sets off a blast.
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
@@ -80,7 +88,8 @@ impl<W> Default for BlastPlugin<W> {
 
 impl<W: CreatureWorld + BlockEditor> Plugin for BlastPlugin<W> {
     fn build(&self, app: &mut App) {
-        app.add_message::<Blast>()
+        app.init_non_send::<BlastScript>()
+            .add_message::<Blast>()
             .add_message::<HurtBy>()
             .add_systems(
                 FixedUpdate,
@@ -99,56 +108,41 @@ impl<W: CreatureWorld + BlockEditor> Plugin for BlastPlugin<W> {
     }
 }
 
-/// The places whose blocks a blast in the block `centre` that destroys blocks
-/// within `destroys` reaches.
-fn places_around(centre: IVec3, destroys: i32) -> impl Iterator<Item = IVec3> {
-    let steps = -destroys..=destroys;
-    steps
-        .clone()
-        .flat_map(move |y| steps.clone().map(move |z| (y, z)))
-        .flat_map(move |(y, z)| (-destroys..=destroys).map(move |x| IVec3::new(x, y, z)))
-        .filter(move |step| step.length_squared() <= destroys * destroys)
-        .filter_map(move |step| centre.checked_add(step))
+/// The places that `crater` in the block `centre` takes, and whether each leaves items.
+fn places_of_crater(centre: IVec3, crater: &Crater) -> impl Iterator<Item = (IVec3, bool)> {
+    let places = crater.iter();
+    places.filter_map(move |&(step, leaves)| Some((centre.checked_add(step)?, leaves)))
 }
 
-/// Whether the block at `pos` leaves nothing in the blast `by` in the block `centre`.
-fn leaves_nothing((centre, by): (IVec3, &Blaster), pos: IVec3) -> bool {
-    (pos - centre).abs().max_element() <= by.leaves_nothing
-}
-
-/// Whether `point` lies where the blast `by` in the block `centre` destroys.
-fn is_destroyed((centre, by): (IVec3, &Blaster), point: Vec3) -> bool {
+/// Whether `point` lies where `crater` in the block `centre` is.
+fn is_destroyed(centre: IVec3, crater: &Crater, point: Vec3) -> bool {
     let place = point.floor().as_ivec3();
-    places_around(centre, by.destroys).any(|pos| pos == place)
+    places_of_crater(centre, crater).any(|(pos, _)| pos == place)
 }
 
-/// Destroys the blocks around the centre of `blast`, and breaks what was attached to them,
-/// which gives its drop as ever; `now` is the ticks of play so far. Returns the places blocks
+/// Destroys the blocks that `crater` in the block `centre` takes, and breaks what was attached to
+/// them, which gives its drop as ever; `now` is the ticks of play so far. Returns the places blocks
 /// were taken from.
 fn destroy_blocks<W: BlockEditor>(
     world: &mut W,
     mut contents: Option<&mut BlockContents>,
-    blast: (IVec3, &Blaster),
+    (centre, crater): (IVec3, &Crater),
     now: u64,
 ) -> Vec<IVec3> {
-    let (centre, by) = blast;
-    let mut places: Vec<IVec3> = places_around(centre, by.destroys)
-        .filter(|&pos| world.block_id(pos).is_some_and(|id| !survives_blast(id)))
+    let places: Vec<(IVec3, bool)> = places_of_crater(centre, crater)
+        .filter(|&(pos, _)| world.block_id(pos).is_some_and(|id| !survives_blast(id)))
         .collect();
-    // Those that leave something first, so that a door or a bed that is only
-    // partly in the middle leaves its item.
-    places.sort_by_key(|&pos| leaves_nothing(blast, pos));
     let mut emptied = Vec::new();
-    for &pos in &places {
+    for &(pos, leaves) in &places {
         // The other half of a door or a bed is gone already.
         let Some(id) = world.block_id(pos).map(str::to_owned) else {
             continue;
         };
         emptied.extend(places_of(world, pos));
-        if leaves_nothing(blast, pos) {
-            take_whole(world, pos);
-        } else {
+        if leaves {
             break_whole(world, pos, id.clone(), right_tool(&id), now);
+        } else {
+            take_whole(world, pos);
         }
         if let Some(contents) = contents.as_deref_mut() {
             drop_what_it_held(world, contents, pos, &id);
@@ -157,31 +151,38 @@ fn destroy_blocks<W: BlockEditor>(
     for pos in emptied {
         break_attached_to(world, pos, now);
     }
-    places
+    places.into_iter().map(|(pos, _)| pos).collect()
 }
 
-/// Hurts a living thing that fills `area` by its share of `full`, the damage
-/// at the centre `at` of the blast `by`. Returns how far it is pushed: not at all when the short
-/// protection held or nothing hurt it, except in creative mode.
-fn hurt(
-    (at, by, full): (Vec3, &Blaster, f32),
-    area: CreatureBox,
-    target: Target,
-    health: &mut Health,
-) -> f32 {
-    let distance = at.distance(at.clamp(area.min, area.max));
-    let share = (1.0 - distance / by.reach).max(0.0);
-    let hurt = health.take(
-        target,
-        Damage {
-            source: Source::Hit,
-            amount: full * share,
-        },
-    );
-    if hurt || target == Target::Player(GameMode::Creative) {
-        by.push * share
-    } else {
-        0.0
+/// A blast that goes off, and the script that says how it hurts.
+struct Hurting<'a, 'w> {
+    at: Vec3,
+    by: &'a Blaster,
+    /// The damage at its centre.
+    full: f32,
+    script: &'a mut BlastScript,
+    messages: &'a mut Option<ResMut<'w, MessageLog>>,
+}
+
+impl Hurting<'_, '_> {
+    /// Hurts a living thing that fills `area`, if the blast reaches it. Returns how far it is
+    /// pushed.
+    fn hurt(&mut self, area: CreatureBox, target: Target, health: &mut Health) -> f32 {
+        let distance = self.at.distance(self.at.clamp(area.min, area.max));
+        let near = 1.0 - distance / self.by.reach;
+        if near <= 0.0 {
+            return 0.0;
+        }
+        let hurts = self.script.hurts(near, self.full, self.by);
+        let Some((amount, push)) = answer(hurts, self.messages) else {
+            return 0.0;
+        };
+        let source = Source::Blast;
+        if health.hit(target, Damage { source, amount }).pushes {
+            push
+        } else {
+            0.0
+        }
     }
 }
 
@@ -199,6 +200,8 @@ fn blast<W: CreatureWorld + BlockEditor>(
     mut contents: Option<ResMut<BlockContents>>,
     difficulty: Option<Res<Difficulty>>,
     mode: Option<Res<GameMode>>,
+    mut script: NonSendMut<BlastScript>,
+    mut messages: Option<ResMut<MessageLog>>,
     arrows: Query<(Entity, &Arrow)>,
     mut players: Query<(&mut Body, &mut Health), Without<Creature>>,
     mut creatures: Query<(Entity, &mut CreatureBody, &mut Health), (With<Creature>, Living)>,
@@ -215,34 +218,39 @@ fn blast<W: CreatureWorld + BlockEditor>(
         if !at.is_finite() || !world.is_loaded(centre) {
             continue;
         }
+        let Some(crater) = answer(script.crater(by), &mut messages) else {
+            continue;
+        };
         world
             .lying_items_mut()
-            .retain(|item| !is_destroyed((centre, by), item.position));
+            .retain(|item| !is_destroyed(centre, &crater, item.position));
         for (entity, arrow) in &arrows {
-            if arrow.has_landed() && is_destroyed((centre, by), arrow.place) {
+            if arrow.has_landed() && is_destroyed(centre, &crater, arrow.place) {
                 commands.entity(entity).try_despawn();
             }
         }
-        let gone = destroy_blocks(&mut *world, contents.as_deref_mut(), (centre, by), now);
+        let gone = destroy_blocks(&mut *world, contents.as_deref_mut(), (centre, &crater), now);
         screen.close_if_gone(&gone);
         let collision = |pos: IVec3| world.collision(pos);
+        let mut hurting = Hurting {
+            at,
+            by,
+            full,
+            script: &mut script,
+            messages: &mut messages,
+        };
         for (mut body, mut health) in &mut players {
             // The dead are not hit until they return to the world.
             if health.is_gone() {
                 continue;
             }
-            let push = hurt(
-                (at, by, full),
-                body_box(&body),
-                Target::Player(mode),
-                &mut health,
-            );
+            let push = hurting.hurt(body_box(&body), Target::Player(mode), &mut health);
             let size = (WIDTH, body.height());
             body.feet = pushed_by(push, body.feet, size, at, body.yaw, collision);
         }
         for (creature, mut body, mut health) in &mut creatures {
             let area = body.creature_box();
-            let push = hurt((at, by, full), area, Target::Creature, &mut health);
+            let push = hurting.hurt(area, Target::Creature, &mut health);
             if push > 0.0 {
                 hurts.write(HurtBy {
                     creature,

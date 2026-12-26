@@ -29,6 +29,7 @@ use super::defs::{
 };
 use super::falling::{FallingWays, Meets};
 use super::fluids::Fluids;
+use super::hits::{Hits, StrikeRules};
 use super::smelting::Smelting;
 use super::vein_defs::parse_vein;
 use super::{Script, ScriptError, ScriptMemory};
@@ -86,6 +87,10 @@ pub struct Content {
     furnace: Vec<FurnaceRecipe>,
     /// How furnaces work.
     smelting: Smelting,
+    /// How damage hurts.
+    hits: Hits,
+    /// How strikes up close land.
+    strikes: StrikeRules,
     /// Every item id a recipe takes, to look up the items of a grid.
     taken: HashSet<&'static str>,
     creatures: Vec<&'static CreatureKind>,
@@ -773,6 +778,20 @@ impl Content {
         trusted: bool,
     ) -> (Content, Vec<ScriptError>) {
         let mut errors = Vec::new();
+        // Before the creatures, whose strikes have to fit these rules. Where the scripts fail,
+        // nothing hurts anybody, and no creature strikes.
+        if !self.hits.is_known() {
+            match Hits::ask(memory, BuiltIn::HITS_SCRIPT) {
+                Ok(hits) => self.hits = hits,
+                Err(error) => errors.push(error),
+            }
+        }
+        if !self.strikes.is_known() {
+            match StrikeRules::ask(memory, BuiltIn::STRIKING_SCRIPT) {
+                Ok(strikes) => self.strikes = strikes,
+                Err(error) => errors.push(error),
+            }
+        }
         for (name, source) in scripts {
             let result = run(memory, name, source).and_then(|draft| {
                 self.accept(name, draft, trusted)
@@ -868,6 +887,16 @@ impl Content {
                 "`{}` is not a block of the game's own code: define it with `block` or `stone`",
                 data.id
             ));
+        }
+        let lands_after = self.strikes.lands_after;
+        for creature in &draft.creatures {
+            if creature.strikes.is_some_and(|it| it.every <= lands_after) {
+                return Err(format!(
+                    "`{}`: every must be more than the {lands_after} ticks after which a strike \
+                     lands",
+                    creature.id
+                ));
+            }
         }
         for new in draft.tool_materials {
             if added.tool_material(new.material).is_some() {
@@ -1260,6 +1289,16 @@ impl Content {
     /// How furnaces work.
     pub fn smelting(&self) -> &Smelting {
         &self.smelting
+    }
+
+    /// How damage hurts.
+    pub fn hits(&self) -> &Hits {
+        &self.hits
+    }
+
+    /// How strikes up close land.
+    pub fn strikes(&self) -> StrikeRules {
+        self.strikes
     }
 
     /// What the furnace turns one item of the kind `id` into, if a furnace recipe takes it.
@@ -1893,6 +1932,23 @@ mod tests {
             Some((Item::plain("wanderlands:item:workbench"), 1)),
             "the base game alone is unchanged"
         );
+    }
+
+    #[test]
+    fn a_mod_creature_whose_hits_would_never_land_is_an_error_that_names_it() {
+        // AGENTS.md rule 35. A strike that is over before its hit lands never hurts.
+        let lands_after = core().strikes().lands_after;
+        for (every, fits) in [(lands_after, false), (lands_after + 1, true)] {
+            let (content, errors) = with_mod(&format!(
+                "creature {{ id = 'gem:creature:golem', nature = 'hostile', health = 30,
+                   grown = {{ model = 'gem:model/creature/golem', width = 0.9, height = 2,
+                             hit = {{ 1, 1, 2 }} }},
+                   strikes = {{ damage = 7, every = {every} }} }}"
+            ));
+            assert_eq!(content.creature("gem:creature:golem").is_some(), fits);
+            let named = |error: &ScriptError| error.message.contains("gem:creature:golem");
+            assert_eq!(errors.iter().any(named), !fits, "every {every}: {errors:?}");
+        }
     }
 
     #[test]

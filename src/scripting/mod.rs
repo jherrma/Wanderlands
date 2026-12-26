@@ -14,6 +14,7 @@
 //! through `creature_behaviours`.
 
 pub mod air;
+pub mod attacks;
 pub mod behaviour;
 pub mod block_changes;
 pub mod breaking;
@@ -30,6 +31,7 @@ pub mod falling;
 pub mod falls;
 pub mod fire;
 pub mod fluids;
+pub mod hits;
 pub mod hunger;
 pub mod leaf_decay;
 pub mod place_defs;

@@ -1,4 +1,4 @@
-//! Combat: how much a hit hurts, by the item in hand
+//! Combat: how much a hit hurts, by the item in hand or by the bare hand
 //! (`game-mechanics/TOOLS-AND-WEAPONS.md`, Hitting creatures).
 
 pub mod burning;
@@ -7,16 +7,13 @@ pub mod push_back;
 
 use crate::scripting::content::active;
 
-/// The damage of a hit by the bare hand, in health points.
-pub const HAND_DAMAGE: f32 = 1.0;
-
 /// The damage of one hit, in health points, with the item `held` in hand:
 /// `None` is the bare hand. A tool or sword deals the damage of its kind and
 /// material, as the scripts define it, and an item that says nothing of it the
 /// hand's.
 pub fn hit_damage(held: Option<&str>) -> f32 {
     held.and_then(|id| active().damage(id))
-        .unwrap_or(HAND_DAMAGE)
+        .unwrap_or(active().hits().hand)
 }
 
 #[cfg(test)]
@@ -166,7 +163,7 @@ mod tests {
         for class in classes {
             for material in Material::ALL {
                 assert!(
-                    damage(class, material) >= HAND_DAMAGE,
+                    damage(class, material) >= hit_damage(None),
                     "{class:?} {material:?}"
                 );
             }

@@ -10,6 +10,10 @@
 //! ([`super::shooting`]) and the cackler blows itself up ([`super::cackling`]).
 //! A leap of the murkling ([`super::leaping`]) is a strike too, which begins as it
 //! jumps and hits as it lands.
+//!
+//! When a strike begins and lands and how far a creature reaches is said by the
+//! script `data/scripts/core/striking.lua`. This module finds out who is in reach
+//! and lets the hit land.
 
 use bevy::prelude::*;
 
@@ -29,14 +33,23 @@ use super::{Creature, Number, is_hostile};
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::push_back::pushed_back;
 use crate::difficulty::Difficulty;
+use crate::messages::MessageLog;
 use crate::modes::GameMode;
 use crate::player::ground::Collision;
 use crate::player::movement::{Body, WIDTH};
+use crate::scripting::attacks::{StrikeGoes, StrikeNow, StrikingScript};
+use crate::scripting::content::active;
+use crate::scripting::stopped::answer;
 
 /// How near its hit box is to the player or the creature it strikes, in blocks.
-pub(super) const REACH: f32 = 0.5;
-/// The hit lands this many ticks after the strike began: 0.4 seconds.
-pub const LANDS_AFTER: u32 = 8;
+pub(super) fn reach() -> f32 {
+    active().strikes().reach
+}
+
+/// The hit lands this many ticks after the strike began.
+pub fn lands_after() -> u32 {
+    active().strikes().lands_after
+}
 
 /// A creature that strikes, until it may strike again.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -71,7 +84,7 @@ pub(super) fn reaches(
     other: &CreatureBody,
     collision: impl Fn(IVec3) -> Collision,
 ) -> bool {
-    body.hit_box().distance_to(other.creature_box()) <= REACH
+    body.hit_box().distance_to(other.creature_box()) <= reach()
         && !is_room_behind_a_block(body, (other.feet, other.form.height), collision)
 }
 
@@ -110,6 +123,8 @@ pub(super) fn strike<W: CreatureWorld>(
     world: Res<W>,
     difficulty: Option<Res<Difficulty>>,
     mode: Option<Res<GameMode>>,
+    mut script: NonSendMut<StrikingScript>,
+    mut messages: Option<ResMut<MessageLog>>,
     mut creatures: Query<Striker, Living>,
     mut players: Query<(&mut Body, &mut Health), Without<Creature>>,
     foes: Query<&CreatureBody, (With<Creature>, Living)>,
@@ -119,6 +134,7 @@ pub(super) fn strike<W: CreatureWorld>(
 ) {
     let mode = mode.as_deref().copied().unwrap_or_default();
     let difficulty = difficulty_of(difficulty);
+    let rules = active().strikes();
     let collision = |pos: IVec3| world.collision(pos);
     // Whose hit lands first counts: the next is held off for a moment.
     let creatures = creatures.iter_mut().sort::<&Number>();
@@ -126,19 +142,22 @@ pub(super) fn strike<W: CreatureWorld>(
         let Some(strike) = kind(creature.kind).and_then(|kind| kind.strikes) else {
             continue;
         };
-        let mut lands = false;
-        let mut ready = true;
         let began = striking.is_some();
-        if let Some(mut striking) = striking {
+        let goes = striking.map_or(StrikeGoes::Ready, |mut striking| {
             striking.ticks += 1;
-            lands = if striking.leaps {
-                leaping && body.on_ground
-            } else {
-                striking.ticks == LANDS_AFTER
+            let now = StrikeNow {
+                since: striking.ticks,
+                every: strike.every,
+                leaps: striking.leaps,
+                leaping,
+                on_ground: body.on_ground,
             };
-            ready = striking.ticks >= strike.every && !leaping;
-        }
-        if !lands && !ready {
+            // Once the script failed the strike is over.
+            answer(script.goes_on(now), &mut messages).unwrap_or(StrikeGoes::Ready)
+        });
+        let ready = goes == StrikeGoes::Ready;
+        let is_after_somebody = leaping || fight.is_some() || hunt.is_some();
+        if goes == StrikeGoes::Rests || (ready && !began && !is_after_somebody) {
             continue;
         }
         // One that fights strikes nobody but its foe, a tamed wolf its player
@@ -161,12 +180,13 @@ pub(super) fn strike<W: CreatureWorld>(
             .filter(|(_, health)| foe == Some(Foe::Player) && !health.is_gone())
             .map(|(player, health)| (hit_box.distance_to(body_box(&player)), player, health))
             .filter(|(apart, player, _)| {
-                *apart <= REACH && !is_behind_a_block(body, player, collision)
+                *apart <= rules.reach && !is_behind_a_block(body, player, collision)
             })
             .min_by(|a, b| a.0.total_cmp(&b.0));
         if ready {
-            let strikes = fight.is_some() || hunt.is_some_and(Hunt::sees);
-            if leaping || (strikes && (in_reach.is_some() || prey.is_some())) {
+            let sees = fight.is_some() || hunt.is_some_and(Hunt::sees);
+            let is_in_reach = in_reach.is_some() || prey.is_some();
+            if !script.is_off() && rules.begins(sees, is_in_reach, leaping) {
                 if foe == Some(Foe::Player) {
                     attacks.write(AttacksPlayer { creature: entity });
                 }
@@ -195,7 +215,7 @@ pub(super) fn strike<W: CreatureWorld>(
                 source: Source::Hit,
                 amount: strike.damages.on(difficulty),
             };
-            if health.take(Target::Player(mode), damage) {
+            if health.hit(Target::Player(mode), damage).pushes {
                 let size = (WIDTH, player.height());
                 player.feet = pushed_back(player.feet, size, body.feet, body.yaw, collision);
             }
@@ -226,12 +246,15 @@ pub(super) fn bite_creatures<W: CreatureWorld>(
             source: Source::Hit,
             amount,
         };
-        if health.take(Target::Creature, damage) {
+        let does = health.hit(Target::Creature, damage);
+        if does.hurts {
             hurts.write(HurtBy {
                 creature,
                 by: Some(by),
                 from,
             });
+        }
+        if does.pushes {
             let size = (body.form.width, body.form.height);
             body.feet = pushed_back(body.feet, size, from, yaw, |pos| world.collision(pos));
         }
@@ -436,5 +459,19 @@ mod tests {
             let shoots = kind.id == ARCHER.id;
             assert!(shoots || hurt.is_empty(), "{} {mode:?}", kind.id);
         }
+    }
+
+    #[test]
+    fn a_strike_ends_when_its_script_fails_and_none_begins() {
+        // AGENTS.md rules 28 and 35.
+        let mut app = app_with(&GLOOMER, Difficulty::Easy);
+        app.insert_non_send(StrikingScript::test(
+            "function goes_on(since) if since == 5 then error('oh no') end return 'rests' end",
+        ));
+        assert_eq!(watch(&mut app, 4).0.len(), 1);
+        let (heard, hurt) = watch(&mut app, 60);
+        assert!(heard.is_empty() && hurt.is_empty(), "{heard:?} {hurt:?}");
+        let mut striking = app.world_mut().query::<&Striking>();
+        assert_eq!(striking.iter(app.world()).count(), 0);
     }
 }
