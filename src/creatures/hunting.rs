@@ -5,9 +5,9 @@
 //! towards the hit and looks for them there. In creative mode the player is
 //! ignored.
 //!
-//! A creature with a [`Hunt`] is busy with a player, and only this module gives
-//! it a [`Goal`]. One without is free and wanders ([`super::wandering`]); a hunt
-//! that starts takes the place of its walk.
+//! All of that is decided in the script `data/scripts/core/hunting.lua`, which
+//! [`super::minds`] asks. Here is what the rest of the game reads of a creature
+//! that hunts, its [`Hunt`], how it turns, and the tests of the rules.
 //!
 //! How it strikes once it is near enough is in [`super::strikes`], how the
 //! archer shoots in [`super::shooting`], how the cackler blows itself up in
@@ -16,31 +16,13 @@
 //! [`super::wolves`]. How the murkling climbs on its way is in [`super::ways`], and
 //! how it leaps at the player in [`super::leaping`].
 
-use std::f32::consts::TAU;
-
 use bevy::prelude::*;
 
+use super::Asleep;
 use super::apart::Room;
 use super::body::{CreatureBody, Steering, yaw_along};
-use super::cackling::Laughing;
-use super::ground::CreatureWorld;
-use super::health::Living;
-use super::kinds::{Hunter, kind};
 use super::leaping::Leaping;
-use super::shooting::{Mark, aim};
-use super::sight::sees;
-use super::steps::Squares;
-use super::ways::{Goal, Progress, Way};
-use super::wolves::Fight;
-use super::{Asleep, Creature};
-use crate::combat::damage::Health;
-use crate::modes::GameMode;
-use crate::player::movement::{Body, WIDTH};
-use crate::tick::TICKS_PER_SECOND;
-
-/// How long it looks around before it gives up: 8 seconds
-/// (`game-mechanics/CREATURES.md`, Hostile creatures: speeds and sight).
-const LOOK_TICKS: u32 = 8 * TICKS_PER_SECOND as u32;
+use crate::scripting::creature_behaviours::Chase;
 
 /// A player has hurt a creature with a hit.
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
@@ -53,13 +35,8 @@ pub struct HurtByPlayer {
 /// A hostile creature that is after a player.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct Hunt {
-    /// The place on the ground where it last knew the player to be.
-    last_seen: Vec3,
     /// Whether it sees the player now.
     sees: bool,
-    /// The ticks it has looked around there; `None` while it sees the player
-    /// or is on its way.
-    looked: Option<u32>,
     /// The way it turns to at the end of this tick, unless it walks.
     face: Option<f32>,
     /// The direction in which an archer has to shoot to hit the player it
@@ -86,123 +63,39 @@ pub(super) fn near_enough(body: &CreatureBody, other: &Room) -> f32 {
     }
 }
 
-/// What hunting reads and changes of a creature.
-type Hunting = (
-    Entity,
-    &'static Creature,
-    &'static CreatureBody,
-    Option<&'static mut Hunt>,
-    Option<&'static Way>,
-);
-
-/// One tick of what every hostile creature sees, knows and wants.
-pub(super) fn hunt<W: CreatureWorld>(
-    mut commands: Commands,
-    world: Res<W>,
-    mode: Option<Res<GameMode>>,
-    mut hits: MessageReader<HurtByPlayer>,
-    players: Query<(&Body, Option<&Health>)>,
-    mut creatures: Query<Hunting, (Living, Without<Laughing>, Without<Fight>)>,
-) {
-    let hits: Vec<HurtByPlayer> = hits.read().copied().collect();
-    let ignored = mode.is_some_and(|mode| *mode == GameMode::Creative);
-    // A dead player waits on the death screen.
-    let players: Vec<&Body> = players
-        .iter()
-        .filter(|(_, health)| !ignored && !health.is_some_and(Health::is_gone))
-        .map(|(body, _)| body)
-        .collect();
-    let squares = Squares::of(&*world);
-    for (entity, creature, body, hunt, way) in &mut creatures {
-        let Some((kind, hunter)) = kind(creature.kind).and_then(|kind| Some((kind, kind.hunts?)))
-        else {
-            continue;
-        };
-        if ignored {
-            if hunt.is_some() {
-                commands.entity(entity).remove::<(Hunt, Goal)>();
-            }
-            continue;
-        }
-        let seen = players
-            .iter()
-            .filter(|player| sees(body, hunter.sees, player, |pos| world.collision(pos)))
-            .min_by(|a, b| {
-                let apart = |player: &Body| player.feet.distance_squared(body.feet);
-                apart(a).total_cmp(&apart(b))
-            });
-        if let Some(player) = seen {
-            // One in the air is followed on the ground below.
-            let place = squares.ground_under(player.feet, WIDTH);
-            let aim = kind.shoots.as_ref().and_then(|shooter| {
-                aim((body, shooter), Mark::Player(player), |pos| {
-                    world.collision(pos)
-                })
-            });
-            let next = Hunt {
-                last_seen: place.unwrap_or(player.feet),
-                sees: true,
-                looked: None,
-                face: towards(body.feet, player.feet),
-                aim,
-                at_once: false,
-            };
-            // An archer comes no nearer than it needs to shoot.
-            let within = if aim.is_some() {
-                f32::INFINITY
-            } else {
-                near_enough(body, &Room::of_player(player))
-            };
-            let goal = next.goal(hunter, within);
-            commands.entity(entity).insert((next, goal));
-        } else if let Some(hit) = hits.iter().find(|hit| hit.creature == entity) {
-            let place = squares.ground_under(hit.from, WIDTH);
-            let next = Hunt {
-                last_seen: place.unwrap_or(hit.from),
-                sees: false,
-                looked: None,
-                face: towards(body.feet, hit.from),
-                aim: None,
-                at_once: true,
-            };
-            let goal = next.goal(hunter, 0.0);
-            commands.entity(entity).insert((next, goal));
-            search_anew(&mut commands, entity, body);
-        } else if let Some(mut hunt) = hunt {
-            hunt.face = None;
-            hunt.aim = None;
-            if std::mem::take(&mut hunt.sees) {
-                // It has just lost them, maybe from afar: now it goes there.
-                commands.entity(entity).insert(hunt.goal(hunter, 0.0));
-                search_anew(&mut commands, entity, body);
-            } else if let Some(looked) = hunt.looked.as_mut() {
-                *looked += 1;
-                if *looked > LOOK_TICKS {
-                    commands.entity(entity).remove::<Hunt>();
-                } else {
-                    // Once around in that time.
-                    hunt.face = Some(body.yaw + TAU / LOOK_TICKS as f32);
-                }
-            } else if way.is_some_and(|way| way.progress() != Progress::OnTheWay) {
-                hunt.looked = Some(0);
-                commands.entity(entity).remove::<Goal>();
-            } else {
-                commands.entity(entity).insert(hunt.goal(hunter, 0.0));
-            }
-        }
-    }
-}
-
-/// The creature `entity` drops the way it is on, but not in the middle of a wall,
-/// where it would fall: there it goes on, and searches anew at the top if it wants to
-/// go elsewhere by then.
-fn search_anew(commands: &mut Commands, entity: Entity, body: &CreatureBody) {
-    if !body.climbing {
-        commands.entity(entity).insert(Way::default());
-    }
-}
-
 impl Hunt {
+    /// The hunt of one that goes for the player it sees.
+    pub(crate) fn after(chase: Chase) -> Self {
+        Self {
+            sees: true,
+            face: chase.face,
+            aim: chase.aim,
+            at_once: false,
+        }
+    }
+
+    /// The hunt of one that does not see the player.
+    pub(crate) fn searching() -> Self {
+        Self {
+            sees: false,
+            face: None,
+            aim: None,
+            at_once: false,
+        }
+    }
+
+    /// It turns to `yaw`, unless it walks.
+    pub(crate) fn face(&mut self, yaw: f32) {
+        self.face = Some(yaw);
+        self.at_once = false;
+    }
+
+    /// It turns to `yaw`, even if it walks.
+    pub(crate) fn face_at_once(&mut self, yaw: Option<f32>) {
+        self.face = yaw;
+        self.at_once = true;
+    }
+
     /// Whether it sees the player now.
     pub fn sees(&self) -> bool {
         self.sees
@@ -212,16 +105,6 @@ impl Hunt {
     /// has a clear line of flight.
     pub fn aim(&self) -> Option<Vec3> {
         self.aim
-    }
-
-    /// The goal to go where it last knew the player to be, or `within` so many
-    /// blocks of there.
-    fn goal(&self, hunter: Hunter, within: f32) -> Goal {
-        Goal {
-            place: self.last_seen,
-            speed: hunter.speed,
-            within,
-        }
     }
 }
 
@@ -243,13 +126,18 @@ pub(super) fn turn(mut creatures: Query<(&Hunt, &Steering, &mut CreatureBody), T
 
 #[cfg(test)]
 mod tests {
+    use std::f32::consts::TAU;
+
     use super::*;
     use crate::blocks::kinds::fence::FENCE;
     use crate::blocks::kinds::glass;
     use crate::blocks::kinds::stone::STONE_ID;
+    use crate::combat::damage::Health;
     use crate::creatures::kinds::{ARCHER, CACKLER, COW, CreatureKind, GLOOMER, Nature, WOLF, all};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
+    use crate::modes::GameMode;
+    use crate::player::movement::Body;
 
     /// Where the creature of each test stands, facing -Z.
     const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);

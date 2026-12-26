@@ -170,7 +170,7 @@ pub(super) fn shoot(
             Some(fight) => fight.aim(),
             None => hunt.and_then(Hunt::aim),
         };
-        let foe = match fight.and_then(Fight::foe) {
+        let foe = match fight.map(Fight::foe) {
             Some(Foe::Creature(foe)) => Some(foe),
             _ => None,
         };

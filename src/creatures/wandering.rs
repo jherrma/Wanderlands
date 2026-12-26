@@ -26,6 +26,7 @@ pub(super) mod tests {
     use crate::difficulty::Difficulty;
     use crate::light::place::PlaceLight;
     use crate::player::movement::Body;
+    use crate::scripting::creature_behaviours::Behaviours;
     use crate::tick::TICKS_PER_SECOND;
     use crate::worldgen::WorldSeed;
 
@@ -37,6 +38,7 @@ pub(super) mod tests {
         let mut app = app_in_the_meadow();
         app.insert_resource(Difficulty::Easy);
         app.insert_resource(CreatureDraws::of(WorldSeed::chosen(seed)));
+        app.insert_resource(Behaviours::default());
         app.world_mut()
             .resource_mut::<crate::day_night::PlayTime>()
             .start = 18_000;

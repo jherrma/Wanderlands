@@ -51,10 +51,10 @@ local function run(me, far, first)
 end
 
 behaviour("fleeing", {
+  is_for = function(kind)
+    return kind.flees ~= nil
+  end,
   before_move = function(me)
-    if not me.kind.flees then
-      return false
-    end
     if me.hurt_x then
       me.memory = { from_x = me.hurt_x, from_z = me.hurt_z, left = FLEES }
     elseif not me.memory.left then

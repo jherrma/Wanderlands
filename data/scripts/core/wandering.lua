@@ -57,10 +57,10 @@ local function set_off(me)
 end
 
 behaviour("wandering", {
+  is_for = function(kind)
+    return kind.wanders ~= nil
+  end,
   before_move = function(me)
-    if not me.kind.wanders then
-      return false
-    end
     local memory = me.memory
     if me.tamed then
       me.memory = {}
