@@ -1,0 +1,3 @@
+# Text files have LF line endings on every platform. Scripts are built into the
+# game and searched by tests, so a checkout with CRLF would change both.
+* text=auto eol=lf
