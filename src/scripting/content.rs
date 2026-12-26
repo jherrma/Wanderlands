@@ -22,6 +22,7 @@ use mlua::{Lua, Table, Value};
 
 use super::breaking::{BreakCase, BreakTimes, break_times};
 use super::breaking_defs::Breaking;
+use super::calling::Calling;
 use super::creature_defs::{parse_creature, parse_spawning};
 use super::defs::{
     BlockData, ItemDef, ToolMaterialDef, parse_block_data, parse_item, parse_properties,
@@ -31,6 +32,7 @@ use super::falling::{FallingWays, Meets};
 use super::fluids::Fluids;
 use super::hits::{Hits, StrikeRules};
 use super::smelting::Smelting;
+use super::vanishing::Vanishing;
 use super::vein_defs::parse_vein;
 use super::{Script, ScriptError, ScriptMemory};
 use crate::assets::built_in::BuiltIn;
@@ -95,8 +97,12 @@ pub struct Content {
     taken: HashSet<&'static str>,
     creatures: Vec<&'static CreatureKind>,
     creature_by_id: HashMap<&'static str, &'static CreatureKind>,
-    /// The numbers by which creatures appear and vanish.
+    /// The numbers by which birds appear.
     spawning: Option<Spawning>,
+    /// How creatures vanish.
+    vanishing: Vanishing,
+    /// When creatures call.
+    calling: Calling,
     /// The ore veins and pockets world generation puts in the ground.
     veins: Vec<VeinKind>,
 }
@@ -825,6 +831,19 @@ impl Content {
                 Err(error) => errors.push(error),
             }
         }
+        // Where these fail, no creature vanishes, and none calls.
+        if !self.vanishing.is_known() {
+            match Vanishing::ask(memory, BuiltIn::VANISHING_SCRIPT) {
+                Ok(vanishing) => self.vanishing = vanishing,
+                Err(error) => errors.push(error),
+            }
+        }
+        if !self.calling.is_known() {
+            match Calling::ask(memory, BuiltIn::CALLING_SCRIPT) {
+                Ok(calling) => self.calling = calling,
+                Err(error) => errors.push(error),
+            }
+        }
         (self, errors)
     }
 
@@ -987,7 +1006,7 @@ impl Content {
         }
         for spawning in draft.spawning {
             if added.spawning.replace(spawning).is_some() {
-                return Err("how creatures appear is already defined".to_owned());
+                return Err("how birds appear is already defined".to_owned());
             }
         }
         if !draft.veins.is_empty() && !trusted {
@@ -1197,9 +1216,19 @@ impl Content {
         &self.creatures
     }
 
-    /// The numbers by which creatures appear and vanish, if a script gives them.
+    /// The numbers by which birds appear, if a script gives them.
     pub fn spawning(&self) -> Option<&Spawning> {
         self.spawning.as_ref()
+    }
+
+    /// How creatures vanish.
+    pub fn vanishing(&self) -> &Vanishing {
+        &self.vanishing
+    }
+
+    /// When creatures call.
+    pub fn calling(&self) -> &Calling {
+        &self.calling
     }
 
     /// The ore veins and pockets world generation puts in the ground, the first to take a
@@ -2116,14 +2145,8 @@ mod tests {
             r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, drops = { { item = "wanderlands:item:bone", cooked = "gem:item:nothing" } }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
             r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, drops = { { item = "wanderlands:item:bone", count = { 3, 1 } } }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
             r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, gait = { stride = 0, motions = {} }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
-            r#"spawning { too_near = 1 }"#,
-            r#"local each = { easy = 1, medium = 1, hard = 1 }
-               spawning { too_near = 24, around = 128, dark_enough = 7, chunks_for_a_group = 1,
-                          young_one_in = 1, new_group_every = 1, enough_friendly = 1,
-                          most_hostile = each, hostile_one_in = each, alone_beyond = 1,
-                          alone_for = 1, vanishes_one_in = 1, none_near_return = 1,
-                          waits_in_daylight = 1, fades_for = 1,
-                          birds_appear = { 1, 2 }, day_birds = 1, owl_one_in = 1 }"#,
+            r#"spawning { day_birds = 1 }"#,
+            r#"spawning { birds_appear = { 1, 2 }, day_birds = 1, owl_one_in = 1 }"#,
             r#"item { id = "gem:item:full", emptied = "wanderlands:item:iron_bucket" }"#,
             r#"recipe { loose = { { item = "wanderlands:item:stick", leaves = "emptied" } }, output = "wanderlands:item:wool" }"#,
             r#"recipe { loose = { { item = "wanderlands:item:stick", count = 10 } }, output = "wanderlands:item:wool" }"#,

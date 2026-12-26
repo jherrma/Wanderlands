@@ -12,9 +12,10 @@ use bevy::prelude::*;
 use super::appearing::difficulty_of;
 use super::body::has_room;
 use super::ground::CreatureWorld;
-use super::kinds::{Nature, kind};
+use super::kinds::kind;
 use super::{CreatureBundle, creature};
 use crate::difficulty::Difficulty;
+use crate::scripting::content::active;
 
 /// The command: puts a creature into the world.
 #[derive(Message, Debug, Clone, PartialEq)]
@@ -65,7 +66,7 @@ pub fn summoned(
     if wanted.young && kind.young.is_none() {
         return Err(SummonError::NoYoung);
     }
-    if kind.nature == Nature::Hostile && difficulty == Difficulty::Peaceful {
+    if !active().vanishing().lives_on(kind.nature, difficulty) {
         return Err(SummonError::Peaceful);
     }
     let there = wanted.feet.is_finite() && wanted.yaw.is_finite();

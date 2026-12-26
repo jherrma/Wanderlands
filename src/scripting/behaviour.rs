@@ -9,7 +9,12 @@ pub struct Behaviour(Option<Result<Script, ScriptError>>);
 impl Behaviour {
     /// Loads `source` as the script `name`.
     pub fn load(name: &str, source: &str) -> Self {
-        Self(Some(Script::load(name, source)))
+        Self::of(Script::load(name, source))
+    }
+
+    /// The script `loaded`, which needed something of its own to load.
+    pub(super) fn of(loaded: Result<Script, ScriptError>) -> Self {
+        Self(Some(loaded))
     }
 
     /// Whether the script failed, so that it is not asked any more.
