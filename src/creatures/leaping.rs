@@ -93,11 +93,11 @@ pub(super) fn leap<W: CreatureWorld>(
             continue;
         }
         let target = match fight.map(Fight::foe) {
-            Some(Some(Foe::Creature(foe))) => {
+            Some(Foe::Creature(foe)) => {
                 let foe = creatures.get(foe).ok();
                 foe.map(|(_, _, other, ..)| Room::of_creature(other))
             }
-            Some(_) => None,
+            Some(Foe::Player) => None,
             None if hunt.is_some_and(Hunt::sees) => players
                 .iter()
                 .filter(|(_, health)| !health.is_some_and(Health::is_gone))

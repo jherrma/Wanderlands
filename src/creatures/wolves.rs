@@ -7,9 +7,10 @@
 //! gives up on one that is far from its player or that it does not reach for
 //! long. Difficulty and game mode play no part.
 //!
-//! This module says whom a wolf fights and sends it there; how it bites once it
-//! is near enough is in [`super::strikes`]. A wolf with a [`Fight`] is busy, and
-//! only this module gives it a [`Goal`].
+//! Whom a wolf fights is decided in the script `data/scripts/core/wolves.lua`,
+//! which [`super::minds`] asks. Here is what the rest of the game reads of a
+//! creature that fights, its [`Fight`], how a wolf is tamed, and the tests of the
+//! rules. How a wolf bites once it is near enough is in [`super::strikes`].
 //!
 //! The game has one player so far, so a tamed wolf belongs to that player and
 //! the wolf does not say to whom.
@@ -22,17 +23,11 @@
 use bevy::prelude::*;
 
 use super::Creature;
-use super::apart::Room;
 use super::body::{CreatureBody, Steering};
-use super::ground::CreatureWorld;
 use super::health::{Living, Vitals};
-use super::hunting::{HurtByPlayer, near_enough, towards};
 use super::kinds::kind;
-use super::steps::Squares;
-use super::strikes::reaches;
-use super::ways::Goal;
 use crate::combat::damage::Health;
-use crate::player::movement::Body;
+use crate::scripting::creature_behaviours::Chase;
 
 /// A wolf that has been tamed. It belongs to the player.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -72,25 +67,11 @@ pub struct AttacksPlayer {
     pub creature: Entity,
 }
 
-/// Whom a wolf fights.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Against {
-    /// The player who hurt it, so many ticks ago.
-    Player(u32),
-    Creatures {
-        /// The first one now; never none.
-        foes: Vec<Entity>,
-        /// The ticks since it last reached the first one, or since it turned
-        /// to it.
-        unreached: u32,
-    },
-}
-
 /// A creature that fights: a wolf, or a hostile creature that fights back
 /// against another one ([`super::fighting_back`]).
-#[derive(Component, Debug, Clone, PartialEq)]
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct Fight {
-    against: Against,
+    foe: Foe,
     /// The way it turns to at the end of this tick, unless it walks.
     face: Option<f32>,
     /// The direction in which an archer has to shoot to hit its foe, if it has a
@@ -100,27 +81,19 @@ pub struct Fight {
 
 /// Whom a creature goes for now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Foe {
+pub enum Foe {
     Player,
     Creature(Entity),
 }
 
 impl Fight {
-    /// A fight against the creature `foe` that turns to `face`.
-    pub(super) fn against(foe: Entity, face: Option<f32>) -> Self {
+    /// The fight of one that goes for a foe.
+    pub(crate) fn of(chase: Chase) -> Self {
         Self {
-            against: Against::Creatures {
-                foes: vec![foe],
-                unreached: 0,
-            },
-            face,
-            aim: None,
+            foe: chase.foe,
+            face: chase.face,
+            aim: chase.aim,
         }
-    }
-
-    /// The same fight of an archer that has to shoot along `aim`.
-    pub(super) fn aiming(self, aim: Option<Vec3>) -> Self {
-        Self { aim, ..self }
     }
 
     /// The direction in which an archer has to shoot to hit its foe, if it has a
@@ -130,140 +103,9 @@ impl Fight {
     }
 
     /// Whom it fights now.
-    pub(super) fn foe(&self) -> Option<Foe> {
-        match &self.against {
-            Against::Player(_) => Some(Foe::Player),
-            Against::Creatures { foes, .. } => foes.first().copied().map(Foe::Creature),
-        }
+    pub(crate) fn foe(&self) -> Foe {
+        self.foe
     }
-}
-
-/// What fighting reads and changes of a wolf.
-type Wolf = (
-    Entity,
-    &'static Creature,
-    &'static CreatureBody,
-    Option<&'static Tamed>,
-    Option<&'static Fight>,
-);
-
-/// The creatures a tamed wolf may fight: those alive, but no other tamed wolf, as
-/// all of them belong to the one player.
-type Prey = (With<Creature>, Living, Without<Tamed>);
-
-/// One tick of whom every wolf fights and where it goes for that.
-pub(super) fn fight<W: CreatureWorld>(
-    mut commands: Commands,
-    world: Res<W>,
-    mut hits: MessageReader<HurtByPlayer>,
-    mut attacks: MessageReader<AttacksPlayer>,
-    players: Query<(&Body, Option<&Health>)>,
-    creatures: Query<&CreatureBody, Prey>,
-    wolves: Query<Wolf, Living>,
-) {
-    let hits: Vec<Entity> = hits.read().map(|hit| hit.creature).collect();
-    let mut foes = hits.clone();
-    foes.extend(attacks.read().map(|attack| attack.creature));
-    let squares = Squares::of(&*world);
-    for (entity, creature, body, tamed, fight) in &wolves {
-        let Some(defender) = kind(creature.kind).and_then(|kind| kind.defends) else {
-            continue;
-        };
-        let before = fight.map(|fight| &fight.against);
-        let next = match tamed {
-            Some(tamed) if tamed.sits => None,
-            Some(_) => {
-                let players = players.iter().map(|(player, _)| player.feet);
-                let owner = players.min_by(|a, b| {
-                    let apart = |player: &Vec3| player.distance(body.feet);
-                    apart(a).total_cmp(&apart(b))
-                });
-                let near = |foe: &&CreatureBody| {
-                    owner.is_none_or(|owner| owner.distance(foe.feet) <= defender.lets_go)
-                };
-                let prey = |foe| creatures.get(foe).ok().filter(near);
-                joined((before, defender.unreached), &foes, prey, |foe| {
-                    reaches(body, foe, |pos| world.collision(pos))
-                })
-            }
-            None => {
-                let since = match before {
-                    _ if hits.contains(&entity) => Some(0),
-                    Some(Against::Player(since)) => Some(since + 1),
-                    _ => None,
-                };
-                since
-                    .filter(|since| *since < defender.angry)
-                    .and_then(|since| {
-                        // A dead player waits on the death screen.
-                        let player = players
-                            .iter()
-                            .filter(|(_, health)| !health.is_some_and(Health::is_gone))
-                            .map(|(player, _)| player)
-                            .filter(|player| player.feet.distance(body.feet) <= defender.lets_go)
-                            .min_by(|a, b| {
-                                let apart = |player: &Body| player.feet.distance(body.feet);
-                                apart(a).total_cmp(&apart(b))
-                            })?;
-                        Some((Against::Player(since), Room::of_player(player)))
-                    })
-            }
-        };
-        let Some((against, foe)) = next else {
-            if fight.is_some() {
-                commands.entity(entity).remove::<(Fight, Goal)>();
-            }
-            continue;
-        };
-        // One in the air is followed on the ground below.
-        let place = squares.ground_under(foe.feet, foe.width);
-        let goal = Goal {
-            place: place.unwrap_or(foe.feet),
-            speed: defender.speed,
-            within: near_enough(body, &foe),
-        };
-        let face = towards(body.feet, foe.feet);
-        let fight = Fight {
-            against,
-            face,
-            aim: None,
-        };
-        commands.entity(entity).insert((fight, goal));
-    }
-}
-
-/// Whom a tamed wolf fights after `before` and the creatures `new`, and the room
-/// of the first of them: those that `prey` finds, in the order in which they
-/// came. It gives up on the first one if it does not reach it for `gives_up_after` ticks.
-fn joined<'a>(
-    (before, gives_up_after): (Option<&Against>, u32),
-    new: &[Entity],
-    prey: impl Fn(Entity) -> Option<&'a CreatureBody>,
-    reaches: impl Fn(&CreatureBody) -> bool,
-) -> Option<(Against, Room)> {
-    let (mut foes, unreached) = match before {
-        Some(Against::Creatures { foes, unreached }) => (foes.clone(), unreached + 1),
-        _ => (Vec::new(), 0),
-    };
-    let mut last = foes.first().copied();
-    if unreached >= gives_up_after {
-        foes.retain(|&foe| Some(foe) != last);
-        last = None;
-    }
-    for &foe in new {
-        if !foes.contains(&foe) {
-            foes.push(foe);
-        }
-    }
-    foes.retain(|&foe| prey(foe).is_some());
-    let first = *foes.first()?;
-    let body = prey(first)?;
-    let goes_on = last == Some(first) && !reaches(body);
-    let unreached = if goes_on { unreached } else { 0 };
-    Some((
-        Against::Creatures { foes, unreached },
-        Room::of_creature(body),
-    ))
 }
 
 /// A creature that fights and stands turns to its foe at the end of the tick, after
@@ -282,12 +124,16 @@ pub(super) fn turn(mut wolves: Query<(&Fight, &Steering, &mut CreatureBody), Liv
 mod tests {
     use super::*;
     use crate::blocks::kinds::fence::FENCE;
+    use crate::creatures::Number;
     use crate::creatures::draws::CreatureDraws;
+    use crate::creatures::hunting::HurtByPlayer;
     use crate::creatures::kinds::{CACKLER, COW, CreatureKind, GLOOMER, HORSE, WOLF};
     use crate::creatures::strikes::Striking;
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
+    use crate::creatures::ways::Goal;
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
+    use crate::player::movement::Body;
     use crate::scripting::creature_behaviours::Behaviours;
     use crate::worldgen::WorldSeed;
 
@@ -513,13 +359,17 @@ mod tests {
         // specification/MOBS.md, Wandering and fleeing: from whatever hurt it.
         let (mut app, _, _) = app_tamed(8.0);
         app.insert_resource(CreatureDraws::of(WorldSeed::chosen(1)));
+        app.insert_resource(Behaviours::default());
         let horse = put_strong(&mut app, &HORSE, Vec3::X * 2.0);
         player_hits(&mut app, horse);
         // The player's hit makes it flee too, so it is made to forget that.
         let mut bitten = false;
         for _ in 0..200 {
             app.world_mut().entity_mut(horse).remove::<Goal>();
-            app.insert_resource(Behaviours::default());
+            if let Some(&number) = app.world().get::<Number>(horse) {
+                let mut behaviours = app.world_mut().resource_mut::<Behaviours>();
+                behaviours.forget(number);
+            }
             bitten = !losses(&mut app, horse, 1).is_empty();
             if bitten {
                 break;

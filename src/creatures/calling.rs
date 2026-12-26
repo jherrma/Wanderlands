@@ -79,6 +79,7 @@ mod tests {
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
     use crate::player::movement::Body;
+    use crate::scripting::creature_behaviours::Behaviours;
     use crate::worldgen::WorldSeed;
 
     /// What creatures do during `ticks` ticks.
@@ -98,6 +99,7 @@ mod tests {
         // seconds, so about 20 times in 160 seconds.
         let mut app = app_in_the_meadow();
         app.insert_resource(CreatureDraws::of(WorldSeed::chosen(7)));
+        app.insert_resource(Behaviours::default());
         // A place that is not settled, so that no other creature appears.
         app.world_mut().resource_mut::<Meadow>().loaded = 16;
         let cow = put(&mut app, &COW, Vec3::new(0.5, 65.0, 0.5));

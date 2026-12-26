@@ -1690,6 +1690,18 @@ impl BuiltIn {
     /// The scripts of what creatures do, as (name, source), the most important one first.
     pub const CREATURE_SCRIPTS: &'static [(&'static str, &'static str)] = &[
         (
+            "wanderlands:core/fighting_back",
+            include_str!("../../data/scripts/core/fighting_back.lua"),
+        ),
+        (
+            "wanderlands:core/hunting",
+            include_str!("../../data/scripts/core/hunting.lua"),
+        ),
+        (
+            "wanderlands:core/wolves",
+            include_str!("../../data/scripts/core/wolves.lua"),
+        ),
+        (
             "wanderlands:core/fleeing",
             include_str!("../../data/scripts/core/fleeing.lua"),
         ),

@@ -488,30 +488,50 @@ The engine counts, finds the light and the water (and keeps what it found until 
 changes the blocks and saves the waits.
 
 **Creature behaviours.** One kind of behaviour script says what creatures do. It calls
-`behaviour(name, { before_move = function(me) ... end })` while it loads; `fleeing.lua` and
-`wandering.lua` in `data/scripts/core/` are the examples. In every tick, after the players moved and before the
+`behaviour(name, { is_for = function(kind) ... end, before_move = function(me) ... end })` while it
+loads; `fighting_back.lua`, `hunting.lua`, `wolves.lua`, `fleeing.lua` and `wandering.lua` in
+`data/scripts/core/` are the examples. `is_for` says once for each kind whether the behaviour is for
+it; without it, it is for all. In every tick, after the players moved and before the
 creatures do, the game calls `before_move` for each creature (`src/scripting/creature_behaviours.rs`,
 `src/creatures/minds.rs`). It returns true if it keeps the creature busy; then the less important
 behaviours are not asked and forget what they remembered. The most important script is loaded first
 (`CREATURE_SCRIPTS` in `src/assets/built_in.rs`). Scripts only decide.
-The game finds ways, moves bodies and looks at blocks.
+The game finds ways, moves bodies and looks at blocks. The kinds that hunt are asked first, then
+they shoot and laugh, and then all others are asked, so that a tamed wolf joins in at once.
 
 - `me` tells how the creature is: `x`, `y`, `z`; `moved_x`, `moved_z` (its last tick); `home_x`,
-  `home_z`; `kind` (`id`, `swims`, `wanders`, `area`, `flees`); `way` (`"going"`, `"arrived"`,
+  `home_z`; `kind` (`id`, `swims`, `wanders`, `area`, `flees`, `strikes`, `shoots`, `hunts` with `speed` and
+  `sees`, `defends` with `speed`, `lets_go`, `angry` and `unreached`); `way` (`"going"`, `"arrived"`,
   `"none"` for no way there, or nil without a goal); `tamed`; `yaw`, the way it looks; `hurt_x`,
-  `hurt_y`, `hurt_z`, where an attack came from that hurt it since the last tick, or nil.
+  `hurt_y`, `hurt_z`, where an attack came from that hurt it since the last tick, or nil; `hit_x`,
+  `hit_y`, `hit_z`, where the player stood who hit it; `attacker`, the number of the creature that
+  attacked it; `sits`; `laughing`, before its blast; and for a tamed one `foes`, the numbers of the
+  creatures that its player hit or that attacked its player since the last tick, or nil.
 - `me.memory` is a table for whatever the behaviour remembers of this creature. It is not saved.
 - Draws: `me:whole(least, most)`, `me:number(least, most)`. They follow from the world's creature
   seed, the creature's number, the tick and the behaviour's name.
-- Questions: `me:place_to_stand(x, y, z)` gives a place near there, or nil.
+- Questions: `me:place_to_stand(x, y, z)` gives a place near there, or nil. `me:players()` is a list
+  of tables with `x`, `y`, `z`, `dead` and `creative`; `me:owner()` the one a tamed creature belongs
+  to; `me:creature(number)` a table with `x`, `y`, `z` and `tamed`, or nil if that one is dead, gone
+  or not loaded. These tables hold for this tick only. `me:sees(player, farthest)` says whether it
+  sees them, `me:reaches(creature)` whether it can strike that one from where it stands, and
+  `me:ground_below(x, y, z)` gives the place on the ground there.
 - Wishes: `me:go(x, y, z, speed, within)` (a new goal, to which it looks for a way anew), `me:stop()`, `me:stand_at_ease()` (it may feed and look
   about in this tick). A creature that no behaviour keeps busy stands.
+- Whom it is after has to be said in every tick; one that says nothing is after nobody.
+  `me:hunt(player, speed, shoots)` goes for a player it sees, up walls too if its kind climbs, and
+  `me:fight(player_or_creature, speed, shoots)` for any foe; both face it, look for a line of flight
+  if it `shoots`, and give the place on the ground where it is. `me:search()` hunts without seeing
+  the player; then `me:turn(by)` turns it if it stands and `me:face(x, z)` even if it walks.
+  `me:hold()` leaves whom it is after as it was. How it strikes, shoots, leaps and explodes once it is
+  near enough is not decided there.
 - The creatures are shared out by number over eight parts, each with its own Lua state, which run on
   as many threads as there are. The number of threads never changes the result. So a script MUST NOT
   keep anything about creatures outside `me.memory`: another creature may be in another part.
-- Limits are counted in steps (function calls and loop passes; a place to stand counts 200), never
-  in time: 20,000 for one call and 50,000 for a part in a tick. Creatures left over keep their goal
-  and are asked first in the next tick. No spec sets these numbers yet.
+- Limits are counted in steps (function calls and loop passes; a place to stand counts 200; `sees`,
+  `reaches`, `ground_below`, `hunt` and `fight` count 100 each), never in time: 20,000 for one call,
+  and in a tick 50,000 for the creatures of a part that hunt and as many for its others. Creatures
+  left over keep their goal and whom they are after, and are asked first in the next tick. No spec sets these numbers yet.
 - A behaviour that fails or does too much is off for all creatures until the player enters a world
   again. The player reads it once.
 

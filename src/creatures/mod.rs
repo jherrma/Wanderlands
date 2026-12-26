@@ -9,9 +9,9 @@
 //!
 //! A creature walks where its [`Steering`] says, which follows the way to its
 //! [`ways::Goal`], a murkling's up walls too; a hostile creature gets one when
-//! it is after a player
-//! ([`hunting`]) and when it wanders ([`wandering`], decided by a script: [`minds`]), and a friendly one when it
-//! wanders and when it flees ([`fleeing`]); all others stand still.
+//! it is after a player ([`hunting`]) and when it wanders ([`wandering`]), and a
+//! friendly one when it wanders and when it flees ([`fleeing`]); all others stand
+//! still. Scripts decide that ([`minds`]).
 //!
 //! Creatures and the player push each other aside where they meet ([`apart`]).
 //! Hostile ones strike the player up close ([`strikes`]), the murkling after a
@@ -111,8 +111,8 @@ impl Number {
         self.0
     }
 
-    #[cfg(test)]
-    pub(crate) fn test(number: u64) -> Self {
+    /// The one with this value, whether a creature has it or not.
+    pub(crate) fn of(number: u64) -> Self {
         Self(number)
     }
 }
@@ -233,12 +233,10 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
                 (
                     (draws::next_tick, wake_and_sleep::<W>).chain(),
                     vanishing::vanish::<W>,
-                    fighting_back::fight_back::<W>,
-                    hunting::hunt::<W>,
+                    minds::hunters_decide::<W>,
                     cackling::cackle,
                     shooting::shoot,
-                    wolves::fight::<W>,
-                    minds::decide::<W>,
+                    minds::others_decide::<W>,
                     birds::live_as_birds::<W>,
                     idle::hold_heads,
                     ways::rest,
@@ -639,7 +637,8 @@ pub(crate) mod tests {
     }
 
     /// A test app in play in a meadow on peaceful, one tick for each update,
-    /// in which no creature appears by itself.
+    /// in which no creature appears by itself, and those that are after nobody
+    /// stand.
     pub(crate) fn app_in_the_meadow() -> App {
         let unloaded = Meadow {
             loaded: 0,
@@ -647,6 +646,7 @@ pub(crate) mod tests {
         };
         let mut app = app_in(unloaded, Difficulty::Peaceful);
         app.world_mut().remove_resource::<CreatureDraws>();
+        app.insert_resource(Behaviours::of_fights());
         app.insert_resource(Meadow::default());
         app
     }

@@ -10,106 +10,25 @@
 //! other end.
 //!
 //! The cackler never fights a creature: its blast is its only attack.
-
-use bevy::prelude::*;
-
-use super::Creature;
-use super::apart::Room;
-use super::body::CreatureBody;
-use super::fleeing::HurtBy;
-use super::ground::CreatureWorld;
-use super::health::Living;
-use super::hunting::{Hunt, HurtByPlayer, near_enough, towards};
-use super::kinds::kind;
-use super::shooting::{Mark, aim};
-use super::steps::Squares;
-use super::ways::Goal;
-use super::wolves::{Fight, Foe};
-
-/// What fighting back reads of a creature.
-type Fighter = (
-    Entity,
-    &'static Creature,
-    &'static CreatureBody,
-    Option<&'static Fight>,
-);
-
-/// One tick of whom every hostile creature fights back against and where it
-/// goes for that.
-pub(super) fn fight_back<W: CreatureWorld>(
-    mut commands: Commands,
-    world: Res<W>,
-    mut hits: MessageReader<HurtByPlayer>,
-    mut attacks: MessageReader<HurtBy>,
-    others: Query<&CreatureBody, (With<Creature>, Living)>,
-    creatures: Query<Fighter, Living>,
-) {
-    let hits: Vec<Entity> = hits.read().map(|hit| hit.creature).collect();
-    let attacks: Vec<HurtBy> = attacks.read().copied().collect();
-    let squares = Squares::of(&*world);
-    for (entity, creature, body, fight) in &creatures {
-        let Some(kind) = kind(creature.kind) else {
-            continue;
-        };
-        let Some(hunter) = kind.hunts.filter(|_| kind.fights()) else {
-            continue;
-        };
-        let attacked = attacks.iter().rev().find(|it| it.creature == entity);
-        let foe = attacked.and_then(|attack| attack.by).or_else(|| {
-            let foe = fight.and_then(Fight::foe);
-            foe.and_then(|foe| match foe {
-                Foe::Creature(foe) => Some(foe),
-                Foe::Player => None,
-            })
-        });
-        let foe = foe.filter(|_| !hits.contains(&entity)).and_then(|foe| {
-            let other = others.get(foe).ok()?;
-            let near = other.feet.distance(body.feet) <= hunter.sees;
-            near.then_some((foe, other))
-        });
-        let Some((foe, other)) = foe else {
-            if fight.is_some() {
-                commands.entity(entity).remove::<(Fight, Goal)>();
-            }
-            continue;
-        };
-        let room = Room::of_creature(other);
-        let aim = kind.shoots.as_ref().and_then(|shooter| {
-            aim((body, shooter), Mark::Creature(other), |pos| {
-                world.collision(pos)
-            })
-        });
-        // One in the air is followed on the ground below.
-        let place = squares.ground_under(room.feet, room.width);
-        let goal = Goal {
-            place: place.unwrap_or(room.feet),
-            speed: hunter.speed,
-            // An archer comes no nearer than it needs to shoot.
-            within: if aim.is_some() {
-                f32::INFINITY
-            } else {
-                near_enough(body, &room)
-            },
-        };
-        let fight = Fight::against(foe, towards(body.feet, room.feet)).aiming(aim);
-        commands
-            .entity(entity)
-            .insert((fight, goal))
-            .remove::<Hunt>();
-    }
-}
+//!
+//! All of that is decided in the script `data/scripts/core/fighting_back.lua`,
+//! which [`super::minds`] asks; here are the tests of the rules.
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use bevy::prelude::*;
+
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::combat::damage::Health;
     use crate::creatures::arrows::Arrow;
+    use crate::creatures::body::CreatureBody;
+    use crate::creatures::fleeing::HurtBy;
     use crate::creatures::health::Vitals;
+    use crate::creatures::hunting::{Hunt, HurtByPlayer};
     use crate::creatures::kinds::{ARCHER, CACKLER, COW, CreatureKind, GLOOMER, MURKLING, WOLF};
     use crate::creatures::shooting::Shooting;
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
-    use crate::creatures::wolves::{AttacksPlayer, Tamed, tame};
+    use crate::creatures::wolves::{AttacksPlayer, Fight, Tamed, tame};
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
     use crate::player::movement::Body;

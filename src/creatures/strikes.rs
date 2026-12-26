@@ -144,7 +144,7 @@ pub(super) fn strike<W: CreatureWorld>(
         // One that fights strikes nobody but its foe, a tamed wolf its player
         // least of all.
         let foe = match fight {
-            Some(fight) => fight.foe(),
+            Some(fight) => Some(fight.foe()),
             None => is_hostile(creature).then_some(Foe::Player),
         };
         let hit_box = body.hit_box();
