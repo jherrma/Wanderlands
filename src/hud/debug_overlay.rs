@@ -26,7 +26,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use super::HudPart;
-use crate::app_state::{AppState, InGameOverlay, WINDOW_TITLE, playing};
+use crate::app_state::{AppState, InGameOverlay, WINDOW_TITLE, menu_closed, playing};
 use crate::blocks::kinds::stairs::Facing;
 use crate::controls::{Action, Controls};
 use crate::day_night::PlayTime;
@@ -238,7 +238,7 @@ impl<W: SurveyedWorld> Plugin for DebugOverlayPlugin<W> {
             .add_systems(
                 Update,
                 (
-                    toggle_overlay.run_if(playing),
+                    toggle_overlay.run_if(menu_closed),
                     count_frame,
                     // Ticks stop while the game is paused; that time does
                     // not count.

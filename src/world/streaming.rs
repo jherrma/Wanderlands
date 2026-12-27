@@ -1693,6 +1693,7 @@ mod tests {
     use super::*;
     use crate::blocks::state::TREE_TYPE;
     use crate::blocks::tree_type::TreeType;
+    use crate::player::testing::OwnPlayer;
     use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL};
     use crate::world::simulation::ChunkDistance;
     use crate::worldgen::generate_blocks;
@@ -2068,7 +2069,7 @@ mod tests {
             .add_sub_state::<crate::app_state::PauseState>()
             .add_plugins(ChunkStreamingPlugin::<KeepsNothing>::default())
             .insert_resource(MadeWorld::new(seed()));
-        app.world_mut().spawn(Body::at(feet, 0.0));
+        app.give(Body::at(feet, 0.0));
         app.update();
         app.world_mut()
             .resource_mut::<NextState<AppState>>()

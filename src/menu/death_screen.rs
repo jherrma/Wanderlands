@@ -24,7 +24,8 @@ use super::submenu::{panel_over, world_screen};
 use crate::app_state::InGameOverlay;
 use crate::controls::{Action, Controls};
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
-use crate::player::death::ReturnToWorld;
+use crate::player::death::{ReturnTo, ReturnToWorld};
+use crate::player::local::LocalPlayer;
 use crate::player::spawn::BedSpawn;
 use crate::text::font::interface_text;
 use crate::theme::{Paint, TextStyle};
@@ -67,7 +68,7 @@ struct DeathPanel;
 
 /// A button of the death screen, by where it returns the player.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ReturnButton(pub ReturnToWorld);
+pub struct ReturnButton(pub ReturnTo);
 
 /// The selected button of the death screen: the one Enter presses.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,7 +76,7 @@ struct DeathSelection(ReturnButton);
 
 impl Default for DeathSelection {
     fn default() -> Self {
-        Self(ReturnButton(ReturnToWorld::AtSpawnPoint))
+        Self(ReturnButton(ReturnTo::AtSpawnPoint))
     }
 }
 
@@ -124,19 +125,19 @@ impl Plugin for DeathScreenPlugin {
     }
 }
 
-/// Whether the spawn point of a player is a bed that still stands.
-fn at_a_bed(players: &Query<&BedSpawn>) -> bool {
-    players.iter().any(|spawn| spawn.bed().is_some())
+/// Whether the spawn point of the player at this computer is a bed that still stands.
+fn at_a_bed(own: &Query<&BedSpawn, With<LocalPlayer>>) -> bool {
+    own.iter().any(|spawn| spawn.bed().is_some())
 }
 
 fn spawn_death_screen(
     mut commands: Commands,
     mut selection: ResMut<DeathSelection>,
-    players: Query<&BedSpawn>,
+    own: Query<&BedSpawn, With<LocalPlayer>>,
     time: Res<Time<Real>>,
 ) {
     *selection = DeathSelection::default();
-    let two = at_a_bed(&players);
+    let two = at_a_bed(&own);
     let height = if two {
         HEIGHT_WITH_TWO
     } else {
@@ -182,9 +183,9 @@ fn spawn_death_screen(
                                 // clicks (`specification/INTERFACE.md`).
                                 (button, InteractionDisabled)
                             };
-                            buttons.spawn(button(ReturnToWorld::AtSpawnPoint, RETURN_LABEL));
+                            buttons.spawn(button(ReturnTo::AtSpawnPoint, RETURN_LABEL));
                             if two {
-                                let start = ReturnToWorld::AtWorldStart;
+                                let start = ReturnTo::AtWorldStart;
                                 buttons.spawn(button(start, RETURN_TO_START_LABEL));
                             }
                         });
@@ -215,15 +216,15 @@ fn take_clicks_after_a_moment(
 fn take_away_the_start(
     mut commands: Commands,
     mut selection: ResMut<DeathSelection>,
-    players: Query<&BedSpawn>,
+    own: Query<&BedSpawn, With<LocalPlayer>>,
     buttons: Query<(Entity, &ReturnButton)>,
     mut panels: Query<&mut Node, With<DeathPanel>>,
 ) {
-    if at_a_bed(&players) {
+    if at_a_bed(&own) {
         return;
     }
     for (button, action) in &buttons {
-        if action.0 == ReturnToWorld::AtWorldStart {
+        if action.0 == ReturnTo::AtWorldStart {
             commands.entity(button).despawn();
             *selection = DeathSelection::default();
             for mut panel in &mut panels {
@@ -243,11 +244,11 @@ fn navigate_with_keys(
     mut selection: ResMut<DeathSelection>,
     buttons: Query<(Entity, &ReturnButton)>,
     early: Query<(), (With<ReturnButton>, With<InteractionDisabled>)>,
-    players: Query<&BedSpawn>,
+    own: Query<&BedSpawn, With<LocalPlayer>>,
 ) {
     let step = selection_step(&controls, true);
-    if step != 0 && at_a_bed(&players) {
-        let both = [ReturnToWorld::AtSpawnPoint, ReturnToWorld::AtWorldStart].map(ReturnButton);
+    if step != 0 && at_a_bed(&own) {
+        let both = [ReturnTo::AtSpawnPoint, ReturnTo::AtWorldStart].map(ReturnButton);
         selection.0 = stepped(&both, selection.0, step);
     }
     let confirm = Action::ConfirmWithoutSpace;
@@ -262,10 +263,14 @@ fn navigate_with_keys(
 fn on_return(
     activate: On<Activate>,
     buttons: Query<&ReturnButton>,
+    own: Option<Single<Entity, With<LocalPlayer>>>,
     mut asked: MessageWriter<ReturnToWorld>,
 ) {
-    if let Ok(button) = buttons.get(activate.entity) {
-        asked.write(button.0);
+    if let (Ok(button), Some(player)) = (buttons.get(activate.entity), own) {
+        asked.write(ReturnToWorld {
+            player: *player,
+            to: button.0,
+        });
     }
 }
 
@@ -284,17 +289,17 @@ mod tests {
     use super::*;
     use crate::app_state::{AppState, PauseState};
     use crate::controls::simulated::{connect, set_button, tap as press};
-    use crate::player::death::ReturnToWorld::{AtSpawnPoint, AtWorldStart};
+    use crate::player::death::ReturnTo::{AtSpawnPoint, AtWorldStart};
 
     /// The spawn point of a player who used a bed.
     const BED: BedSpawn = BedSpawn::At(IVec3::new(3, 70, 5));
 
     /// How the player asked to return to the world, each time.
     #[derive(Resource, Default)]
-    struct Asked(Vec<ReturnToWorld>);
+    struct Asked(Vec<ReturnTo>);
 
     fn note_asks(mut asked: MessageReader<ReturnToWorld>, mut noted: ResMut<Asked>) {
-        noted.0.extend(asked.read());
+        noted.0.extend(asked.read().map(|asked| asked.to));
     }
 
     /// A test app in the world with the death screen open, for a player who
@@ -321,7 +326,7 @@ mod tests {
             .resource_mut::<NextState<AppState>>()
             .set(AppState::InGame);
         app.update();
-        app.world_mut().spawn(spawn);
+        app.world_mut().spawn((LocalPlayer, spawn));
         app.world_mut()
             .resource_mut::<NextState<InGameOverlay>>()
             .set(InGameOverlay::Death);
@@ -388,12 +393,12 @@ mod tests {
         app.update();
     }
 
-    fn asked(app: &App) -> &[ReturnToWorld] {
+    fn asked(app: &App) -> &[ReturnTo] {
         &app.world().resource::<Asked>().0
     }
 
     /// The buttons of the screen, the upper one first.
-    fn buttons(app: &mut App) -> Vec<(Entity, ReturnToWorld)> {
+    fn buttons(app: &mut App) -> Vec<(Entity, ReturnTo)> {
         let mut parents = app
             .world_mut()
             .query_filtered::<&ChildOf, With<ReturnButton>>();
@@ -409,7 +414,7 @@ mod tests {
     }
 
     /// Where the button with the focus returns the player.
-    fn focused(app: &mut App) -> Vec<ReturnToWorld> {
+    fn focused(app: &mut App) -> Vec<ReturnTo> {
         let mut buttons = app.world_mut().query::<(&ReturnButton, &ControlState)>();
         let focused = buttons.iter(app.world()).filter(|(_, state)| state.focused);
         focused.map(|(button, _)| button.0).collect()

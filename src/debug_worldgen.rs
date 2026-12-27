@@ -13,7 +13,7 @@
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
 
-use crate::app_state::{AppState, InGameOverlay, OpensOverlay, playing};
+use crate::app_state::{AppState, InGameOverlay, OpensOverlay, menu_closed};
 use crate::blocks::contents::BlockContents;
 use crate::controls::bindings::CONFIRM_KEYS;
 use crate::glass::{GLASS_EDGE, Glass, GlassKind};
@@ -97,7 +97,7 @@ impl Plugin for DebugWorldGenPlugin {
                 Update,
                 (
                     keep_flying,
-                    toggle_panel.in_set(OpensOverlay).run_if(playing),
+                    toggle_panel.in_set(OpensOverlay).run_if(menu_closed),
                 )
                     .run_if(resource_exists::<DebugWorldGen>)
                     .run_if(in_state(AppState::InGame)),

@@ -50,8 +50,8 @@ use crate::messages::MessageLog;
 use crate::player::events::PlayerEvent;
 use crate::player::ground::{Collision, Ground};
 use crate::player::input::PlayerInput;
-use crate::player::local::LocalPlayer;
 use crate::player::movement::{Body, WIDTH};
+use crate::player::screens::{OpenScreen, ScreenTurned, ScreensTurn, add_screens};
 use crate::scripting::content::active;
 use crate::scripting::returning::ReturningScript;
 use crate::scripting::stopped::answer;
@@ -335,6 +335,7 @@ impl<W> Default for DroppedItemsPlugin<W> {
 
 impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
     fn build(&self, app: &mut App) {
+        add_screens(app);
         app.add_message::<DropHeldStack>()
             .add_message::<DropAtFeet>()
             .add_message::<PlayerEvent>()
@@ -357,20 +358,12 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
                 drop_at_feet::<W>.run_if(in_state(AppState::InGame)),
             )
             .add_systems(
-                OnExit(InGameOverlay::Inventory),
-                (drop_held_stack::<W>, empty_crafting_grid::<W>),
+                RunFixedMainLoop,
+                mind_turned_screens::<W>
+                    .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
+                    .after(ScreensTurn)
+                    .run_if(in_state(AppState::InGame)),
             )
-            .add_systems(OnEnter(InGameOverlay::Workbench), open_workbench_grid::<W>)
-            .add_systems(
-                OnExit(InGameOverlay::Workbench),
-                (drop_held_stack::<W>, empty_crafting_grid::<W>),
-            )
-            .add_systems(OnExit(InGameOverlay::Furnace), drop_held_stack::<W>)
-            .add_systems(OnExit(InGameOverlay::Chest), drop_held_stack::<W>)
-            // A screen with slots that was open closes first: the stack on
-            // the pointer is dropped and the crafting grid emptied before
-            // everything the player carries is dropped.
-            .add_systems(OnEnter(InGameOverlay::Death), drop_everything::<W>)
             .add_systems(
                 FixedUpdate,
                 tick_items::<W>
@@ -428,18 +421,6 @@ fn drop_asked_stacks<W: ItemWorld>(
     }
 }
 
-/// Drops the stack on the pointer when a screen with slots closes, also into the
-/// in-game menu. Without a world or a player it stays on the pointer.
-fn drop_held_stack<W: ItemWorld>(
-    world: Option<ResMut<W>>,
-    player: Option<Single<(&Body, &mut HeldStack), With<LocalPlayer>>>,
-) {
-    if let (Some(mut world), Some(player)) = (world, player) {
-        let (body, mut held) = player.into_inner();
-        drop_held(world.bypass_change_detection(), body, &mut held);
-    }
-}
-
 /// Drops the stacks asked for with [`DropAtFeet`] at the player's feet.
 fn drop_at_feet<W: ItemWorld>(
     mut asked: MessageReader<DropAtFeet>,
@@ -458,65 +439,53 @@ fn drop_at_feet<W: ItemWorld>(
     }
 }
 
-/// When the player dies, drops every item they carry where they died, each
-/// stack as a lying item of its own (`specification/ITEMS.md`), if the script
-/// says so; without its answer they keep them. The dead player picks nothing up
-/// ([`tick_items`]); the script says whether they can at once when they return.
-fn drop_everything<W: ItemWorld>(
+/// What a player carries when a screen of theirs opens or closes, also into the
+/// in-game menu. Without a world everything stays where it is.
+///
+/// - A screen with slots closes: the whole stack on the pointer is dropped.
+/// - The inventory or the workbench screen closes: the crafting grid is emptied.
+///   Its items go back into the inventory, and what does not fit is dropped.
+/// - The workbench screen opens: it gets its empty 3 by 3 grid.
+/// - The player dies: every item they carry is dropped where they died, each stack
+///   as a lying item of its own (`specification/ITEMS.md`), if the script says so;
+///   without its answer they keep them. The screen that was open has closed first.
+///   The dead player picks nothing up ([`tick_items`]); the script says whether
+///   they can at once when they return.
+fn mind_turned_screens<W: ItemWorld>(
+    mut turned: MessageReader<ScreenTurned>,
     world: Option<ResMut<W>>,
-    player: Option<Single<(&Body, &mut Inventory), With<LocalPlayer>>>,
+    mut players: Query<(&Body, &mut Inventory, &mut HeldStack)>,
     mut script: NonSendMut<ReturningScript>,
     mut messages: Option<ResMut<MessageLog>>,
 ) {
-    let (Some(mut world), Some(player)) = (world, player) else {
-        return;
-    };
-    let (body, mut inventory) = player.into_inner();
-    let Some(dies) = answer(script.dies(), &mut messages).filter(|dies| dies.drops) else {
+    let Some(mut world) = world else {
         return;
     };
     let world = world.bypass_change_detection();
-    for stack in inventory.take_all() {
-        world.put_item(body.feet, stack, dies.at_once);
-    }
-}
-
-/// Empties the crafting grid when the inventory or the workbench screen
-/// closes, also into the in-game menu: its items go back into the
-/// inventory, and what does not fit is dropped at the player's feet, as
-/// items the player drops. Without a world or a player the items stay in
-/// the grid.
-fn empty_crafting_grid<W: ItemWorld>(
-    world: Option<ResMut<W>>,
-    player: Option<Single<(&Body, &mut Inventory), With<LocalPlayer>>>,
-) {
-    with_grid_rest::<W>(world, player, Inventory::close_crafting);
-}
-
-/// Gives the workbench screen its empty 3 by 3 grid when it opens. Without
-/// a world or a player the crafting grid stays as it is.
-fn open_workbench_grid<W: ItemWorld>(
-    world: Option<ResMut<W>>,
-    player: Option<Single<(&Body, &mut Inventory), With<LocalPlayer>>>,
-) {
-    with_grid_rest::<W>(world, player, Inventory::open_workbench);
-}
-
-/// Changes the crafting grid with `change`, and drops the items it gives
-/// back that did not fit into the inventory at the player's feet.
-fn with_grid_rest<W: ItemWorld>(
-    world: Option<ResMut<W>>,
-    player: Option<Single<(&Body, &mut Inventory), With<LocalPlayer>>>,
-    change: fn(&mut Inventory) -> Vec<ItemStack>,
-) {
-    let (Some(mut world), Some(player)) = (world, player) else {
-        return;
-    };
-    let (body, mut inventory) = player.into_inner();
-    for stack in change(&mut inventory) {
-        world
-            .bypass_change_detection()
-            .put_item(body.feet, stack, false);
+    for &ScreenTurned { player, from, to } in turned.read() {
+        let Ok((body, mut inventory, mut held)) = players.get_mut(player) else {
+            continue;
+        };
+        if InGameOverlay::WITH_SLOTS.contains(&from) && held.0.is_some() {
+            drop_held(world, body, &mut held);
+        }
+        let mut rest = Vec::new();
+        if matches!(from, InGameOverlay::Inventory | InGameOverlay::Workbench) {
+            rest.extend(inventory.close_crafting());
+        }
+        if to == InGameOverlay::Workbench {
+            rest.extend(inventory.open_workbench());
+        }
+        for stack in rest {
+            world.put_item(body.feet, stack, false);
+        }
+        if to == InGameOverlay::Death
+            && let Some(dies) = answer(script.dies(), &mut messages).filter(|dies| dies.drops)
+        {
+            for stack in inventory.take_all() {
+                world.put_item(body.feet, stack, dies.at_once);
+            }
+        }
     }
 }
 
@@ -528,8 +497,7 @@ fn with_grid_rest<W: ItemWorld>(
 /// into lava or fire is destroyed in the same tick.
 pub(crate) fn tick_items<W: ItemWorld>(
     world: Option<ResMut<W>>,
-    overlay: Option<Res<State<InGameOverlay>>>,
-    mut players: Query<(&Body, &mut Inventory)>,
+    mut players: Query<(&Body, &OpenScreen, &mut Inventory)>,
     mut events: MessageWriter<PlayerEvent>,
 ) {
     let Some(mut world) = world else {
@@ -550,14 +518,14 @@ pub(crate) fn tick_items<W: ItemWorld>(
     // up from there.
     burn(&mut items, |pos| world.burns(pos));
     // A dead player picks nothing up until they return to the world.
-    let dead = overlay.is_some_and(|overlay| *overlay.get() == InGameOverlay::Death);
-    if !dead {
-        for (body, mut inventory) in &mut players {
-            if pick_up(inventory.bypass_change_detection(), &mut items, body) > 0 {
-                inventory.set_changed();
-                // One sound for everything picked up in the tick.
-                events.write(PlayerEvent::Pickup);
-            }
+    for (body, open, mut inventory) in &mut players {
+        if open.screen() == InGameOverlay::Death {
+            continue;
+        }
+        if pick_up(inventory.bypass_change_detection(), &mut items, body) > 0 {
+            inventory.set_changed();
+            // One sound for everything picked up in the tick.
+            events.write(PlayerEvent::Pickup);
         }
     }
     age(&mut items);

@@ -9,7 +9,7 @@ use std::marker::PhantomData;
 use bevy::prelude::*;
 
 use super::play::{BlockEvent, BlockSound, UseSound, UseSoundAt};
-use crate::app_state::{InGameOverlay, player_controls, playing};
+use crate::app_state::{InGameOverlay, playing};
 use crate::blocks::access::BlockAccess;
 use crate::blocks::kinds::chest::UsedChest;
 use crate::blocks::material::{Material, material};
@@ -18,6 +18,7 @@ use crate::player::death::{Arrives, Returned, Returning};
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::movement::{Body, HEIGHT, WIDTH, rests_on_something, stands_on_something};
 use crate::player::placing::{BlockPlaced, DoorUsed};
+use crate::player::screens::{OpenScreen, ScreenTurned, ScreensTurn, add_screens};
 
 /// How far the player walks on the ground between two steps, in blocks
 /// (`game-mechanics/SOUND.md`, Reach and timing).
@@ -48,6 +49,7 @@ impl<G> Default for BlockSoundsPlugin<G> {
 
 impl<G: BlockEditor> Plugin for BlockSoundsPlugin<G> {
     fn build(&self, app: &mut App) {
+        add_screens(app);
         app.add_message::<BlockSound>()
             .add_message::<BlockBroken>()
             .add_message::<BlockPlaced>()
@@ -58,24 +60,17 @@ impl<G: BlockEditor> Plugin for BlockSoundsPlugin<G> {
                 (
                     give_footing,
                     steps_and_landings::<G>.run_if(playing),
-                    dig_taps::<G>
-                        .after(break_pointed::<G>)
-                        .run_if(player_controls),
+                    dig_taps::<G>.after(break_pointed::<G>).run_if(playing),
                 ),
             )
             .add_message::<Returned>()
             .add_systems(Update, start_footing_anew.after(Arrives))
             .add_systems(Update, (breaks, placings, door_uses).run_if(playing))
-            // A chest is open as long as its screen is. Escape closes it and
-            // pauses the game at once, and leaving the world closes it too:
-            // then its sound would wait and come after the pause.
             .add_systems(
-                OnEnter(InGameOverlay::Chest),
-                chest_makes(UseSound::ChestOpens),
-            )
-            .add_systems(
-                OnExit(InGameOverlay::Chest),
-                chest_makes(UseSound::ChestCloses).run_if(playing),
+                RunFixedMainLoop,
+                chests_open_and_close
+                    .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
+                    .after(ScreensTurn),
             );
     }
 }
@@ -210,10 +205,12 @@ fn steps_and_landings<G: BlockEditor>(
 /// `DIG_TAP_TICKS` ticks, the first on the tick breaking starts.
 fn dig_taps<G: BlockEditor>(
     world: Res<G>,
-    players: Query<&BreakProgress>,
+    players: Query<(&BreakProgress, &OpenScreen)>,
     mut sounds: MessageWriter<BlockSound>,
 ) {
-    for (pos, tick) in players.iter().filter_map(BreakProgress::digging) {
+    // A break waits while its player has a screen open.
+    let digging = (players.iter()).filter(|(_, open)| open.acts());
+    for (pos, tick) in digging.filter_map(|(progress, _)| progress.digging()) {
         if !tick.is_multiple_of(DIG_TAP_TICKS) {
             continue;
         }
@@ -268,17 +265,29 @@ fn door_uses(mut used: MessageReader<DoorUsed>, mut sounds: MessageWriter<UseSou
     }
 }
 
-/// The used chest makes `sound` once, in its middle: that of a large chest is
-/// between its two halves (`specification/SOUND.md`, Which events make a sound,
-/// Blocks).
-fn chest_makes(sound: UseSound) -> impl Fn(Option<Res<UsedChest>>, MessageWriter<UseSoundAt>) {
-    move |used, mut sounds| {
-        let Some(used) = used else {
-            return;
+/// A chest is open as long as a player has its screen open, and makes a sound when
+/// it opens and when it closes, in its middle: that of a large chest is between its
+/// two halves (`specification/SOUND.md`, Which events make a sound, Blocks). Escape
+/// closes it and pauses the game at once: then its sound would wait and come after
+/// the pause, so there is none.
+fn chests_open_and_close(
+    mut turned: MessageReader<ScreenTurned>,
+    players: Query<(&UsedChest, &OpenScreen)>,
+    mut sounds: MessageWriter<UseSoundAt>,
+) {
+    for turned in turned.read() {
+        let Ok((used, open)) = players.get(turned.player) else {
+            continue;
         };
-        let places = used.0;
-        let upper = centre(places.upper);
-        let at = (places.lower).map_or(upper, |lower| upper.midpoint(centre(lower)));
+        let sound = if turned.to == InGameOverlay::Chest {
+            UseSound::ChestOpens
+        } else if turned.from == InGameOverlay::Chest && !open.in_menu() {
+            UseSound::ChestCloses
+        } else {
+            continue;
+        };
+        let upper = centre(used.0.upper);
+        let at = (used.0.lower).map_or(upper, |lower| upper.midpoint(centre(lower)));
         sounds.write(UseSoundAt { sound, at });
     }
 }
@@ -301,6 +310,8 @@ mod tests {
     use crate::app_state::{AppState, PauseState};
     use crate::blocks::kinds::chest::ChestPlaces;
     use crate::items::stack::ItemStack;
+    use crate::player::death::ReturnTo;
+    use crate::player::testing::OwnPlayer;
     use crate::world::block_kinds::collision_of;
 
     /// A few blocks in the air, with the collision the made world gives them.
@@ -396,7 +407,6 @@ mod tests {
         // game-mechanics/SOUND.md, Reach and timing: a step sounds for the
         // distance walked; returning to the spawn point is no walk.
         use crate::combat::damage::Health;
-        use crate::player::death::ReturnToWorld;
         use crate::player::{GroundPlugin, PlayerPlugin};
         use bevy::input::mouse::AccumulatedMouseMotion;
         use bevy::window::PrimaryWindow;
@@ -439,7 +449,7 @@ mod tests {
         app.world_mut()
             .resource_mut::<Messages<BlockSound>>()
             .clear();
-        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
+        app.ask_to_return(ReturnTo::AtSpawnPoint);
         let mut heard = Vec::new();
         for _ in 0..5 {
             app.update();
@@ -561,7 +571,7 @@ mod tests {
         let mut world = World::new();
         world.insert_resource(Patch::default().with(pos, "wanderlands:block:planks"));
         world.init_resource::<Messages<BlockSound>>();
-        let player = world.spawn(BreakProgress::default()).id();
+        let player = (world.spawn((BreakProgress::default(), OpenScreen::default()))).id();
         for _ in 0..ticks {
             if let Some(mut progress) = world.get_mut::<BreakProgress>(player) {
                 progress.tick(true, Some(pos), |_| Some(Duration::from_secs(10)));
@@ -701,7 +711,7 @@ mod tests {
             // is: the ticks need more of the game than this app has.
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO))
             .init_resource::<Patch>()
-            .insert_resource(UsedChest(places));
+            .give((OpenScreen::default(), UsedChest(places)));
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
             .set(AppState::InGame);

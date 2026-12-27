@@ -24,6 +24,7 @@ use crate::fluids::{FluidWorld, FluidsPlugin};
 use crate::inventory::drops::ItemWorld;
 use crate::items::stack::ItemStack;
 use crate::player::health::{MAX_HEALTH, full_health};
+use crate::player::screens::OpenScreen;
 use crate::player::testing::OwnPlayer;
 use crate::tick::{TICK, TICKS_PER_SECOND};
 use crate::world::streaming::MadeWorld;
@@ -224,7 +225,8 @@ fn the_screen_of_a_destroyed_furnace_closes() {
     ] {
         let mut app = app();
         put(&mut app, place, FURNACE_ID);
-        app.insert_resource(UsedBlock(place));
+        crate::player::screens::add_screens(&mut app);
+        app.give((OpenScreen::default(), UsedBlock(place)));
         app.world_mut()
             .resource_mut::<NextState<InGameOverlay>>()
             .set(InGameOverlay::Furnace);

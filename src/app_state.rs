@@ -2,6 +2,9 @@
 
 use bevy::prelude::*;
 
+use crate::player::local::LocalPlayer;
+use crate::player::movement::Body;
+
 /// The window title on every platform, and the game's name on the main menu.
 pub const WINDOW_TITLE: &str = "Wanderlands";
 
@@ -13,7 +16,8 @@ pub enum AppState {
     InGame,
 }
 
-/// Whether the in-game menu (the pause menu) is open. It exists only while
+/// Whether the player at this computer has the in-game menu (the pause menu)
+/// open. It exists only while
 /// the player is in a world, and every world starts with the menu closed.
 #[derive(SubStates, Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[source(AppState = AppState::InGame)]
@@ -23,13 +27,15 @@ pub enum PauseState {
     Paused,
 }
 
-/// Which in-game overlay is open over the running world: a screen such as
+/// Which in-game overlay the player at this computer has open over the running
+/// world, and what any player may have open ([`OpenScreen`](crate::player::screens::OpenScreen)): a screen such as
 /// the inventory that, unlike the pause menu, does not pause the world. It
 /// exists only while the player is in a world, and every world starts with
 /// none open.
 ///
 /// [`playing`] does not read this state, so an open overlay never pauses
-/// the world: only [`PauseState::Paused`] does. Escape is not handled by an
+/// the world: only [`PauseState::Paused`] does, and only for a player who is
+/// alone. Escape is not handled by an
 /// overlay: the in-game menu's Escape handler closes whatever overlay is
 /// open and opens the in-game menu in its place, except for the message
 /// area, which it only closes, and the death screen, which stays open.
@@ -67,19 +73,45 @@ pub enum InGameOverlay {
     Messages,
 }
 
-/// The place of the block whose screen is open, such as the furnace whose
+/// The place of the block whose screen a player has open, such as the furnace whose
 /// slots the furnace screen shows. Set when the player uses the block; a chest
 /// sets [`UsedChest`](crate::blocks::kinds::chest::UsedChest) instead.
-#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UsedBlock(pub IVec3);
 
-/// True while the player is in a world and the in-game menu is closed: the
-/// time in which the world moves on and the player's input moves, turns and
-/// acts in it. While the menu is open the world is paused. An app that has
-/// no [`PauseState`] never pauses. An open [`InGameOverlay`] does not pause
-/// the world.
-pub fn playing(app: Option<Res<State<AppState>>>, pause: Option<Res<State<PauseState>>>) -> bool {
-    app.is_some_and(|app| *app.get() == AppState::InGame) && !is_paused(pause.as_deref())
+/// The players at other computers.
+pub type Others<'w, 's> = Query<'w, 's, (), (With<Body>, Without<LocalPlayer>)>;
+
+/// True while the world moves on. The in-game menu pauses the world of a player
+/// who is alone in it, and stops nothing for other players
+/// (`specification/MULTIPLAYER.md`, Playing together). An app that has no
+/// [`PauseState`] never pauses. An open [`InGameOverlay`] does not pause the
+/// world.
+pub fn playing(
+    app: Option<Res<State<AppState>>>,
+    pause: Option<Res<State<PauseState>>>,
+    others: Others,
+) -> bool {
+    in_game(app) && !stands_still(pause.as_deref(), &others)
+}
+
+/// True while the world stands still: the only player in it has the in-game menu
+/// open.
+pub fn stands_still(pause: Option<&State<PauseState>>, others: &Others) -> bool {
+    is_paused(pause) && others.is_empty()
+}
+
+/// True while the player at this computer is in a world and has the in-game menu
+/// closed. For the rules of the world ask [`playing`].
+pub fn menu_closed(
+    app: Option<Res<State<AppState>>>,
+    pause: Option<Res<State<PauseState>>>,
+) -> bool {
+    in_game(app) && !is_paused(pause.as_deref())
+}
+
+fn in_game(app: Option<Res<State<AppState>>>) -> bool {
+    app.is_some_and(|app| *app.get() == AppState::InGame)
 }
 
 /// The systems that open an in-game overlay from the player's input, such
@@ -90,8 +122,9 @@ pub fn playing(app: Option<Res<State<AppState>>>, pause: Option<Res<State<PauseS
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct OpensOverlay;
 
-/// True during play ([`playing`]) while no in-game overlay is open: the time
-/// in which the player's own input looks around, walks, breaks and places.
+/// True while the player at this computer has neither the in-game menu nor an
+/// in-game overlay open: the time in which their input looks around, walks, breaks
+/// and places. For any player of the world ask [`OpenScreen::acts`](crate::player::screens::OpenScreen::acts).
 /// While the inventory is open the world keeps running, but the player's
 /// view, walking, breaking and placing wait until it closes. An app that has
 /// no [`InGameOverlay`] never has one open.
@@ -100,7 +133,7 @@ pub fn player_controls(
     pause: Option<Res<State<PauseState>>>,
     overlay: Option<Res<State<InGameOverlay>>>,
 ) -> bool {
-    playing(app, pause) && !overlay_open(overlay.as_deref())
+    menu_closed(app, pause) && !overlay_open(overlay.as_deref())
 }
 
 /// True while an in-game overlay such as the inventory is open.

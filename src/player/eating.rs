@@ -20,8 +20,8 @@ use bevy::prelude::*;
 use super::hunger::PlayerHunger;
 use super::input::PlayerInput;
 use super::poisoning::Poisoning;
+use super::screens::OpenScreen;
 use super::using::Using;
-use crate::app_state::{InGameOverlay, overlay_open};
 use crate::combat::damage::Health;
 use crate::controls::Action;
 use crate::food::food;
@@ -80,7 +80,7 @@ impl Eating {
 /// What one tick of eating reads and changes of a player who eats.
 type Eater = (
     Entity,
-    &'static PlayerInput,
+    (&'static PlayerInput, &'static OpenScreen),
     &'static mut Inventory,
     &'static mut PlayerHunger,
     &'static mut Eating,
@@ -133,7 +133,6 @@ pub(super) fn start_eating(
     reason = "a system takes each resource it reads as its own argument"
 )]
 pub(super) fn eat(
-    overlay: Option<Res<State<InGameOverlay>>>,
     world: Option<Res<MadeWorld>>,
     mut players: Query<Eater>,
     mut script: NonSendMut<HungerScript>,
@@ -142,9 +141,10 @@ pub(super) fn eat(
     mut events: MessageWriter<PlayerEvent>,
     mut commands: Commands,
 ) {
-    let on_screen = overlay_open(overlay.as_deref());
-    for (player, input, mut inventory, mut hunger, mut eating, poisoning, health) in &mut players {
-        let held = input.pressed(Action::Use) && !on_screen;
+    for (player, (input, open), mut inventory, mut hunger, mut eating, poisoning, health) in
+        &mut players
+    {
+        let held = input.pressed(Action::Use) && open.acts();
         if !held || !eating.still_in_hand(&inventory) {
             commands.entity(player).remove::<Eating>();
             continue;
@@ -193,7 +193,7 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
 
-    use crate::app_state::{AppState, PauseState, player_controls, playing};
+    use crate::app_state::{AppState, InGameOverlay, PauseState, playing};
     use crate::food::{
         BREAD_ID, COOKED_PORK_ID, EGG_ID, FISH_ID, RAW_BEEF_ID, RAW_CHICKEN_ID, RAW_MUTTON_ID,
         RAW_PORK_ID,
@@ -257,9 +257,7 @@ mod tests {
             .add_systems(
                 Update,
                 (
-                    (using::note_use, start_eating)
-                        .chain()
-                        .run_if(player_controls),
+                    (using::note_use, start_eating).chain().run_if(playing),
                     count_bites,
                 )
                     .chain(),
@@ -274,6 +272,7 @@ mod tests {
         app.give((
             PlayerInput::default(),
             Using::default(),
+            OpenScreen::default(),
             Inventory::from_slots(hotbar, Default::default(), 0),
             hunger,
         ));

@@ -93,8 +93,8 @@ pub fn show_tooltip(
     inventory: Option<Own<Inventory>>,
     held: Option<Own<HeldStack>>,
     contents: Option<Res<BlockContents>>,
-    used: Option<Res<UsedBlock>>,
-    used_chest: Option<Res<UsedChest>>,
+    used: Option<Own<UsedBlock>>,
+    used_chest: Option<Own<UsedChest>>,
     slots: Query<(&SlotView, &RelativeCursorPosition)>,
     furnace_slots: Query<(&FurnaceSlotView, &RelativeCursorPosition)>,
     chest_slots: Query<(&ChestSlotView, &RelativeCursorPosition)>,
@@ -220,8 +220,8 @@ mod tests {
             .give(inventory)
             .give(HeldStack(None))
             .insert_resource(contents)
-            .insert_resource(UsedBlock(FURNACE_PLACE))
-            .insert_resource(UsedChest(ChestPlaces::single(FURNACE_PLACE)));
+            .give(UsedBlock(FURNACE_PLACE))
+            .give(UsedChest(ChestPlaces::single(FURNACE_PLACE)));
         app.insert_resource(NextState::Pending(AppState::InGame));
         app.update();
         open(&mut app, screen);
@@ -307,7 +307,7 @@ mod tests {
     fn the_lower_rows_of_a_large_chest_show_the_names_of_the_other_half() {
         // specification/INTERFACE.md, Item tooltip and Chest screens.
         let mut app = screen_open(WINDOW, InGameOverlay::Inventory);
-        app.insert_resource(UsedChest(ChestPlaces {
+        app.give(UsedChest(ChestPlaces {
             upper: FURNACE_PLACE + IVec3::X,
             lower: Some(FURNACE_PLACE),
         }));

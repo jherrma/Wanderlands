@@ -82,6 +82,7 @@ use crate::player::item_use::{self, ItemUse, is_ground_for, place_of_spot, wish_
 use crate::player::lighter::Lighter;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::pointing::{Pointed, PointedAt, entered_face, entry_point, eye_and_view};
+use crate::player::screens::Screens;
 use crate::player::spawn::{BedSpawn, SPAWN_POINT_SET};
 use crate::player::using::Using;
 use crate::player::wear::ToolWear;
@@ -311,7 +312,7 @@ type UsingPlayer = (
 pub(super) struct Uses<'w, 's, G: BlockEditor> {
     time: Option<Res<'w, PlayTime>>,
     creatures: Query<'w, 's, &'static CreatureBody>,
-    overlay: Option<ResMut<'w, NextState<InGameOverlay>>>,
+    screens: Screens<'w, 's>,
     world: ResMut<'w, G>,
     placed: MessageWriter<'w, BlockPlaced>,
     doors: MessageWriter<'w, DoorUsed>,
@@ -328,7 +329,7 @@ impl<G: BlockEditor> Uses<'_, '_, G> {
         let Self {
             time,
             creatures,
-            overlay,
+            screens,
             world,
             placed,
             doors,
@@ -383,13 +384,12 @@ impl<G: BlockEditor> Uses<'_, '_, G> {
             let chest = (screen == InGameOverlay::Chest).then(|| ChestPlaces::at(&**world, block));
             if using.uses_usable_block()
                 && !chest.is_some_and(|places| chest::is_held_shut(&**world, places))
-                && let Some(overlay) = overlay
             {
-                overlay.set(screen);
+                screens.open(player, screen);
                 match chest {
-                    Some(places) => commands.insert_resource(UsedChest(places)),
-                    None => commands.insert_resource(UsedBlock(block)),
-                }
+                    Some(places) => commands.entity(player).insert(UsedChest(places)),
+                    None => commands.entity(player).insert(UsedBlock(block)),
+                };
             }
             return;
         }

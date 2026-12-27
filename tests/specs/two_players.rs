@@ -10,19 +10,25 @@ use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
-use wanderlands::app_state::AppState;
+use wanderlands::app_state::{AppState, InGameOverlay, PauseState};
+use wanderlands::blocks::kinds::bed::{BED, Bed, Half};
+use wanderlands::blocks::kinds::stairs::Facing;
 use wanderlands::combat::damage::Health;
 use wanderlands::controls::Action;
+use wanderlands::day_night::PlayTime;
 use wanderlands::difficulty::Difficulty;
 use wanderlands::inventory::Inventory;
 use wanderlands::inventory::drops::ItemWorld;
 use wanderlands::items::stack::ItemStack;
 use wanderlands::modes::GameMode;
 use wanderlands::player::breaking::BreakProgress;
+use wanderlands::player::death::{ReturnTo, ReturnToWorld};
 use wanderlands::player::hunger::PlayerHunger;
 use wanderlands::player::input::PlayerInput;
 use wanderlands::player::local::LocalPlayer;
 use wanderlands::player::movement::Body;
+use wanderlands::player::screens::OpenScreen;
+use wanderlands::player::spawn::BedSpawn;
 use wanderlands::player::{Vitals, add_player};
 use wanderlands::rules::RulesPlugins;
 use wanderlands::save::{ChunkStore, SavePlugin};
@@ -32,6 +38,7 @@ use wanderlands::world::streaming::MadeWorld;
 use wanderlands::worldgen::WorldSeed;
 
 const STONE: &str = "wanderlands:block:stone";
+const WORKBENCH: &str = "wanderlands:block:workbench";
 const DIRT: &str = "wanderlands:item:dirt";
 const SAND: &str = "wanderlands:item:sand";
 const STICK: &str = "wanderlands:item:stick";
@@ -290,4 +297,131 @@ fn an_empty_hunger_bar_hurts_only_the_player_who_is_not_in_creative_mode() {
     let after = [host, guest].map(|player| world.of::<Health>(player).points);
     assert!(after[0] < before[0], "the host starves");
     assert_eq!(after[1], before[1], "the guest does not");
+}
+
+#[test]
+fn a_screen_belongs_to_the_player_who_opened_it() {
+    let mut world = Shared::start();
+    let (host, guest) = (world.host, world.guest);
+    let screen = |world: &Shared, player| world.of::<OpenScreen>(player).screen();
+    let before = world.of::<Body>(guest).feet;
+    world.trigger(host, Action::Inventory);
+    world.run(2);
+    assert_eq!(screen(&world, host), InGameOverlay::Inventory);
+    assert_eq!(screen(&world, guest), InGameOverlay::None);
+    // The screen keeps the host from walking, and the guest walks on.
+    let stood = world.of::<Body>(host).feet;
+    for player in [host, guest] {
+        world.hold(player, &[Action::Forward]);
+    }
+    world.run(20);
+    assert_eq!(world.of::<Body>(host).feet, stood);
+    assert!(world.of::<Body>(guest).feet.z < before.z - 1.0);
+    // The guest looks into a block meanwhile, and closes only their own screen.
+    let at = world.of::<Body>(guest).feet.floor().as_ivec3() - IVec3::Y;
+    let mut made = world.app.world_mut().resource_mut::<MadeWorld>();
+    assert!(made.set_block(at, WORKBENCH).is_ok());
+    world.hold(guest, &[]);
+    world.run(2);
+    world.trigger(guest, Action::Use);
+    world.run(2);
+    assert_eq!(screen(&world, guest), InGameOverlay::Workbench);
+    assert_eq!(screen(&world, host), InGameOverlay::Inventory);
+    world.trigger(guest, Action::Inventory);
+    world.run(2);
+    assert_eq!(screen(&world, guest), InGameOverlay::None);
+    assert_eq!(screen(&world, host), InGameOverlay::Inventory);
+}
+
+#[test]
+fn the_menu_of_one_player_does_not_stop_the_world_for_another() {
+    let mut world = Shared::start();
+    let (host, guest) = (world.host, world.guest);
+    let time = |world: &Shared| world.app.world().resource::<PlayTime>().ticks;
+    let mut menu = world
+        .app
+        .world_mut()
+        .resource_mut::<NextState<PauseState>>();
+    menu.set(PauseState::Paused);
+    world.run(1);
+    let (began, stood) = (time(&world), world.of::<Body>(host).feet);
+    let before = world.of::<Body>(guest).feet;
+    for player in [host, guest] {
+        world.hold(player, &[Action::Forward]);
+    }
+    world.run(20);
+    assert_eq!(time(&world), began + 20, "the time goes on");
+    assert_eq!(world.of::<Body>(host).feet, stood, "in the menu");
+    assert!(world.of::<Body>(guest).feet.z < before.z - 1.0);
+    // Once the guest has left, the menu stops the world of the host.
+    world.app.world_mut().entity_mut(guest).despawn();
+    let alone = time(&world);
+    for _ in 0..20 {
+        world.app.update();
+    }
+    assert_eq!(time(&world), alone, "the time stands still");
+}
+
+#[test]
+fn death_and_return_are_those_of_one_player() {
+    // specification/PLAYER.md, Death and return: the dead player drops their
+    // items and picks nothing up until they return.
+    let mut world = Shared::start();
+    let (host, guest) = (world.host, world.guest);
+    let screen = |world: &Shared, player| world.of::<OpenScreen>(player).screen();
+    let carried = ItemStack::new(DIRT, 5);
+    for player in [host, guest] {
+        world.change::<Inventory>(player).add(&carried);
+    }
+    world.change::<Health>(guest).points = 0.0;
+    world.run(3);
+    assert_eq!(screen(&world, guest), InGameOverlay::Death);
+    assert_eq!(screen(&world, host), InGameOverlay::None);
+    let has = |world: &Shared, player| {
+        let inventory = world.of::<Inventory>(player);
+        inventory.item_in_hand().cloned()
+    };
+    assert_eq!(has(&world, guest), None, "dropped, and not picked up");
+    assert_eq!(has(&world, host), Some(carried.clone()), "kept");
+    // The host goes on, picks up, and asks in vain to return, being alive.
+    let (stood, at) = (world.of::<Body>(host).feet, world.of::<Body>(guest).feet);
+    let to = ReturnTo::AtSpawnPoint;
+    world
+        .app
+        .world_mut()
+        .write_message(ReturnToWorld { player: host, to });
+    world.run(2);
+    assert_eq!(world.of::<Body>(host).feet, stood);
+    assert_eq!(screen(&world, guest), InGameOverlay::Death);
+    world
+        .app
+        .world_mut()
+        .write_message(ReturnToWorld { player: guest, to });
+    world.run(5);
+    assert_eq!(screen(&world, guest), InGameOverlay::None);
+    assert!(!world.of::<Health>(guest).is_gone(), "alive again");
+    assert!(world.of::<Body>(guest).feet.distance(at) > 2.0, "elsewhere");
+    assert_eq!(world.of::<Body>(host).feet, stood);
+    assert_eq!(has(&world, host), Some(carried));
+}
+
+#[test]
+fn a_bed_is_the_spawn_point_of_the_player_who_used_it() {
+    let mut world = Shared::start();
+    let (host, guest) = (world.host, world.guest);
+    let bed = world.middle + IVec3::new(4, -1, 0);
+    let states = Bed {
+        half: Half::Near,
+        facing: Facing::North,
+    };
+    let mut made = world.app.world_mut().resource_mut::<MadeWorld>();
+    assert!(
+        made.set_block_with_states(bed, BED.id, &states.states())
+            .is_ok()
+    );
+    world.run(1);
+    world.trigger(guest, Action::Use);
+    world.run(1);
+    assert_eq!(*world.of::<BedSpawn>(guest), BedSpawn::At(bed));
+    assert_eq!(*world.of::<BedSpawn>(host), BedSpawn::None);
 }

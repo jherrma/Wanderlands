@@ -23,6 +23,7 @@ use crate::player::hunger::PlayerHunger;
 use crate::player::input::PlayerInput;
 use crate::player::movement::Body;
 use crate::player::pointing::{Pointed, PointedAt};
+use crate::player::screens::OpenScreen;
 use crate::player::wear::ToolWear;
 use crate::scripting::hunger::{Deed, HungerScript};
 use crate::scripting::stopped::answer;
@@ -35,9 +36,14 @@ const REPEAT_TICKS: u32 = 10;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) struct Hitting(Hold);
 
-/// Decides whether each player hits in this frame.
-pub(super) fn note_hit(mut players: Query<(&PlayerInput, &mut Hitting)>) {
-    for (input, mut hitting) in &mut players {
+/// Decides whether each player hits in this frame. While a player has a screen
+/// or the in-game menu open they do not, and the hold ends.
+pub(super) fn note_hit(mut players: Query<(&PlayerInput, &OpenScreen, &mut Hitting)>) {
+    for (input, open, mut hitting) in &mut players {
+        if !open.acts() {
+            hitting.set_if_neq(Hitting::default());
+            continue;
+        }
         let next = hitting.0.next(input, Action::Break, REPEAT_TICKS);
         hitting.set_if_neq(Hitting(next));
     }
@@ -47,13 +53,6 @@ pub(super) fn note_hit(mut players: Query<(&PlayerInput, &mut Hitting)>) {
 pub(super) fn count_hit_ticks(mut players: Query<&mut Hitting>) {
     for mut hitting in &mut players {
         hitting.0.count_tick();
-    }
-}
-
-/// Outside play and on a screen nothing is hit, and the hold ends.
-pub(super) fn end_hit(mut players: Query<&mut Hitting>) {
-    for mut hitting in &mut players {
-        hitting.set_if_neq(Hitting::default());
     }
 }
 

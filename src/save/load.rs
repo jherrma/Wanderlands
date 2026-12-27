@@ -535,7 +535,7 @@ mod tests {
     use crate::falling::hurt::Buried;
     use crate::items::stack::ItemStack;
     use crate::modes::GameMode;
-    use crate::player::death::ReturnToWorld;
+    use crate::player::death::ReturnTo;
     use crate::player::hunger::PlayerHunger;
     use crate::player::movement::Body;
     use crate::player::poisoning::Poisoning;
@@ -607,7 +607,7 @@ mod tests {
     /// Starts a new world of seed [`SEED`] with the player in chunk `at`.
     fn enter_new_world(app: &mut App, at: IVec2) {
         app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
-        app.world_mut().spawn(Body::at(middle_of(at), 0.0));
+        app.give(Body::at(middle_of(at), 0.0));
         set_state(app, AppState::InGame);
     }
 
@@ -1081,7 +1081,7 @@ mod tests {
         let far = IVec2::new(40, -40);
         write_save(&folder, test_id(), &[sample_chunk(far)]);
         let mut app = app(&folder);
-        app.world_mut().spawn(Body::at(middle_of(IVec2::ZERO), 0.0));
+        app.give(Body::at(middle_of(IVec2::ZERO), 0.0));
         opening(&folder, Some(test_id())).enter(app.world_mut());
         app.update();
         app.update();
@@ -1101,7 +1101,7 @@ mod tests {
         let here = IVec2::new(1, 1);
         write_save(&folder, test_id(), &[sample_chunk(here)]);
         let mut app = app(&folder);
-        app.world_mut().spawn(Body::at(middle_of(here), 0.0));
+        app.give(Body::at(middle_of(here), 0.0));
         opening(&folder, Some(test_id())).enter(app.world_mut());
         app.update();
         app.update();
@@ -1546,7 +1546,7 @@ mod tests {
             opening.damage()
         );
         let mut app = app(&folder);
-        app.world_mut().spawn(Body::at(middle_of(here), 0.0));
+        app.give(Body::at(middle_of(here), 0.0));
         opening.enter(app.world_mut());
         app.update();
         app.update();
@@ -1862,7 +1862,7 @@ mod tests {
     fn a_player_who_dies_far_away_returns_beside_their_bed_on_the_land_they_left() {
         let (folder, _scratch) = scratch();
         let (mut app, free) = dead_far_from_their_bed(&folder);
-        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
+        app.ask_to_return(ReturnTo::AtSpawnPoint);
         app.update();
         assert_eq!(feet(&mut app), [free]);
     }
@@ -1874,7 +1874,7 @@ mod tests {
         let (folder, _scratch) = scratch();
         let (mut app, free) = dead_far_from_their_bed(&folder);
         set_state(&mut app, PauseState::Paused);
-        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
+        app.ask_to_return(ReturnTo::AtSpawnPoint);
         app.update();
         app.update();
         set_state(&mut app, PauseState::Playing);
@@ -2122,7 +2122,7 @@ mod tests {
         let far = IVec2::new(40, -40);
         write_save_with_a_damaged_band(&folder, id, far, IVec2::ZERO, None);
         let mut app = app(&folder);
-        app.world_mut().spawn(Body::at(middle_of(IVec2::ZERO), 0.0));
+        app.give(Body::at(middle_of(IVec2::ZERO), 0.0));
         opening(&folder, Some(id)).enter(app.world_mut());
         app.update();
         app.update();

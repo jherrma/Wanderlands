@@ -21,7 +21,7 @@ use bevy::text::{LineBreak, LineHeight};
 use bevy::window::PrimaryWindow;
 use chrono::NaiveTime;
 
-use crate::app_state::{AppState, InGameOverlay, OpensOverlay, playing};
+use crate::app_state::{AppState, InGameOverlay, OpensOverlay, menu_closed};
 use crate::controls::{Action, Controls, wheel_scroll};
 use crate::glass::{GLASS_EDGE, Glass, GlassKind, glass_panel, glass_sheet};
 use crate::menu::fit::{WINDOW_ROOM, fit_window, full_size};
@@ -141,7 +141,7 @@ impl Plugin for MessagesPlugin {
             .add_systems(
                 Update,
                 (
-                    open_area.in_set(OpensOverlay).run_if(playing),
+                    open_area.in_set(OpensOverlay).run_if(menu_closed),
                     (
                         show_messages,
                         place_area,

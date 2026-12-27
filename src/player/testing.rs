@@ -3,6 +3,7 @@
 use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 
+use super::death::{ReturnTo, ReturnToWorld};
 use super::local::LocalPlayer;
 use super::movement::Body;
 use crate::modes::{GameMode, WorldMode};
@@ -12,6 +13,9 @@ pub(crate) trait OwnPlayer {
     /// Gives them `thing`. Where there is no such player yet, one who has nothing
     /// else stands in for them.
     fn give(&mut self, thing: impl Bundle) -> &mut Self;
+
+    /// They ask to return to the world after they died.
+    fn ask_to_return(&mut self, to: ReturnTo);
 
     /// Every player plays in `mode`, those who come later too, as in a world made
     /// in it.
@@ -34,6 +38,15 @@ impl OwnPlayer for App {
         let player = (players.single(world)).unwrap_or_else(|_| world.spawn(LocalPlayer).id());
         world.entity_mut(player).insert(thing);
         self
+    }
+
+    fn ask_to_return(&mut self, to: ReturnTo) {
+        let world = self.world_mut();
+        let mut players = world.query_filtered::<Entity, With<LocalPlayer>>();
+        let Ok(player) = players.single(world) else {
+            unreachable!("there is a player at this computer");
+        };
+        world.write_message(ReturnToWorld { player, to });
     }
 
     fn play_in(&mut self, mode: GameMode) -> &mut Self {

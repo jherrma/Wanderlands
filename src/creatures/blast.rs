@@ -39,7 +39,7 @@ use crate::app_state::playing;
 use crate::blocks::breaking::{right_tool, survives_blast};
 use crate::blocks::contents::BlockContents;
 use crate::blocks::furnace_work::drop_what_it_held;
-use crate::blocks::open_screen::BlockScreen;
+use crate::blocks::open_screen::BlockScreens;
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::push_back::pushed_by;
 use crate::day_night::PlayTime;
@@ -205,7 +205,7 @@ fn blast<W: CreatureWorld + BlockEditor>(
     mut players: Query<(&GameMode, &mut Body, &mut Health), Without<Creature>>,
     mut creatures: Query<(Entity, &mut CreatureBody, &mut Health), (With<Creature>, Living)>,
     mut hurts: MessageWriter<HurtBy>,
-    mut screen: BlockScreen,
+    mut screens: BlockScreens,
     time: Option<Res<PlayTime>>,
 ) {
     let now = time.map_or(0, |time| time.ticks);
@@ -228,7 +228,7 @@ fn blast<W: CreatureWorld + BlockEditor>(
             }
         }
         let gone = destroy_blocks(&mut *world, contents.as_deref_mut(), (centre, &crater), now);
-        screen.close_if_gone(&gone);
+        screens.close_if_gone(&gone);
         let collision = |pos: IVec3| world.collision(pos);
         let mut hurting = Hurting {
             at,

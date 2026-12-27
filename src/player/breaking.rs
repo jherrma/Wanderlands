@@ -39,6 +39,7 @@ use crate::player::hunger::PlayerHunger;
 use crate::player::input::PlayerInput;
 use crate::player::movement::Body;
 use crate::player::pointing::{Pointed, PointedAt};
+use crate::player::screens::OpenScreen;
 use crate::player::wear::ToolWear;
 use crate::scripting::hunger::{Deed, HungerScript};
 use crate::scripting::stopped::answer;
@@ -142,9 +143,13 @@ pub(crate) fn break_pointed<G: BlockEditor>(
     mut messages: Option<ResMut<MessageLog>>,
 ) {
     let now = time.map_or(0, |time| time.ticks);
-    for (player, mode, input, pointed, body, mut inventory, mut progress, mut hunger) in
+    for (player, mode, (input, open), pointed, body, mut inventory, mut progress, mut hunger) in
         &mut players
     {
+        // A break waits while the player has a screen open.
+        if !open.acts() {
+            continue;
+        }
         // The tool in hand; `None` is the bare hand, also when the item in hand
         // is no tool.
         let tool = inventory.tool_in_hand();
@@ -200,7 +205,7 @@ pub(crate) fn break_pointed<G: BlockEditor>(
 type BreakingPlayer = (
     Entity,
     &'static GameMode,
-    &'static PlayerInput,
+    (&'static PlayerInput, &'static OpenScreen),
     &'static PointedAt,
     &'static Body,
     &'static mut Inventory,
