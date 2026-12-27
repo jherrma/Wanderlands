@@ -2,9 +2,14 @@
 //! data folder is a definition script that adds items, blocks and crafting recipes to the base
 //! game (`crate::scripting::content`). Nothing of a mod is compiled into the game.
 //!
+//! What the mods add belongs to a world (`specification/PACKS.md`, Worlds): they are read when a
+//! world opens, before anything of it is made or loaded, and when the player leaves it the base
+//! game is all that is there. Until a world lists its own mods (#794), it uses every mod that is
+//! in the folder as it opens.
+//!
 //! For now this is the one place scripts load from besides the tests; loading them from packs is
 //! deferred (`TOOLS.md`, Scripting). A mod that fails is reported with its file's name and left out; the
-//! game starts with the rest. A mod is named by its file's name without `.lua`.
+//! world opens with the rest. A mod is named by its file's name without `.lua`.
 //!
 //! The scripts are held to the script memory setting (`specification/MENUS.md`, Settings): the
 //! plugin sets the game's [`ScriptMemory`] from the settings before the mods load, and again as
@@ -18,12 +23,14 @@ use std::path::Path;
 use bevy::log::{error, info};
 use bevy::prelude::*;
 
+use crate::app_state::AppState;
 use crate::messages::MessageLog;
 use crate::scripting::content::{self, Content, ScriptSource};
 use crate::scripting::stopped::{MODS_FOLDER, stopped_message};
 use crate::scripting::{ScriptError, ScriptMemory, ScriptMemoryInUse, bytes};
 use crate::settings::Settings;
 use crate::storage::DataFolder;
+use crate::world::streaming::WorldOpens;
 
 /// The most mod files that load; the rest are reported and left out.
 pub const MAX_MOD_FILES: usize = 100;
@@ -40,6 +47,14 @@ pub fn load_mods(folder: &Path) -> (Content, Vec<ScriptError>) {
 
 /// Like [`load_mods`], within the script memory `memory`.
 pub fn load_mods_within(memory: &ScriptMemory, folder: &Path) -> (Content, Vec<ScriptError>) {
+    let (scripts, mut errors) = read_mods(folder);
+    let (content, more) = content::core().extended_within(memory, &scripts);
+    errors.extend(more);
+    (content, errors)
+}
+
+/// The scripts of the mods in `folder`, in the order of their names, and which files are left out.
+fn read_mods(folder: &Path) -> (Vec<ScriptSource>, Vec<ScriptError>) {
     let mut errors = Vec::new();
     let mut files: Vec<_> = match fs::read_dir(folder) {
         Ok(entries) => entries
@@ -75,9 +90,86 @@ pub fn load_mods_within(memory: &ScriptMemory, folder: &Path) -> (Content, Vec<S
             Err(problem) => errors.push(ScriptError::new(&name, problem)),
         }
     }
-    let (content, more) = content::core().extended_within(memory, &scripts);
-    errors.extend(more);
-    (content, errors)
+    (scripts, errors)
+}
+
+/// The content of every set of mods a world was opened with since the game started. What a script
+/// defines is kept for as long as the program runs, so a set that comes again must not be made
+/// again, or every opening of a world would take more memory.
+#[derive(Resource, Default)]
+struct ContentSoFar(Vec<ContentOfMods>);
+
+struct ContentOfMods {
+    scripts: Vec<ScriptSource>,
+    /// The script memory they were loaded within: with more, one that was stopped may load.
+    memory: usize,
+    content: &'static Content,
+    errors: Vec<ScriptError>,
+}
+
+impl ContentSoFar {
+    /// The base game's content with the mods `scripts` added, and which of them failed.
+    fn with(&mut self, scripts: Vec<ScriptSource>, memory: &ScriptMemory) -> &ContentOfMods {
+        let limit = memory.limit();
+        let known = |of: &ContentOfMods| of.memory == limit && of.scripts == scripts;
+        let at = self.0.iter().position(known).unwrap_or_else(|| {
+            let (content, errors) = content::core().extended_within(memory, &scripts);
+            self.0.push(ContentOfMods {
+                scripts,
+                memory: limit,
+                content: Box::leak(Box::new(content)),
+                errors,
+            });
+            self.0.len() - 1
+        });
+        &self.0[at]
+    }
+}
+
+/// Gives the world that opens its content: the base game's with the mods that are in the mods
+/// folder now. The player is told of each that is left out.
+fn give_content(
+    _: On<WorldOpens>,
+    folder: Option<Res<DataFolder>>,
+    memory: Res<ScriptMemoryInUse>,
+    mut so_far: ResMut<ContentSoFar>,
+    mut log: ResMut<MessageLog>,
+) {
+    let folder = (folder.as_deref())
+        .and_then(DataFolder::folder)
+        .map(|folder| folder.join(MODS_FOLDER))
+        .filter(|folder| folder.is_dir());
+    let Some(folder) = folder else {
+        content::install(content::core());
+        return;
+    };
+    let (scripts, unread) = read_mods(&folder);
+    let of_mods = so_far.with(scripts, &memory.0);
+    let (content, core) = (of_mods.content, content::core());
+    content::install(content);
+    info!(
+        "the world opens with the mods in {}: {} recipes, {} items, {} blocks and {} creatures, \
+         those of the base game being {}, {}, {} and {}",
+        folder.display(),
+        content.recipes().len(),
+        content.items().len(),
+        content.blocks().len(),
+        content.creatures().len(),
+        core.recipes().len(),
+        core.items().len(),
+        core.blocks().len(),
+        core.creatures().len(),
+    );
+    for problem in unread.iter().chain(&of_mods.errors) {
+        error!("{problem}");
+        log.post(stopped_message(problem));
+    }
+}
+
+/// Takes the content of the world the player left away. This is done once the world is gone: what
+/// ends with it may still ask for its kinds.
+fn take_content_away() {
+    content::install(content::core());
 }
 
 /// Holds the scripts to the script memory the settings ask for.
@@ -87,8 +179,8 @@ fn apply_script_memory(settings: Res<Settings>, memory: Res<ScriptMemoryInUse>) 
     }
 }
 
-/// Loads the mods when the game starts and makes the result the content the game runs with. The
-/// scripts are held to the script memory of the settings, which the settings plugin, added
+/// Loads the mods of a world when it opens and takes what they added away when the player leaves
+/// it. The scripts are held to the script memory of the settings, which the settings plugin, added
 /// before this one, reads; a change to the setting applies at once.
 pub struct ModsPlugin;
 
@@ -102,34 +194,15 @@ impl Plugin for ModsPlugin {
         if let Some(settings) = app.world().get_resource::<Settings>() {
             memory.set_limit(bytes(settings.script_memory_bytes()));
         }
-        app.add_systems(
-            Last,
-            apply_script_memory.run_if(resource_exists::<Settings>),
-        );
-        let mut errors: Vec<ScriptError> = content::core_errors().to_vec();
-        if let Some(folder) = app
-            .world()
-            .get_resource::<DataFolder>()
-            .and_then(DataFolder::folder)
-            .map(|folder| folder.join(MODS_FOLDER))
-            .filter(|folder| folder.is_dir())
-        {
-            let (content, mod_errors) = load_mods_within(&memory, &folder);
-            for problem in &mod_errors {
-                error!("{problem}");
-            }
-            let added = content.recipes().len() - content::core().recipes().len();
-            info!(
-                "loaded the mods in {}: {added} recipes, {} items, {} blocks added",
-                folder.display(),
-                content.items().len() - content::core().items().len(),
-                content.blocks().len() - content::core().blocks().len(),
+        app.init_resource::<ContentSoFar>()
+            .add_observer(give_content)
+            .add_systems(OnEnter(AppState::MainMenu), take_content_away)
+            .add_systems(
+                Last,
+                apply_script_memory.run_if(resource_exists::<Settings>),
             );
-            content::install(content);
-            errors.extend(mod_errors);
-        }
         let mut log = app.world_mut().get_resource_or_init::<MessageLog>();
-        for error in &errors {
+        for error in content::core_errors() {
             log.post(stopped_message(error));
         }
     }

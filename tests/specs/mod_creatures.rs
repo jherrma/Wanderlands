@@ -76,9 +76,10 @@ fn app(player: Vec3) -> App {
 
 #[test]
 fn a_creature_of_a_mod_strikes_and_drops_by_its_definition() {
+    let _alone = crate::content_to_itself();
     let (content, errors) = core().extended(&[("golem".to_owned(), MOD.to_owned())]);
     assert_eq!(errors, vec![]);
-    install(content);
+    install(Box::leak(Box::new(content)));
 
     let feet = Vec3::new(8.5, 200.0, 8.5);
     let mut app = app(feet + Vec3::NEG_Z * 3.0);

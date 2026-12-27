@@ -33,7 +33,7 @@ use crate::storage::{DataFolder, WorldId};
 use crate::world::block_world::BlockWorld;
 #[cfg(test)]
 use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
-use crate::world::streaming::{KeepsChunks, MadeWorld, chunk_of_feet};
+use crate::world::streaming::{KeepsChunks, MadeWorld, WorldOpens, chunk_of_feet};
 use crate::worldgen::WorldSeed;
 
 use super::chunk::{ChunkSave, LocalPlace, PlacedChest, PlacedFurnace, SpreadingFluid};
@@ -460,6 +460,7 @@ impl OpeningWorld {
     /// loaded first, before play starts; every other chunk is read as it is
     /// made.
     pub fn enter(mut self, world: &mut World) {
+        world.trigger(WorldOpens);
         let settings = &self.metadata.settings;
         // The land the player enters on must be there before the first tick,
         // or they sink into it. A damaged save can name another chunk.

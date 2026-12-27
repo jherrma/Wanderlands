@@ -1423,8 +1423,8 @@ thread_local! {
     static KNOWN: Cell<Option<(u64, &'static Content)>> = const { Cell::new(None) };
 }
 
-/// The content the game runs with: the base game's, or the base game's with the mods loaded when
-/// the game started ([`install`]).
+/// The content of the world that is open: the base game's, with the mods of that world added
+/// ([`install`]). While no world is open it is the base game's alone.
 pub fn active() -> &'static Content {
     let installed = INSTALLED.load(Ordering::Acquire);
     if let Some((at, content)) = KNOWN.get()
@@ -1438,10 +1438,10 @@ pub fn active() -> &'static Content {
     content
 }
 
-/// Makes `content` the content the game runs with. The game does this once, when it has loaded
-/// its mods; the content is kept for as long as the program runs.
-pub fn install(content: Content) {
-    let content: &'static Content = Box::leak(Box::new(content));
+/// Makes `content` the content the game runs with, in place of the one before: a world brings its
+/// own when it opens, and [`core`] takes its place when the player leaves. One program plays one
+/// world at a time.
+pub fn install(content: &'static Content) {
     *ACTIVE.write().unwrap_or_else(PoisonError::into_inner) = Some(content);
     INSTALLED.fetch_add(1, Ordering::Release);
 }

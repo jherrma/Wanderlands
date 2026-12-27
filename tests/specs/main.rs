@@ -6,6 +6,18 @@
 mod block_materials;
 mod block_textures;
 mod breaking_times;
+mod content_of_each_world;
 mod mod_creatures;
 mod rules_without_a_window;
 mod two_players;
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+/// Held by a test that puts mods into the game's content: a program plays one
+/// world at a time, so its tests share that content, and one must not take the
+/// mods of another away. The mods of such a test only add kinds of their own,
+/// which no other test looks at.
+fn content_to_itself() -> MutexGuard<'static, ()> {
+    static CONTENT: Mutex<()> = Mutex::new(());
+    CONTENT.lock().unwrap_or_else(PoisonError::into_inner)
+}
