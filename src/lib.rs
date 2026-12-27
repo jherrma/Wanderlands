@@ -30,6 +30,7 @@ pub mod messages;
 pub mod modes;
 pub mod mods;
 pub mod player;
+pub mod protocol;
 pub mod render;
 pub mod rules;
 pub mod save;
