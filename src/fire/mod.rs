@@ -30,6 +30,7 @@ use crate::player::ground::{BlockEditor, Collision};
 use crate::scripting::ScriptError;
 use crate::scripting::content::active;
 use crate::scripting::defs::Flammable;
+use crate::scripting::each_world::ScriptsOfEachWorld;
 use crate::scripting::fire::{BeforeTry, FireScript, Reach};
 use crate::scripting::stopped::stopped_message;
 use crate::world::block_kinds::collision_in;
@@ -312,7 +313,7 @@ impl<W> Default for FirePlugin<W> {
 impl<W: FireWorld + Resource<Mutability = Mutable>> Plugin for FirePlugin<W> {
     fn build(&self, app: &mut App) {
         app.init_resource::<Fires>()
-            .init_non_send::<FireScript>()
+            .init_script::<FireScript>()
             .add_systems(FixedUpdate, burn::<W>.run_if(playing))
             .add_systems(OnExit(AppState::InGame), forget);
     }

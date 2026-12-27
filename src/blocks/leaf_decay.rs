@@ -274,9 +274,10 @@ fn decay<W: LeafWorld + Resource<Mutability = Mutable>>(
 }
 
 /// Forgets the leaves of the world the player leaves, so the next world
-/// starts with none.
-fn forget(mut decay: ResMut<LeafDecay>) {
+/// starts with none, and its script starts anew.
+fn forget(mut decay: ResMut<LeafDecay>, mut script: ResMut<DecayScript>) {
     *decay = LeafDecay::default();
+    *script = DecayScript::default();
 }
 
 #[cfg(test)]

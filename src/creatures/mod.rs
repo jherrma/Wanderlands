@@ -85,6 +85,7 @@ use crate::scripting::burning::BurningScript;
 use crate::scripting::creature_behaviours::Behaviours;
 use crate::scripting::creature_life::CreatureLifeScript;
 use crate::scripting::creatures::MurklingScript;
+use crate::scripting::each_world::ScriptsOfEachWorld;
 use crate::scripting::falls::FallsScript;
 use crate::worldgen::WorldSeed;
 use appearing::Appearing;
@@ -196,7 +197,7 @@ pub struct CreaturesPlugin;
 impl Plugin for CreaturesPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<NextNumber>()
-            .init_non_send::<CreatureLifeScript>()
+            .init_script::<CreatureLifeScript>()
             .add_message::<CreatureDid>()
             .add_systems(FixedUpdate, (live, remove_dead).chain().run_if(playing));
     }
@@ -214,16 +215,16 @@ impl<W> Default for CreatureLifePlugin<W> {
 
 impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
     fn build(&self, app: &mut App) {
-        app.init_non_send::<MurklingScript>()
-            .init_non_send::<StrikingScript>()
-            .init_non_send::<ShootingScript>()
-            .init_non_send::<BlastScript>()
-            .init_non_send::<BurningScript>()
-            .init_non_send::<AirScript>()
-            .init_non_send::<AppearingScript>()
-            .init_non_send::<BirdScript>()
-            .init_non_send::<FallsScript>()
-            .init_non_send::<CreatureLifeScript>()
+        app.init_script::<MurklingScript>()
+            .init_script::<StrikingScript>()
+            .init_script::<ShootingScript>()
+            .init_script::<BlastScript>()
+            .init_script::<BurningScript>()
+            .init_script::<AirScript>()
+            .init_script::<AppearingScript>()
+            .init_script::<BirdScript>()
+            .init_script::<FallsScript>()
+            .init_script::<CreatureLifeScript>()
             .init_resource::<Behaviours>()
             .add_message::<summon::SummonCreature>()
             .add_message::<hunting::HurtByPlayer>()

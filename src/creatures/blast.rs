@@ -52,6 +52,7 @@ use crate::player::ground::BlockEditor;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::{PlayerSuffers, move_player};
 use crate::scripting::attacks::{BlastScript, Crater};
+use crate::scripting::each_world::ScriptsOfEachWorld;
 use crate::scripting::stopped::answer;
 
 /// Sets off a blast.
@@ -88,7 +89,7 @@ impl<W> Default for BlastPlugin<W> {
 
 impl<W: CreatureWorld + BlockEditor> Plugin for BlastPlugin<W> {
     fn build(&self, app: &mut App) {
-        app.init_non_send::<BlastScript>()
+        app.init_script::<BlastScript>()
             .add_message::<Blast>()
             .add_message::<HurtBy>()
             .add_systems(

@@ -261,6 +261,7 @@ mod tests {
 
     use super::*;
     use crate::player::testing::OwnPlayer;
+    use crate::scripting::each_world::ScriptsOfEachWorld;
 
     // AGENTS.md rule 28: hunger read from a damaged save is brought within
     // what play can reach (the bar at most game-mechanics/FOOD.md's 20,
@@ -372,7 +373,7 @@ mod tests {
             .add_sub_state::<PauseState>()
             .init_resource::<crate::modes::WorldMode>()
             .init_resource::<Ticks>()
-            .init_non_send::<HungerScript>()
+            .init_script::<HungerScript>()
             .add_systems(
                 FixedUpdate,
                 (

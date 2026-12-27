@@ -36,6 +36,7 @@ use crate::items::stack::ItemStack;
 use crate::player::PlayerSuffers;
 use crate::player::movement::Body;
 use crate::scripting::content::active;
+use crate::scripting::each_world::ScriptsOfEachWorld;
 use crate::scripting::falling::Meets;
 use crate::scripting::falls::FallsScript;
 
@@ -356,7 +357,7 @@ impl<W> Default for FallingPlugin<W> {
 impl<W: FallingWorld + Resource<Mutability = Mutable>> Plugin for FallingPlugin<W> {
     fn build(&self, app: &mut App) {
         app.init_resource::<FallingBlocks>()
-            .init_non_send::<FallsScript>()
+            .init_script::<FallsScript>()
             .add_message::<FallEnded>()
             .add_systems(
                 FixedUpdate,

@@ -53,6 +53,7 @@ use crate::player::input::PlayerInput;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::screens::{OpenScreen, ScreenTurned, ScreensTurn, add_screens};
 use crate::scripting::content::active;
+use crate::scripting::each_world::ScriptsOfEachWorld;
 use crate::scripting::returning::ReturningScript;
 use crate::scripting::stopped::answer;
 use crate::world::block_world::BlockWorld;
@@ -339,7 +340,7 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
         app.add_message::<DropHeldStack>()
             .add_message::<DropAtFeet>()
             .add_message::<PlayerDid>()
-            .init_non_send::<ReturningScript>()
+            .init_script::<ReturningScript>()
             .add_systems(
                 Update,
                 drop_with_q::<W>

@@ -497,7 +497,8 @@ up, wear it, turn it into another); the engine checks them and carries them out
 an item is a new case there. A script is told about one player at a time and never which one: it MUST
 NOT keep anything about a player from one call to the next.
 
-A behaviour script that fails is reported and not called again. A script called in a
+A behaviour script that fails is reported and not called again in that world; every script starts
+anew when the player leaves a world (`init_script`, `src/scripting/each_world.rs`). A script called in a
 game tick uses only basic operations, as the tick does. Mods have no behaviour scripts yet.
 
 **World generation.** The numbers and tables of new land are in five scripts, besides the veins in

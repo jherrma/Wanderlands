@@ -22,6 +22,7 @@ use super::submenu::{BACK_LABEL, panel_head, panel_over, world_screen};
 use crate::controls::{Action, Controls};
 use crate::difficulty::Difficulty;
 use crate::player::hunger::Hungers;
+use crate::scripting::each_world::ScriptsOfEachWorld;
 use crate::scripting::hunger::HungerScript;
 use crate::text::font::{interface_text, painted_text};
 use crate::theme::{
@@ -107,7 +108,7 @@ pub struct PauseDifficultyPlugin;
 impl Plugin for PauseDifficultyPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<DifficultySelection>()
-            .init_non_send::<HungerScript>()
+            .init_script::<HungerScript>()
             .add_systems(OnEnter(PauseScreen::Difficulty), spawn_screen)
             .add_systems(
                 Update,
