@@ -24,6 +24,7 @@ use crate::fluids::{FluidWorld, FluidsPlugin};
 use crate::inventory::drops::ItemWorld;
 use crate::items::stack::ItemStack;
 use crate::player::health::{MAX_HEALTH, full_health};
+use crate::player::testing::OwnPlayer;
 use crate::tick::{TICK, TICKS_PER_SECOND};
 use crate::world::streaming::MadeWorld;
 use crate::worldgen::WorldSeed;
@@ -180,7 +181,7 @@ fn the_same_blocks_go_on_every_difficulty_and_in_both_modes() {
         .map(|(difficulty, mode)| {
             let mut app = app_in_stone();
             app.insert_resource(difficulty);
-            app.insert_resource(mode);
+            app.play_in(mode);
             set_off(&mut app);
             empty(&app)
         })
@@ -302,7 +303,7 @@ fn a_blast_hurts_and_pushes_the_player_less_with_distance() {
         for (distance, share) in [(1.5, 0.75), (3.0, 0.5), (6.5, 0.0)] {
             let mut app = app();
             app.insert_resource(difficulty);
-            app.insert_resource(mode);
+            app.play_in(mode);
             let hit = put_player(&mut app, distance);
             let before = player(&app, hit).1;
             set_off(&mut app);

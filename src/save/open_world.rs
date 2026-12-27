@@ -25,7 +25,7 @@ use crate::difficulty::Difficulty;
 use crate::falling::hurt::Buried;
 use crate::fluids::{FluidsFlow, SpreadingFluids};
 use crate::inventory::Inventory;
-use crate::modes::GameMode;
+use crate::modes::WorldMode;
 use crate::player::Vitals;
 use crate::player::air::PlayerAir;
 use crate::player::hunger::PlayerHunger;
@@ -178,7 +178,7 @@ pub struct WorldSaver<'w, 's> {
     contents: Option<Res<'w, BlockContents>>,
     fluids: SpreadingFluids<'w>,
     time: Option<Res<'w, PlayTime>>,
-    mode: Option<Res<'w, GameMode>>,
+    mode: Option<Res<'w, WorldMode>>,
     difficulty: Option<Res<'w, Difficulty>>,
     player: Query<'w, 's, SavedPlayer, With<LocalPlayer>>,
     creatures: CreaturesToSave<'w, 's>,
@@ -268,7 +268,7 @@ impl WorldSaver<'_, '_> {
             // tick of the day until the world's clock exists.
             time_of_day: self.time.as_deref().map_or(0, PlayTime::time_of_day),
             difficulty: self.difficulty.as_deref().copied().unwrap_or_default(),
-            game_mode: self.mode.as_deref().copied().unwrap_or_default(),
+            game_mode: self.mode.as_deref().copied().unwrap_or_default().0,
             // A world with no player in it keeps the chunk at the origin as
             // the player's chunk.
             player_chunk: player
@@ -347,7 +347,7 @@ fn open_new_world(
         if let Some(name) = &chosen.name {
             world.name.clone_from(name);
         }
-        commands.insert_resource(chosen.game_mode);
+        commands.insert_resource(WorldMode(chosen.game_mode));
         commands.remove_resource::<NewWorldSettings>();
     }
     commands.insert_resource(world);
@@ -382,6 +382,7 @@ mod tests {
     use std::io::Cursor;
 
     use super::*;
+    use crate::modes::GameMode;
     use crate::save::file::open_world;
     use crate::worldgen::WorldSeed;
 
@@ -444,7 +445,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .init_state::<AppState>()
-            .insert_resource(mode_before)
+            .insert_resource(WorldMode(mode_before))
             .add_plugins(SavePlugin);
         if let Some(chosen) = chosen {
             app.insert_resource(chosen);
@@ -475,7 +476,10 @@ mod tests {
                 };
                 let app = app_entering_a_world(Some(chosen), before);
                 assert_eq!(app.world().get_resource::<Difficulty>(), Some(&difficulty));
-                assert_eq!(app.world().get_resource::<GameMode>(), Some(&game_mode));
+                assert_eq!(
+                    app.world().get_resource::<crate::modes::WorldMode>(),
+                    Some(&WorldMode(game_mode))
+                );
             }
         }
     }

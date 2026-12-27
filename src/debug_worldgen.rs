@@ -559,8 +559,8 @@ mod tests {
             AppState::InGame
         );
         assert_eq!(
-            app.world().get_resource::<GameMode>(),
-            Some(&GameMode::Creative)
+            app.world().get_resource::<crate::modes::WorldMode>(),
+            Some(&crate::modes::WorldMode(GameMode::Creative))
         );
         assert_eq!(
             app.world().get_resource::<OpenWorld>().map(|o| o.id),

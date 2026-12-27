@@ -184,16 +184,14 @@ impl Hungers<'_, '_> {
 /// creative mode or the world is on peaceful (`specification/DIFFICULTY.md`,
 /// Hunger; `specification/GAME-MODES.md`).
 pub(super) fn exhaust(
-    mode: Res<GameMode>,
     difficulty: Option<Res<Difficulty>>,
     mut script: NonSendMut<HungerScript>,
     mut messages: Option<ResMut<MessageLog>>,
-    mut players: Query<&mut PlayerHunger>,
+    mut players: Query<(&GameMode, &mut PlayerHunger)>,
 ) {
-    let creative = *mode == GameMode::Creative;
     let difficulty = difficulty.as_deref().copied();
-    for mut hunger in &mut players {
-        let after = script.exhaust(*hunger, creative, difficulty);
+    for (mode, mut hunger) in &mut players {
+        let after = script.exhaust(*hunger, mode.is_creative(), difficulty);
         match answer(after, &mut messages) {
             Some(after) => *hunger = after,
             None => hunger.work = 0,
@@ -206,14 +204,13 @@ pub(super) fn exhaust(
 /// Starving). The damage rule keeps creative mode safe
 /// (`specification/TOOLS-AND-WEAPONS.md`, The damage rule).
 pub(super) fn starve(
-    mode: Res<GameMode>,
     difficulty: Option<Res<Difficulty>>,
     mut script: NonSendMut<HungerScript>,
     mut messages: Option<ResMut<MessageLog>>,
-    mut players: Query<(&mut PlayerHunger, &mut Health)>,
+    mut players: Query<(&GameMode, &mut PlayerHunger, &mut Health)>,
 ) {
     let difficulty = difficulty.as_deref().copied();
-    for (mut hunger, mut health) in &mut players {
+    for (mode, mut hunger, mut health) in &mut players {
         if hunger.points > 0 {
             hunger.starving = 0;
             continue;
@@ -263,6 +260,7 @@ pub(super) fn heal(
 mod tests {
 
     use super::*;
+    use crate::player::testing::OwnPlayer;
 
     // AGENTS.md rule 28: hunger read from a damaged save is brought within
     // what play can reach (the bar at most game-mechanics/FOOD.md's 20,
@@ -372,7 +370,7 @@ mod tests {
             .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
             .init_state::<AppState>()
             .add_sub_state::<PauseState>()
-            .init_resource::<GameMode>()
+            .init_resource::<crate::modes::WorldMode>()
             .init_resource::<Ticks>()
             .init_non_send::<HungerScript>()
             .add_systems(
@@ -384,7 +382,8 @@ mod tests {
                         .run_if(crate::app_state::playing),
                 ),
             );
-        app.world_mut().spawn((hunger, full_health()));
+        app.world_mut()
+            .spawn((GameMode::Survival, hunger, full_health()));
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
             .set(AppState::InGame);
@@ -499,7 +498,7 @@ mod tests {
         // specification/TOOLS-AND-WEAPONS.md, The damage rule: in creative
         // mode the player takes no damage.
         let mut app = starving_on(Difficulty::Hard);
-        *app.world_mut().resource_mut::<GameMode>() = GameMode::Creative;
+        app.play_in(GameMode::Creative);
         run_ticks(&mut app, 80 * 3);
         assert_eq!(health_of(&mut app), 20.0);
     }
@@ -744,7 +743,7 @@ mod tests {
             work: 300,
             ..PlayerHunger::default()
         });
-        *app.world_mut().resource_mut::<GameMode>() = GameMode::Creative;
+        app.play_in(GameMode::Creative);
         run_ticks(&mut app, 1200);
         let hunger = hunger_of(&mut app);
         assert_eq!(

@@ -807,11 +807,11 @@ fn click_slots(
     mut contents: Option<ResMut<BlockContents>>,
     used: Option<Res<UsedBlock>>,
     used_chest: Option<Res<UsedChest>>,
-    mode: Option<Res<GameMode>>,
+    mode: Option<Own<GameMode>>,
     panels: Query<&RelativeCursorPosition, IsPanel>,
     mut drops: MessageWriter<DropHeldStack>,
 ) {
-    let mode = mode.map_or_else(GameMode::default, |mode| *mode);
+    let mode = mode.map_or_else(GameMode::default, |mode| **mode);
     let Some(own) = own else {
         return;
     };
@@ -1564,7 +1564,7 @@ mod tests {
                 GameMode::Creative,
             );
             let mut app = screen_open(inventory, None);
-            app.insert_resource(GameMode::Creative)
+            app.give(GameMode::Creative)
                 .insert_resource(ButtonInput::<KeyCode>::default());
             if shift {
                 app.world_mut()

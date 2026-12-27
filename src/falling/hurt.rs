@@ -113,13 +113,11 @@ fn landed_block(amount: f32) -> Damage {
 pub(super) fn hurt_player<W: FallingWorld + Resource>(
     mut commands: Commands,
     world: Res<W>,
-    mode: Option<Res<GameMode>>,
     mut ended: MessageReader<FallEnded>,
     mut script: NonSendMut<FallsScript>,
     mut messages: Option<ResMut<MessageLog>>,
-    mut players: Query<(Entity, &Body, &mut Health, Option<&mut Buried>)>,
+    mut players: Query<(Entity, &GameMode, &Body, &mut Health, Option<&mut Buried>)>,
 ) {
-    let mode = mode.as_deref().copied().unwrap_or_default();
     let landings: Vec<(IVec3, u32)> = ended
         .read()
         .filter_map(|FallEnded(ending)| match ending {
@@ -127,14 +125,14 @@ pub(super) fn hurt_player<W: FallingWorld + Resource>(
             Ending::Broke { .. } => None,
         })
         .collect();
-    for (player, body, mut health, mut buried) in &mut players {
+    for (player, mode, body, mut health, mut buried) in &mut players {
         if let Some(buried) = buried.as_deref_mut() {
             let damage = buried.tick(
                 body,
                 |place| world.overlaps(place, body),
                 |since| answer(script.buried(since), &mut messages),
             );
-            health.take(Target::Player(mode), landed_block(damage));
+            health.take(Target::Player(*mode), landed_block(damage));
         }
         let hits: Vec<(IVec3, u32)> = landings
             .iter()
@@ -151,7 +149,7 @@ pub(super) fn hurt_player<W: FallingWorld + Resource>(
         };
         for (place, fallen) in hits {
             if let Some(damage) = answer(script.block_lands(fallen), &mut messages) {
-                health.take(Target::Player(mode), landed_block(damage));
+                health.take(Target::Player(*mode), landed_block(damage));
             }
             buried.add(place);
         }
@@ -174,6 +172,7 @@ mod tests {
     use crate::falling::FallingPlugin;
     use crate::falling::tests::{TestWorld, ground};
     use crate::player::health::MAX_HEALTH;
+    use crate::player::testing::OwnPlayer;
     use crate::tick::TICKS_PER_SECOND;
 
     const SAND: &str = "wanderlands:block:sand";
@@ -268,7 +267,7 @@ mod tests {
                 50,
             )))
             .init_state::<AppState>()
-            .insert_resource(mode)
+            .play_in(mode)
             .insert_resource(TestWorld::made(&ground(3)))
             .add_plugins((
                 FallingPlugin::<TestWorld>::default(),

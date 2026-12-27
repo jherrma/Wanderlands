@@ -199,18 +199,16 @@ fn blast<W: CreatureWorld + BlockEditor>(
     mut world: ResMut<W>,
     mut contents: Option<ResMut<BlockContents>>,
     difficulty: Option<Res<Difficulty>>,
-    mode: Option<Res<GameMode>>,
     mut script: NonSendMut<BlastScript>,
     mut messages: Option<ResMut<MessageLog>>,
     arrows: Query<(Entity, &Arrow)>,
-    mut players: Query<(&mut Body, &mut Health), Without<Creature>>,
+    mut players: Query<(&GameMode, &mut Body, &mut Health), Without<Creature>>,
     mut creatures: Query<(Entity, &mut CreatureBody, &mut Health), (With<Creature>, Living)>,
     mut hurts: MessageWriter<HurtBy>,
     mut screen: BlockScreen,
     time: Option<Res<PlayTime>>,
 ) {
     let now = time.map_or(0, |time| time.ticks);
-    let mode = mode.as_deref().copied().unwrap_or_default();
     let difficulty = difficulty_of(difficulty);
     for Blast { at, by } in blasts.read() {
         let (at, full) = (*at, by.damages.on(difficulty));
@@ -239,12 +237,12 @@ fn blast<W: CreatureWorld + BlockEditor>(
             script: &mut script,
             messages: &mut messages,
         };
-        for (mut body, mut health) in &mut players {
+        for (mode, mut body, mut health) in &mut players {
             // The dead are not hit until they return to the world.
             if health.is_gone() {
                 continue;
             }
-            let push = hurting.hurt(body_box(&body), Target::Player(mode), &mut health);
+            let push = hurting.hurt(body_box(&body), Target::Player(*mode), &mut health);
             let size = (WIDTH, body.height());
             body.feet = pushed_by(push, body.feet, size, at, body.yaw, collision);
         }

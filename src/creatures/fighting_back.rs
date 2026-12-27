@@ -32,6 +32,7 @@ mod tests {
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
     use crate::player::movement::Body;
+    use crate::player::testing::OwnPlayer;
 
     const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
     /// Enough health to be hit many times.
@@ -91,7 +92,7 @@ mod tests {
         for (kind, points) in [(&GLOOMER, 4.0), (&MURKLING, 3.0)] {
             for mode in [GameMode::Survival, GameMode::Creative] {
                 let (mut app, creature, wolf, player) = app_with(kind);
-                app.insert_resource(mode);
+                app.play_in(mode);
                 set_wolves_on(&mut app, creature);
                 let [bitten, wolf, player] = lost(&mut app, [creature, wolf, player], 200);
                 let case = format!("{} {mode:?}: {bitten} {wolf} {player}", kind.id);
@@ -167,7 +168,7 @@ mod tests {
             for mode in [GameMode::Survival, GameMode::Creative] {
                 let (mut app, archer, wolf, player) = app_with(&ARCHER);
                 app.insert_resource(difficulty);
-                app.insert_resource(mode);
+                app.play_in(mode);
                 set_wolves_on(&mut app, archer);
                 let mut hits = Vec::new();
                 for tick in 0..200 {
@@ -190,7 +191,7 @@ mod tests {
     /// front of it.
     fn archer_and_far_wolf() -> (App, Entity, Entity) {
         let (mut app, archer, wolf, _) = app_with(&ARCHER);
-        app.insert_resource(GameMode::Creative);
+        app.play_in(GameMode::Creative);
         app.world_mut()
             .entity_mut(wolf)
             .insert(Tamed { sits: true });

@@ -122,17 +122,15 @@ pub(super) fn strike<W: CreatureWorld>(
     mut commands: Commands,
     world: Res<W>,
     difficulty: Option<Res<Difficulty>>,
-    mode: Option<Res<GameMode>>,
     mut script: NonSendMut<StrikingScript>,
     mut messages: Option<ResMut<MessageLog>>,
     mut creatures: Query<Striker, Living>,
-    mut players: Query<(&mut Body, &mut Health), Without<Creature>>,
+    mut players: Query<(&GameMode, &mut Body, &mut Health), Without<Creature>>,
     foes: Query<&CreatureBody, (With<Creature>, Living)>,
     mut events: MessageWriter<CreatureDid>,
     mut attacks: MessageWriter<AttacksPlayer>,
     mut bites: MessageWriter<Bite>,
 ) {
-    let mode = mode.as_deref().copied().unwrap_or_default();
     let difficulty = difficulty_of(difficulty);
     let rules = active().strikes();
     let collision = |pos: IVec3| world.collision(pos);
@@ -177,9 +175,12 @@ pub(super) fn strike<W: CreatureWorld>(
         // The nearest player alive in reach.
         let in_reach = players
             .iter_mut()
-            .filter(|(_, health)| foe == Some(Foe::Player) && !health.is_gone())
-            .map(|(player, health)| (hit_box.distance_to(body_box(&player)), player, health))
-            .filter(|(apart, player, _)| {
+            .filter(|(.., health)| foe == Some(Foe::Player) && !health.is_gone())
+            .map(|(mode, player, health)| {
+                let apart = hit_box.distance_to(body_box(&player));
+                (apart, *mode, player, health)
+            })
+            .filter(|(apart, _, player, _)| {
                 *apart <= rules.reach && !is_behind_a_block(body, player, collision)
             })
             .min_by(|a, b| a.0.total_cmp(&b.0));
@@ -210,7 +211,7 @@ pub(super) fn strike<W: CreatureWorld>(
                 from: body.feet,
                 yaw: body.yaw,
             });
-        } else if let Some((_, mut player, mut health)) = in_reach {
+        } else if let Some((_, mode, mut player, mut health)) = in_reach {
             let damage = Damage {
                 source: Source::Hit,
                 amount: strike.damages.on(difficulty),
@@ -269,6 +270,7 @@ mod tests {
     use crate::blocks::state::{BlockStates, FACING};
     use crate::creatures::kinds::{ARCHER, CACKLER, CreatureKind, GLOOMER, MURKLING};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
+    use crate::player::testing::OwnPlayer;
 
     const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
 
@@ -452,7 +454,7 @@ mod tests {
             (&GLOOMER, GameMode::Creative),
         ] {
             let mut app = app_with(kind, Difficulty::Hard);
-            app.insert_resource(mode);
+            app.play_in(mode);
             let (heard, hurt) = watch(&mut app, 60);
             assert!(heard.is_empty(), "{} {mode:?}", kind.id);
             // The arrows of the archer hurt.

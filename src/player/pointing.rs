@@ -250,17 +250,14 @@ impl Default for PointedAt {
 }
 
 /// Points from each player's eyes along their view, at the blocks of the
-/// world and at every creature that is not dying, with the reaches of the world's game mode
-/// (survival where no mode is set). The line passes through water, but for
+/// world and at every creature that is not dying, with the reaches of the player's game mode. The line passes through water, but for
 /// still water while an empty bucket is in hand.
 pub(super) fn update_pointed<G: Ground>(
     shown: Res<G>,
-    mode: Option<Res<GameMode>>,
     creatures: Query<(Entity, &CreatureBody), Without<Dying>>,
-    mut players: Query<(&Body, &Inventory, &mut PointedAt)>,
+    mut players: Query<(&GameMode, &Body, &Inventory, &mut PointedAt)>,
 ) {
-    let mode = mode.map_or_else(GameMode::default, |mode| *mode);
-    for (body, inventory, mut pointed) in &mut players {
+    for (mode, body, inventory, mut pointed) in &mut players {
         let fills = points_at_fluid(inventory);
         let sight = |pos| {
             if fills && shown.is_still_fluid(pos) {
@@ -273,7 +270,7 @@ pub(super) fn update_pointed<G: Ground>(
         let creatures = creatures
             .iter()
             .map(|(creature, body)| (creature, body.hit_box()));
-        pointed.0 = point(eye, direction, mode, sight, creatures);
+        pointed.0 = point(eye, direction, *mode, sight, creatures);
     }
 }
 

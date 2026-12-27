@@ -78,12 +78,11 @@ impl Poisoning {
 /// moment included. The short protection after damage neither holds it back nor
 /// follows from it ([`crate::combat::damage`]).
 pub(super) fn hurt(
-    mode: Res<GameMode>,
     mut script: NonSendMut<PoisoningScript>,
     mut messages: Option<ResMut<MessageLog>>,
-    mut players: Query<(&mut Poisoning, &mut Health)>,
+    mut players: Query<(&GameMode, &mut Poisoning, &mut Health)>,
 ) {
-    for (mut poisoning, mut health) in &mut players {
+    for (mode, mut poisoning, mut health) in &mut players {
         if poisoning.left == 0 {
             continue;
         }
@@ -122,6 +121,7 @@ mod tests {
     use super::*;
     use crate::app_state::{AppState, PauseState, playing};
     use crate::combat::damage::DamagePlugin;
+    use crate::player::testing::OwnPlayer;
     use crate::tick::TICK;
 
     /// An app in play with one player of `health` points who was just
@@ -133,7 +133,7 @@ mod tests {
             .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
             .init_state::<AppState>()
             .add_sub_state::<PauseState>()
-            .insert_resource(GameMode::Survival)
+            .play_in(GameMode::Survival)
             .init_non_send::<PoisoningScript>()
             .add_systems(FixedUpdate, hurt.run_if(playing));
         app.world_mut()
@@ -141,6 +141,7 @@ mod tests {
             .set(AppState::InGame);
         app.update();
         app.world_mut().spawn((
+            GameMode::Survival,
             Health::of(health),
             Poisoning {
                 left: LONGEST,

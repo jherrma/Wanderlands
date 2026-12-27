@@ -232,6 +232,7 @@ mod tests {
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
+    use crate::player::testing::OwnPlayer;
 
     const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
 
@@ -436,7 +437,7 @@ mod tests {
             (&ARCHER, GameMode::Creative),
         ] {
             let (mut app, creature) = app_with(kind, Vec3::NEG_Z * 10.0);
-            app.insert_resource(mode);
+            app.play_in(mode);
             let (drawn, shot, _) = watch(&mut app, creature, 60);
             assert!(drawn.is_empty() && shot.is_empty(), "{} {mode:?}", kind.id);
         }

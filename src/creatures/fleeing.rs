@@ -30,6 +30,7 @@ mod tests {
     use crate::creatures::ways::Goal;
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
+    use crate::player::testing::OwnPlayer;
     use crate::tick::TICKS_PER_SECOND;
 
     /// The friendly kinds with how fast they wander and flee
@@ -172,7 +173,7 @@ mod tests {
         .map(|(difficulty, mode)| {
             let (mut app, cow) = app_with(&COW, 5);
             app.insert_resource(difficulty);
-            app.insert_resource(mode);
+            app.play_in(mode);
             let mut places = watch(&mut app, cow, 400);
             hit_by_player(&mut app, cow, START);
             places.extend(watch(&mut app, cow, 100));

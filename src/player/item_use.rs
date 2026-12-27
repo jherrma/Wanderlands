@@ -359,7 +359,7 @@ mod tests {
             (IRON_LAVA_BUCKET_ID, LAVA_ID),
         ] {
             let (mut app, _) = app(one(filled), |_| {});
-            app.insert_resource(GameMode::Creative);
+            app.play_in(GameMode::Creative);
             right_click(&mut app, 1);
             assert_eq!(world(&app).block_id(ON_GROUND), Some(fluid));
             assert_eq!(in_hand(&app), Some(one(filled)));
@@ -378,7 +378,7 @@ mod tests {
             for full in [false, true] {
                 let held = ItemStack::new(IRON_BUCKET_ID, count);
                 let (mut app, _) = app(held.clone(), |world| put(world, POOL, fluid, None));
-                app.insert_resource(GameMode::Creative);
+                app.play_in(GameMode::Creative);
                 if full {
                     let mut inventory = app.own_mut::<Inventory>();
                     while inventory.add(&ItemStack::new(DIRT, 64)) > 0 {}
@@ -402,7 +402,7 @@ mod tests {
         let (mut app, _) = app(one(WOOD_BUCKET_ID), |world| {
             put(world, POOL, LAVA_ID, None);
         });
-        app.insert_resource(GameMode::Creative);
+        app.play_in(GameMode::Creative);
         right_click(&mut app, 1);
         assert_eq!(in_hand(&app), Some(one(WOOD_BUCKET_ID)));
         assert_eq!(world(&app).block_id(POOL), Some(LAVA_ID), "no lava taken");

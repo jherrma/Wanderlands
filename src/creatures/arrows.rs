@@ -272,13 +272,11 @@ pub(crate) fn move_arrows<W: CreatureWorld>(
     mut commands: Commands,
     world: Res<W>,
     difficulty: Option<Res<Difficulty>>,
-    mode: Option<Res<GameMode>>,
     mut arrows: Query<(Entity, &mut Arrow)>,
-    mut players: Query<(&mut Body, &mut Health), Without<Creature>>,
+    mut players: Query<(&GameMode, &mut Body, &mut Health), Without<Creature>>,
     mut creatures: Query<(&mut CreatureBody, &mut Health), Shot>,
     mut hurts: MessageWriter<HurtBy>,
 ) {
-    let mode = mode.as_deref().copied().unwrap_or_default();
     let difficulty = difficulty_of(difficulty);
     let collision = |pos: IVec3| world.collision(pos);
     for (entity, mut arrow) in &mut arrows {
@@ -289,10 +287,10 @@ pub(crate) fn move_arrows<W: CreatureWorld>(
             // The dead are not hit until they return to the world.
             let hit = players
                 .iter_mut()
-                .filter(|(_, health)| !health.is_gone())
-                .filter_map(|(body, health)| {
+                .filter(|(.., health)| !health.is_gone())
+                .filter_map(|(mode, body, health)| {
                     let share = entry_distance(arrow.place, velocity, body_box(&body))?;
-                    (share <= free).then_some((share, body, health))
+                    (share <= free).then_some((share, *mode, body, health))
                 })
                 .min_by(|a, b| a.0.total_cmp(&b.0));
             let free = hit.as_ref().map_or(free, |(share, ..)| *share);
@@ -322,7 +320,7 @@ pub(crate) fn move_arrows<W: CreatureWorld>(
                 }
                 arrow.place += velocity * share;
                 arrow.let_fall();
-            } else if let Some((share, mut body, mut health)) = hit {
+            } else if let Some((share, mode, mut body, mut health)) = hit {
                 if health.hit(Target::Player(mode), damage).pushes {
                     let size = (WIDTH, body.height());
                     // Away from where the arrow came from.
@@ -420,7 +418,7 @@ mod tests {
     /// a wall across the way of the arrows from x = `wall` on.
     fn app_with(difficulty: Difficulty, mode: GameMode, wall: i32) -> App {
         let mut app = app_in_the_meadow();
-        app.insert_resource(mode);
+        app.play_in(mode);
         app.insert_resource(difficulty);
         let mut meadow = app.world_mut().resource_mut::<Meadow>();
         for y in 65..70 {
