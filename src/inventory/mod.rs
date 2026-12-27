@@ -36,7 +36,7 @@ pub mod pointer;
 
 use bevy::prelude::*;
 
-use crate::app_state::{InGameOverlay, OpensOverlay, player_controls, playing};
+use crate::app_state::{InGameOverlay, OpensOverlay, playing};
 use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
 use crate::controls::Action;
 use crate::crafting::grid::CraftingGrid;
@@ -44,7 +44,7 @@ use crate::items::stack::ItemStack;
 use crate::items::tools::{Tool, uses_of};
 use crate::modes::GameMode;
 use crate::player::input::PlayerInput;
-use crate::player::local::Own;
+use crate::player::screens::{OpenScreen, Screens, add_screens};
 
 use pointer::DropHeldStack;
 
@@ -414,11 +414,12 @@ pub struct InventoryPlugin;
 
 impl Plugin for InventoryPlugin {
     fn build(&self, app: &mut App) {
+        add_screens(app);
         app.add_message::<DropHeldStack>().add_systems(
             Update,
             (
                 select_with_slot_keys,
-                select_beside.run_if(player_controls),
+                select_beside,
                 toggle_inventory_screen.in_set(OpensOverlay),
             )
                 .run_if(playing),
@@ -454,8 +455,11 @@ pub fn stepped_slot(selected: usize, steps: i32) -> usize {
 /// open: the wheel turned up and the left bumper to the previous slot, turned
 /// down and the right one to the next, one slot per step or press, wrapping
 /// around at both ends (`specification/CONTROLS.md`, Inventory and menu).
-fn select_beside(mut players: Query<(&PlayerInput, &mut Inventory)>) {
-    for (input, mut inventory) in &mut players {
+fn select_beside(mut players: Query<(&PlayerInput, &OpenScreen, &mut Inventory)>) {
+    for (input, open, mut inventory) in &mut players {
+        if !open.acts() {
+            continue;
+        }
         let steps =
             input.times_pressed(Action::NextSlot) - input.times_pressed(Action::PreviousSlot);
         if steps != 0 {
@@ -470,33 +474,29 @@ fn select_beside(mut players: Query<(&PlayerInput, &mut Inventory)>) {
 /// screens with slots; on a controller another button does
 /// (`crate::hud::slot_focus`). The in-game menu is not open meanwhile
 /// ([`playing`]).
-fn toggle_inventory_screen(
-    input: Option<Own<PlayerInput>>,
-    overlay: Option<Res<State<InGameOverlay>>>,
-    next: Option<ResMut<NextState<InGameOverlay>>>,
-) {
-    let (Some(input), Some(overlay), Some(mut next)) = (input, overlay, next) else {
-        return;
-    };
-    if !input.just_pressed(Action::Inventory) {
-        return;
+fn toggle_inventory_screen(players: Query<(Entity, &PlayerInput)>, mut screens: Screens) {
+    for (player, input) in &players {
+        if !input.just_pressed(Action::Inventory) {
+            continue;
+        }
+        let next = match screens.screen(player) {
+            InGameOverlay::None => InGameOverlay::Inventory,
+            // E also closes the workbench screen (`specification/CONTROLS.md`)
+            // and those of the furnace and the chest, which no spec names yet.
+            InGameOverlay::Inventory
+            | InGameOverlay::Workbench
+            | InGameOverlay::Furnace
+            | InGameOverlay::Chest => InGameOverlay::None,
+            // The inventory does not open over the debug world generation
+            // panel.
+            InGameOverlay::WorldGenPanel => InGameOverlay::WorldGenPanel,
+            // Only returning to the world closes the death screen.
+            InGameOverlay::Death => InGameOverlay::Death,
+            // The inventory does not open over the open message area.
+            InGameOverlay::Messages => InGameOverlay::Messages,
+        };
+        screens.open(player, next);
     }
-    next.set(match overlay.get() {
-        InGameOverlay::None => InGameOverlay::Inventory,
-        // E also closes the workbench screen (`specification/CONTROLS.md`)
-        // and those of the furnace and the chest, which no spec names yet.
-        InGameOverlay::Inventory
-        | InGameOverlay::Workbench
-        | InGameOverlay::Furnace
-        | InGameOverlay::Chest => InGameOverlay::None,
-        // The inventory does not open over the debug world generation
-        // panel.
-        InGameOverlay::WorldGenPanel => InGameOverlay::WorldGenPanel,
-        // Only returning to the world closes the death screen.
-        InGameOverlay::Death => InGameOverlay::Death,
-        // The inventory does not open over the open message area.
-        InGameOverlay::Messages => InGameOverlay::Messages,
-    });
 }
 
 #[cfg(test)]

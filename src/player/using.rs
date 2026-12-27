@@ -7,6 +7,7 @@ use bevy::prelude::*;
 
 use super::hold::Hold;
 use super::input::PlayerInput;
+use super::screens::OpenScreen;
 use crate::controls::Action;
 
 /// The ticks between two uses while the button is held
@@ -62,9 +63,14 @@ impl Using {
     }
 }
 
-/// Decides whether each player uses or places in this frame.
-pub(super) fn note_use(mut players: Query<(&PlayerInput, &mut Using)>) {
-    for (input, mut using) in &mut players {
+/// Decides whether each player uses or places in this frame. While a player has a screen
+/// or the in-game menu open they do not, and the hold ends.
+pub(super) fn note_use(mut players: Query<(&PlayerInput, &OpenScreen, &mut Using)>) {
+    for (input, open, mut using) in &mut players {
+        if !open.acts() {
+            using.set_if_neq(Using::default());
+            continue;
+        }
         let hold = using.hold.next(input, Action::Use, REPEAT_TICKS);
         // What the button has used counts until it is let go or pressed again.
         let used_block =
@@ -77,12 +83,5 @@ pub(super) fn note_use(mut players: Query<(&PlayerInput, &mut Using)>) {
 pub(super) fn count_use_ticks(mut players: Query<&mut Using>) {
     for mut using in &mut players {
         using.hold.count_tick();
-    }
-}
-
-/// Outside play and on a screen nothing is used, and the hold ends.
-pub(super) fn end_use(mut players: Query<&mut Using>) {
-    for mut using in &mut players {
-        using.set_if_neq(Using::default());
     }
 }

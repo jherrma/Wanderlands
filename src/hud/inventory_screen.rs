@@ -406,7 +406,7 @@ fn spawn_furnace_screen(commands: Commands, mut pictures: ScreenPictures) {
 /// Spawns the screen of a used chest: its slots over the backpack, and none of
 /// the parts that the other screens have there (`specification/INTERFACE.md`,
 /// Chest screens). The slots stand in rows as wide as the backpack's.
-fn spawn_chest_screen(commands: Commands, used: Option<Res<UsedChest>>) {
+fn spawn_chest_screen(commands: Commands, used: Option<Own<UsedChest>>) {
     let slots = used.map_or(CHEST_SLOTS, |used| used.0.slots());
     let rows = slots / GRID_COLUMNS;
     let title = if slots > CHEST_SLOTS {
@@ -805,8 +805,8 @@ fn click_slots(
     furnace_slots: Query<(&FurnaceSlotView, &RelativeCursorPosition)>,
     chest_slots: Query<(&ChestSlotView, &RelativeCursorPosition)>,
     mut contents: Option<ResMut<BlockContents>>,
-    used: Option<Res<UsedBlock>>,
-    used_chest: Option<Res<UsedChest>>,
+    used: Option<Own<UsedBlock>>,
+    used_chest: Option<Own<UsedChest>>,
     mode: Option<Own<GameMode>>,
     panels: Query<&RelativeCursorPosition, IsPanel>,
     mut drops: MessageWriter<DropHeldStack>,
@@ -931,7 +931,7 @@ type IsFlame = (
     reason = "a system: each argument is one thing it reads or shows"
 )]
 fn show_furnace(
-    used: Option<Res<UsedBlock>>,
+    used: Option<Own<UsedBlock>>,
     contents: Option<Res<BlockContents>>,
     mut icons: ResMut<ItemIcons>,
     mut images: Option<ResMut<Assets<Image>>>,
@@ -945,7 +945,7 @@ fn show_furnace(
     mut flames: Query<&mut Visibility, IsFlame>,
 ) {
     let changed = contents.as_ref().is_some_and(DetectChanges::is_changed)
-        || used.as_ref().is_some_and(DetectChanges::is_changed);
+        || used.as_deref().is_some_and(DetectChanges::is_changed);
     if !changed && new_views.is_empty() {
         return;
     }
@@ -984,7 +984,7 @@ fn show_furnace(
     reason = "a system: each argument is one thing it reads or shows"
 )]
 fn show_chest(
-    used: Option<Res<UsedChest>>,
+    used: Option<Own<UsedChest>>,
     contents: Option<Res<BlockContents>>,
     mut icons: ResMut<ItemIcons>,
     mut images: Option<ResMut<Assets<Image>>>,
@@ -996,7 +996,7 @@ fn show_chest(
     mut wear: SlotWearBars,
 ) {
     let changed = contents.as_ref().is_some_and(DetectChanges::is_changed)
-        || used.as_ref().is_some_and(DetectChanges::is_changed);
+        || used.as_deref().is_some_and(DetectChanges::is_changed);
     if !changed && new_views.is_empty() {
         return;
     }
@@ -1596,7 +1596,7 @@ mod tests {
         app.give(Inventory::default())
             .give(HeldStack(held))
             .insert_resource(contents)
-            .insert_resource(UsedBlock(FURNACE_PLACE));
+            .give(UsedBlock(FURNACE_PLACE));
         set_overlay(&mut app, InGameOverlay::Furnace);
         app
     }
@@ -1779,7 +1779,7 @@ mod tests {
             .init_resource::<ButtonInput<KeyCode>>()
             .give(HeldStack(held))
             .insert_resource(contents)
-            .insert_resource(UsedChest(ChestPlaces::single(CHEST_PLACE)));
+            .give(UsedChest(ChestPlaces::single(CHEST_PLACE)));
         set_overlay(&mut app, InGameOverlay::Chest);
         app
     }
@@ -1795,7 +1795,7 @@ mod tests {
                 *slot = Some(stack.clone());
             }
         }
-        app.insert_resource(UsedChest(ChestPlaces {
+        app.give(UsedChest(ChestPlaces {
             upper: CHEST_PLACE,
             lower: Some(LOWER_PLACE),
         }));
@@ -2175,7 +2175,7 @@ mod tests {
             // where a single chest does. Its lowest row is where that one's is,
             // but in a window too low for it, where only it is drawn smaller.
             let last = place_of::<ChestSlotView>(app, |found| found.0 == CHEST_SLOTS - 1);
-            app.insert_resource(UsedChest(ChestPlaces {
+            app.give(UsedChest(ChestPlaces {
                 upper: CHEST_PLACE,
                 lower: Some(LOWER_PLACE),
             }));

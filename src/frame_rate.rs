@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::app_state::{AppState, InGameOverlay, PauseState, playing};
+use crate::app_state::{AppState, InGameOverlay, PauseState, menu_closed};
 use crate::settings::Settings;
 
 /// The most frames per second in menus.
@@ -45,7 +45,7 @@ fn choose_limit(
     mut limit: ResMut<FrameLimit>,
 ) {
     let dead = overlay.is_some_and(|overlay| *overlay.get() == InGameOverlay::Death);
-    let in_menu = dead || !playing(app, pause);
+    let in_menu = dead || !menu_closed(app, pause);
     let out_of_focus = windows.iter().any(|window| !window.focused);
     let limits = [
         settings.frame_rate_limit,

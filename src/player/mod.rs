@@ -26,6 +26,7 @@ pub mod placing;
 pub mod pointing;
 pub mod poisoning;
 mod return_place;
+pub mod screens;
 pub mod spawn;
 pub(crate) mod start_place;
 #[cfg(test)]
@@ -42,9 +43,7 @@ use std::marker::PhantomData;
 
 use bevy::prelude::*;
 
-use crate::app_state::{
-    AppState, InGameOverlay, OpensOverlay, overlay_open, player_controls, playing,
-};
+use crate::app_state::{AppState, OpensOverlay, playing};
 use crate::combat::burning::{Burning, PlayerBurns};
 use crate::controls::Action;
 use crate::falling::hurt::Buried;
@@ -65,6 +64,7 @@ use ground::{BlockEditor, Ground};
 use input::{DOUBLE_PRESS_TICKS, FLY_DOUBLE_PRESS_TICKS, KeyPresses, PlayerInput, move_input};
 use local::LocalPlayer;
 use movement::{Body, tick_in_fluids};
+use screens::OpenScreen;
 use view::{PreviousFeet, camera_transform};
 
 /// The player: a body with its health, hunger and breaking progress. The
@@ -74,6 +74,7 @@ pub struct PlayerPlugin;
 
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
+        screens::add_screens(app);
         app.insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
             .init_resource::<WorldMode>()
             .init_non_send::<HungerScript>()
@@ -136,17 +137,12 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
             .add_message::<treading::Trodden>()
             .add_message::<crate::creatures::hunting::HurtByPlayer>()
             .add_systems(OnEnter(AppState::InGame), spawn_player::<G>)
-            .add_systems(
-                FixedUpdate,
-                hitting::count_hit_ticks.run_if(player_controls),
-            )
+            .add_systems(FixedUpdate, hitting::count_hit_ticks.run_if(playing))
             .add_systems(
                 Update,
-                (
-                    hitting::note_hit.run_if(player_controls),
-                    hitting::end_hit.run_if(not(player_controls)),
-                )
-                    .before(hitting::hit_pointed::<G>),
+                hitting::note_hit
+                    .before(hitting::hit_pointed::<G>)
+                    .run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 FixedUpdate,
@@ -180,9 +176,7 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                 Update,
                 (
                     death::die.run_if(playing),
-                    death::return_to_world::<G>
-                        .in_set(death::ReturnsToWorld)
-                        .run_if(in_state(InGameOverlay::Death)),
+                    death::return_to_world::<G>.in_set(death::ReturnsToWorld),
                     death::arrive::<G>
                         .in_set(death::Arrives)
                         .after(death::ReturnsToWorld)
@@ -191,17 +185,12 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                 )
                     .run_if(in_state(AppState::InGame)),
             )
-            .add_systems(
-                Update,
-                note_presses
-                    .run_if(player_controls)
-                    .run_if(in_state(AppState::InGame)),
-            )
+            .add_systems(Update, note_presses.run_if(playing))
             .add_systems(
                 Update,
                 (
                     pointing::update_pointed::<G>,
-                    hitting::hit_pointed::<G>.run_if(player_controls),
+                    hitting::hit_pointed::<G>.run_if(playing),
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame)),
@@ -229,7 +218,7 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
             .add_message::<treading::Trodden>()
             .add_systems(
                 FixedUpdate,
-                (breaking::break_pointed::<G>, using::count_use_ticks).run_if(player_controls),
+                (breaking::break_pointed::<G>, using::count_use_ticks).run_if(playing),
             )
             .add_systems(
                 FixedUpdate,
@@ -237,18 +226,16 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
             )
             .add_systems(
                 Update,
-                (
-                    using::note_use.run_if(player_controls),
-                    using::end_use.run_if(not(player_controls)),
-                )
-                    .before(placing::place_pointed::<G>),
+                using::note_use
+                    .before(placing::place_pointed::<G>)
+                    .run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 Update,
                 placing::place_pointed::<G>
                     .after(pointing::update_pointed::<G>)
                     .in_set(OpensOverlay)
-                    .run_if(player_controls),
+                    .run_if(playing),
             )
             // After the ticks, in which beds break, and before the player
             // returns, or a chunk they broke a bed in is unloaded, or a new
@@ -266,7 +253,7 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
                 Update,
                 eating::start_eating
                     .after(placing::place_pointed::<G>)
-                    .run_if(player_controls),
+                    .run_if(playing),
             );
     }
 }
@@ -391,8 +378,11 @@ pub fn add_player<'a>(
 
 /// Counts the presses that start running and flying as the frames report them,
 /// so that a tick sees every press, even one let go again before the tick.
-fn note_presses(mut players: Query<(&PlayerInput, &mut KeyPresses)>) {
-    for (input, mut presses) in &mut players {
+fn note_presses(mut players: Query<(&PlayerInput, &OpenScreen, &mut KeyPresses)>) {
+    for (input, open, mut presses) in &mut players {
+        if !open.acts() {
+            continue;
+        }
         let seen = |action| (input.just_pressed(action), input.pressed(action));
         let (forward_down, forward_held) = seen(Action::Forward);
         let (jump_down, jump_held) = seen(Action::Jump);
@@ -410,7 +400,7 @@ pub struct KeepsFlying;
 
 /// What a tick of the body reads and changes on the player.
 type MovingPlayer<'a> = (
-    &'a PlayerInput,
+    (&'a PlayerInput, &'a OpenScreen),
     &'a GameMode,
     &'a mut Body,
     &'a mut PreviousFeet,
@@ -427,16 +417,14 @@ type MovingPlayer<'a> = (
 )]
 pub(crate) fn move_player<G: Ground>(
     shown: Res<G>,
-    overlay: Option<Res<State<InGameOverlay>>>,
     mut players: Query<MovingPlayer, Without<death::Returning>>,
     mut trodden: MessageWriter<treading::Trodden>,
     mut hungry: NonSendMut<HungerScript>,
     mut falls: NonSendMut<FallsScript>,
     mut messages: Option<ResMut<MessageLog>>,
 ) {
-    let on_screen = overlay_open(overlay.as_deref());
     for (
-        own,
+        (own, open),
         mode,
         mut body,
         mut previous,
@@ -447,12 +435,12 @@ pub(crate) fn move_player<G: Ground>(
         keeps_flying,
     ) in &mut players
     {
-        // While an overlay such as the inventory is open, the body still falls
-        // and slows down, but the player's input does not move it.
-        let held = if on_screen {
-            movement::MoveInput::default()
-        } else {
+        // While the player has a screen such as the inventory open, the body still
+        // falls and slows down, but their input does not move it.
+        let held = if open.acts() {
             move_input(|action| own.pressed(action), own.move_stick())
+        } else {
+            movement::MoveInput::default()
         };
         // Space, or the bottom face button, pressed twice quickly starts and
         // stops flying in creative mode (`specification/GAME-MODES.md`).
@@ -532,7 +520,7 @@ pub(crate) mod tests {
     use super::cursor::hold_cursor_again;
     use super::view::{MouseCounts, PointerHeld, TurnSpeeds, look};
     use super::*;
-    use crate::app_state::PauseState;
+    use crate::app_state::{InGameOverlay, PauseState};
     use crate::blocks::access::BlockAccess;
     use crate::blocks::kinds::chest::{self, ChestPlaces, Joined, UsedChest};
     use crate::blocks::place::is_replaceable;
@@ -3156,7 +3144,7 @@ pub(crate) mod tests {
         let overlay = app.world().resource::<State<InGameOverlay>>();
         assert_eq!(*overlay.get(), InGameOverlay::Furnace);
         assert_eq!(
-            app.world().get_resource::<crate::app_state::UsedBlock>(),
+            app.own_if_any::<crate::app_state::UsedBlock>(),
             Some(&crate::app_state::UsedBlock(AHEAD))
         );
     }
@@ -3329,7 +3317,7 @@ pub(crate) mod tests {
                 look_east(&mut app);
                 right_click(&mut app);
                 let overlay = app.world().resource::<State<InGameOverlay>>();
-                let used = app.world().get_resource::<UsedChest>().map(|used| used.0);
+                let used = app.own_if_any::<UsedChest>().map(|used| used.0);
                 let wanted = match on {
                     None => (
                         InGameOverlay::Chest,
@@ -3384,7 +3372,7 @@ pub(crate) mod tests {
             look_east(&mut app);
             right_click(&mut app);
             let overlay = app.world().resource::<State<InGameOverlay>>();
-            let used = app.world().get_resource::<UsedChest>();
+            let used = app.own_if_any::<UsedChest>();
             let wanted = if opens {
                 (InGameOverlay::Chest, Some(ChestPlaces::single(AHEAD)))
             } else {

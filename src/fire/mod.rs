@@ -21,7 +21,7 @@ use crate::app_state::{AppState, playing};
 use crate::blocks::access::BlockAccess;
 use crate::blocks::contents::BlockContents;
 use crate::blocks::furnace_work::drop_what_it_held;
-use crate::blocks::open_screen::BlockScreen;
+use crate::blocks::open_screen::BlockScreens;
 use crate::blocks::state::{AGE, BlockStates};
 use crate::faces::FACES;
 use crate::messages::MessageLog;
@@ -325,7 +325,7 @@ fn burn<W: FireWorld + Resource<Mutability = Mutable>>(
     mut contents: Option<ResMut<BlockContents>>,
     mut fires: ResMut<Fires>,
     mut script: NonSendMut<FireScript>,
-    mut screen: BlockScreen,
+    mut screens: BlockScreens,
     messages: Option<ResMut<MessageLog>>,
 ) {
     let mut done = Done::default();
@@ -339,7 +339,7 @@ fn burn<W: FireWorld + Resource<Mutability = Mutable>>(
     if done.changed {
         world.set_changed();
     }
-    screen.close_if_gone(&done.burnt);
+    screens.close_if_gone(&done.burnt);
     if let Err(error) = ran {
         error!("{error}");
         if let Some(mut messages) = messages {
@@ -375,6 +375,7 @@ mod tests {
     use crate::blocks::kinds::workbench::WORKBENCH_ID;
     use crate::inventory::drops::ItemWorld;
     use crate::items::stack::ItemStack;
+    use crate::player::testing::OwnPlayer;
     use crate::tick::{TICK, TICKS_PER_SECOND};
     use crate::world::block_world::BlockWorld;
     use crate::world::streaming::MadeWorld;
@@ -728,12 +729,16 @@ mod tests {
             .init_state::<AppState>()
             .add_sub_state::<InGameOverlay>()
             .insert_resource(hearth.world)
-            .insert_resource(UsedBlock(bench))
+            .give((
+                crate::player::screens::OpenScreen::default(),
+                UsedBlock(bench),
+            ))
             .init_resource::<Drawn>()
             .add_plugins(FirePlugin::<MadeWorld>::default())
             .add_systems(Update, |world: Res<MadeWorld>, mut drawn: ResMut<Drawn>| {
                 drawn.0 += u32::from(world.is_changed());
             });
+        crate::player::screens::add_screens(&mut app);
         let mut next = app.world_mut().resource_mut::<NextState<AppState>>();
         next.set(AppState::InGame);
         app.update();

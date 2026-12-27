@@ -6,13 +6,14 @@ use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 
 use crate::app_state::{
-    AppState, InGameOverlay, PauseState, overlay_open, player_controls, playing,
+    AppState, InGameOverlay, PauseState, menu_closed, overlay_open, player_controls,
 };
 use crate::controls::{Action, Controls};
 use crate::inventory::HOTBAR_SLOTS;
 
 use super::cursor::{hold_cursor, hold_cursor_again, release_cursor};
 use super::input::PlayerInput;
+use super::screens::{ScreensTurn, add_screens};
 use super::view::{
     MouseCounts, PointerHeld, TurnSpeeds, TurnsView, look_around, look_with_stick, place_camera,
 };
@@ -76,7 +77,7 @@ impl Plugin for LocalPlayerPlugin {
             .add_systems(
                 Update,
                 (
-                    hold_cursor_again.run_if(playing),
+                    hold_cursor_again.run_if(menu_closed),
                     look_around.in_set(TurnsView).run_if(player_controls),
                     look_with_stick.in_set(TurnsView).run_if(player_controls),
                     place_camera,
@@ -93,12 +94,14 @@ pub struct OwnInputPlugin;
 
 impl Plugin for OwnInputPlugin {
     fn build(&self, app: &mut App) {
+        add_screens(app);
         // Before the ticks of the frame, and after a screen has opened or
         // closed for it.
         app.add_systems(
             RunFixedMainLoop,
             read_own_input
                 .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
+                .after(ScreensTurn)
                 .run_if(in_state(AppState::InGame)),
         );
     }
@@ -133,9 +136,17 @@ fn works_on_screens() -> impl Iterator<Item = Action> {
 fn read_own_input(
     controls: Controls,
     overlay: Option<Res<State<InGameOverlay>>>,
+    pause: Option<Res<State<PauseState>>>,
     mut players: Query<&mut PlayerInput, With<LocalPlayer>>,
 ) {
     let mut input = PlayerInput::default();
+    // The in-game menu leaves nothing to the world, which may go on behind it.
+    if pause.is_some_and(|pause| *pause.get() == PauseState::Paused) {
+        for mut own in &mut players {
+            own.set_if_neq(input.clone());
+        }
+        return;
+    }
     let on_screen = overlay_open(overlay.as_deref());
     for action in IN_PLAY {
         if on_screen && action != Action::WholeStack {

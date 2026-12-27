@@ -100,10 +100,11 @@ mod tests {
     use crate::combat::damage::Health;
     use crate::falling::FallingPlugin;
     use crate::messages::MessageLog;
-    use crate::player::death::ReturnToWorld;
+    use crate::player::death::ReturnTo;
     use crate::player::events::PlayerEvent;
     use crate::player::health::MAX_HEALTH;
     use crate::player::movement::Body;
+    use crate::player::testing::OwnPlayer;
     use crate::player::view::PreviousFeet;
     use crate::player::{BlockEditingPlugin, GroundPlugin, PlayerPlugin};
     use crate::world::block_world::BlockWorld;
@@ -238,7 +239,7 @@ mod tests {
     /// spawn point.
     fn die_and_return(app: &mut App, away: Vec3) {
         die(app, away);
-        return_to(app, ReturnToWorld::AtSpawnPoint);
+        return_to(app, ReturnTo::AtSpawnPoint);
     }
 
     /// Lets the player die, `away` from where they stand.
@@ -253,8 +254,8 @@ mod tests {
     }
 
     /// Lets the dead player return to the world, `to` the place they chose.
-    fn return_to(app: &mut App, to: ReturnToWorld) {
-        app.world_mut().write_message(to);
+    fn return_to(app: &mut App, to: ReturnTo) {
+        app.ask_to_return(to);
         app.update();
     }
 
@@ -384,7 +385,7 @@ mod tests {
         die_and_return(&mut app, Vec3::ZERO);
         let at_bed = player(&mut app).0;
         die(&mut app, Vec3::ZERO);
-        return_to(&mut app, ReturnToWorld::AtWorldStart);
+        return_to(&mut app, ReturnTo::AtWorldStart);
         assert_eq!(player(&mut app).0, original_spawn_point(&app));
         assert_eq!(told(&app), ["Spawn point set"]);
         die_and_return(&mut app, Vec3::ZERO);
@@ -616,7 +617,7 @@ mod tests {
                 .set(to);
         };
         pause(&mut app, PauseState::Paused);
-        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
+        app.ask_to_return(ReturnTo::AtSpawnPoint);
         app.update();
         let at = gone.as_vec3();
         assert_eq!(feet_and_camera(&mut app), [(at, at)], "at the bed");

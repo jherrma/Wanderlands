@@ -14,7 +14,7 @@
 
 use bevy::input::mouse::MouseButton;
 use bevy::math::{IVec3, Vec3};
-use bevy::prelude::Resource;
+use bevy::prelude::Component;
 
 use crate::blocks::access::BlockAccess;
 use crate::blocks::def::{BlockDef, SideAndBottom};
@@ -242,8 +242,8 @@ impl ChestPlaces {
     }
 }
 
-/// The chest whose screen is open. Set when the player uses the chest.
-#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+/// The chest whose screen a player has open. Set when they use the chest.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UsedChest(pub ChestPlaces);
 
 /// The slots of a chest block, in rows as wide as the backpack's: 9 by 3; a

@@ -39,14 +39,22 @@ use super::input::KeyPresses;
 use super::movement::Body;
 use super::poisoning::Poisoning;
 use super::return_place::{self, Arrival};
+use super::screens::{OpenScreen, Screens};
 use super::spawn::{BED_GONE, BedSpawn};
 use super::start_place::{Found, Search};
 use super::view::PreviousFeet;
 
-/// The dead player asks to return to the world: a button of the death screen
+/// The dead `player` asks to return to the world: a button of the death screen
 /// sends it.
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReturnToWorld {
+pub struct ReturnToWorld {
+    pub player: Entity,
+    pub to: ReturnTo,
+}
+
+/// Where a dead player asks to return.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReturnTo {
     /// At their spawn point.
     AtSpawnPoint,
     /// At the world's original spawn point, also when a bed holds theirs. The
@@ -80,21 +88,16 @@ pub(crate) enum Returning {
     ToStart(Search),
 }
 
-/// The player whose health ran out dies: the death screen opens.
-pub(super) fn die(
-    players: Query<&Health, With<Body>>,
-    shown: Option<Res<State<InGameOverlay>>>,
-    next: Option<ResMut<NextState<InGameOverlay>>>,
-) {
-    let (Some(shown), Some(mut next)) = (shown, next) else {
-        return;
-    };
-    if *shown.get() != InGameOverlay::Death && players.iter().any(Health::is_gone) {
-        next.set(InGameOverlay::Death);
+/// Each player whose health ran out dies: the death screen opens for them.
+pub(super) fn die(players: Query<(Entity, &Health), With<Body>>, mut screens: Screens) {
+    for (player, health) in &players {
+        if health.is_gone() && screens.screen(player) != InGameOverlay::Death {
+            screens.open(player, InGameOverlay::Death);
+        }
     }
 }
 
-/// Sends the dead player who asked to return to the spawn point they chose in
+/// Sends each dead player who asked to return to the spawn point they chose in
 /// the world `G`, still dead, so that the land there is made. They [`arrive`]
 /// there once it is.
 pub(super) fn return_to_world<G: Ground>(
@@ -105,12 +108,21 @@ pub(super) fn return_to_world<G: Ground>(
     mut script: NonSendMut<ReturningScript>,
     mut messages: Option<ResMut<MessageLog>>,
 ) {
-    let Some(to) = asked.read().last() else {
-        return;
-    };
-    for (player, spawn, mut body, mut previous) in &mut players {
+    // Of several wishes of a player the last one counts.
+    let mut wishes: Vec<ReturnToWorld> = Vec::new();
+    for &wish in asked.read() {
+        wishes.retain(|earlier| earlier.player != wish.player);
+        wishes.push(wish);
+    }
+    for ReturnToWorld { player, to } in wishes {
+        let Ok((open, spawn, mut body, mut previous)) = players.get_mut(player) else {
+            continue;
+        };
+        if open.screen() != InGameOverlay::Death {
+            continue;
+        }
         let bed = spawn.and_then(|spawn| spawn.bed());
-        let wants_start = *to == ReturnToWorld::AtWorldStart;
+        let wants_start = to == ReturnTo::AtWorldStart;
         let at_bed = script.returns_at_bed(bed.is_some(), wants_start);
         let at_bed = answer(at_bed, &mut messages) == Some(true);
         let bed = bed.filter(|_| at_bed);
@@ -127,9 +139,9 @@ pub(super) fn return_to_world<G: Ground>(
     }
 }
 
-/// The dead player, their spawn point, and where they and the camera are.
+/// The open screen of a player, their spawn point, and where they and the camera are.
 type PlayerToReturn = (
-    Entity,
+    &'static OpenScreen,
     Option<&'static BedSpawn>,
     &'static mut Body,
     &'static mut PreviousFeet,
@@ -146,7 +158,7 @@ pub(super) fn arrive<G: Ground>(
     mut returned: MessageWriter<Returned>,
     shown: Res<G>,
     mut players: Query<ReturningPlayer>,
-    mut next: Option<ResMut<NextState<InGameOverlay>>>,
+    mut screens: Screens,
     mut script: NonSendMut<ReturningScript>,
     mut messages: Option<ResMut<MessageLog>>,
 ) {
@@ -227,9 +239,7 @@ pub(super) fn arrive<G: Ground>(
             // The eyes leave no water on the way from the death site.
             *eyes = EyesUnder::default();
         }
-        if let Some(next) = next.as_deref_mut() {
-            next.set(InGameOverlay::None);
-        }
+        screens.open(player, InGameOverlay::None);
     }
 }
 
@@ -263,6 +273,7 @@ mod tests {
     use crate::app_state::{AppState, PauseState};
     use crate::combat::damage::{Damage, Source, Target};
     use crate::modes::GameMode;
+    use crate::player::testing::OwnPlayer;
     use crate::player::{GroundPlugin, PlayerPlugin};
     use crate::world::simulation::{ChunkDistance, DistanceSettings};
     use crate::world::streaming::{ChunkStreamingPlugin, KeepsNothing, MadeWorld, chunk_of_feet};
@@ -406,7 +417,7 @@ mod tests {
     }
 
     fn return_to_the_world(app: &mut App) {
-        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
+        app.ask_to_return(ReturnTo::AtSpawnPoint);
         app.update();
         app.update();
     }
@@ -453,7 +464,7 @@ mod tests {
         // returning nothing can hurt the player; game-mechanics/PLAYER.md,
         // Player: death and return: 5 seconds, which are 100 ticks.
         let mut app = app_with_a_dead_player();
-        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
+        app.ask_to_return(ReturnTo::AtSpawnPoint);
         app.update();
         let hit = Damage {
             source: Source::Hit,
@@ -552,7 +563,7 @@ mod tests {
              function safe() return 0 end
              function has() return {{ {given} }} end"
             )));
-        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
+        app.ask_to_return(ReturnTo::AtSpawnPoint);
         app.update();
         let mut players = app
             .world_mut()
@@ -598,7 +609,7 @@ mod tests {
             !app.world().resource::<MadeWorld>().is_made(spawn_chunk),
             "the spawn chunk is unloaded while the player is far away"
         );
-        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
+        app.ask_to_return(ReturnTo::AtSpawnPoint);
         app.update();
         assert!(
             app.world().resource::<MadeWorld>().is_made(spawn_chunk),
@@ -639,7 +650,7 @@ mod tests {
             health.points = 0.0;
         }
         run(&mut app);
-        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
+        app.ask_to_return(ReturnTo::AtSpawnPoint);
         run(&mut app);
         assert_eq!(player(&mut app).0.feet, Floor.start_feet(), "returned");
         assert_eq!(heard, [PlayerEvent::EyesUnder]);

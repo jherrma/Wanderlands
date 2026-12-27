@@ -39,7 +39,9 @@ use super::new_world::{DIFFICULTY_LABEL, difficulty_name};
 use super::pause_difficulty::{PauseDifficultyPlugin, current_level};
 use super::settings_page::SETTINGS_LABEL;
 use super::submenu::{NAME_HEIGHT, panel_over, world_screen};
-use crate::app_state::{AppState, InGameOverlay, OpensOverlay, PauseState, playing};
+use crate::app_state::{
+    AppState, InGameOverlay, OpensOverlay, Others, PauseState, menu_closed, stands_still,
+};
 use crate::controls::bindings::{MENU, MESSAGES, SLOTS};
 use crate::controls::{Action, Controls};
 use crate::difficulty::Difficulty;
@@ -189,13 +191,16 @@ impl Plugin for PauseMenuPlugin {
             .add_sub_state::<InGameOverlay>()
             .init_resource::<PauseSelection>()
             .add_plugins(PauseDifficultyPlugin)
-            .add_systems(Update, open_on_escape.after(OpensOverlay).run_if(playing))
             .add_systems(
-                OnEnter(PauseState::Paused),
-                (spawn_pause_menu, stop_game_time),
+                Update,
+                open_on_escape.after(OpensOverlay).run_if(menu_closed),
             )
+            .add_systems(OnEnter(PauseState::Paused), spawn_pause_menu)
             // Also when the player leaves the world from the menu.
-            .add_systems(OnExit(PauseState::Paused), run_game_time)
+            .add_systems(
+                RunFixedMainLoop,
+                stop_and_run_game_time.in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
+            )
             // The world stays sharp behind the difficulty screen, so the menu
             // must not be seen there.
             .add_systems(OnExit(PauseScreen::Menu), show_menu(Visibility::Hidden))
@@ -271,19 +276,22 @@ fn open_on_escape(
     }
 }
 
-/// While the menu is open the world is paused: game time stands still, so
-/// the game tick does not run and nothing that moves with game time moves.
-/// Real time, which the menu itself uses, runs on.
-fn stop_game_time(time: Option<ResMut<Time<Virtual>>>) {
-    if let Some(mut time) = time {
-        time.pause();
-    }
-}
-
-/// Game time runs on from where it stood when the menu opened.
-fn run_game_time(time: Option<ResMut<Time<Virtual>>>) {
-    if let Some(mut time) = time {
-        time.unpause();
+/// While the menu is open and nobody else is in the world, the world is paused:
+/// game time stands still, so the game tick does not run and nothing that moves
+/// with game time moves. Real time, which the menu itself uses, runs on. Then game
+/// time goes on from where it stood.
+fn stop_and_run_game_time(
+    pause: Option<Res<State<PauseState>>>,
+    others: Others,
+    time: Option<ResMut<Time<Virtual>>>,
+) {
+    let still = stands_still(pause.as_deref(), &others);
+    if let Some(mut time) = time.filter(|time| time.is_paused() != still) {
+        if still {
+            time.pause();
+        } else {
+            time.unpause();
+        }
     }
 }
 

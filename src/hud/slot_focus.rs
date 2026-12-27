@@ -499,8 +499,8 @@ mod tests {
             .play_in(GameMode::Survival)
             .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
             .insert_resource(contents)
-            .insert_resource(UsedBlock(FURNACE_PLACE))
-            .insert_resource(UsedChest(ChestPlaces::single(FURNACE_PLACE)));
+            .give(UsedBlock(FURNACE_PLACE))
+            .give(UsedChest(ChestPlaces::single(FURNACE_PLACE)));
         app.insert_resource(NextState::Pending(AppState::InGame));
         let pad = connect(&mut app);
         app.update();
@@ -908,7 +908,7 @@ mod tests {
         // specification/CONTROLS.md: a controller can do everything the mouse can.
         let (mut app, pad) = play(WINDOW, &[stone(40)]);
         let lower = FURNACE_PLACE + IVec3::X;
-        app.insert_resource(UsedChest(ChestPlaces {
+        app.give(UsedChest(ChestPlaces {
             upper: FURNACE_PLACE,
             lower: Some(lower),
         }));
