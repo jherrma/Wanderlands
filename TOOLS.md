@@ -413,7 +413,15 @@ game mode, whether they are still protected or have just returned after death) w
 how long it protects from more and whether it pushes. So hurting many at once, as a blast does, calls
 no script for that rule. `rules` in `striking.lua` says how far a creature reaches and when its hit
 lands, and `begins` in which cases one begins a strike. The engine keeps the health, finds the way of a push (straight away from what hit) and stops
-it at blocks. What a creature does follows from
+it at blocks.
+Two more scripts are asked once for numbers alone. `rules` in `daylight.lua` says how long a day is, at
+which time a new world starts, when it gets dark and for how long, and how bright the open sky is by
+night. The light falls and rises evenly in between, which stays in Rust, as the light level is looked
+up on many threads and the picture follows it in every frame. `rules` in `carrying.lua` says how many
+items a slot holds, how near a player picks something up, and after how long an item or an arrow on
+the ground disappears. Without `daylight.lua` it is always day; without `carrying.lua` nothing is
+picked up and nothing disappears.
+What a creature does follows from
 its definition and the scripts below, never from which kind it is. Only the base game uses `properties`, `tool_material`, `spawning` and `vein`:
 a mod says what `properties` says in its own `block` and `stone`, its tools are of the materials
 there are, its creatures appear by the base game's numbers, and it changes nothing world generation
@@ -447,13 +455,16 @@ hurt creature gets back, and `leaves` which items a dead one leaves; the engine 
 of the creature's kind and a function for random numbers. In `hunger.lua`, `work` says how much
 exhaustion each thing a player does costs, `exhaust` what a tick leaves of the bar, saturation and
 exhaustion, `starve` and `heal` how much health a tick with an empty bar takes and a tick of healing
-gives, `eating_lasts` how long eating takes and who can start it, and `eat` what a food gives. In
+gives, `eating_lasts` how long eating takes and who can start it, `eat` what a food gives, and
+`difficulty_set` what setting the world to another difficulty does to the bar. In
 `poisoning.lua`, `ate` says whether a meal poisons and for how long, and `tick` how much that hurts.
 In `falls.lua`, `fall` says how much a fall hurts the player or a creature, `fall_in_lava` what a
 tick in lava leaves of a fall, `block_lands` how much a block hurts the player it lands on, and
-`buried` how much being inside it does. In `returning.lua`, `good_place` says what makes a place near
-the world's original spawn point good to return at, and `safe` for how long nothing hurts a player who
-returned. The level of hunger at which running ends stays a number in Rust, as movement reads it. In
+`buried` how much being inside it does. In `returning.lua`, `dies` says whether a player who dies
+drops what they carry, `returns_at` whether they return at their bed, `good_place` what makes a place
+near the world's original spawn point good to return at, `has` what health, food and air a player who
+returned has, and `safe` for how long nothing hurts them. The engine finds the place, as that looks at
+thousands of blocks. The level of hunger at which running ends stays a number in Rust, as movement reads it. In
 `using.lua`, `use_block` says what a click does on a block
 that can be used, such as a door or a bed, `use_item` what the item in hand does on a block besides being placed
 (tilling, planting, piling up snow, bonemeal, buckets), and `tread` what falling onto a block or

@@ -314,6 +314,21 @@ mod tests {
         assert_eq!(player(&mut app).0, original_spawn_point(&app));
     }
 
+    #[test]
+    fn the_script_decides_whether_a_player_returns_at_their_bed() {
+        // AGENTS.md rule 62.
+        use crate::scripting::returning::ReturningScript;
+        let (mut app, bed) = app_with_a_bed();
+        surround(&mut app, bed, AIR_ID);
+        use_bed(&mut app, bed);
+        app.world_mut().insert_non_send(ReturningScript::of(
+            "function returns_at() return 'world_start' end
+             function good_place() return 0, 0, 0, 0 end",
+        ));
+        die_and_return(&mut app, Vec3::Z * 5.0);
+        assert_eq!(player(&mut app).0, original_spawn_point(&app));
+    }
+
     /// The messages the player got so far, oldest first.
     fn told(app: &App) -> Vec<&str> {
         let log = app.world().resource::<MessageLog>();

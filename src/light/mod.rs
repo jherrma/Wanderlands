@@ -33,48 +33,43 @@ pub mod world;
 use crate::blocks::kinds::{furnace, torch};
 use crate::blocks::place::place_of;
 use crate::blocks::state::{BlockStates, NO_STATES};
-use crate::day_night::DAY_LENGTH_TICKS;
+use crate::day_night::day;
 use crate::faces::FACES;
 use crate::scripting::content::active;
+use crate::scripting::daylight::Daylight;
 use crate::scripting::defs::BlockData;
 
 /// The brightest light level (`game-mechanics/LIGHT.md`, Light).
 pub const BRIGHTEST: u8 = 15;
 
-/// The light level of the open sky by night (`game-mechanics/LIGHT.md`, Sky
-/// light and time of day).
-pub const NIGHT_SKY_LEVEL: u8 = 4;
-
-/// The tick of the day from which the light of the open sky falls, and how
-/// many ticks it takes to fall to [`NIGHT_SKY_LEVEL`]; before the day's end
-/// it takes as many to rise again (`game-mechanics/LIGHT.md`, Sky light and
-/// time of day).
-pub const DUSK_TICK: u32 = 12_000;
-pub const TWILIGHT_TICKS: u32 = 2_000;
-
 /// The light level of a place open to the sky at the tick of the day `tick`:
-/// [`BRIGHTEST`] by day, [`NIGHT_SKY_LEVEL`] by night, and falling and rising
-/// evenly between them. A value between two levels counts as the higher one.
+/// [`BRIGHTEST`] by day, less by night, and falling and rising evenly between
+/// them. How dark the night is and when it comes is in the script
+/// `data/scripts/core/daylight.lua` (`game-mechanics/LIGHT.md`, Sky light and
+/// time of day). A value between two levels counts as the higher one.
 pub fn open_sky_level(tick: u32) -> u8 {
-    let lost = u32::from(BRIGHTEST - NIGHT_SKY_LEVEL) * from_day(tick) / TWILIGHT_TICKS;
+    let day = day();
+    let most = u32::from(BRIGHTEST.saturating_sub(day.night));
+    let lost = most * from_day(day, tick) / day.twilight_lasts;
     // At most the levels between day and night, so it fits.
     BRIGHTEST - lost as u8
 }
 
 /// How many ticks the tick of the day `tick` is from full day: since dusk
-/// began, or before dawn ends, and by night [`TWILIGHT_TICKS`].
-fn from_day(tick: u32) -> u32 {
-    let tick = tick % DAY_LENGTH_TICKS;
-    tick.saturating_sub(DUSK_TICK)
-        .min(DAY_LENGTH_TICKS - tick)
-        .min(TWILIGHT_TICKS)
+/// began, or before dawn ends, and by night as many as the twilight lasts.
+fn from_day(day: Daylight, tick: u32) -> u32 {
+    let tick = tick % day.lasts;
+    tick.saturating_sub(day.dusk_at)
+        .min(day.lasts - tick)
+        .min(day.twilight_lasts)
 }
 
 /// How much of the day there is in the open at the tick of the day `tick`:
 /// from 1 by day, evenly to 0 by night, as the light level of the open sky
 /// falls and rises before it is rounded ([`open_sky_level`]).
 pub fn day_share(tick: u32) -> f32 {
-    1.0 - from_day(tick) as f32 / TWILIGHT_TICKS as f32
+    let day = day();
+    1.0 - from_day(day, tick) as f32 / day.twilight_lasts as f32
 }
 
 /// What light a block kind gives.
@@ -950,6 +945,13 @@ mod tests {
         ] {
             assert_eq!(open_sky_level(tick), level, "at tick {tick}");
         }
+    }
+
+    #[test]
+    fn without_the_script_of_the_day_it_is_always_bright() {
+        // AGENTS.md rule 28. No spec says what the light is then.
+        let mut ticks = (0..30_000).step_by(100);
+        assert!(ticks.all(|tick| from_day(Daylight::default(), tick) == 0));
     }
 
     #[test]

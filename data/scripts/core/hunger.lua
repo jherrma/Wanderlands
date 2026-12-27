@@ -111,3 +111,12 @@ end
 function eat(points, saturation, food)
   return math.min(points + food, FULL), math.min(saturation + food, MOST_SATURATION)
 end
+
+-- Asked for every player when somebody sets the world to this difficulty: the bar and saturation
+-- after it.
+function difficulty_set(points, saturation, difficulty)
+  if difficulty == "peaceful" then
+    return FULL, MOST_SATURATION
+  end
+  return points, saturation
+end

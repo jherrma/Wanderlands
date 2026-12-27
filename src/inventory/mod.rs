@@ -54,8 +54,9 @@ pub const GRID_ROWS: usize = 3;
 pub const GRID_COLUMNS: usize = 9;
 /// Slots in the grid.
 pub const GRID_SLOTS: usize = GRID_ROWS * GRID_COLUMNS;
-/// The most items one slot holds, the same for every kind that stacks
-/// (`game-mechanics/MISC.md`, Stacking and inventory).
+/// The most items a slot can ever hold: the script that says how many it does
+/// (`data/scripts/core/carrying.lua`) can give no more, and more in a save is
+/// damage (`game-mechanics/MISC.md`, Stacking and inventory).
 pub const STACK_LIMIT: u32 = 64;
 /// The width and the height of the inventory's own crafting grid, in slots
 /// (`specification/RECIPES.md`, Crafting).

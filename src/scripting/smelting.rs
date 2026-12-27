@@ -137,7 +137,7 @@ fn told(script: &Script, case: FurnaceCase) -> mlua::Result<Table> {
 }
 
 /// The answer `key` of `given`, which must be there.
-fn yes_or_no(given: &Table, key: &str) -> mlua::Result<bool> {
+pub(super) fn yes_or_no(given: &Table, key: &str) -> mlua::Result<bool> {
     if !given.contains_key(key)? {
         return Err(bad(format!("{key} is missing")));
     }
