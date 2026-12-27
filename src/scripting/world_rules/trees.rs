@@ -2,6 +2,7 @@
 //! each height its trunk can have, is asked for once.
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 use mlua::Table;
 
@@ -208,8 +209,8 @@ impl TreeRules {
                 for more in (trunk_varies.0..=trunk_varies.1).chain([0, towering_logs]) {
                     let trunk = shape.trunk + more;
                     let shape = Shape { trunk, ..shape };
-                    if !crowns.contains_key(&(tree, shape)) {
-                        crowns.insert((tree, shape), crown(script, tree, shape, given)?);
+                    if let Entry::Vacant(place) = crowns.entry((tree, shape)) {
+                        place.insert(crown(script, tree, shape, given)?);
                     }
                 }
             }
