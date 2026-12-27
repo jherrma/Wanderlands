@@ -16,7 +16,7 @@ use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
 use crate::items::stack::ItemStack;
 use crate::player::eating::{BITE_TICKS, Eating};
-use crate::player::events::PlayerEvent;
+use crate::player::events::{PlayerDid, PlayerEvent};
 use crate::player::local::LocalPlayer;
 use crate::theme::visible_if;
 use crate::worldgen::seed::SplitMix64;
@@ -134,7 +134,7 @@ impl Plugin for EatingViewPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ItemIcons>()
             .init_resource::<CrumbLuck>()
-            .add_message::<PlayerEvent>()
+            .add_message::<PlayerDid>()
             .add_systems(OnEnter(AppState::InGame), spawn_eating_view)
             .add_systems(
                 Update,
@@ -290,19 +290,20 @@ fn light_ring(
 /// up and to the sides, in colours of the food's picture, or in a fixed
 /// colour when the picture is not there.
 fn spawn_crumbs(
-    mut bites: MessageReader<PlayerEvent>,
-    eating: Query<&Eating, With<LocalPlayer>>,
+    mut bites: MessageReader<PlayerDid>,
+    eating: Query<(Entity, &Eating), With<LocalPlayer>>,
     icons: Res<ItemIcons>,
     fixed: Res<Time<Fixed>>,
     mut luck: ResMut<CrumbLuck>,
     stage: Query<Entity, With<EatingStage>>,
     mut commands: Commands,
 ) {
-    let bites = bites
-        .read()
-        .filter(|sound| **sound == PlayerEvent::Bite)
-        .count();
-    let Some(eating) = eating.iter().next() else {
+    let own = eating.iter().next();
+    let is_own_bite = |did: &&PlayerDid| {
+        did.event == PlayerEvent::Bite && own.is_some_and(|(player, _)| did.player == player)
+    };
+    let bites = bites.read().filter(is_own_bite).count();
+    let Some((_, eating)) = own else {
         return;
     };
     if bites == 0 {
@@ -383,6 +384,7 @@ fn fly_crumbs(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::player::testing::OwnPlayer;
     use std::time::Duration;
 
     use crate::food::{BREAD_ID, CARROT_ID};
@@ -443,7 +445,11 @@ mod tests {
     }
 
     fn bite(app: &mut App) {
-        app.world_mut().write_message(PlayerEvent::Bite);
+        let player = app.own_entity();
+        app.world_mut().write_message(PlayerDid {
+            player,
+            event: PlayerEvent::Bite,
+        });
         app.update();
     }
 

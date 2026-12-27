@@ -80,6 +80,7 @@ use crate::player::eating::Eating;
 use crate::player::ground::BlockEditor;
 use crate::player::item_use::{self, ItemUse, is_ground_for, place_of_spot, wish_of};
 use crate::player::lighter::Lighter;
+use crate::player::local::LocalPlayer;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::pointing::{Pointed, PointedAt, entered_face, entry_point, eye_and_view};
 use crate::player::screens::Screens;
@@ -303,7 +304,7 @@ type UsingPlayer = (
     &'static PointedAt,
     &'static Body,
     &'static mut Inventory,
-    Has<Eating>,
+    (Has<Eating>, Has<LocalPlayer>),
     Option<&'static mut BedSpawn>,
 );
 
@@ -325,7 +326,7 @@ pub(super) struct Uses<'w, 's, G: BlockEditor> {
 impl<G: BlockEditor> Uses<'_, '_, G> {
     /// Uses or places for one player, if they do in this frame.
     fn by(&mut self, player: <UsingPlayer as QueryData>::Item<'_, '_>) {
-        let (player, &mode, mut using, pointed, body, mut inventory, eating, spawn) = player;
+        let (player, &mode, mut using, pointed, body, mut inventory, (eating, own), spawn) = player;
         let Self {
             time,
             creatures,
@@ -373,7 +374,8 @@ impl<G: BlockEditor> Uses<'_, '_, G> {
                             || bed.is_some() && bed == bed::other_half(&**world, block);
                         if !same {
                             *spawn = BedSpawn::At(block);
-                            if let Some(messages) = &mut lighter.messages {
+                            // The messages are those of the player at this computer.
+                            if let Some(messages) = lighter.messages.as_mut().filter(|_| own) {
                                 messages.post(SPAWN_POINT_SET);
                             }
                         }

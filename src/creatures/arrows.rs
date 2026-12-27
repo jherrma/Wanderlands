@@ -35,7 +35,7 @@ use crate::inventory::floating::fall_or_float;
 use crate::items::materials::ARROW_ID;
 use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
-use crate::player::events::PlayerEvent;
+use crate::player::events::{PlayerDid, PlayerEvent};
 use crate::player::ground::Collision;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::pointing::entry_distance;
@@ -358,8 +358,8 @@ pub(crate) fn move_arrows<W: CreatureWorld>(
 pub(crate) fn pick_up_arrows(
     mut commands: Commands,
     arrows: Query<(Entity, &Arrow)>,
-    mut players: Query<(&Body, &Health, &mut Inventory)>,
-    mut events: MessageWriter<PlayerEvent>,
+    mut players: Query<(Entity, &Body, &Health, &mut Inventory)>,
+    mut events: MessageWriter<PlayerDid>,
 ) {
     let rules = active().carrying();
     for (entity, arrow) in &arrows {
@@ -367,16 +367,22 @@ pub(crate) fn pick_up_arrows(
             continue;
         };
         let one = ItemStack::new(ARROW_ID, 1);
-        let picked = players.iter_mut().any(|(body, health, mut inventory)| {
-            !health.is_gone()
-                && distance_to_body(arrow.place, body) <= rules.picks_up_within
-                && inventory.room_for(&one) > 0
-                && inventory.add(&one) > 0
-        });
-        if picked {
-            events.write(PlayerEvent::Pickup);
+        let picked = players
+            .iter_mut()
+            .find_map(|(player, body, health, mut inventory)| {
+                let picks = !health.is_gone()
+                    && distance_to_body(arrow.place, body) <= rules.picks_up_within
+                    && inventory.room_for(&one) > 0
+                    && inventory.add(&one) > 0;
+                picks.then_some(player)
+            });
+        if let Some(player) = picked {
+            events.write(PlayerDid {
+                player,
+                event: PlayerEvent::Pickup,
+            });
         }
-        if picked || rested >= rules.arrow_lies {
+        if picked.is_some() || rested >= rules.arrow_lies {
             commands.entity(entity).despawn();
         }
     }
@@ -582,7 +588,7 @@ mod tests {
             run(&mut app, 2);
             assert_eq!(carried(&app), picked, "from {feet}, room: {room}");
             // specification/ITEMS.md: picking up an item makes a sound.
-            let sounds = app.world().get_resource::<Messages<PlayerEvent>>();
+            let sounds = app.world().get_resource::<Messages<PlayerDid>>();
             let heard = sounds.map_or(0, |sounds| sounds.get_cursor().read(sounds).count());
             assert_eq!(heard, picked as usize, "heard from {feet}, room: {room}");
             assert_eq!(arrow_of(&mut app).is_none(), picked > 0);

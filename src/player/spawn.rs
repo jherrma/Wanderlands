@@ -101,7 +101,7 @@ mod tests {
     use crate::falling::FallingPlugin;
     use crate::messages::MessageLog;
     use crate::player::death::ReturnTo;
-    use crate::player::events::PlayerEvent;
+    use crate::player::events::PlayerDid;
     use crate::player::health::MAX_HEALTH;
     use crate::player::movement::Body;
     use crate::player::testing::OwnPlayer;
@@ -483,13 +483,13 @@ mod tests {
         put(&mut app, square + IVec3::Y, AIR_ID);
         // What was heard before the way is not asked about.
         app.world_mut()
-            .resource_mut::<Messages<PlayerEvent>>()
+            .resource_mut::<Messages<PlayerDid>>()
             .clear();
 
         let mut events = Vec::new();
         for _ in 0..20 {
             app.update();
-            let mut heard = app.world_mut().resource_mut::<Messages<PlayerEvent>>();
+            let mut heard = app.world_mut().resource_mut::<Messages<PlayerDid>>();
             events.extend(heard.drain());
         }
         assert_eq!(player(&mut app).1, MAX_HEALTH, "arrived");

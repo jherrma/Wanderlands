@@ -3,8 +3,15 @@
 
 use bevy::prelude::*;
 
-/// Something that happened to the player, or that they did.
+/// What happened to `player`, or what they did.
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PlayerDid {
+    pub player: Entity,
+    pub event: PlayerEvent,
+}
+
+/// Something that happens to a player, or that they do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PlayerEvent {
     /// One bite while they eat.
     Bite,

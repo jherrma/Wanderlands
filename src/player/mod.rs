@@ -81,7 +81,7 @@ impl Plugin for PlayerPlugin {
             .init_non_send::<PoisoningScript>()
             .add_message::<BlockBroken>()
             // The bites of eating are told, to be heard and shown.
-            .add_message::<events::PlayerEvent>()
+            .add_message::<events::PlayerDid>()
             // Poisoning hurts from the tick after the meal on. Eating fills
             // the bar, and time makes hunger fall, an empty bar
             // hurt and a fed player heal, in the ticks of the world, which the
@@ -2251,9 +2251,10 @@ pub(crate) mod tests {
         assert_eq!(hotbar_slot(&app, 0), None);
         let sounds = app
             .world()
-            .resource::<Messages<crate::player::events::PlayerEvent>>();
-        let heard: Vec<_> = sounds.iter_current_update_messages().collect();
-        assert_eq!(heard, [&crate::player::events::PlayerEvent::ToolBreaks]);
+            .resource::<Messages<crate::player::events::PlayerDid>>();
+        let heard = sounds.iter_current_update_messages();
+        let heard: Vec<_> = heard.map(|did| did.event).collect();
+        assert_eq!(heard, [crate::player::events::PlayerEvent::ToolBreaks]);
     }
 
     const LOG: &str = "wanderlands:block:log";

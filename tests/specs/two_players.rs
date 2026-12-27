@@ -20,6 +20,7 @@ use wanderlands::difficulty::Difficulty;
 use wanderlands::inventory::Inventory;
 use wanderlands::inventory::drops::ItemWorld;
 use wanderlands::items::stack::ItemStack;
+use wanderlands::messages::MessageLog;
 use wanderlands::modes::GameMode;
 use wanderlands::player::breaking::BreakProgress;
 use wanderlands::player::death::{ReturnTo, ReturnToWorld};
@@ -419,9 +420,13 @@ fn a_bed_is_the_spawn_point_of_the_player_who_used_it() {
         made.set_block_with_states(bed, BED.id, &states.states())
             .is_ok()
     );
+    // What the host is told in text.
+    world.app.init_resource::<MessageLog>();
     world.run(1);
     world.trigger(guest, Action::Use);
     world.run(1);
     assert_eq!(*world.of::<BedSpawn>(guest), BedSpawn::At(bed));
     assert_eq!(*world.of::<BedSpawn>(host), BedSpawn::None);
+    let told = world.app.world().resource::<MessageLog>();
+    assert_eq!(told.messages().count(), 0, "it is not the host's bed");
 }
