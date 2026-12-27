@@ -38,7 +38,7 @@ use crate::blocks::shape::Shape;
 use crate::creatures::body::{CreatureBody, HitBox};
 use crate::faces::FACES;
 use crate::player::ground::Ground;
-use crate::player::movement::Body;
+use crate::player::local::LocalPlayer;
 use crate::player::pointing::{Pointed, PointedAt};
 use crate::render::crossed_faces::plant_faces;
 
@@ -120,7 +120,7 @@ fn draw_highlight<G: Ground>(
     mut commands: Commands,
     pointed: Res<PointedAt>,
     shown: Res<G>,
-    players: Query<(&Transform, &Projection), With<Body>>,
+    players: Query<(&Transform, &Projection), With<LocalPlayer>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     ui_scale: Option<Res<UiScale>>,
     creatures: Query<&CreatureBody>,
@@ -477,6 +477,7 @@ mod tests {
     use crate::blocks::state::{BlockStates, tree_states};
     use crate::blocks::tree_type::TreeType;
     use crate::creatures::body::CreatureBox;
+    use crate::player::movement::Body;
     use crate::world::streaming::MadeWorld;
     use crate::worldgen::WorldSeed;
 
@@ -600,6 +601,7 @@ mod tests {
         let feet = pos.as_vec3() + Vec3::new(0.5, 0.0, 2.5);
         let eye = feet + Vec3::Y * 0.5;
         app.world_mut().spawn((
+            LocalPlayer,
             Body::at(feet, 0.0),
             Transform::from_translation(eye),
             Projection::Perspective(PerspectiveProjection::default()),

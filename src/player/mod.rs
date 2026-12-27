@@ -60,6 +60,7 @@ use crate::tick::TICKS_PER_SECOND;
 use breaking::{BlockBroken, BreakProgress};
 use ground::{BlockEditor, Ground};
 use input::{DOUBLE_PRESS_TICKS, FLY_DOUBLE_PRESS_TICKS, KeyPresses, move_input};
+use local::LocalPlayer;
 use movement::{Body, tick_in_fluids};
 use view::{PreviousFeet, camera_transform};
 
@@ -305,11 +306,29 @@ pub struct Vitals {
     pub buried: Option<u32>,
 }
 
+impl Default for Vitals {
+    /// A new player has full health, a full hunger bar, no saturation
+    /// (`specification/FOOD-AND-HUNGER.md`) and full air, is neither
+    /// poisoned nor burning, and has used no bed.
+    fn default() -> Self {
+        Self {
+            health: health::full_health(),
+            hunger: hunger::PlayerHunger::default(),
+            air: air::PlayerAir::default(),
+            poisoning: poisoning::Poisoning::default(),
+            burning: Burning::default(),
+            bed: spawn::BedSpawn::default(),
+            buried: None,
+        }
+    }
+}
+
 /// What a saved world puts the player back in ([`Vitals`]); without it the
 /// player enters as a new player. It is used once, when the player enters.
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct EnterWith(pub Vitals);
 
+/// Lets the player this game belongs to enter the world.
 fn spawn_player<G: Ground>(
     mut commands: Commands,
     shown: Res<G>,
@@ -323,24 +342,23 @@ fn spawn_player<G: Ground>(
         }
         None => Body::at(shown.start_feet(), 0.0),
     };
-    // A new player has full health, a full hunger bar, no saturation
-    // (`specification/FOOD-AND-HUNGER.md`) and full air, is neither
-    // poisoned nor burning, and has used no bed.
     let vitals = match enter_with {
         Some(with) => {
             commands.remove_resource::<EnterWith>();
             with.0
         }
-        None => Vitals {
-            health: health::full_health(),
-            hunger: hunger::PlayerHunger::default(),
-            air: air::PlayerAir::default(),
-            poisoning: poisoning::Poisoning::default(),
-            burning: Burning::default(),
-            bed: spawn::BedSpawn::default(),
-            buried: None,
-        },
+        None => Vitals::default(),
     };
+    add_player(&mut commands, body, vitals).insert(LocalPlayer);
+}
+
+/// Puts a player with `body` and `vitals` into the world that is played, until
+/// it is left. Every player of a world enters it this way.
+pub fn add_player<'a>(
+    commands: &'a mut Commands,
+    body: Body,
+    vitals: Vitals,
+) -> EntityCommands<'a> {
     let mut player = commands.spawn((
         DespawnOnExit(AppState::InGame),
         body,
@@ -361,6 +379,7 @@ fn spawn_player<G: Ground>(
     if let Some(since_hit) = vitals.buried {
         player.insert(Buried::saved(&body, since_hit));
     }
+    player
 }
 
 /// Counts the presses that start running and flying as the frames report them,
@@ -665,6 +684,29 @@ pub(crate) mod tests {
             .resource_mut::<AccumulatedMouseMotion>()
             .delta = delta;
         app.update();
+    }
+
+    /// Puts another player into the world, a few blocks beside the one at this
+    /// computer.
+    fn another_player(app: &mut App) -> Entity {
+        let world = app.world_mut();
+        let body = Body::at(Vec3::new(4.5, 65.0, 0.5), 0.0);
+        let id = add_player(&mut world.commands(), body, Vitals::default()).id();
+        world.flush();
+        id
+    }
+
+    #[test]
+    fn the_mouse_and_the_camera_belong_to_the_player_at_this_computer_alone() {
+        // specification/MULTIPLAYER.md, Playing together.
+        let mut app = app_in_the_world();
+        let other = another_player(&mut app);
+        let before = player_body(&mut app);
+        move_the_mouse(&mut app, Vec2::new(40.0, -10.0));
+        assert_ne!(player_body(&mut app).yaw, before.yaw, "their own view");
+        let looks = app.world().get::<Body>(other).map(|it| (it.yaw, it.pitch));
+        assert_eq!(looks, Some((0.0, 0.0)), "the other player's view");
+        assert!(!app.world().entity(other).contains::<Camera3d>());
     }
 
     #[test]

@@ -22,7 +22,7 @@ use bevy::prelude::*;
 use crate::app_state::{AppState, playing};
 use crate::assets::lookup::AssetLookup;
 use crate::player::air::{FULL_AIR, PlayerAir};
-use crate::player::movement::Body;
+use crate::player::local::LocalPlayer;
 use crate::tick::TICKS_PER_SECOND;
 
 use crate::theme::{Paint, Tint, visible_if};
@@ -192,7 +192,10 @@ fn burst_picture(picture: Handle<Image>) -> impl Bundle {
 
 /// Moves every segment on by one tick of the player's air. On the first tick
 /// in the world the segments take the air as it is, with no burst or growth.
-fn step_segments(players: Query<&PlayerAir, With<Body>>, mut segments: Query<&mut AirSegment>) {
+fn step_segments(
+    players: Query<&PlayerAir, With<LocalPlayer>>,
+    mut segments: Query<&mut AirSegment>,
+) {
     let Some(air) = players.iter().next() else {
         return;
     };
@@ -239,7 +242,7 @@ fn show_segments(
 /// (it bursts, grows, or is a gap whose share of air is back and has not
 /// started to grow), and hides it otherwise.
 fn show_row(
-    players: Query<&PlayerAir, With<Body>>,
+    players: Query<&PlayerAir, With<LocalPlayer>>,
     segments: Query<&AirSegment>,
     mut rows: Query<&mut Visibility, With<AirBar>>,
 ) {
@@ -260,6 +263,7 @@ fn show_row(
 mod tests {
     use super::*;
     use crate::app_state::PauseState;
+    use crate::player::movement::Body;
     use bevy::app::FixedMain;
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
@@ -279,8 +283,11 @@ mod tests {
             .insert_resource(Assets::<Image>::default())
             .init_resource::<AssetLookup>()
             .add_plugins(AirBarPlugin);
-        app.world_mut()
-            .spawn((Body::at(Vec3::ZERO, 0.0), PlayerAir { units, ..default() }));
+        app.world_mut().spawn((
+            LocalPlayer,
+            Body::at(Vec3::ZERO, 0.0),
+            PlayerAir { units, ..default() },
+        ));
         app.update();
         app.world_mut()
             .resource_mut::<NextState<AppState>>()

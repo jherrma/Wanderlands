@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
-use crate::player::movement::Body;
+use crate::player::local::LocalPlayer;
 use crate::settings::Settings;
 
 /// The camera of play shows the field of view of the settings.
@@ -25,7 +25,7 @@ impl Plugin for FieldOfViewPlugin {
 /// It changes the camera only when the angle differs.
 fn follow_field_of_view(
     settings: Option<Res<Settings>>,
-    mut cameras: Query<&mut Projection, With<Body>>,
+    mut cameras: Query<&mut Projection, With<LocalPlayer>>,
 ) {
     let wanted = settings.map_or_else(
         || Settings::default().field_of_view_radians(),
@@ -48,6 +48,7 @@ mod tests {
     use bevy::state::app::StatesPlugin;
 
     use super::*;
+    use crate::player::movement::Body;
 
     /// The field of view of the camera of play, from the bottom to the top
     /// of the picture, in degrees.
@@ -76,7 +77,8 @@ mod tests {
             .insert_state(AppState::InGame)
             .insert_resource(Settings::default());
         let camera = Projection::Perspective(PerspectiveProjection::default());
-        app.world_mut().spawn((Body::at(Vec3::ZERO, 0.0), camera));
+        app.world_mut()
+            .spawn((LocalPlayer, Body::at(Vec3::ZERO, 0.0), camera));
         app.update();
         let close = |shown: f32, wanted: f32| (shown - wanted).abs() < 0.01;
         let shown = field_of_view_degrees(&mut app);

@@ -8,10 +8,16 @@ use bevy::prelude::*;
 use crate::app_state::{AppState, PauseState, player_controls, playing};
 
 use super::cursor::{hold_cursor, hold_cursor_again, release_cursor};
-use super::movement::Body;
 use super::view::{
     MouseCounts, PointerHeld, TurnSpeeds, TurnsView, look_around, look_with_stick, place_camera,
 };
+
+/// Marks the player this game belongs to: the one at this computer, whose eyes
+/// the picture is drawn from, whose bars and items are on the screen and whose
+/// menus are open. A world may hold other players beside them
+/// (`specification/MULTIPLAYER.md`, Playing together).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct LocalPlayer;
 
 /// What the player at this computer needs in this build: [`LocalPlayerPlugin`],
 /// and on macOS the reader of the mouse's own movement with it.
@@ -44,7 +50,7 @@ pub struct LocalPlayerPlugin;
 impl Plugin for LocalPlayerPlugin {
     fn build(&self, app: &mut App) {
         // The player enters with the camera, in the same step.
-        app.register_required_components::<Body, Camera3d>()
+        app.register_required_components::<LocalPlayer, Camera3d>()
             .init_resource::<PointerHeld>()
             .init_resource::<TurnSpeeds>()
             .init_resource::<MouseCounts>()

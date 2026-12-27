@@ -33,6 +33,7 @@ use crate::day_night::PlayTime;
 use crate::light::in_hand::TorchInHand;
 use crate::light::place::{PlaceLight, standing_place};
 use crate::light::{open_sky_level, torch_light};
+use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
 use crate::render::flat_world::{CHUNK_SIDE, DrawnChunks, DrawnWorld};
 use crate::scripting::ScriptMemory;
@@ -349,7 +350,7 @@ fn measure_ticks(time: Res<Time<Real>>, mut rates: ResMut<Rates>) {
 #[derive(SystemParam)]
 struct Sources<'w, 's, W: SurveyedWorld> {
     rates: Res<'w, Rates>,
-    players: Query<'w, 's, &'static Body>,
+    players: Query<'w, 's, &'static Body, With<LocalPlayer>>,
     torch: TorchInHand<'w, 's>,
     world: Option<Res<'w, W>>,
     drawn: Res<'w, DrawnChunks<W>>,
@@ -463,7 +464,7 @@ mod tests {
             .insert_resource(world)
             .add_plugins(FlatWorldPlugin::<MadeWorld>::default())
             .add_plugins(DebugOverlayPlugin::<MadeWorld>::default());
-        app.world_mut().spawn(Body::at(feet, 0.0));
+        app.world_mut().spawn((LocalPlayer, Body::at(feet, 0.0)));
         app.update();
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
@@ -830,7 +831,7 @@ mod tests {
             .add_plugins(FlatWorldPlugin::<MadeWorld>::default())
             .add_plugins(DebugOverlayPlugin::<MadeWorld>::default());
         let feet = Vec3::new(-1_234_567.0, 100.0, -1_234_567.0);
-        app.world_mut().spawn(Body::at(feet, 0.0));
+        app.world_mut().spawn((LocalPlayer, Body::at(feet, 0.0)));
         app.insert_resource(NextState::Pending(AppState::InGame));
         app.update();
         // The engine's own key handling is in this app, so no key is tapped.
