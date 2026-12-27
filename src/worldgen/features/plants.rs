@@ -7,14 +7,19 @@
 //! a place no cave has opened. Whether a place holds grass or high grass is
 //! drawn from a stream of the seed named for its column alone, so every
 //! chunk works out the same plants. Flowers grow in round patches: the land
-//! is split into squares of [`PATCH_SQUARE`] columns, and whether a square
+//! is split into squares, and whether a square
 //! holds a patch, of which kind and where its middle lies, is drawn from a
 //! stream named for that square alone.
+//!
+//! What grows in which biome and how much of it is in
+//! `data/scripts/core/plants.lua` ([`PlantRules`]).
 
 use bevy::math::{IVec2, IVec3};
 
 use crate::blocks::def::GRASS_BLOCK_ID;
 use crate::blocks::kinds::plants::{Flower, Plant};
+
+use crate::scripting::world_rules::vegetation::{PatchRules, PlantRules};
 
 use super::super::biome::Biome;
 use super::super::caves::Caves;
@@ -24,130 +29,109 @@ use super::super::terrain::{Cover, Terrain};
 /// The highest level of the world (`game-mechanics/WORLD.md`, World height).
 const HIGHEST_LEVEL: i32 = 255;
 
-/// The side of the squares the land is split into for flower patches, in
-/// columns (`game-mechanics/FLOWERS.md`, Where flowers grow).
-pub const PATCH_SQUARE: i32 = 8;
-/// How far a patch reaches from its middle, in columns.
-pub const PATCH_RADIUS: i32 = 3;
-/// One square in this many holds a patch.
-const PATCH_ONE_IN: u64 = 2;
-/// One patch in this many is of tulips.
-const TULIP_ONE_IN: u64 = 8;
-/// One place in this many of a patch holds a flower.
-const FLOWER_ONE_IN: u64 = 4;
-
-/// How many places in eight hold grass and high grass in a biome
-/// (`game-mechanics/BIOMES.md`, Grass per biome): (grass, high grass).
-pub fn grass_eighths(biome: Biome) -> (u64, u64) {
-    match biome {
-        Biome::Plains => (2, 1),
-        Biome::Forest => (1, 0),
-        Biome::Desert | Biome::Ocean | Biome::Mountains | Biome::ConiferForest => (0, 0),
-    }
-}
-
-/// Whether flowers grow in a biome: only in the plains
-/// (`game-mechanics/FLOWERS.md`, Flower kinds).
-pub fn grows_flowers(biome: Biome) -> bool {
-    biome == Biome::Plains
-}
-
-/// A flower patch: its middle column and its flower kind.
+/// A flower patch: its middle column, how far it reaches and its flower kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Patch {
     pub middle: IVec2,
+    radius: i32,
     pub flower: Flower,
 }
 
 impl Patch {
-    /// Whether `column` lies in the patch: within [`PATCH_RADIUS`] of its
-    /// middle.
+    /// Whether `column` lies in the patch: within its
+    /// radius.
     pub fn covers(self, column: IVec2) -> bool {
         let d = column - self.middle;
-        d.x * d.x + d.y * d.y <= PATCH_RADIUS * PATCH_RADIUS
+        d.x * d.x + d.y * d.y <= self.radius * self.radius
     }
 }
 
-/// The square of [`PATCH_SQUARE`] columns that holds `column`.
-pub fn square_of(column: IVec2) -> IVec2 {
-    column.div_euclid(IVec2::splat(PATCH_SQUARE))
-}
-
-/// The flower patch of a square, if it holds one. Its middle lies so that
-/// the whole patch stays inside the square.
-pub fn patch_in(seed: WorldSeed, square: IVec2) -> Option<Patch> {
-    let mut stream = seed.stream_at("flower_patches", square.x, square.y);
-    let [has, kind, dx, dz] = [(); 4].map(|_| stream.next_u64());
-    if !has.is_multiple_of(PATCH_ONE_IN) {
-        return None;
+impl PatchRules {
+    /// The square that holds `column`.
+    fn square_of(&self, column: IVec2) -> IVec2 {
+        column.div_euclid(IVec2::splat(self.square))
     }
-    let pick = kind / TULIP_ONE_IN;
-    let flower = if kind.is_multiple_of(TULIP_ONE_IN) {
-        Flower::TULIPS[(pick % Flower::TULIPS.len() as u64) as usize]
-    } else {
-        Flower::COMMON[(pick % Flower::COMMON.len() as u64) as usize]
-    };
-    // The middle is PATCH_RADIUS to PATCH_SQUARE - 1 - PATCH_RADIUS columns
-    // into the square, so the patch never crosses its edge.
-    let room = (PATCH_SQUARE - 2 * PATCH_RADIUS) as u64;
-    let offset = |draw: u64| PATCH_RADIUS + (draw % room) as i32;
-    Some(Patch {
-        middle: square * PATCH_SQUARE + IVec2::new(offset(dx), offset(dz)),
-        flower,
-    })
-}
 
-/// The plant world generation grows at `column` of `biome`, if the place
-/// above its ground can hold one: drawn from the column's own stream.
-pub fn plant_at(seed: WorldSeed, column: IVec2, biome: Biome) -> Option<Plant> {
-    let mut stream = seed.stream_at("plants", column.x, column.y);
-    let [grass_draw, flower_draw] = [(); 2].map(|_| stream.next_u64());
-    if grows_flowers(biome)
-        && flower_draw.is_multiple_of(FLOWER_ONE_IN)
-        && let Some(patch) = patch_in(seed, square_of(column)).filter(|p| p.covers(column))
-    {
-        return Some(Plant::Flower(patch.flower));
-    }
-    let (grass, high) = grass_eighths(biome);
-    match grass_draw % 8 {
-        roll if roll < high => Some(Plant::HighGrass),
-        roll if roll < high + grass => Some(Plant::Grass),
-        _ => None,
+    /// The flower patch of a square, if it holds one. Its middle lies so that
+    /// the whole patch stays inside the square.
+    fn patch_in(&self, seed: WorldSeed, square: IVec2) -> Option<Patch> {
+        let mut stream = seed.stream_at("flower_patches", square.x, square.y);
+        let [has, kind, dx, dz] = [(); 4].map(|_| stream.next_u64());
+        if !has.is_multiple_of(self.patch_one_in) {
+            return None;
+        }
+        let kinds = if kind.is_multiple_of(self.rare_one_in) {
+            &self.rare
+        } else {
+            &self.common
+        };
+        let pick = (kind / self.rare_one_in) % (kinds.len() as u64).max(1);
+        // The middle is at least the radius away from every edge of the square,
+        // so the patch never crosses it.
+        let room = (self.square - 2 * self.radius) as u64;
+        let offset = |draw: u64| self.radius + (draw % room) as i32;
+        Some(Patch {
+            middle: square * self.square + IVec2::new(offset(dx), offset(dz)),
+            radius: self.radius,
+            flower: *kinds.get(pick as usize)?,
+        })
     }
 }
 
-/// One place in this many of an oasis' green ring holds grass
-/// (`game-mechanics/BIOMES.md`, Oases).
-const OASIS_GRASS_ONE_IN: u64 = 4;
+impl PlantRules {
+    /// The plant world generation grows at `column` of `biome`, if the place
+    /// above its ground can hold one: drawn from the column's own stream.
+    fn plant_at(&self, seed: WorldSeed, column: IVec2, biome: Biome) -> Option<Plant> {
+        let mut stream = seed.stream_at("plants", column.x, column.y);
+        let [grass_draw, flower_draw] = [(); 2].map(|_| stream.next_u64());
+        let (own, patches) = (self.of(biome), &self.patches);
+        if own.flowers
+            && flower_draw.is_multiple_of(patches.flower_one_in)
+            && let Some(patch) =
+                (patches.patch_in(seed, patches.square_of(column))).filter(|p| p.covers(column))
+        {
+            return Some(Plant::Flower(patch.flower));
+        }
+        match grass_draw % 8 {
+            roll if roll < own.high_grass => Some(Plant::HighGrass),
+            roll if roll < own.high_grass + own.grass => Some(Plant::Grass),
+            _ => None,
+        }
+    }
 
-/// The grass world generation grows at `column` in the green ring of an
-/// oasis, if any.
-fn oasis_grass(seed: WorldSeed, column: IVec2) -> Option<Plant> {
-    let mut stream = seed.stream_at("oasis_grass", column.x, column.y);
-    stream
-        .next_u64()
-        .is_multiple_of(OASIS_GRASS_ONE_IN)
-        .then_some(Plant::Grass)
+    /// The grass world generation grows at `column` in the green ring of an
+    /// oasis, if any.
+    fn oasis_grass(&self, seed: WorldSeed, column: IVec2) -> Option<Plant> {
+        let mut stream = seed.stream_at("oasis_grass", column.x, column.y);
+        stream
+            .next_u64()
+            .is_multiple_of(self.oasis_grass_one_in)
+            .then_some(Plant::Grass)
+    }
 }
 
 /// Writes the plants of the given columns: hands `put` each plant's place,
 /// one level above the grass block it stands on, and its id. `caves` are the
-/// caves around the columns.
+/// caves around the columns. There are none where the script of the plants
+/// failed.
 pub fn write_plants(
     terrain: &Terrain,
     caves: &mut Caves,
     columns: &[IVec2],
     mut put: impl FnMut(IVec3, &'static str),
 ) {
+    let Some(rules) = &terrain.rules().plants else {
+        return;
+    };
     for &column in columns {
         let land = terrain.column(column);
         if !land.is_dry() || land.surface >= HIGHEST_LEVEL {
             continue;
         }
         let plant = if land.cover == Cover::Oasis {
-            oasis_grass(terrain.seed(), column)
+            rules.oasis_grass(terrain.seed(), column)
         } else {
-            plant_at(terrain.seed(), column, land.biome)
+            rules.plant_at(terrain.seed(), column, land.biome)
         };
         let Some(plant) = plant else {
             continue;
@@ -168,6 +152,7 @@ mod tests {
     use std::collections::{BTreeMap, HashMap};
 
     use super::*;
+    use crate::scripting::content::world_rules;
     use crate::worldgen::generate::generate_blocks;
 
     /// The lowest level (`game-mechanics/WORLD.md`, World height).
@@ -301,22 +286,47 @@ mod tests {
     }
 
     #[test]
+    fn the_flower_groups_split_the_flowers_of_the_plains() {
+        // game-mechanics/FLOWERS.md, Where flowers grow: tulips and the five
+        // other plains flowers.
+        let patches = world_rules().plants.as_ref().map(|rules| &rules.patches);
+        let both = patches.map(|patches| {
+            let mut both = [patches.common.as_slice(), &patches.rare].concat();
+            both.sort();
+            both
+        });
+        let mut all = Flower::ALL.to_vec();
+        all.sort();
+        assert_eq!(both, Some(all));
+    }
+
+    #[test]
     fn the_flowers_of_one_patch_are_of_one_kind_and_stay_in_their_square() {
         // game-mechanics/FLOWERS.md, Where flowers grow: a patch is one
         // flower kind, round, inside its square.
         let seed = WorldSeed::chosen(5);
+        let rules = world_rules().plants.as_ref();
+        assert!(rules.is_some(), "the script of the plants loads");
+        let Some(rules) = rules else {
+            return;
+        };
+        let patches = &rules.patches;
         for x in -20..20 {
             for z in -20..20 {
                 let own = IVec2::new(x, z);
-                let Some(patch) = patch_in(seed, own) else {
+                let Some(patch) = patches.patch_in(seed, own) else {
                     continue;
                 };
-                for column in square(own * PATCH_SQUARE - 4, PATCH_SQUARE + 8) {
+                for column in square(own * patches.square - 4, patches.square + 8) {
                     if patch.covers(column) {
-                        assert_eq!(square_of(column), own, "{patch:?} leaves its square");
+                        assert_eq!(
+                            patches.square_of(column),
+                            own,
+                            "{patch:?} leaves its square"
+                        );
                     }
-                    if let Some(Plant::Flower(flower)) = plant_at(seed, column, Biome::Plains)
-                        && square_of(column) == own
+                    if let Some(Plant::Flower(flower)) = rules.plant_at(seed, column, Biome::Plains)
+                        && patches.square_of(column) == own
                     {
                         assert_eq!(flower, patch.flower, "{column}");
                         assert!(patch.covers(column), "{column} outside {patch:?}");

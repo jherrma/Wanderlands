@@ -20,5 +20,6 @@ pub use floor::{floor_block, write_floor};
 pub use generate::generate_blocks;
 pub use generate::{Generated, generate_tuned};
 pub use seed::{RandomSeedError, SeedStream, WorldSeed};
+#[cfg(test)]
 pub use terrain::SEA_LEVEL;
 pub use tuning::{Knob, Tuning};

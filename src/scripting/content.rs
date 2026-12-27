@@ -32,6 +32,7 @@ use super::fluids::Fluids;
 use super::hits::{Hits, StrikeRules};
 use super::smelting::Smelting;
 use super::vein_defs::parse_vein;
+use super::world_rules::WorldRules;
 use super::{Script, ScriptError, ScriptMemory};
 use crate::assets::built_in::BuiltIn;
 use crate::blocks::def::{BlockDef, SideAndBottom};
@@ -1315,33 +1316,52 @@ impl Content {
     }
 }
 
-/// The content of the base game, from its built-in scripts, and the errors of the scripts that
-/// failed, which are left out; the game goes on with the rest. They are made once, the first
-/// time they are asked for.
-fn core_and_errors() -> &'static (Content, Vec<ScriptError>) {
-    static CORE: OnceLock<(Content, Vec<ScriptError>)> = OnceLock::new();
+/// The content of the base game, from its built-in scripts, what they say about new land, and the
+/// errors of the scripts that failed, which are left out; the game goes on with the rest.
+struct Core {
+    content: Content,
+    world: WorldRules,
+    errors: Vec<ScriptError>,
+}
+
+/// What the built-in scripts say. It is made once, the first time it is asked for.
+fn loaded_core() -> &'static Core {
+    static CORE: OnceLock<Core> = OnceLock::new();
     CORE.get_or_init(|| {
         let scripts: Vec<ScriptSource> = BuiltIn::scripts()
             .iter()
             .map(|(name, source)| ((*name).to_owned(), (*source).to_owned()))
             .collect();
-        let (content, errors) = Content::from_scripts(&scripts);
+        let (content, mut errors) = Content::from_scripts(&scripts);
+        let is_block = |id: &str| content.block_data(id).is_some();
+        let (world, failed) = WorldRules::of_the_game(ScriptMemory::game(), &is_block);
+        errors.extend(failed);
         for error in &errors {
             bevy::log::error!("{error}");
         }
-        (content, errors)
+        Core {
+            content,
+            world,
+            errors,
+        }
     })
 }
 
 /// The content of the base game, from its built-in scripts. A built-in script that fails is
 /// logged and left out ([`core_errors`]), and the game goes on with the rest.
 pub fn core() -> &'static Content {
-    &core_and_errors().0
+    &loaded_core().content
+}
+
+/// What the base game's scripts say about new land. It is the same whichever mods are on: a mod
+/// changes nothing world generation makes (`specification/WORLD.md`, Seeds and generation).
+pub fn world_rules() -> &'static WorldRules {
+    &loaded_core().world
 }
 
 /// The errors of the base game's built-in scripts that failed.
 pub fn core_errors() -> &'static [ScriptError] {
-    &core_and_errors().1
+    &loaded_core().errors
 }
 
 static ACTIVE: RwLock<Option<&'static Content>> = RwLock::new(None);
