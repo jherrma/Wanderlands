@@ -52,7 +52,8 @@ impl PluginGroup for GamePlugins {
             .add(render::RenderPlugin)
             .add(hud::HudPlugin)
             .add(inventory::InventoryPlugin)
-            .add_group(player::PlayerPlugins)
+            .add(player::PlayerPlugin)
+            .add_group(player::local::LocalPlayerPlugins)
             .add(creatures::CreaturesPlugin)
             .add(sound::SoundPlugin)
             // The save keeps the chunks that are unloaded.
@@ -134,8 +135,8 @@ mod tests {
     #[test]
     fn the_game_starts_with_the_players_readers_of_the_pointer() {
         assert!(
-            player::has_the_player(&GamePlugins.build()),
-            "the game must add `player::PlayerPlugins`: without it, macOS reads no mouse counts"
+            player::local::has_the_local_player(&GamePlugins.build()),
+            "the game must add `player::local::LocalPlayerPlugins`: without it, macOS reads no mouse counts"
         );
     }
 }
