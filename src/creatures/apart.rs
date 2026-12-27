@@ -233,7 +233,11 @@ mod tests {
             app.init_resource::<AccumulatedMouseMotion>()
                 .init_resource::<ButtonInput<MouseButton>>()
                 .init_resource::<ButtonInput<KeyCode>>()
-                .add_plugins((PlayerPlugin, GroundPlugin::<Meadow>::default()));
+                .add_plugins((
+                    PlayerPlugin,
+                    crate::player::local::OwnInputPlugin,
+                    GroundPlugin::<Meadow>::default(),
+                ));
             app.world_mut().spawn((Window::default(), PrimaryWindow));
         });
         // No creature appears by itself.

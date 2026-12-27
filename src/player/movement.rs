@@ -75,7 +75,12 @@ use std::ops::RangeInclusive;
 use bevy::math::ops;
 use bevy::prelude::*;
 
+use super::breaking::BreakProgress;
 use super::ground::Collision;
+use super::hitting::Hitting;
+use super::input::PlayerInput;
+use super::pointing::PointedAt;
+use super::using::Using;
 use crate::fluids::water::{FALLING, STILL};
 use crate::tick::TICKS_PER_SECOND;
 
@@ -261,8 +266,11 @@ impl MoveInput {
     }
 }
 
-/// The player's body.
+/// A player's body. Whoever has one is a player, with all that belongs to one
+/// player alone: what they do, what they point at, and how far they are in
+/// breaking, hitting and using.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[require(PlayerInput, PointedAt, BreakProgress, Hitting, Using)]
 pub struct Body {
     /// The centre of the bottom of the player's box.
     pub feet: Vec3,

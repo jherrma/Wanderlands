@@ -310,6 +310,7 @@ mod tests {
             .insert_resource(MadeWorld::new_world(WorldSeed::chosen(9)))
             .add_plugins((
                 PlayerPlugin,
+                crate::player::local::OwnInputPlugin,
                 GroundPlugin::<MadeWorld>::default(),
                 ChunkStreamingPlugin::<KeepsNothing>::default(),
             ));
@@ -339,7 +340,11 @@ mod tests {
             .add_sub_state::<PauseState>()
             .add_sub_state::<InGameOverlay>()
             .init_resource::<Floor>()
-            .add_plugins((PlayerPlugin, GroundPlugin::<Floor>::default()));
+            .add_plugins((
+                PlayerPlugin,
+                crate::player::local::OwnInputPlugin,
+                GroundPlugin::<Floor>::default(),
+            ));
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app.update();
         app.world_mut()

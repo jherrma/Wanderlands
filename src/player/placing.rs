@@ -51,6 +51,7 @@
 //! nothing over them stops the player (Bed). No block that stops the player is
 //! placed in the space over a bed (Space over a bed).
 
+use bevy::ecs::system::SystemParam;
 use bevy::math::ops;
 use bevy::prelude::*;
 
@@ -284,212 +285,246 @@ pub struct BlockPlaced {
     pub id: String,
 }
 
-/// When the player uses in this frame ([`Using`]), uses the pointed block if it is
-/// usable, and otherwise places the block in hand, in the world `G`.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "a system takes each resource it reads as its own argument"
-)]
-pub(super) fn place_pointed<G: BlockEditor>(
-    mut using: ResMut<Using>,
-    pointed: Res<PointedAt>,
-    mode: Option<Res<GameMode>>,
-    time: Option<Res<PlayTime>>,
-    mut players: Query<(&Body, Has<Eating>, Option<&mut BedSpawn>)>,
-    creatures: Query<&CreatureBody>,
-    overlay: Option<ResMut<NextState<InGameOverlay>>>,
-    inventory: Option<ResMut<Inventory>>,
-    mut world: ResMut<G>,
-    mut placed: MessageWriter<BlockPlaced>,
-    mut doors: MessageWriter<DoorUsed>,
-    mut wear: ToolWear,
-    mut script: NonSendMut<UseScript>,
-    mut lighter: Lighter,
-    mut commands: Commands,
-) {
-    if !using.now() {
-        return;
+/// When a player uses in this frame ([`Using`]), uses the block they point at if it
+/// is usable, and otherwise places the block in hand, in the world `G`.
+pub(super) fn place_pointed<G: BlockEditor>(mut uses: Uses<G>, mut players: Query<UsingPlayer>) {
+    for player in &mut players {
+        uses.by(player);
     }
-    let mode = mode.map_or_else(GameMode::default, |mode| *mode);
-    let (Pointed::Block(block), Some((body, eating, spawn))) =
-        (pointed.0, players.iter_mut().next())
-    else {
-        return;
-    };
-    // The button held to eat goes on eating, wherever the player looks.
-    if eating && using.repeated() {
-        return;
-    }
-    let used = world
-        .block_id(block)
-        .and_then(|id| answer(script.use_block(id), &mut lighter.messages)?);
-    if let Some(used) = used {
-        let screen = match used {
-            BlockUse::OpenWorkbench => InGameOverlay::Workbench,
-            BlockUse::OpenFurnace => InGameOverlay::Furnace,
-            BlockUse::OpenChest => InGameOverlay::Chest,
-            BlockUse::TurnDoor => {
-                if using.uses_usable_block() {
-                    turn_door(&mut *world, block, &mut doors);
+}
+
+/// What using and placing read and change of a player.
+type UsingPlayer = (
+    &'static mut Using,
+    &'static PointedAt,
+    &'static Body,
+    Has<Eating>,
+    Option<&'static mut BedSpawn>,
+);
+
+/// What using and placing read and change of the world `G`.
+#[derive(SystemParam)]
+pub(super) struct Uses<'w, 's, G: BlockEditor> {
+    mode: Option<Res<'w, GameMode>>,
+    time: Option<Res<'w, PlayTime>>,
+    creatures: Query<'w, 's, &'static CreatureBody>,
+    overlay: Option<ResMut<'w, NextState<InGameOverlay>>>,
+    inventory: Option<ResMut<'w, Inventory>>,
+    world: ResMut<'w, G>,
+    placed: MessageWriter<'w, BlockPlaced>,
+    doors: MessageWriter<'w, DoorUsed>,
+    wear: ToolWear<'w>,
+    script: NonSendMut<'w, UseScript>,
+    lighter: Lighter<'w>,
+    commands: Commands<'w, 's>,
+}
+
+impl<G: BlockEditor> Uses<'_, '_, G> {
+    /// Uses or places for one player, if they do in this frame.
+    fn by(
+        &mut self,
+        (mut using, pointed, body, eating, spawn): (
+            Mut<Using>,
+            &PointedAt,
+            &Body,
+            bool,
+            Option<Mut<BedSpawn>>,
+        ),
+    ) {
+        let Self {
+            mode,
+            time,
+            creatures,
+            overlay,
+            inventory,
+            world,
+            placed,
+            doors,
+            wear,
+            script,
+            lighter,
+            commands,
+        } = self;
+        let mode = mode.as_deref().copied().unwrap_or_default();
+        let Pointed::Block(block) = pointed.0 else {
+            return;
+        };
+        if !using.now() {
+            return;
+        }
+        // The button held to eat goes on eating, wherever the player looks.
+        if eating && using.repeated() {
+            return;
+        }
+        let used = world
+            .block_id(block)
+            .and_then(|id| answer(script.use_block(id), &mut lighter.messages)?);
+        if let Some(used) = used {
+            let screen = match used {
+                BlockUse::OpenWorkbench => InGameOverlay::Workbench,
+                BlockUse::OpenFurnace => InGameOverlay::Furnace,
+                BlockUse::OpenChest => InGameOverlay::Chest,
+                BlockUse::TurnDoor => {
+                    if using.uses_usable_block() {
+                        turn_door(&mut **world, block, doors);
+                    }
+                    return;
                 }
-                return;
-            }
-            // By day and by night (`specification/PLAYER.md`, Spawn point and
-            // Sleeping). Sleeping in the bed is issue #190.
-            BlockUse::SetSpawnPoint => {
-                if using.uses_usable_block()
-                    && let Some(mut spawn) = spawn
-                {
-                    let bed = spawn.bed();
-                    let same = bed == Some(block)
-                        || bed.is_some() && bed == bed::other_half(&*world, block);
-                    if !same {
-                        *spawn = BedSpawn::At(block);
-                        if let Some(messages) = &mut lighter.messages {
-                            messages.post(SPAWN_POINT_SET);
+                // By day and by night (`specification/PLAYER.md`, Spawn point and
+                // Sleeping). Sleeping in the bed is issue #190.
+                BlockUse::SetSpawnPoint => {
+                    if using.uses_usable_block()
+                        && let Some(mut spawn) = spawn
+                    {
+                        let bed = spawn.bed();
+                        let same = bed == Some(block)
+                            || bed.is_some() && bed == bed::other_half(&**world, block);
+                        if !same {
+                            *spawn = BedSpawn::At(block);
+                            if let Some(messages) = &mut lighter.messages {
+                                messages.post(SPAWN_POINT_SET);
+                            }
                         }
                     }
+                    return;
                 }
+            };
+            let chest = (screen == InGameOverlay::Chest).then(|| ChestPlaces::at(&**world, block));
+            if using.uses_usable_block()
+                && !chest.is_some_and(|places| chest::is_held_shut(&**world, places))
+                && let Some(overlay) = overlay
+            {
+                overlay.set(screen);
+                match chest {
+                    Some(places) => commands.insert_resource(UsedChest(places)),
+                    None => commands.insert_resource(UsedBlock(block)),
+                }
+            }
+            return;
+        }
+        let Some(inventory) = inventory else {
+            return;
+        };
+        let Some(held) = inventory.hotbar()[inventory.selected()].clone() else {
+            return;
+        };
+        let item_use = ItemUse {
+            body,
+            mode,
+            held: &held,
+            on: block,
+            open_sky: open_sky_level(time.as_ref().map_or(0, |time| time.time_of_day())),
+            roll: drop_roll(block, time.as_ref().map_or(0, |time| time.ticks)),
+        };
+        let wish = answer(wish_of(&**world, script, item_use), &mut lighter.messages);
+        if let Some(wish) = wish.flatten() {
+            if wish.once && !using.uses_usable_block() {
                 return;
             }
-        };
-        let chest = (screen == InGameOverlay::Chest).then(|| ChestPlaces::at(&*world, block));
-        if using.uses_usable_block()
-            && !chest.is_some_and(|places| chest::is_held_shut(&*world, places))
-            && let Some(mut overlay) = overlay
-        {
-            overlay.set(screen);
-            match chest {
-                Some(places) => commands.insert_resource(UsedChest(places)),
-                None => commands.insert_resource(UsedBlock(block)),
+            if !item_use::change(&mut **world, item_use, &wish.change) {
+                return;
             }
-        }
-        return;
-    }
-    let Some(mut inventory) = inventory else {
-        return;
-    };
-    let Some(held) = inventory.hotbar()[inventory.selected()].clone() else {
-        return;
-    };
-    let item_use = ItemUse {
-        body,
-        mode,
-        held: &held,
-        on: block,
-        open_sky: open_sky_level(time.as_ref().map_or(0, |time| time.time_of_day())),
-        roll: drop_roll(block, time.as_ref().map_or(0, |time| time.ticks)),
-    };
-    let wish = answer(
-        wish_of(&*world, &mut script, item_use),
-        &mut lighter.messages,
-    );
-    if let Some(wish) = wish.flatten() {
-        if wish.once && !using.uses_usable_block() {
+            if wish.stops_eating {
+                using.note_used_block();
+            }
+            if let Change::Put {
+                at,
+                block: id,
+                silent: false,
+                ..
+            } = wish.change
+                && let Some(pos) = place_of_spot(item_use, at)
+            {
+                placed.write(BlockPlaced { pos, id });
+            }
+            if wish.wear > 0 {
+                wear.wear(inventory, mode, wish.wear);
+            }
+            if wish.use_up {
+                inventory.take_selected(false);
+            }
+            let turned = wish
+                .turns_into
+                .and_then(|id| inventory.turn_selected_into(ItemStack::new(&id, 1)));
+            let given = (wish.gives.map(|id| ItemStack::new(&id, 1)))
+                .filter(|given| inventory.add(given) == 0);
+            for rest in turned.into_iter().chain(given) {
+                world.drop_item(body.feet.floor().as_ivec3(), rest);
+            }
             return;
         }
-        if !item_use::change(&mut *world, item_use, &wish.change) {
+        if Tool::from_id(&held.id).is_some_and(|tool| tool.class == ToolClass::Lighter) {
+            if lighter.light(&mut **world, body, block) {
+                wear.wear(inventory, mode, 1);
+            }
             return;
         }
-        if wish.stops_eating {
-            using.note_used_block();
+        // The block the held item is placed as (`game-mechanics/BLOCKS.md`, Ids); an item that
+        // stands for no block names none.
+        let block_id = block_of_item(&held.id).unwrap_or_default();
+        if !breaking::is_placeable(&block_id) {
+            return;
         }
-        if let Change::Put {
-            at,
-            block: id,
-            silent: false,
-            ..
-        } = wish.change
-            && let Some(pos) = place_of_spot(item_use, at)
-        {
-            placed.write(BlockPlaced { pos, id });
-        }
-        if wish.wear > 0 {
-            wear.wear(&mut inventory, mode, wish.wear);
-        }
-        if wish.use_up {
-            inventory.take_selected(false);
-        }
-        let turned = wish
-            .turns_into
-            .and_then(|id| inventory.turn_selected_into(ItemStack::new(&id, 1)));
-        let given =
-            (wish.gives.map(|id| ItemStack::new(&id, 1))).filter(|given| inventory.add(given) == 0);
-        for rest in turned.into_iter().chain(given) {
-            world.drop_item(body.feet.floor().as_ivec3(), rest);
-        }
-        return;
-    }
-    if Tool::from_id(&held.id).is_some_and(|tool| tool.class == ToolClass::Lighter) {
-        if lighter.light(&mut *world, body, block) {
-            wear.wear(&mut inventory, mode, 1);
-        }
-        return;
-    }
-    // The block the held item is placed as (`game-mechanics/BLOCKS.md`, Ids); an item that
-    // stands for no block names none.
-    let block_id = block_of_item(&held.id).unwrap_or_default();
-    if !breaking::is_placeable(&block_id) {
-        return;
-    }
-    let others: Vec<CreatureBox> = creatures.iter().map(|c| c.creature_box()).collect();
-    let gives_way = world.block_id(block).is_some_and(is_replaceable);
-    let Some(target) = place_target(body, block, gives_way, others.iter().copied()) else {
-        return;
-    };
-    if block_id == door::ID || block_id == BED.id {
-        let done = if block_id == door::ID {
-            place_door(&mut *world, body, &others, target, block)
-        } else {
-            place_bed(&mut *world, body, &others, target)
+        let others: Vec<CreatureBox> = creatures.iter().map(|c| c.creature_box()).collect();
+        let gives_way = world.block_id(block).is_some_and(is_replaceable);
+        let Some(target) = place_target(body, block, gives_way, others.iter().copied()) else {
+            return;
         };
-        if done {
+        if block_id == door::ID || block_id == BED.id {
+            let done = if block_id == door::ID {
+                place_door(&mut **world, body, &others, target, block)
+            } else {
+                place_bed(&mut **world, body, &others, target)
+            };
+            if done {
+                placed.write(BlockPlaced {
+                    pos: target,
+                    id: block_id,
+                });
+                if mode != GameMode::Creative {
+                    inventory.take_selected(false);
+                }
+            }
+            return;
+        }
+        // The space over a bed is kept free for the player who returns there
+        // (`specification/BLOCKS.md`, Space over a bed).
+        if stops_player(&block_id) && is_space_over(&**world, target) {
+            return;
+        }
+        // What a block stands on is in the scripts: a flower on soil, a sapling on a
+        // grass block or dirt, snow on a solid block, a torch on the solid block it
+        // is set on (`specification/BLOCKS.md`, Plants; Sapling; Snow; Torch).
+        let support = if is_set_on_sides(&block_id) {
+            block
+        } else {
+            target - IVec3::Y
+        };
+        if !is_ground_for(&**world, &block_id, support) {
+            return;
+        }
+        let Some(states) = placed_states(&block_id, &held.states, body, target, block) else {
+            return;
+        };
+        if place_of(&block_id).breaks_in_water && world.block_id(target) == Some(breaking::WATER_ID)
+        {
+            // Water destroys a torch into a torch item
+            // (`specification/BLOCKS.md`, Torch); no block is put there.
+            world.drop_item(target, ItemStack::of_block(&block_id, 1));
+        } else if world.put_block_with_states(target, &block_id, &states) {
+            if block_id == chest::CHEST_ID && !body.ducking {
+                chest::join_placed(&mut **world, target);
+            }
             placed.write(BlockPlaced {
                 pos: target,
                 id: block_id,
             });
-            if mode != GameMode::Creative {
-                inventory.take_selected(false);
-            }
+        } else {
+            return;
         }
-        return;
-    }
-    // The space over a bed is kept free for the player who returns there
-    // (`specification/BLOCKS.md`, Space over a bed).
-    if stops_player(&block_id) && is_space_over(&*world, target) {
-        return;
-    }
-    // What a block stands on is in the scripts: a flower on soil, a sapling on a
-    // grass block or dirt, snow on a solid block, a torch on the solid block it
-    // is set on (`specification/BLOCKS.md`, Plants; Sapling; Snow; Torch).
-    let support = if is_set_on_sides(&block_id) {
-        block
-    } else {
-        target - IVec3::Y
-    };
-    if !is_ground_for(&*world, &block_id, support) {
-        return;
-    }
-    let Some(states) = placed_states(&block_id, &held.states, body, target, block) else {
-        return;
-    };
-    if place_of(&block_id).breaks_in_water && world.block_id(target) == Some(breaking::WATER_ID) {
-        // Water destroys a torch into a torch item
-        // (`specification/BLOCKS.md`, Torch); no block is put there.
-        world.drop_item(target, ItemStack::of_block(&block_id, 1));
-    } else if world.put_block_with_states(target, &block_id, &states) {
-        if block_id == chest::CHEST_ID && !body.ducking {
-            chest::join_placed(&mut *world, target);
+        if mode != GameMode::Creative {
+            inventory.take_selected(false);
         }
-        placed.write(BlockPlaced {
-            pos: target,
-            id: block_id,
-        });
-    } else {
-        return;
-    }
-    if mode != GameMode::Creative {
-        inventory.take_selected(false);
     }
 }
 

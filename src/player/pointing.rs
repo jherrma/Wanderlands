@@ -18,7 +18,6 @@
 
 use bevy::prelude::*;
 
-use crate::app_state::AppState;
 use crate::creatures::body::{CreatureBody, CreatureBox, HitBox};
 use crate::creatures::health::Dying;
 use crate::inventory::Inventory;
@@ -239,8 +238,9 @@ pub(crate) fn entry_distance(eye: Vec3, direction: Vec3, area: CreatureBox) -> O
     (enter <= leave).then_some(enter)
 }
 
-/// What the player points at now. Creatures are entities.
-#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+/// What a player points at now; `update_pointed` keeps it up to date. Creatures
+/// are entities.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PointedAt(pub Pointed<Entity>);
 
 impl Default for PointedAt {
@@ -249,19 +249,7 @@ impl Default for PointedAt {
     }
 }
 
-/// Holds [`PointedAt`] and clears it when the player leaves the world. It is
-/// kept up to date by `update_pointed`, which `GroundPlugin` adds for the
-/// world the player is in.
-pub struct PointingPlugin;
-
-impl Plugin for PointingPlugin {
-    fn build(&self, app: &mut App) {
-        app.init_resource::<PointedAt>()
-            .add_systems(OnExit(AppState::InGame), forget_pointed);
-    }
-}
-
-/// Points from the player's eyes along their view, at the blocks of the
+/// Points from each player's eyes along their view, at the blocks of the
 /// world and at every creature that is not dying, with the reaches of the world's game mode
 /// (survival where no mode is set). The line passes through water, but for
 /// still water while an empty bucket is in hand.
@@ -269,15 +257,10 @@ pub(super) fn update_pointed<G: Ground>(
     shown: Res<G>,
     mode: Option<Res<GameMode>>,
     inventory: Option<Res<Inventory>>,
-    players: Query<&Body>,
     creatures: Query<(Entity, &CreatureBody), Without<Dying>>,
-    mut pointed: ResMut<PointedAt>,
+    mut players: Query<(&Body, &mut PointedAt)>,
 ) {
-    let Some(body) = players.iter().next() else {
-        pointed.0 = Pointed::Nothing;
-        return;
-    };
-    let (eye, direction) = eye_and_view(body);
+    let mode = mode.map_or_else(GameMode::default, |mode| *mode);
     let fills = inventory.is_some_and(|inventory| points_at_fluid(&inventory));
     let sight = |pos| {
         if fills && shown.is_still_fluid(pos) {
@@ -286,19 +269,13 @@ pub(super) fn update_pointed<G: Ground>(
             shown.sight(pos)
         }
     };
-    pointed.0 = point(
-        eye,
-        direction,
-        mode.map_or_else(GameMode::default, |mode| *mode),
-        sight,
-        creatures
+    for (body, mut pointed) in &mut players {
+        let (eye, direction) = eye_and_view(body);
+        let creatures = creatures
             .iter()
-            .map(|(creature, body)| (creature, body.hit_box())),
-    );
-}
-
-fn forget_pointed(mut pointed: ResMut<PointedAt>) {
-    pointed.0 = Pointed::Nothing;
+            .map(|(creature, body)| (creature, body.hit_box()));
+        pointed.0 = point(eye, direction, mode, sight, creatures);
+    }
 }
 
 #[cfg(test)]

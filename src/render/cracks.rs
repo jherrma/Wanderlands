@@ -30,6 +30,7 @@ use crate::assets::lookup::AssetLookup;
 use crate::blocks::kinds::door;
 use crate::blocks::shape::is_built_of_boxes;
 use crate::player::breaking::BreakProgress;
+use crate::player::local::LocalPlayer;
 
 /// How far the cracks sit outside the block's faces, in blocks, so the faces
 /// do not cover them. Template value: the spec gives no number; this is far
@@ -97,7 +98,7 @@ struct Drawn {
 )]
 fn draw_cracks<W: DrawnWorld>(
     mut commands: Commands,
-    progress: Option<Res<BreakProgress>>,
+    progress: Option<Single<&BreakProgress, With<LocalPlayer>>>,
     shown: Res<W>,
     land: Res<DrawnChunks<W>>,
     lookup: Res<AssetLookup>,
@@ -245,6 +246,7 @@ mod tests {
     use crate::blocks::kinds::torch;
     use crate::blocks::times::BREAK_STAGES;
     use crate::faces::FACES;
+    use crate::player::testing::give;
     use crate::world::streaming::MadeWorld;
     use crate::worldgen::WorldSeed;
 
@@ -566,9 +568,9 @@ mod tests {
         .init_resource::<AssetLookup>()
         .init_state::<AppState>()
         .insert_resource(cave)
-        .insert_resource(progress)
         .add_plugins(FlatWorldPlugin::<Cave>::shown_in(AppState::MainMenu))
         .add_systems(PreUpdate, draw_cracks::<Cave>);
+        give(&mut app, progress);
         for _ in 0..3 {
             app.update();
         }

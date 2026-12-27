@@ -8,3 +8,4 @@ mod block_textures;
 mod breaking_times;
 mod mod_creatures;
 mod rules_without_a_window;
+mod two_players;

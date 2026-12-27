@@ -6,15 +6,16 @@
 use bevy::prelude::*;
 
 use super::hold::Hold;
-use crate::controls::{Action, Controls};
+use super::input::PlayerInput;
+use crate::controls::Action;
 
 /// The ticks between two uses while the button is held
 /// (`game-mechanics/CONTROLLER.md`).
 pub const REPEAT_TICKS: u32 = 4;
 
-/// The use of this frame, and how long the button has been held since the
+/// The use of a player in this frame, and how long the button has been held since the
 /// press that began it.
-#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Using {
     hold: Hold,
     /// Whether the held button has pointed at a usable block, planted, or
@@ -61,21 +62,27 @@ impl Using {
     }
 }
 
-/// Decides whether the player uses or places in this frame.
-pub(super) fn note_use(controls: Controls, mut using: ResMut<Using>) {
-    let hold = using.hold.next(&controls, Action::Use, REPEAT_TICKS);
-    // What the button has used counts until it is let go or pressed again.
-    let used_block =
-        using.used_block && controls.pressed(Action::Use) && !controls.just_pressed(Action::Use);
-    using.set_if_neq(Using { hold, used_block });
+/// Decides whether each player uses or places in this frame.
+pub(super) fn note_use(mut players: Query<(&PlayerInput, &mut Using)>) {
+    for (input, mut using) in &mut players {
+        let hold = using.hold.next(input, Action::Use, REPEAT_TICKS);
+        // What the button has used counts until it is let go or pressed again.
+        let used_block =
+            using.used_block && input.pressed(Action::Use) && !input.just_pressed(Action::Use);
+        using.set_if_neq(Using { hold, used_block });
+    }
 }
 
 /// Counts the ticks the button is held.
-pub(super) fn count_use_ticks(mut using: ResMut<Using>) {
-    using.hold.count_tick();
+pub(super) fn count_use_ticks(mut players: Query<&mut Using>) {
+    for mut using in &mut players {
+        using.hold.count_tick();
+    }
 }
 
 /// Outside play and on a screen nothing is used, and the hold ends.
-pub(super) fn end_use(mut using: ResMut<Using>) {
-    using.set_if_neq(Using::default());
+pub(super) fn end_use(mut players: Query<&mut Using>) {
+    for mut using in &mut players {
+        using.set_if_neq(Using::default());
+    }
 }

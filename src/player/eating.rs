@@ -18,11 +18,12 @@
 use bevy::prelude::*;
 
 use super::hunger::PlayerHunger;
+use super::input::PlayerInput;
 use super::poisoning::Poisoning;
 use super::using::Using;
 use crate::app_state::{InGameOverlay, overlay_open};
 use crate::combat::damage::Health;
-use crate::controls::{Action, Controls};
+use crate::controls::Action;
 use crate::food::food;
 use crate::inventory::Inventory;
 use crate::messages::MessageLog;
@@ -79,6 +80,7 @@ impl Eating {
 /// What one tick of eating reads and changes of a player who eats.
 type Eater = (
     Entity,
+    &'static PlayerInput,
     &'static mut PlayerHunger,
     &'static mut Eating,
     Option<&'static mut Poisoning>,
@@ -90,15 +92,14 @@ fn hunger_points(id: &str) -> Option<u32> {
     food(id).map(|food| food.hunger)
 }
 
-/// Starts eating when the player uses in this frame ([`Using`]) with food in
+/// Starts eating when a player uses in this frame ([`Using`]) with food in
 /// hand and the bar is not full; a press starts from the beginning also when a
 /// release and this press both came since the last tick. It runs after placing,
 /// which says when it used the pointed block, planted the food, or used
 /// bonemeal on a crop or a sapling.
 pub(super) fn start_eating(
-    using: Res<Using>,
     inventory: Option<Res<Inventory>>,
-    players: Query<(Entity, &PlayerHunger, Has<Eating>)>,
+    players: Query<(Entity, &Using, &PlayerHunger, Has<Eating>)>,
     mut script: NonSendMut<HungerScript>,
     mut messages: Option<ResMut<MessageLog>>,
     mut commands: Commands,
@@ -106,10 +107,10 @@ pub(super) fn start_eating(
     let Some(inventory) = inventory else {
         return;
     };
-    if !using.now() || !using.may_eat() {
-        return;
-    }
-    for (player, hunger, eats) in &players {
+    for (player, using, hunger, eats) in &players {
+        if !using.now() || !using.may_eat() {
+            continue;
+        }
         // Holding on does not start over what is being eaten.
         if eats && using.repeated() {
             continue;
@@ -135,7 +136,6 @@ pub(super) fn start_eating(
     reason = "a system takes each resource it reads as its own argument"
 )]
 pub(super) fn eat(
-    controls: Controls,
     overlay: Option<Res<State<InGameOverlay>>>,
     inventory: Option<ResMut<Inventory>>,
     world: Option<Res<MadeWorld>>,
@@ -146,9 +146,10 @@ pub(super) fn eat(
     mut events: MessageWriter<PlayerEvent>,
     mut commands: Commands,
 ) {
-    let held = controls.pressed(Action::Use) && !overlay_open(overlay.as_deref());
+    let on_screen = overlay_open(overlay.as_deref());
     let mut inventory = inventory;
-    for (player, mut hunger, mut eating, poisoning, health) in &mut players {
+    for (player, input, mut hunger, mut eating, poisoning, health) in &mut players {
+        let held = input.pressed(Action::Use) && !on_screen;
         let Some(inventory) = inventory.as_deref_mut().filter(|_| held) else {
             commands.entity(player).remove::<Eating>();
             continue;
@@ -195,6 +196,7 @@ pub(crate) const EATING_TICKS: u32 = 32;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::player::local::{LocalPlayer, OwnInputPlugin};
 
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
@@ -255,7 +257,7 @@ mod tests {
             .init_non_send::<HungerScript>()
             .init_non_send::<PoisoningScript>()
             .add_message::<PlayerEvent>()
-            .init_resource::<Using>()
+            .add_plugins(OwnInputPlugin)
             .add_systems(
                 FixedUpdate,
                 (count_tick, eat.run_if(playing), using::count_use_ticks).chain(),
@@ -273,11 +275,17 @@ mod tests {
         let mut hotbar: [Option<ItemStack>; HOTBAR_SLOTS] = Default::default();
         hotbar[0] = Some(stack);
         app.insert_resource(Inventory::from_slots(hotbar, Default::default(), 0));
-        app.world_mut().spawn(PlayerHunger {
+        let hunger = PlayerHunger {
             points,
             saturation,
             ..PlayerHunger::default()
-        });
+        };
+        app.world_mut().spawn((
+            LocalPlayer,
+            PlayerInput::default(),
+            Using::default(),
+            hunger,
+        ));
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
             .set(AppState::InGame);

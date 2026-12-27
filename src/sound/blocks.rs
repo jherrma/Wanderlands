@@ -206,25 +206,24 @@ fn steps_and_landings<G: BlockEditor>(
     }
 }
 
-/// While a block is being broken, a tap of its material every
+/// While a player is breaking a block, a tap of its material every
 /// `DIG_TAP_TICKS` ticks, the first on the tick breaking starts.
 fn dig_taps<G: BlockEditor>(
     world: Res<G>,
-    progress: Res<BreakProgress>,
+    players: Query<&BreakProgress>,
     mut sounds: MessageWriter<BlockSound>,
 ) {
-    let Some((pos, tick)) = progress.digging() else {
-        return;
-    };
-    if !tick.is_multiple_of(DIG_TAP_TICKS) {
-        return;
-    }
-    if let Some(material) = world.block_id(pos).and_then(material) {
-        sounds.write(BlockSound {
-            material,
-            event: BlockEvent::Dig,
-            at: centre(pos),
-        });
+    for (pos, tick) in players.iter().filter_map(BreakProgress::digging) {
+        if !tick.is_multiple_of(DIG_TAP_TICKS) {
+            continue;
+        }
+        if let Some(material) = world.block_id(pos).and_then(material) {
+            sounds.write(BlockSound {
+                material,
+                event: BlockEvent::Dig,
+                at: centre(pos),
+            });
+        }
     }
 }
 
@@ -420,6 +419,7 @@ mod tests {
             .insert_resource(ground)
             .add_plugins((
                 PlayerPlugin,
+                crate::player::local::OwnInputPlugin,
                 GroundPlugin::<Patch>::default(),
                 BlockSoundsPlugin::<Patch>::default(),
             ));
@@ -561,11 +561,11 @@ mod tests {
         let mut world = World::new();
         world.insert_resource(Patch::default().with(pos, "wanderlands:block:planks"));
         world.init_resource::<Messages<BlockSound>>();
-        world.init_resource::<BreakProgress>();
+        let player = world.spawn(BreakProgress::default()).id();
         for _ in 0..ticks {
-            world
-                .resource_mut::<BreakProgress>()
-                .tick(true, Some(pos), |_| Some(Duration::from_secs(10)));
+            if let Some(mut progress) = world.get_mut::<BreakProgress>(player) {
+                progress.tick(true, Some(pos), |_| Some(Duration::from_secs(10)));
+            }
             let _ = world.run_system_once(dig_taps::<Patch>);
         }
         let messages = world.resource::<Messages<BlockSound>>();

@@ -144,6 +144,7 @@ mod tests {
             .init_resource::<MessageLog>()
             .add_plugins((
                 PlayerPlugin,
+                crate::player::local::OwnInputPlugin,
                 GroundPlugin::<MadeWorld>::default(),
                 BlockEditingPlugin::<MadeWorld>::default(),
                 FallingPlugin::<MadeWorld>::default(),

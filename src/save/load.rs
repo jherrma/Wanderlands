@@ -1629,6 +1629,7 @@ mod tests {
             })
             .add_plugins((
                 crate::player::PlayerPlugin,
+                crate::player::local::OwnInputPlugin,
                 crate::player::GroundPlugin::<G>::default(),
                 ChunkStreamingPlugin::<ChunkStore>::default(),
                 SavePlugin,

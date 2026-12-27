@@ -133,6 +133,7 @@ mod tests {
     use crate::messages::MessageLog;
     use crate::player::ground::Ground;
     use crate::player::pointing::{Pointed, PointedAt};
+    use crate::player::testing::own;
     use crate::player::{BlockEditingPlugin, GroundPlugin, PlayerPlugin};
     use crate::world::flat::ShownWorld;
 
@@ -160,6 +161,7 @@ mod tests {
             .insert_resource(world)
             .add_plugins((
                 PlayerPlugin,
+                crate::player::local::OwnInputPlugin,
                 GroundPlugin::<ShownWorld>::default(),
                 BlockEditingPlugin::<ShownWorld>::default(),
             ));
@@ -264,7 +266,7 @@ mod tests {
             (DIRT, None, false),
         ] {
             let (app, _) = app(one(held), |world| put(world, POOL, WATER_ID, level));
-            let pointed = app.world().resource::<PointedAt>().0;
+            let pointed = own::<PointedAt>(&app).0;
             assert!(matches!(pointed, Pointed::Block(_)), "{held}: {pointed:?}");
             assert_eq!(
                 pointed == Pointed::Block(POOL),

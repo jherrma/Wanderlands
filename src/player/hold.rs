@@ -1,7 +1,8 @@
 //! A button that acts at once when pressed and again and again while it is
 //! held (`specification/CONTROLS.md`, Controller).
 
-use crate::controls::{Action, Controls};
+use super::input::PlayerInput;
+use crate::controls::Action;
 
 /// Whether a button acts in this frame, and how long it has been held since
 /// it last acted.
@@ -22,14 +23,14 @@ pub(super) struct Hold {
 impl Hold {
     /// The hold in the next frame, for a button that acts every `every` ticks
     /// while it is held.
-    pub(super) fn next(self, controls: &Controls, action: Action, every: u32) -> Self {
-        if controls.just_pressed(action) {
+    pub(super) fn next(self, input: &PlayerInput, action: Action, every: u32) -> Self {
+        if input.just_pressed(action) {
             Self {
-                held: controls.pressed(action),
+                held: input.pressed(action),
                 now: true,
                 ..Self::default()
             }
-        } else if !self.held || !controls.pressed(action) {
+        } else if !self.held || !input.pressed(action) {
             Self::default()
         } else {
             let now = self.ticks >= every;

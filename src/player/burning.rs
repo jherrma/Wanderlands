@@ -122,7 +122,11 @@ mod tests {
             .add_sub_state::<InGameOverlay>()
             .init_resource::<Pools>()
             .insert_resource(difficulty)
-            .add_plugins((PlayerPlugin, GroundPlugin::<Pools>::default()))
+            .add_plugins((
+                PlayerPlugin,
+                crate::player::local::OwnInputPlugin,
+                GroundPlugin::<Pools>::default(),
+            ))
             .insert_resource(mode);
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app.update();
