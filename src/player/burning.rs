@@ -13,11 +13,10 @@ use crate::modes::GameMode;
 /// move of the tick.
 pub(super) fn burn<G: Ground>(
     shown: Res<G>,
-    mode: Res<GameMode>,
     mut burns: Burns,
-    mut players: Query<(&Body, &mut Burning, &mut Health)>,
+    mut players: Query<(&GameMode, &Body, &mut Burning, &mut Health)>,
 ) {
-    for (body, mut burning, mut health) in &mut players {
+    for (mode, body, mut burning, mut health) in &mut players {
         burns.tick(
             &mut burning,
             &mut health,
@@ -53,6 +52,7 @@ mod tests {
     use crate::player::fall::Fall;
     use crate::player::hunger::PlayerHunger;
     use crate::player::poisoning::Poisoning;
+    use crate::player::testing::OwnPlayer;
     use crate::player::{GroundPlugin, PlayerPlugin};
     use crate::tick::TICK;
 
@@ -127,7 +127,7 @@ mod tests {
                 crate::player::local::OwnInputPlugin,
                 GroundPlugin::<Pools>::default(),
             ))
-            .insert_resource(mode);
+            .play_in(mode);
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app.update();
         app.world_mut()

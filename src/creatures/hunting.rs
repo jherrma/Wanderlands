@@ -138,6 +138,7 @@ mod tests {
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
     use crate::player::movement::Body;
+    use crate::player::testing::OwnPlayer;
 
     /// Where the creature of each test stands, facing -Z.
     const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
@@ -354,7 +355,7 @@ mod tests {
             wait(&mut app, 5);
             assert!(hunts(&app, gloomer));
             if creative {
-                app.insert_resource(GameMode::Creative);
+                app.play_in(GameMode::Creative);
                 app.world_mut().write_message(HurtByPlayer {
                     creature: gloomer,
                     from: START + player,

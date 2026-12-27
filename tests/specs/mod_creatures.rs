@@ -15,7 +15,7 @@ use wanderlands::creatures::{Creature, CreatureLifePlugin, CreaturesPlugin};
 use wanderlands::day_night::PlayTime;
 use wanderlands::difficulty::Difficulty;
 use wanderlands::inventory::drops::ItemWorld;
-use wanderlands::modes::GameMode;
+use wanderlands::modes::{GameMode, WorldMode};
 use wanderlands::player::health::{MAX_HEALTH, full_health};
 use wanderlands::player::movement::Body;
 use wanderlands::scripting::content::{core, install};
@@ -52,7 +52,7 @@ fn app(player: Vec3) -> App {
         .init_state::<AppState>()
         .add_sub_state::<PauseState>()
         .insert_resource(world)
-        .insert_resource(GameMode::Survival)
+        .insert_resource(WorldMode(GameMode::Survival))
         .insert_resource(CreatureDraws::of(WorldSeed::chosen(7)))
         .insert_resource(PlayTime {
             start: 18_000,

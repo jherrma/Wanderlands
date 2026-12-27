@@ -123,11 +123,10 @@ impl Breaths<'_> {
 /// ([`PlayerAir::is_empty`]).
 pub(super) fn breathe<G: Ground>(
     shown: Res<G>,
-    mode: Res<GameMode>,
     mut breaths: Breaths,
-    mut players: Query<(&Body, &mut PlayerAir, &mut Health)>,
+    mut players: Query<(&GameMode, &Body, &mut PlayerAir, &mut Health)>,
 ) {
-    for (body, mut air, mut health) in &mut players {
+    for (mode, body, mut air, mut health) in &mut players {
         let eye = body.feet + Vec3::Y * body.eye_height();
         let under_water = *mode != GameMode::Creative && shown.eye_in_water(eye);
         breaths.tick(&mut air, under_water, Target::Player(*mode), &mut health);
@@ -144,6 +143,7 @@ mod tests {
     use crate::app_state::{AppState, PauseState, playing};
     use crate::player::health::full_health;
     use crate::player::hunger::PlayerHunger;
+    use crate::player::testing::OwnPlayer;
     use crate::tick::{TICK, TICKS_PER_SECOND};
 
     /// What a tick under water takes: a full supply lasts 15 seconds
@@ -200,7 +200,7 @@ mod tests {
             .add_sub_state::<PauseState>()
             .init_resource::<Pool>()
             .init_non_send::<AirScript>()
-            .insert_resource(mode)
+            .play_in(mode)
             .init_resource::<Ticks>()
             .add_systems(
                 FixedUpdate,

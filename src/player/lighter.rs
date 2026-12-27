@@ -179,7 +179,7 @@ mod tests {
     fn in_creative_the_lighter_starts_a_fire_and_does_not_wear() {
         // specification/GAME-MODES.md, Creative.
         let mut app = app(&[(GROUND, STONE)]);
-        app.insert_resource(GameMode::Creative);
+        app.play_in(GameMode::Creative);
         use_on(&mut app, GROUND, IVec3::Y, 1);
         assert_eq!(at(&app, ON_GROUND), Some(FIRE_ID));
         assert_eq!(uses_left(&app), Some(64));

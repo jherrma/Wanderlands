@@ -51,16 +51,14 @@ type Cackler = (
 )]
 pub(super) fn cackle(
     mut commands: Commands,
-    mode: Option<Res<GameMode>>,
     mut script: NonSendMut<BlastScript>,
     mut messages: Option<ResMut<MessageLog>>,
-    players: Query<(&Body, Option<&Health>), Without<Creature>>,
+    players: Query<(&GameMode, &Body, Option<&Health>), Without<Creature>>,
     mut creatures: Query<Cackler, Living>,
     mut blasts: MessageWriter<Blast>,
     mut events: MessageWriter<CreatureDid>,
     mut attacks: MessageWriter<AttacksPlayer>,
 ) {
-    let creative = mode.is_some_and(|mode| *mode == GameMode::Creative);
     // Where the players are whom it heeds: asked once in a tick in which one may laugh.
     let mut heeded: Option<Vec<Vec3>> = None;
     let creatures = creatures.iter_mut().sort::<&Number>();
@@ -74,11 +72,11 @@ pub(super) fn cackle(
         }
         let heeded = heeded.get_or_insert_with(|| {
             let players = players.iter();
-            let heeded = players.filter(|(_, health)| {
+            let heeded = players.filter(|(mode, _, health)| {
                 let dead = health.is_some_and(Health::is_gone);
-                answer(script.heeds(dead, creative), &mut messages).unwrap_or(false)
+                answer(script.heeds(dead, mode.is_creative()), &mut messages).unwrap_or(false)
             });
-            heeded.map(|(body, _)| body.feet).collect()
+            heeded.map(|(_, body, _)| body.feet).collect()
         });
         let apart = heeded
             .iter()
@@ -125,6 +123,7 @@ mod tests {
     use crate::creatures::kinds::{CACKLER, CreatureKind, GLOOMER};
     use crate::creatures::tests::{app_in_the_meadow, put};
     use crate::difficulty::Difficulty;
+    use crate::player::testing::OwnPlayer;
 
     const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
 
@@ -236,7 +235,7 @@ mod tests {
             (&CACKLER, GameMode::Creative),
         ] {
             let (mut app, _) = app_with(kind, 2.0);
-            app.insert_resource(mode);
+            app.play_in(mode);
             let (blasts, laughs) = watch(&mut app, 60);
             assert!(blasts.is_empty() && laughs.is_empty(), "{}", kind.id);
         }

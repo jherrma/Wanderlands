@@ -11,12 +11,15 @@ use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 use wanderlands::app_state::AppState;
+use wanderlands::combat::damage::Health;
 use wanderlands::controls::Action;
 use wanderlands::difficulty::Difficulty;
 use wanderlands::inventory::Inventory;
 use wanderlands::inventory::drops::ItemWorld;
 use wanderlands::items::stack::ItemStack;
+use wanderlands::modes::GameMode;
 use wanderlands::player::breaking::BreakProgress;
+use wanderlands::player::hunger::PlayerHunger;
 use wanderlands::player::input::PlayerInput;
 use wanderlands::player::local::LocalPlayer;
 use wanderlands::player::movement::Body;
@@ -49,7 +52,12 @@ struct Shared {
 }
 
 impl Shared {
+    /// Both players play in survival mode.
     fn start() -> Self {
+        Self::start_with_guest_in(GameMode::Survival)
+    }
+
+    fn start_with_guest_in(mode: GameMode) -> Self {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             // One game tick in each update, however long it takes.
@@ -90,7 +98,8 @@ impl Shared {
             }
         };
         world.entity_mut(host).insert(standing(-4.0));
-        let guest = add_player(&mut world.commands(), standing(4.0), Vitals::default()).id();
+        let mut commands = world.commands();
+        let guest = add_player(&mut commands, standing(4.0), Vitals::default(), mode).id();
         app.update();
         Self {
             app,
@@ -249,4 +258,36 @@ fn each_player_wears_the_tool_in_their_own_hand() {
     let tool = |player| world.of::<Inventory>(player).item_in_hand().cloned();
     assert_eq!(tool(host), Some(new.clone()), "unused");
     assert!(tool(guest).is_some_and(|tool| tool != new), "used once");
+}
+
+#[test]
+fn each_player_plays_in_their_own_game_mode() {
+    // specification/GAME-MODES.md: a mode belongs to a player. In creative mode a
+    // block breaks at once.
+    let mut world = Shared::start_with_guest_in(GameMode::Creative);
+    let (host, guest) = (world.host, world.guest);
+    assert_eq!(*world.of::<GameMode>(host), GameMode::Survival);
+    for player in [host, guest] {
+        world.hold(player, &[Action::Break]);
+    }
+    world.run(2);
+    assert_eq!(world.block(IVec3::new(-4, -1, 0)), Some(STONE), "the host");
+    assert_eq!(world.block(IVec3::new(4, -1, 0)), None, "the guest");
+}
+
+#[test]
+fn an_empty_hunger_bar_hurts_only_the_player_who_is_not_in_creative_mode() {
+    // specification/GAME-MODES.md, Creative: the player cannot lose health.
+    let mut world = Shared::start_with_guest_in(GameMode::Creative);
+    let mut difficulty = world.app.world_mut().resource_mut::<Difficulty>();
+    *difficulty = Difficulty::Easy;
+    let (host, guest) = (world.host, world.guest);
+    for player in [host, guest] {
+        world.change::<PlayerHunger>(player).points = 0;
+    }
+    let before = [host, guest].map(|player| world.of::<Health>(player).points);
+    world.run(200);
+    let after = [host, guest].map(|player| world.of::<Health>(player).points);
+    assert!(after[0] < before[0], "the host starves");
+    assert_eq!(after[1], before[1], "the guest does not");
 }

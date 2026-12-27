@@ -297,6 +297,7 @@ pub(super) fn place_pointed<G: BlockEditor>(mut uses: Uses<G>, mut players: Quer
 /// What using and placing read and change of a player.
 type UsingPlayer = (
     Entity,
+    &'static GameMode,
     &'static mut Using,
     &'static PointedAt,
     &'static Body,
@@ -308,7 +309,6 @@ type UsingPlayer = (
 /// What using and placing read and change of the world `G`.
 #[derive(SystemParam)]
 pub(super) struct Uses<'w, 's, G: BlockEditor> {
-    mode: Option<Res<'w, GameMode>>,
     time: Option<Res<'w, PlayTime>>,
     creatures: Query<'w, 's, &'static CreatureBody>,
     overlay: Option<ResMut<'w, NextState<InGameOverlay>>>,
@@ -324,9 +324,8 @@ pub(super) struct Uses<'w, 's, G: BlockEditor> {
 impl<G: BlockEditor> Uses<'_, '_, G> {
     /// Uses or places for one player, if they do in this frame.
     fn by(&mut self, player: <UsingPlayer as QueryData>::Item<'_, '_>) {
-        let (player, mut using, pointed, body, mut inventory, eating, spawn) = player;
+        let (player, &mode, mut using, pointed, body, mut inventory, eating, spawn) = player;
         let Self {
-            mode,
             time,
             creatures,
             overlay,
@@ -338,7 +337,6 @@ impl<G: BlockEditor> Uses<'_, '_, G> {
             lighter,
             commands,
         } = self;
-        let mode = mode.as_deref().copied().unwrap_or_default();
         let Pointed::Block(block) = pointed.0 else {
             return;
         };

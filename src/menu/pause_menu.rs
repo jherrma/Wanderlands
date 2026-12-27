@@ -1147,7 +1147,7 @@ mod tests {
                 .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
                 .init_resource::<ButtonInput<KeyCode>>()
                 .init_resource::<Ticks>()
-                .init_resource::<crate::modes::GameMode>()
+                .init_resource::<crate::modes::WorldMode>()
                 .init_state::<AppState>()
                 .insert_resource(folder)
                 .insert_resource(MadeWorld::new(WorldSeed::chosen(1)))
@@ -1213,6 +1213,7 @@ mod tests {
             OnEnter(AppState::InGame),
             crate::player::spawn_player::<MadeWorld>,
         )
+        .init_resource::<crate::modes::WorldMode>()
         .insert_resource(MadeWorld::new(WorldSeed::chosen(1)));
         set_state(&mut app, AppState::InGame);
         app

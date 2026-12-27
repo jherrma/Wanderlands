@@ -17,7 +17,7 @@ use crate::glass::slot_shade::{SlotShade, slot_shade};
 use crate::inventory::{Inventory, Slot};
 use crate::items::icons::icon_texture;
 use crate::items::stack::ItemStack;
-use crate::modes::{GameMode, creative};
+use crate::modes::GameMode;
 use crate::player::local::Own;
 use crate::text::font::painted_text;
 use crate::theme::{Edge, Fill, Paint, Ring, SLOT_CORNER, TextStyle, visible_if};
@@ -402,10 +402,10 @@ type LitSlot = (
 /// (`specification/INTERFACE.md`, Inventory screen).
 pub fn light_slots(
     inventory: Option<Own<Inventory>>,
-    mode: Option<Res<GameMode>>,
+    mode: Option<Own<GameMode>>,
     mut slots: Query<LitSlot, With<SlotFrame>>,
 ) {
-    let picks = creative(mode);
+    let picks = mode.is_some_and(|mode| mode.is_creative());
     for (view, listed, pointer, mut fill) in &mut slots {
         let in_hand = view
             .zip(inventory.as_deref())

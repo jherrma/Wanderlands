@@ -26,6 +26,7 @@ use crate::app_state::AppState;
 use crate::blocks::contents::{BlockContents, ChunkContents};
 use crate::day_night::StartsAt;
 use crate::fluids::SpreadingFluids;
+use crate::modes::WorldMode;
 use crate::player::movement::Body;
 use crate::player::{EnterAt, EnterCarrying, EnterWith};
 use crate::storage::{DataFolder, WorldId};
@@ -492,7 +493,7 @@ impl OpeningWorld {
         world.insert_resource(self.open);
         world.insert_resource(settings.difficulty);
         world.insert_resource(StartsAt(settings.time_of_day));
-        world.insert_resource(self.metadata.settings.game_mode);
+        world.insert_resource(WorldMode(self.metadata.settings.game_mode));
         world.insert_resource(self.world);
         world.insert_resource(self.store);
         world.insert_resource(self.contents);
@@ -597,7 +598,7 @@ mod tests {
                 simulation: ChunkDistance::of_chunks(9),
                 view: ChunkDistance::of_chunks(9),
             })
-            .init_resource::<GameMode>()
+            .init_resource::<crate::modes::WorldMode>()
             .add_plugins((ChunkStreamingPlugin::<ChunkStore>::default(), SavePlugin));
         app.update();
         app
@@ -700,14 +701,14 @@ mod tests {
                 start: 13_000,
                 ticks: 0,
             });
-        app.insert_resource(GameMode::Creative);
+        app.play_in(GameMode::Creative);
         let pos = IVec3::new(3, 140, 4);
         set_block(&mut app, pos, FURNACE);
         let id = world_id(&app);
         let expected_open = app.world().resource::<OpenWorld>().clone();
         save(&mut app);
 
-        app.insert_resource(GameMode::Survival);
+        app.play_in(GameMode::Survival);
         leave_and_reopen(&mut app, &folder);
         assert_eq!(
             *app.world().resource::<State<AppState>>().get(),
@@ -736,8 +737,8 @@ mod tests {
             Some(&StartsAt(13_000))
         );
         assert_eq!(
-            app.world().get_resource::<GameMode>(),
-            Some(&GameMode::Creative)
+            app.world().get_resource::<crate::modes::WorldMode>(),
+            Some(&WorldMode(GameMode::Creative))
         );
     }
 
@@ -1687,7 +1688,7 @@ mod tests {
         let own = the_body(&mut app)[0].feet;
         let other = Body::at(own + Vec3::X * 3.0, 0.5);
         let world = app.world_mut();
-        crate::player::add_player(&mut world.commands(), other, default());
+        crate::player::add_player(&mut world.commands(), other, default(), default());
         world.flush();
         save(&mut app);
 

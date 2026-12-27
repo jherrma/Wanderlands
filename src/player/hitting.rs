@@ -68,7 +68,6 @@ pub(super) fn end_hit(mut players: Query<&mut Hitting>) {
 )]
 pub(super) fn hit_pointed<G: Ground>(
     shown: Res<G>,
-    mode: Option<Res<GameMode>>,
     mut creatures: Query<(&mut Health, &mut CreatureBody)>,
     mut players: Query<HittingPlayer>,
     mut hurts: MessageWriter<HurtByPlayer>,
@@ -76,8 +75,7 @@ pub(super) fn hit_pointed<G: Ground>(
     mut script: NonSendMut<HungerScript>,
     mut messages: Option<ResMut<MessageLog>>,
 ) {
-    let mode = mode.map_or_else(GameMode::default, |mode| *mode);
-    for (id, hitting, pointed, player, mut inventory, hunger) in &mut players {
+    for (id, mode, hitting, pointed, player, mut inventory, hunger) in &mut players {
         if !hitting.0.now() {
             continue;
         }
@@ -111,7 +109,7 @@ pub(super) fn hit_pointed<G: Ground>(
             );
         }
         if does.hurts {
-            wear.wear(id, &mut inventory, mode, 1);
+            wear.wear(id, &mut inventory, *mode, 1);
         }
         // A hit is work for the player (`game-mechanics/FOOD.md`, Food:
         // exhaustion and falling hunger).
@@ -125,6 +123,7 @@ pub(super) fn hit_pointed<G: Ground>(
 /// What a hit reads and changes of the player who hits.
 type HittingPlayer = (
     Entity,
+    &'static GameMode,
     &'static Hitting,
     &'static PointedAt,
     &'static Body,

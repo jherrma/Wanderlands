@@ -28,8 +28,8 @@ use crate::menu::on_screen_keyboard::OnScreenKeyboard;
 use crate::menu::scrollbar::{SCROLLBAR_ROOM, scrollbar};
 use crate::menu::submenu::{panel_head, panel_over};
 use crate::menu::text_field::{TextField, Typing, add_typing, text_field, type_key};
-use crate::modes::{GameMode, creative};
-use crate::player::local::OwnMut;
+use crate::modes::GameMode;
+use crate::player::local::{Own, OwnMut};
 use crate::scripting::content;
 use crate::theme::{PANEL_PADDING, Paint, display_if};
 
@@ -296,12 +296,14 @@ fn show_items(
 /// In survival mode, and with any other button, nothing happens.
 pub(super) fn pick_items(
     presses: SlotPresses,
-    mode: Option<Res<GameMode>>,
+    mode: Option<Own<GameMode>>,
     held: Option<OwnMut<HeldStack>>,
     items: Query<(&ListedItem, &RelativeCursorPosition)>,
 ) {
     let most = presses.takes_most();
-    if !(most || presses.buttons().contains(&MouseButton::Left)) || !creative(mode) {
+    if !(most || presses.buttons().contains(&MouseButton::Left))
+        || !mode.is_some_and(|mode| mode.is_creative())
+    {
         return;
     }
     let Some((item, _)) = items.iter().find(|(_, cursor)| cursor.cursor_over()) else {
@@ -361,7 +363,7 @@ mod tests {
                 crate::player::movement::Body::at(Vec3::ZERO, 0.0),
                 inventory,
             ))
-            .insert_resource(mode);
+            .play_in(mode);
         app.insert_resource(NextState::Pending(AppState::InGame));
         app.update();
         open(&mut app, InGameOverlay::Inventory);

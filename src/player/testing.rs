@@ -4,12 +4,18 @@ use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 
 use super::local::LocalPlayer;
+use super::movement::Body;
+use crate::modes::{GameMode, WorldMode};
 
 /// The player at this computer in a test app.
 pub(crate) trait OwnPlayer {
     /// Gives them `thing`. Where there is no such player yet, one who has nothing
     /// else stands in for them.
     fn give(&mut self, thing: impl Bundle) -> &mut Self;
+
+    /// Every player plays in `mode`, those who come later too, as in a world made
+    /// in it.
+    fn play_in(&mut self, mode: GameMode) -> &mut Self;
 
     /// What they have of `T`.
     fn own<T: Component>(&self) -> &T;
@@ -28,6 +34,21 @@ impl OwnPlayer for App {
         let player = (players.single(world)).unwrap_or_else(|_| world.spawn(LocalPlayer).id());
         world.entity_mut(player).insert(thing);
         self
+    }
+
+    fn play_in(&mut self, mode: GameMode) -> &mut Self {
+        self.insert_resource(WorldMode(mode));
+        let world = self.world_mut();
+        for mut own in world.query::<&mut GameMode>().iter_mut(world) {
+            *own = mode;
+        }
+        self.add_observer(
+            |player: On<Add<Body>>, mode: Res<WorldMode>, mut modes: Query<&mut GameMode>| {
+                if let Ok(mut own) = modes.get_mut(player.entity) {
+                    *own = mode.0;
+                }
+            },
+        )
     }
 
     fn own<T: Component>(&self) -> &T {

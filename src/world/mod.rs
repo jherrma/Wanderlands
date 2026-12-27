@@ -265,7 +265,7 @@ mod tests {
             )))
             .init_resource::<ButtonInput<MouseButton>>()
             .init_state::<AppState>()
-            .insert_resource(mode)
+            .play_in(mode)
             .insert_resource(shown)
             .add_plugins(OwnInputPlugin)
             .add_message::<BlockBroken>()

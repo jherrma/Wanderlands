@@ -567,7 +567,7 @@ mod tests {
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .init_resource::<ButtonInput<KeyCode>>()
             .init_state::<AppState>()
-            .init_resource::<GameMode>()
+            .init_resource::<crate::modes::WorldMode>()
             .add_plugins((MainMenuPlugin, NewWorldPlugin, SavePlugin));
         app.update();
         activate(&mut app, MenuAction::NewWorld);
@@ -633,7 +633,9 @@ mod tests {
     /// The game mode and difficulty of the world the player is in.
     fn world_made(app: &App) -> (Option<GameMode>, Option<Difficulty>) {
         (
-            app.world().get_resource::<GameMode>().copied(),
+            app.world()
+                .get_resource::<crate::modes::WorldMode>()
+                .map(|mode| mode.0),
             app.world().get_resource::<Difficulty>().copied(),
         )
     }
@@ -687,7 +689,7 @@ mod tests {
     fn start_without_changes_makes_a_survival_world_on_easy() {
         let mut app = app_with_the_screen_open();
         // A creative world played before does not pass its mode on.
-        app.insert_resource(GameMode::Creative);
+        app.insert_resource(crate::modes::WorldMode(GameMode::Creative));
         activate(&mut app, NewWorldAction::Start);
         app.update();
         assert_eq!(

@@ -26,7 +26,7 @@ use crate::blocks::contents::BlockContents;
 use crate::blocks::kinds::chest::CHEST_ID;
 use crate::blocks::kinds::furnace::{self, FURNACE_ID};
 use crate::items::stack::ItemStack;
-use crate::modes::GameMode;
+use crate::modes::WorldMode;
 use crate::player::breaking::{BlockBroken, break_pointed};
 use crate::player::ground::BlockEditor;
 use crate::player::movement::Body;
@@ -55,15 +55,16 @@ impl<W: BlockEditor> Plugin for FurnaceWorkPlugin<W> {
 }
 
 /// One tick of every furnace within the simulation distance of a player,
-/// and its block's lit state kept in step with whether it burns.
+/// and its block's lit state kept in step with whether it burns. A furnace belongs
+/// to no player, so it goes by the game mode of the world.
 fn work_furnaces<W: BlockEditor>(
     contents: Option<ResMut<BlockContents>>,
     world: Option<ResMut<W>>,
     distances: Option<Res<DistanceSettings>>,
-    mode: Option<Res<GameMode>>,
+    mode: Option<Res<WorldMode>>,
     players: Query<&Body>,
 ) {
-    let mode = mode.map_or_else(GameMode::default, |mode| *mode);
+    let mode = mode.as_deref().copied().unwrap_or_default().0;
     let Some(mut contents) = contents else {
         return;
     };
@@ -140,6 +141,8 @@ pub(crate) fn drop_what_it_held<W: BlockEditor>(
 mod tests {
     use super::*;
     use crate::blocks::access::BlockAccess;
+    use crate::modes::GameMode;
+    use crate::player::testing::OwnPlayer;
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
 
@@ -310,7 +313,7 @@ mod tests {
         // specification/GAME-MODES.md, Creative.
         let place = IVec3::new(3, 64, 3);
         let mut app = app_with_player_at(Vec3::new(8.0, 64.0, 8.0));
-        app.insert_resource(GameMode::Creative);
+        app.play_in(GameMode::Creative);
         furnace_at(&mut app, place, iron_with_coal());
         run_ticks(&mut app, SMELT_TICKS);
         let contents = app.world().resource::<BlockContents>();

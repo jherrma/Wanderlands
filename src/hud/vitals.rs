@@ -286,7 +286,7 @@ mod tests {
     }
 
     fn set_mode(app: &mut App, mode: GameMode) {
-        app.insert_resource(mode);
+        app.play_in(mode);
         app.update();
     }
 

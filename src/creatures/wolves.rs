@@ -134,6 +134,7 @@ mod tests {
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
     use crate::player::movement::Body;
+    use crate::player::testing::OwnPlayer;
     use crate::scripting::creature_behaviours::Behaviours;
     use crate::worldgen::WorldSeed;
 
@@ -246,7 +247,7 @@ mod tests {
         // specification/MOBS.md, Game modes: a neutral creature behaves the
         // same; only hostile ones ignore the player.
         let (mut app, wolf, player) = app_on(Difficulty::Easy, 8.0);
-        app.insert_resource(GameMode::Creative);
+        app.play_in(GameMode::Creative);
         player_hits(&mut app, wolf);
         assert_eq!(losses(&mut app, player, 80), []);
         let body = app.world().get::<CreatureBody>(wolf);

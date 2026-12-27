@@ -496,7 +496,7 @@ mod tests {
                 crate::player::movement::Body::at(Vec3::ZERO, 0.0),
                 Inventory::from_slots(slots, [const { None }; 27], 0),
             ))
-            .insert_resource(GameMode::Survival)
+            .play_in(GameMode::Survival)
             .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
             .insert_resource(contents)
             .insert_resource(UsedBlock(FURNACE_PLACE))
@@ -950,7 +950,7 @@ mod tests {
         // controller can do everything the mouse can.
         for mode in [GameMode::Survival, GameMode::Creative] {
             let (mut app, pad) = inventory_open(&[]);
-            app.insert_resource(mode);
+            app.play_in(mode);
             go_to::<ItemSearch>(&mut app, pad, |_| true);
             (0..12).for_each(|_| tap(&mut app, pad, Pad::DPadDown));
             settle(&mut app);

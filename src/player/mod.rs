@@ -50,7 +50,7 @@ use crate::controls::Action;
 use crate::falling::hurt::Buried;
 use crate::inventory::Inventory;
 use crate::messages::MessageLog;
-use crate::modes::GameMode;
+use crate::modes::{GameMode, WorldMode};
 use crate::scripting::air::AirScript;
 use crate::scripting::burning::BurningScript;
 use crate::scripting::falls::FallsScript;
@@ -75,7 +75,7 @@ pub struct PlayerPlugin;
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
-            .init_resource::<GameMode>()
+            .init_resource::<WorldMode>()
             .init_non_send::<HungerScript>()
             .init_non_send::<PoisoningScript>()
             .add_message::<BlockBroken>()
@@ -328,6 +328,7 @@ pub struct EnterCarrying(pub Inventory);
 pub(crate) fn spawn_player<G: Ground>(
     mut commands: Commands,
     shown: Res<G>,
+    mode: Res<WorldMode>,
     enter_at: Option<Res<EnterAt>>,
     enter_with: Option<Res<EnterWith>>,
     carrying: Option<Res<EnterCarrying>>,
@@ -353,19 +354,21 @@ pub(crate) fn spawn_player<G: Ground>(
         }
         None => Inventory::default(),
     };
-    add_player(&mut commands, body, vitals).insert((LocalPlayer, inventory));
+    add_player(&mut commands, body, vitals, mode.0).insert((LocalPlayer, inventory));
 }
 
-/// Puts a player with `body`, `vitals` and an empty inventory into the world that
-/// is played, until it is left. Every player of a world enters it this way.
+/// Puts a player with `body`, `vitals` and an empty inventory, who plays in
+/// `mode`, into the world that is played, until it is left. Every player of a world enters it this way.
 pub fn add_player<'a>(
     commands: &'a mut Commands,
     body: Body,
     vitals: Vitals,
+    mode: GameMode,
 ) -> EntityCommands<'a> {
     let mut player = commands.spawn((
         DespawnOnExit(AppState::InGame),
         body,
+        mode,
         vitals.health,
         fall::Fall::at(body.feet.y),
         vitals.hunger,
@@ -408,6 +411,7 @@ pub struct KeepsFlying;
 /// What a tick of the body reads and changes on the player.
 type MovingPlayer<'a> = (
     &'a PlayerInput,
+    &'a GameMode,
     &'a mut Body,
     &'a mut PreviousFeet,
     &'a mut KeyPresses,
@@ -423,7 +427,6 @@ type MovingPlayer<'a> = (
 )]
 pub(crate) fn move_player<G: Ground>(
     shown: Res<G>,
-    mode: Res<GameMode>,
     overlay: Option<Res<State<InGameOverlay>>>,
     mut players: Query<MovingPlayer, Without<death::Returning>>,
     mut trodden: MessageWriter<treading::Trodden>,
@@ -434,6 +437,7 @@ pub(crate) fn move_player<G: Ground>(
     let on_screen = overlay_open(overlay.as_deref());
     for (
         own,
+        mode,
         mut body,
         mut previous,
         mut presses,
@@ -704,7 +708,7 @@ pub(crate) mod tests {
     fn another_player(app: &mut App) -> Entity {
         let world = app.world_mut();
         let body = Body::at(Vec3::new(4.5, 65.0, 0.5), 0.0);
-        let id = add_player(&mut world.commands(), body, Vitals::default()).id();
+        let id = add_player(&mut world.commands(), body, Vitals::default(), default()).id();
         world.flush();
         id
     }
@@ -1702,7 +1706,7 @@ pub(crate) mod tests {
             .init_state::<AppState>()
             .add_sub_state::<InGameOverlay>()
             .insert_resource(yard)
-            .insert_resource(mode)
+            .play_in(mode)
             .init_resource::<Seen>()
             .add_plugins((
                 PlayerPlugin,
@@ -2474,7 +2478,7 @@ pub(crate) mod tests {
                 (GameMode::Creative, [0; 3]),
             ] {
                 let mut app = app_in_the_world();
-                app.insert_resource(mode);
+                app.play_in(mode);
                 holding(&mut app, &[(0, ItemStack::new(id, 1))], 0);
                 let creature = creature_ahead(&mut app, 0.5);
                 set_health(&mut app, creature, 100.0);

@@ -68,6 +68,7 @@ mod tests {
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
     use crate::player::movement::Body;
+    use crate::player::testing::OwnPlayer;
     use crate::scripting::creature_behaviours::Behaviours;
     use crate::worldgen::WorldSeed;
 
@@ -118,7 +119,7 @@ mod tests {
         ] {
             let mut app = app_in_the_meadow();
             app.insert_resource(CreatureDraws::of(WorldSeed::chosen(7)));
-            app.insert_resource(mode);
+            app.play_in(mode);
             // Too small for others to appear, and with a roof, under which it
             // does not fade in the daylight.
             let mut meadow = app.world_mut().resource_mut::<Meadow>();

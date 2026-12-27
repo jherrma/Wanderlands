@@ -215,6 +215,7 @@ mod tests {
     use crate::creatures::wolves::{AttacksPlayer, tame};
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
+    use crate::player::testing::OwnPlayer;
 
     /// Where the creature of each test stands, facing -Z.
     const START: Vec3 = Vec3::new(0.5, 65.0, 0.5);
@@ -420,7 +421,7 @@ mod tests {
     fn it_leaps_at_a_tamed_wolf_it_fights_and_bites_it() {
         // In creative mode the player is ignored, so only the wolf is left.
         let (mut app, murkling, _) = app_with(&MURKLING, Vec3::new(6.0, 0.0, 12.0));
-        app.insert_resource(GameMode::Creative);
+        app.play_in(GameMode::Creative);
         let wolf = put(&mut app, &WOLF, START + Vec3::Z * 3.0);
         tame(app.world_mut().entity_mut(wolf));
         for (being, kind) in [(murkling, &MURKLING), (wolf, &WOLF)] {
@@ -457,7 +458,7 @@ mod tests {
             (&MURKLING, Vec3::Z * 2.8, GameMode::Survival),
         ] {
             let (mut app, creature, _) = app_with(kind, at);
-            app.insert_resource(mode);
+            app.play_in(mode);
             let leap = wait_for_a_leap(&mut app, creature, 40);
             assert_eq!(leap, None, "{} {mode:?} {at}", kind.id);
         }
