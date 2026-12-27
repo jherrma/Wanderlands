@@ -103,7 +103,8 @@ mod tests {
     fn a_day_that_makes_no_sense_is_an_error() {
         // AGENTS.md rules 28 and 35.
         for (part, wrong) in [
-            ("lasts = 100", ""),
+            // Left out: something else in its place keeps the script free of other errors.
+            ("lasts = 100", "other = 100"),
             ("lasts = 100", "lasts = 0"),
             ("lasts = 100", "lasts = 1 / 0"),
             ("lasts = 100", "lasts = 1e9"),
