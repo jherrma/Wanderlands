@@ -20,6 +20,7 @@ pub mod hunger;
 pub mod input;
 mod item_use;
 pub mod lighter;
+pub mod local;
 pub mod movement;
 pub mod placing;
 pub mod pointing;
@@ -37,11 +38,10 @@ mod mac_mouse;
 
 use std::marker::PhantomData;
 
-use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 
 use crate::app_state::{
-    AppState, InGameOverlay, OpensOverlay, PauseState, overlay_open, player_controls, playing,
+    AppState, InGameOverlay, OpensOverlay, overlay_open, player_controls, playing,
 };
 use crate::combat::burning::{Burning, PlayerBurns};
 use crate::controls::{Action, Controls};
@@ -58,48 +58,19 @@ use crate::scripting::stopped::answer;
 use crate::scripting::using::UseScript;
 use crate::tick::TICKS_PER_SECOND;
 use breaking::{BlockBroken, BreakProgress};
-use cursor::{hold_cursor, hold_cursor_again, release_cursor};
 use ground::{BlockEditor, Ground};
 use input::{DOUBLE_PRESS_TICKS, FLY_DOUBLE_PRESS_TICKS, KeyPresses, move_input};
 use movement::{Body, tick_in_fluids};
-use view::{
-    MouseCounts, PointerHeld, PreviousFeet, TurnSpeeds, TurnsView, camera_transform, look_around,
-    look_with_stick, place_camera,
-};
+use view::{PreviousFeet, camera_transform};
 
-/// The player's plugins for this build: [`PlayerPlugin`], and on macOS the
-/// reader of the mouse's own movement with it.
-pub struct PlayerPlugins;
-
-impl PluginGroup for PlayerPlugins {
-    fn build(self) -> PluginGroupBuilder {
-        let group = PluginGroupBuilder::start::<Self>().add(PlayerPlugin);
-        #[cfg(target_os = "macos")]
-        let group = group.add(mac_mouse::MacMousePlugin);
-        group
-    }
-}
-
-/// Whether `plugins` hold everything [`PlayerPlugins`] adds for this build.
-/// Only the game's own test uses it, so the private readers stay private.
-#[cfg(test)]
-pub(crate) fn has_the_player(plugins: &PluginGroupBuilder) -> bool {
-    let has = plugins.contains::<PlayerPlugin>();
-    #[cfg(target_os = "macos")]
-    let has = has && plugins.contains::<mac_mouse::MacMousePlugin>();
-    has
-}
-
-/// The player: a body seen from its eyes. The systems that read the world it
-/// stands in are added by [`GroundPlugin`].
+/// The player: a body with its health, hunger and breaking progress. The
+/// systems that read the world it stands in are added by [`GroundPlugin`], and
+/// what the player at this computer needs by [`local::LocalPlayerPlugins`].
 pub struct PlayerPlugin;
 
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
-            .init_resource::<PointerHeld>()
-            .init_resource::<TurnSpeeds>()
-            .init_resource::<MouseCounts>()
             .init_resource::<GameMode>()
             .init_resource::<BreakProgress>()
             .init_non_send::<HungerScript>()
@@ -126,23 +97,7 @@ impl Plugin for PlayerPlugin {
                     .in_set(PlayerSuffers)
                     .run_if(playing),
             )
-            .add_systems(OnEnter(AppState::InGame), hold_cursor)
-            .add_systems(OnExit(AppState::InGame), (release_cursor, forget_progress))
-            // The in-game menu gives the pointer back for its buttons, and
-            // closing it holds the pointer again for play.
-            .add_systems(OnEnter(PauseState::Paused), release_cursor)
-            .add_systems(OnExit(PauseState::Paused), hold_cursor)
-            .add_systems(
-                Update,
-                (
-                    hold_cursor_again.run_if(playing),
-                    look_around.in_set(TurnsView).run_if(player_controls),
-                    look_with_stick.in_set(TurnsView).run_if(player_controls),
-                    place_camera,
-                )
-                    .chain()
-                    .run_if(in_state(AppState::InGame)),
-            );
+            .add_systems(OnExit(AppState::InGame), forget_progress);
         app.add_plugins((
             pointing::PointingPlugin,
             crate::combat::damage::DamagePlugin,
@@ -388,7 +343,6 @@ fn spawn_player<G: Ground>(
     };
     let mut player = commands.spawn((
         DespawnOnExit(AppState::InGame),
-        Camera3d::default(),
         body,
         vitals.health,
         fall::Fall::at(body.feet.y),
@@ -400,6 +354,8 @@ fn spawn_player<G: Ground>(
         vitals.bed,
         KeyPresses::default(),
         PreviousFeet(body.feet),
+        // Where the eyes are as they enter; where there is a camera, it moves on
+        // with them.
         camera_transform(&body, body.feet, 0.0),
     ));
     if let Some(since_hit) = vitals.buried {
@@ -538,8 +494,10 @@ pub(crate) mod tests {
     use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
     use std::time::Duration;
 
-    use super::view::look;
+    use super::cursor::hold_cursor_again;
+    use super::view::{MouseCounts, PointerHeld, TurnSpeeds, look};
     use super::*;
+    use crate::app_state::PauseState;
     use crate::blocks::access::BlockAccess;
     use crate::blocks::kinds::chest::{self, ChestPlaces, Joined, UsedChest};
     use crate::blocks::place::is_replaceable;
@@ -593,7 +551,11 @@ pub(crate) mod tests {
             .insert_resource(TimeUpdateStrategy::ManualDuration(UPDATE_STEP))
             .init_state::<AppState>()
             .init_resource::<Floor>()
-            .add_plugins((player, GroundPlugin::<Floor>::default()));
+            .add_plugins((
+                player,
+                local::LocalPlayerPlugin,
+                GroundPlugin::<Floor>::default(),
+            ));
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app.update();
         app.world_mut()
@@ -1689,6 +1651,7 @@ pub(crate) mod tests {
             .init_resource::<Seen>()
             .add_plugins((
                 PlayerPlugin,
+                local::LocalPlayerPlugin,
                 GroundPlugin::<Yard>::default(),
                 BlockEditingPlugin::<Yard>::default(),
             ))

@@ -4,10 +4,11 @@ use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, WINDOW_TITLE};
+use crate::rules::RulesPlugins;
 use crate::world::streaming::MadeWorld;
 use crate::{
-    assets, controls, creatures, day_night, frame_rate, glass, hud, inventory, menu, mods, player,
-    render, save, settings, sound, storage, text, theme, world,
+    assets, controls, frame_rate, glass, hud, menu, mods, player, render, save, settings, sound,
+    storage, text, theme,
 };
 
 /// Starts the game: opens the window and adds one plugin per area.
@@ -46,17 +47,14 @@ impl PluginGroup for GamePlugins {
             // After the settings, which hold the colour scheme.
             .add(theme::ThemePlugin)
             .add(glass::GlassPlugin)
-            .add(day_night::DayNightPlugin)
             .add(controls::ControllerPlugin)
             .add(menu::MenuPlugin)
             .add(render::RenderPlugin)
             .add(hud::HudPlugin)
-            .add(inventory::InventoryPlugin)
-            .add_group(player::PlayerPlugins)
-            .add(creatures::CreaturesPlugin)
-            .add(sound::SoundPlugin)
+            .add_group(player::local::LocalPlayerPlugins)
             // The save keeps the chunks that are unloaded.
-            .add(world::WorldPlugin::<save::ChunkStore>::default())
+            .add_group(RulesPlugins::<save::ChunkStore>::default())
+            .add(sound::SoundPlugin)
             .add(ShownWorldPlugin);
         with_debug_tools(group)
     }
@@ -134,8 +132,8 @@ mod tests {
     #[test]
     fn the_game_starts_with_the_players_readers_of_the_pointer() {
         assert!(
-            player::has_the_player(&GamePlugins.build()),
-            "the game must add `player::PlayerPlugins`: without it, macOS reads no mouse counts"
+            player::local::has_the_local_player(&GamePlugins.build()),
+            "the game must add `player::local::LocalPlayerPlugins`: without it, macOS reads no mouse counts"
         );
     }
 }
