@@ -8,18 +8,18 @@ A test build links the whole engine into every test program. The dev and test pr
 
 The two profiles differ in how the game's own code is compiled; the dependencies are lightly optimised in both:
 - **dev** (`cargo build`, `cargo run`): lightly optimised (`opt-level = 1`), so the game ticks, opens and saves worlds fast. A rebuild after a one-line change takes about 15 seconds instead of 7.
-- **test** (`cargo test`): not optimised, because the tests are built far more often than they need to run fast. With `opt-level = 1` the full suite ran in 8 seconds instead of 24, but building it took 29 seconds instead of 13 after a one-line change, and about 2 minutes instead of 50 seconds after the whole crate changed. To run the tests on optimised code, for example for a slow test you repeat often, set `CARGO_PROFILE_TEST_OPT_LEVEL=1` for that command.
+- **test** (`cargo test`): not optimised, because the tests are built far more often than they need to run fast. The full suite takes about 4 minutes to run. With `opt-level = 1` it runs faster but takes much longer to build. To run the tests on optimised code, for example for a slow test you repeat often, set `CARGO_PROFILE_TEST_OPT_LEVEL=1` for that command.
 
 Instructions:
 
 1. **One building agent or person at a time.** Two builds at once exhaust the memory, and the lock file only orders them. Others may read, write code and run `cargo check`.
-2. **One shared target folder on disk**, for example `export CARGO_TARGET_DIR=$HOME/.cache/wanderlands-target`, used by every worktree. A fresh target folder costs about 6 minutes to compile the dependencies. Do not put a target folder in `/tmp`: it is often memory-backed.
-3. **Worktrees may live in `/tmp`** (sources are small), without their own target folder.
+2. **A target folder per checkout.** Do not share one between checkouts or worktrees: a shared folder has reported tests as passed for code that had not been built. Run the checks of a pull request in the main checkout, where the last build is reused. Do not put a target folder in `/tmp`: it is often memory-backed.
+3. **Worktrees may live in `/tmp`** when they only change text (sources are small). A worktree that builds needs its own target folder, and a fresh one costs about 6 minutes to compile the dependencies.
 4. **Use the smallest check while working:**
    - `cargo check` for "does it compile".
    - `cargo test --lib <filter>` for the tests of the area you changed.
    - `cargo clippy --all-targets -- -D warnings` once before the pull request.
-   - `scripts/check` once before the pull request; it builds the engine several times (clippy, test, release). The automatic check on the pull request runs it on every platform, so a pull request may leave the release build to that run and say so (rule 42).
+   - `scripts/check` once before the pull request; it builds the engine several times (clippy, test, release). The automatic check runs it on Linux and Windows after the merge into `main`, not on the pull request, so a pull request says which checks it did not run (rule 42).
 5. **Keep jobs low:** `[build] jobs = 4` in `~/.cargo/config.toml` is enough. Do not add more parallel links.
 6. **New integration tests join `tests/specs/`** (one program) unless they must not link the engine. Do not add a new file at the top of `tests/` that uses the `wanderlands` crate: each such file is another link of the whole engine.
 7. To use a debugger, turn debug information on in an uncommitted `.cargo/config.toml` (`[profile.dev] debug = true`), and turn it off again after.
