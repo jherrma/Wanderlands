@@ -5,11 +5,16 @@
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
+use crate::scripting::content::active;
+use crate::scripting::daylight::Daylight;
 
-/// Ticks in one day of a world (`game-mechanics/LIGHT.md`, Sky light and
-/// time of day). A world's time of day is a tick of the day, from 0 to one
-/// less than this.
-pub const DAY_LENGTH_TICKS: u32 = 24_000;
+/// How long a day of a world is, when it is dark and at what time a new world
+/// starts, as the script `data/scripts/core/daylight.lua` says
+/// (`game-mechanics/LIGHT.md`, Sky light and time of day). A world's time of
+/// day is a tick of the day, from 0 to one less than it lasts.
+pub fn day() -> Daylight {
+    active().daylight()
+}
 
 /// Keeps the time of day of play.
 pub struct DayNightPlugin;
@@ -38,7 +43,7 @@ pub struct PlayTime {
 impl PlayTime {
     /// The tick of the day now, from 0 to one less than a day.
     pub fn time_of_day(&self) -> u32 {
-        let day = u64::from(DAY_LENGTH_TICKS);
+        let day = u64::from(day().lasts);
         let now = (u64::from(self.start) + self.ticks % day) % day;
         // Below a day, so it fits.
         now as u32
@@ -52,19 +57,20 @@ impl PlayTime {
 
 /// The tick of the day at which play in the world about to be entered starts:
 /// the time of day a saved world was saved at. It is used once, when play
-/// starts; without it play starts at the first tick of the day.
+/// starts; a world without it is new and starts at the script's time ([`day`]).
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StartsAt(pub u32);
 
-/// Starts the time of day of play at the time the world was saved at, or at
-/// the first tick of the day for a world with none.
+/// Starts the time of day of play at the time the world was saved at, or at the
+/// time a new world starts for a world with none.
 fn start_play_time(
     mut commands: Commands,
     mut time: ResMut<PlayTime>,
     starts_at: Option<Res<StartsAt>>,
 ) {
+    let day = day();
     *time = PlayTime {
-        start: starts_at.map_or(0, |start| start.0 % DAY_LENGTH_TICKS),
+        start: starts_at.map_or(day.starts_at, |start| start.0 % day.lasts),
         ticks: 0,
     };
     commands.remove_resource::<StartsAt>();
@@ -96,7 +102,7 @@ mod tests {
             ticks: 0,
         };
         let a_day_later = PlayTime {
-            ticks: u64::from(DAY_LENGTH_TICKS),
+            ticks: u64::from(day().lasts),
             ..start
         };
         assert_eq!(a_day_later.time_of_day(), start.time_of_day());
@@ -106,10 +112,10 @@ mod tests {
         };
         assert_eq!(past_midnight.time_of_day(), 500);
         let far_on = PlayTime {
-            start: DAY_LENGTH_TICKS - 1,
+            start: day().lasts - 1,
             ticks: u64::MAX,
         };
-        assert!(far_on.time_of_day() < DAY_LENGTH_TICKS);
+        assert!(far_on.time_of_day() < day().lasts);
     }
 
     /// A test app that enters play in a world saved at `saved`, with one

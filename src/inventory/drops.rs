@@ -30,6 +30,10 @@
 //!
 //! In water an item floats and is carried along ([`super::floating`]).
 //!
+//! How near an item is picked up and how long it lies is in the script
+//! `data/scripts/core/carrying.lua`, and what becomes of everything a player
+//! carries when they die in `data/scripts/core/returning.lua`.
+//!
 //! The world area keeps the lying items with the world's blocks, so they are
 //! saved and unloaded with their chunk, and implements [`ItemWorld`] for it.
 
@@ -42,9 +46,13 @@ use crate::app_state::{AppState, InGameOverlay, playing};
 use crate::controls::{Action, Controls};
 use crate::falling::{DRAG, GRAVITY, TERMINAL_SPEED};
 use crate::items::stack::ItemStack;
+use crate::messages::MessageLog;
 use crate::player::events::PlayerEvent;
 use crate::player::ground::{Collision, Ground};
 use crate::player::movement::{Body, WIDTH};
+use crate::scripting::content::active;
+use crate::scripting::returning::ReturningScript;
+use crate::scripting::stopped::answer;
 use crate::world::block_world::BlockWorld;
 
 use super::Inventory;
@@ -60,18 +68,9 @@ pub struct DropAtFeet(pub ItemStack);
 /// drawn as, too. Placeholder: no spec gives the size of a lying item.
 pub const ITEM_SIZE: f32 = 0.25;
 
-/// The distance from the player's body within which an item is picked up,
-/// in blocks (`game-mechanics/MISC.md`, Picking up).
-pub const PICKUP_DISTANCE: f32 = 1.0;
-
 /// The key that drops from the hotbar slot in hand: one item, or with
 /// Control the whole stack (`specification/CONTROLS.md`).
 pub const DROP_KEY: KeyCode = KeyCode::KeyQ;
-
-/// How many ticks an item lies on the ground before it disappears, if
-/// nobody picks it up: 5 minutes of 20 ticks a second
-/// (`game-mechanics/MISC.md`, Items on the ground).
-pub const LYING_TICKS: u32 = 6000;
 
 /// How far above a block's top an item still counts as lying on it, in
 /// blocks: what is left of rounding.
@@ -134,9 +133,10 @@ pub fn distance_to_body(point: Vec3, body: &Body) -> f32 {
 /// the rest stays on the ground. An item out of reach can be picked up from
 /// then on. Returns how many items were picked up.
 pub fn pick_up(inventory: &mut Inventory, items: &mut Vec<LyingItem>, body: &Body) -> u32 {
+    let within = active().carrying().picks_up_within;
     let mut picked = 0;
     for item in items.iter_mut() {
-        if distance_to_body(item.position, body) > PICKUP_DISTANCE {
+        if distance_to_body(item.position, body) > within {
             item.can_pick_up = true;
             continue;
         }
@@ -152,14 +152,15 @@ pub fn pick_up(inventory: &mut Inventory, items: &mut Vec<LyingItem>, body: &Bod
 }
 
 /// One tick of the time `items` have lain: each counts one tick more, and
-/// an item whose count reaches [`LYING_TICKS`] disappears. The world keeps
+/// an item whose count reaches the time items lie disappears. The world keeps
 /// only the items of loaded chunks, so the time counts only while an item's
 /// chunk is loaded; a saved item keeps its count.
 pub fn age(items: &mut Vec<LyingItem>) {
+    let lies = active().carrying().item_lies;
     for item in items.iter_mut() {
         item.ticks_lying = item.ticks_lying.saturating_add(1);
     }
-    items.retain(|item| item.ticks_lying < LYING_TICKS);
+    items.retain(|item| item.ticks_lying < lies);
 }
 
 /// Destroys every item of `items` whose place `burns`: an item in lava or
@@ -332,6 +333,7 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
         app.add_message::<DropHeldStack>()
             .add_message::<DropAtFeet>()
             .add_message::<PlayerEvent>()
+            .init_non_send::<ReturningScript>()
             .add_systems(
                 Update,
                 drop_with_q::<W>
@@ -442,22 +444,27 @@ fn drop_at_feet<W: ItemWorld>(
 }
 
 /// When the player dies, drops every item they carry where they died, each
-/// stack as a lying item of its own (`specification/ITEMS.md`). The dead
-/// player picks nothing up ([`tick_items`]); once they return, the items can
-/// be picked up at once.
+/// stack as a lying item of its own (`specification/ITEMS.md`), if the script
+/// says so; without its answer they keep them. The dead player picks nothing up
+/// ([`tick_items`]); the script says whether they can at once when they return.
 fn drop_everything<W: ItemWorld>(
     inventory: Option<ResMut<Inventory>>,
     world: Option<ResMut<W>>,
     players: Query<&Body>,
+    mut script: NonSendMut<ReturningScript>,
+    mut messages: Option<ResMut<MessageLog>>,
 ) {
     let (Some(mut inventory), Some(mut world), Some(body)) =
         (inventory, world, players.iter().next())
     else {
         return;
     };
+    let Some(dies) = answer(script.dies(), &mut messages).filter(|dies| dies.drops) else {
+        return;
+    };
     let world = world.bypass_change_detection();
     for stack in inventory.take_all() {
-        world.put_item(body.feet, stack, true);
+        world.put_item(body.feet, stack, dies.at_once);
     }
 }
 
@@ -1257,7 +1264,7 @@ mod tests {
         // game-mechanics/MISC.md, Items on the ground: an item nobody picks
         // up disappears after its time, counted in ticks.
         let mut items = vec![lying(ItemStack::new(DIRT, 1), beside_body(5.0))];
-        for _ in 1..LYING_TICKS {
+        for _ in 1..active().carrying().item_lies {
             age(&mut items);
         }
         assert_eq!(items.len(), 1, "still there one tick before its time");
@@ -1273,7 +1280,7 @@ mod tests {
         let mut app = App::new();
         let mut world = Floor::default();
         world.put_item(beside_body(5.0), ItemStack::new(DIRT, 1), true);
-        world.items[0].ticks_lying = LYING_TICKS - 1;
+        world.items[0].ticks_lying = active().carrying().item_lies - 1;
         app.insert_resource(world);
         app.add_message::<PlayerEvent>();
         app.world_mut().spawn(standing());
@@ -1322,6 +1329,43 @@ mod tests {
             (0, 0),
             "nothing is left in the inventory"
         );
+    }
+
+    #[test]
+    fn the_script_decides_what_becomes_of_the_items_of_the_dead() {
+        // AGENTS.md rules 28 and 62. The broken script comes last: no spec says
+        // what holds then, and items are never lost.
+        for (script, lies, at_once) in [
+            (
+                "function dies() return { drops = true, at_once = true } end",
+                1,
+                true,
+            ),
+            (
+                "function dies() return { drops = true, at_once = false } end",
+                1,
+                false,
+            ),
+            (
+                "function dies() return { drops = false, at_once = true } end",
+                0,
+                false,
+            ),
+            ("this is not lua", 0, false),
+        ] {
+            let mut app = playing_with(holding(DIRT, 3));
+            app.world_mut().insert_non_send(ReturningScript::of(script));
+            set_overlay(&mut app, InGameOverlay::Death);
+            let items = &app.world().resource::<Floor>().items;
+            assert_eq!(items.len(), lies, "{script}");
+            assert_eq!(
+                items.iter().any(|item| item.can_pick_up),
+                at_once,
+                "{script}"
+            );
+            let kept = items_of(app.world().resource::<Inventory>(), DIRT);
+            assert_eq!(kept, if lies > 0 { 0 } else { 3 }, "{script}");
+        }
     }
 
     #[test]

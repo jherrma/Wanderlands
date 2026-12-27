@@ -15,7 +15,8 @@
 //! with the world, with the player ([`crate::save::metadata`]); the bar on
 //! screen is [`crate::hud::vitals`].
 //!
-//! How hunger falls, starving, healing and what eating gives are in the script
+//! How hunger falls, starving, healing, what eating gives and what setting the
+//! world to a difficulty does to the bar are in the script
 //! `data/scripts/core/hunger.lua` ([`HungerScript`]). What the code here says by
 //! itself is what a bar and a saved world can hold, and at which level running
 //! ends, which the movement reads and which stays in Rust with it (`TOOLS.md`,
@@ -25,6 +26,7 @@
 //! one unit is 1/3000 of exhaustion, so every number of the game spec is a whole
 //! number of units.
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use super::air::PlayerAir;
@@ -123,15 +125,6 @@ impl PlayerHunger {
         self.work = self.work.saturating_add(units);
     }
 
-    /// Fills the bar and saturation at once, as setting a world to peaceful
-    /// does (`specification/DIFFICULTY.md`, Hunger). A filled bar is no
-    /// longer empty, so starving ends.
-    pub fn fill(&mut self) {
-        self.points = MAX_HUNGER;
-        self.saturation = MAX_SATURATION;
-        self.starving = 0;
-    }
-
     /// Whether the bar is too low to run in the game mode `mode`.
     pub fn too_low_to_run(&self, mode: GameMode) -> bool {
         mode != GameMode::Creative && self.points <= RUN_LIMIT
@@ -157,6 +150,32 @@ impl PlayerHunger {
         };
         let moved = Vec2::new(body.feet.x - from.x, body.feet.z - from.z).length();
         self.tire((moved * work(moving) as f32).round() as u32);
+    }
+}
+
+/// What a system needs to tell the hunger of every player that the world was set
+/// to a difficulty.
+#[derive(SystemParam)]
+pub struct Hungers<'w, 's> {
+    players: Query<'w, 's, &'static mut PlayerHunger>,
+    script: NonSendMut<'w, HungerScript>,
+    messages: Option<ResMut<'w, MessageLog>>,
+}
+
+impl Hungers<'_, '_> {
+    /// The world was set to `difficulty`, which on peaceful fills the bar and
+    /// saturation (`specification/DIFFICULTY.md`, Hunger). A bar that is no longer
+    /// empty ends starving.
+    pub fn difficulty_set(&mut self, difficulty: Difficulty) {
+        for mut hunger in &mut self.players {
+            let after = self.script.difficulty_set(*hunger, difficulty);
+            if let Some(mut after) = answer(after, &mut self.messages) {
+                if after.points > 0 {
+                    after.starving = 0;
+                }
+                *hunger = after;
+            }
+        }
     }
 }
 

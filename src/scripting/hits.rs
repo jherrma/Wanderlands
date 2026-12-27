@@ -163,7 +163,7 @@ fn does_in(given: &Table) -> mlua::Result<HitDoes> {
 }
 
 /// The number `key` of `given`, from 0 to `most`.
-fn real(given: &Table, key: &str, most: f64) -> mlua::Result<f32> {
+pub(super) fn real(given: &Table, key: &str, most: f64) -> mlua::Result<f32> {
     let number = number_of(given.get::<Value>(key)?, key)?;
     if (0.0..=most).contains(&number) {
         Ok(number as f32)

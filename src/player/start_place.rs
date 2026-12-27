@@ -7,8 +7,8 @@
 //! to chunk, the nearest first, and the player who returns goes with it
 //! (`super::death`), which makes the land there.
 //!
-//! How much safe ground a good place has, how near, and how far the search goes
-//! is in the script `data/scripts/core/returning.lua`
+//! How much safe ground a good place has, how near, how deep a step down to it
+//! is, and how far the search goes is in the script `data/scripts/core/returning.lua`
 //! ([`crate::scripting::returning`]). The search itself is here, as it asks
 //! after thousands of blocks.
 
@@ -23,7 +23,7 @@ use crate::world::block_world::{BlockWorld, CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_L
 
 /// What makes a place good to return at besides room and ground
 /// (`game-mechanics/PLAYER.md`, Player: death and return).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GoodPlace {
     /// How many blocks of safe ground there are at least around it.
     pub ground: u32,
@@ -32,6 +32,8 @@ pub struct GoodPlace {
     /// How many chunks from the one of the spawn point to each side it lies
     /// at most.
     pub chunks: u32,
+    /// How deep a step down on the way to safe ground is at most, in blocks.
+    pub fall: f32,
 }
 
 /// The farthest that safe ground may count, in blocks. Farther away the land
@@ -43,10 +45,9 @@ pub const FARTHEST_REACH: u32 = CHUNK_WIDTH as u32;
 /// bounds what a script asks for.
 pub const MOST_CHUNKS: u32 = 32;
 
-/// The highest fall that does no damage, in blocks (`game-mechanics/PLAYER.md`,
-/// Player: falls, air and drowning). What a fall does is in the script
-/// `data/scripts/core/falls.lua`.
-const SAFE_FALL: f32 = 3.0;
+/// The deepest step down that a script may allow, in blocks. No rule of the
+/// game: it bounds the squares looked at.
+pub const DEEPEST_FALL: f32 = 16.0;
 
 /// The four ways to walk out of a square.
 const SIDES: [IVec3; 4] = [IVec3::X, IVec3::Z, IVec3::NEG_X, IVec3::NEG_Z];
@@ -85,6 +86,7 @@ impl Search {
                 ground: 0,
                 reach: 0,
                 chunks: 0,
+                fall: 0.0,
             };
             return Self {
                 start,
@@ -208,7 +210,7 @@ impl Walks {
         let mut goes_on = false;
         while let Some(square) = ahead.pop_front() {
             let next = self.next.entry(square);
-            for &next in &*next.or_insert_with(|| walked_to(world, square)) {
+            for &next in &*next.or_insert_with(|| walked_to(world, square, good.fall)) {
                 let away = (next - place).with_y(0).abs().max_element() as u32;
                 if away > good.reach {
                     goes_on = true;
@@ -236,8 +238,8 @@ impl Walks {
 
 /// The squares that a player who stands in `square` gets to on foot, beside
 /// it or one farther across a gap: on the same level, up a jump, or down a
-/// fall that does not hurt. Doors and fence gates are open to them.
-fn walked_to(world: &impl Ground, square: IVec3) -> Vec<IVec3> {
+/// fall of no more than `fall` blocks. Doors and fence gates are open to them.
+fn walked_to(world: &impl Ground, square: IVec3, fall: f32) -> Vec<IVec3> {
     let is_free = |body: &Body| {
         !is_hot(world, body) && in_the_way(world, body).all(|pos| world.lets_through(pos))
     };
@@ -249,7 +251,7 @@ fn walked_to(world: &impl Ground, square: IVec3) -> Vec<IVec3> {
         return Vec::new();
     };
     let at = |feet: Vec3, y: f32| Body::at(feet.with_y(y), 0.0);
-    let lowest = -SAFE_FALL.ceil() as i32;
+    let lowest = -(fall.ceil() as i32);
     let highest = JUMP_HEIGHT.ceil() as i32;
     SIDES
         .into_iter()
@@ -271,7 +273,7 @@ fn walked_to(world: &impl Ground, square: IVec3) -> Vec<IVec3> {
             } else {
                 // Across, then down past every block on the way.
                 let levels = (-rise).ceil() as i32;
-                -rise <= SAFE_FALL
+                -rise <= fall
                     && (0..levels).all(|down| is_free(&at(to.feet, from.feet.y - down as f32)))
             }
         })
@@ -296,6 +298,7 @@ mod tests {
         ground: 10,
         reach: 16,
         chunks: 8,
+        fall: 3.0,
     };
 
     /// Whether the spawn point has enough safe ground around it in `land`.
@@ -759,7 +762,7 @@ mod tests {
     fn the_safe_fall_is_the_highest_that_does_not_hurt() {
         let mut script = FallsScript::default();
         let mut damage = |blocks| script.fall(blocks).ok().flatten();
-        assert_eq!(damage(SAFE_FALL), Some(0.0));
-        assert_eq!(damage(SAFE_FALL + 1.0), Some(1.0));
+        assert_eq!(damage(GOOD.fall), Some(0.0));
+        assert_eq!(damage(GOOD.fall + 1.0), Some(1.0));
     }
 }

@@ -1784,6 +1784,18 @@ impl BuiltIn {
         include_str!("../../data/scripts/core/returning.lua"),
     );
 
+    /// The script of the day and the light of the open sky, as (name, source).
+    pub const DAYLIGHT_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/daylight",
+        include_str!("../../data/scripts/core/daylight.lua"),
+    );
+
+    /// The script of how items are carried, picked up and lie, as (name, source).
+    pub const CARRYING_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/carrying",
+        include_str!("../../data/scripts/core/carrying.lua"),
+    );
+
     /// The script of how long blocks take to break, as (name, source).
     pub const BREAKING_SCRIPT: (&'static str, &'static str) = (
         "wanderlands:core/breaking",

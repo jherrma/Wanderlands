@@ -27,9 +27,8 @@ use super::{Asleep, Creature, CreatureBundle, Number, creature};
 use crate::blocks::breaking::{LAVA_ID, WATER_ID};
 use crate::blocks::kinds::leaves;
 use crate::combat::damage::Health;
-use crate::day_night::{DAY_LENGTH_TICKS, PlayTime};
+use crate::day_night::{PlayTime, day};
 use crate::fire::FIRE_ID;
-use crate::light::{DUSK_TICK, TWILIGHT_TICKS};
 use crate::player::movement::Body;
 use crate::tick::TICKS_PER_SECOND;
 
@@ -111,20 +110,19 @@ enum Time {
 /// day come at dawn and leave at dusk, those of the night the other way round
 /// (`game-mechanics/LIGHT.md`, Sky light and time of day).
 fn time_for(flier: Flier, tick: u32) -> Time {
-    let dawn = DAY_LENGTH_TICKS - TWILIGHT_TICKS;
+    let day = day();
     let (comes, goes) = if flier.by_night {
-        (DUSK_TICK, dawn)
+        (day.dusk_at, day.dawn_at())
     } else {
-        (dawn, DUSK_TICK)
+        (day.dawn_at(), day.dusk_at)
     };
-    let since =
-        |start: u32| (tick % DAY_LENGTH_TICKS + DAY_LENGTH_TICKS - start) % DAY_LENGTH_TICKS;
+    let since = |start: u32| (tick % day.lasts + day.lasts - start) % day.lasts;
     let (coming, going) = (since(comes), since(goes));
-    if going < TWILIGHT_TICKS {
-        Time::Leaving(TWILIGHT_TICKS - going)
+    if going < day.twilight_lasts {
+        Time::Leaving(day.twilight_lasts - going)
     } else if coming < going {
         Time::Active {
-            appears: coming < TWILIGHT_TICKS,
+            appears: coming < day.twilight_lasts,
         }
     } else {
         Time::Over
@@ -458,7 +456,7 @@ pub(super) fn day_birds_appear<W: CreatureWorld>(
     };
     let draws = &mut draws.birds;
     let (tick, played) = time.map_or((0, 0), |time| (time.time_of_day(), time.ticks));
-    let world_starts = appearing.in_new_world && played < u64::from(TWILIGHT_TICKS);
+    let world_starts = appearing.in_new_world && played < u64::from(day().twilight_lasts);
     let kinds = kinds_that_appear(false, tick, world_starts);
     if kinds.is_empty() {
         return;
@@ -478,8 +476,11 @@ pub(super) fn day_birds_appear<W: CreatureWorld>(
 /// How many ticks are left of the dusk that `tick` is in, `None` at any other
 /// time.
 fn left_of_dusk(tick: u32) -> Option<u32> {
-    let since = (tick % DAY_LENGTH_TICKS).checked_sub(DUSK_TICK)?;
-    TWILIGHT_TICKS.checked_sub(since).filter(|&left| left > 0)
+    let day = day();
+    let since = (tick % day.lasts).checked_sub(day.dusk_at)?;
+    day.twilight_lasts
+        .checked_sub(since)
+        .filter(|&left| left > 0)
 }
 
 /// For each player whether an owl comes for them in this dusk, and in how many
@@ -509,9 +510,10 @@ pub(super) fn owls_appear<W: CreatureWorld>(
         return;
     };
     let kinds = kinds_that_appear(true, tick, false);
+    let owl_one_in = rules.owl_one_in.saturating_mul(day().twilight_lasts);
     for (entity, body, health) in &players {
         let due = due.0.entry(entity).or_insert_with(|| {
-            let comes = draws.below(rules.owl_one_in * TWILIGHT_TICKS) < left;
+            let comes = draws.below(owl_one_in) < left;
             comes.then(|| draws.below(left))
         });
         match due {

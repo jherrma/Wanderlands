@@ -6,8 +6,9 @@
 //! own, or at the world's own although a bed holds theirs, when they choose
 //! that. They have full health, a full hunger bar and full air, and are neither
 //! poisoned nor burning. For a short time after that nothing hurts them, and
-//! they cannot start burning or be poisoned ([`Health::safe_for`]); how long
-//! is in the script `data/scripts/core/returning.lua` ([`ReturningScript`]).
+//! they cannot start burning or be poisoned ([`Health::safe_for`]). All of this
+//! is decided by the script `data/scripts/core/returning.lua`
+//! ([`ReturningScript`]), and carried out here.
 //!
 //! The land at the spawn point may have been unloaded while the player was
 //! away, and which place there is free shows only on the land. So the return
@@ -33,7 +34,6 @@ use super::air::PlayerAir;
 use super::eyes::EyesUnder;
 use super::fall::Fall;
 use super::ground::Ground;
-use super::health::full_health;
 use super::hunger::PlayerHunger;
 use super::input::KeyPresses;
 use super::movement::Body;
@@ -109,9 +109,11 @@ pub(super) fn return_to_world<G: Ground>(
         return;
     };
     for (player, spawn, mut body, mut previous) in &mut players {
-        let bed = spawn
-            .filter(|_| *to == ReturnToWorld::AtSpawnPoint)
-            .and_then(|spawn| spawn.bed());
+        let bed = spawn.and_then(|spawn| spawn.bed());
+        let wants_start = *to == ReturnToWorld::AtWorldStart;
+        let at_bed = script.returns_at_bed(bed.is_some(), wants_start);
+        let at_bed = answer(at_bed, &mut messages) == Some(true);
+        let bed = bed.filter(|_| at_bed);
         let (feet, returning) = if let Some(bed) = bed {
             (bed.as_vec3(), Returning::ToBed(bed))
         } else {
@@ -134,12 +136,11 @@ type PlayerToReturn = (
 );
 
 /// Lets the player who returns arrive at a place of the spawn point they chose
-/// in the world `G`, with full health, a full hunger bar and full air, neither
-/// poisoned nor burning, and closes the death screen. For a short time from
-/// now on nothing hurts them. At a bed without any room, or at a blocked
-/// original spawn point with no good place in reach, they arrive inside
-/// blocks, and are hurt there once that time is over
-/// (`specification/PLAYER.md`, Death and return, Spawn point).
+/// in the world `G`, with the health, food and air the script gives them, and
+/// closes the death screen. For a short time from now on nothing hurts them. At
+/// a bed without any room, or at a blocked original spawn point with no good
+/// place in reach, they arrive inside blocks, and are hurt there once that time
+/// is over (`specification/PLAYER.md`, Death and return, Spawn point).
 pub(super) fn arrive<G: Ground>(
     mut commands: Commands,
     mut returned: MessageWriter<Returned>,
@@ -204,18 +205,19 @@ pub(super) fn arrive<G: Ground>(
             }
         }
         let safe = answer(script.safe(), &mut messages).unwrap_or_default();
-        *health = full_health().safe_for(safe);
+        let has = answer(script.has(), &mut messages).unwrap_or_default();
+        *health = Health::of(has.health).safe_for(safe);
         *fall = Fall::at(body.feet.y);
         if let Some(mut hunger) = hunger {
-            *hunger = PlayerHunger::default();
+            *hunger = has.hunger;
         }
         if let Some(mut air) = air {
-            *air = PlayerAir::default();
+            *air = has.air;
         }
-        if let Some(mut poisoning) = poisoning {
+        if let Some(mut poisoning) = poisoning.filter(|_| !has.poisoned) {
             *poisoning = poisoning.cured();
         }
-        if let Some(mut burning) = burning {
+        if let Some(mut burning) = burning.filter(|_| !has.burns) {
             *burning = Burning::default();
         }
         previous.0 = body.feet;
@@ -512,6 +514,53 @@ mod tests {
         let mut players = app.world_mut().query::<&Burning>();
         let left: Vec<_> = players.iter(app.world()).map(|b| b.left).collect();
         assert_eq!(left, [0]);
+    }
+
+    #[test]
+    fn a_player_returns_alive_when_the_script_is_broken() {
+        // AGENTS.md rule 28. No spec says what they have then: here it is what
+        // a new player has.
+        let mut app = app_with_a_dead_player();
+        let broken = ReturningScript::of("this is not lua");
+        app.world_mut().insert_non_send(broken);
+        return_to_the_world(&mut app);
+        let (body, health, hunger) = player(&mut app);
+        assert_eq!((body.feet, health.points), (Floor.start_feet(), 20.0));
+        assert_eq!(hunger.map(|hunger| hunger.points), Some(20));
+        assert_eq!(overlay(&app), InGameOverlay::None);
+    }
+
+    #[test]
+    fn a_player_who_returns_has_what_the_script_gives() {
+        // AGENTS.md rule 62.
+        let mut app = app_with_a_dead_player();
+        let mut players = app.world_mut().query::<(&mut Poisoning, &mut Burning)>();
+        for (mut poisoning, mut burning) in players.iter_mut(app.world_mut()) {
+            (poisoning.left, burning.left) = (60, 200);
+        }
+        let given =
+            "health = 7, hunger = 5, saturation = 2, air = 600, poisoned = true, burns = true";
+        app.world_mut()
+            .insert_non_send(ReturningScript::of(&format!(
+                "function returns_at() return 'world_start' end
+             function good_place() return 0, 0, 0, 0 end
+             function safe() return 0 end
+             function has() return {{ {given} }} end"
+            )));
+        app.world_mut().write_message(ReturnToWorld::AtSpawnPoint);
+        app.update();
+        let mut players = app
+            .world_mut()
+            .query::<(&Health, &PlayerHunger, &PlayerAir, &Poisoning, &Burning)>();
+        let found: Vec<_> = players
+            .iter(app.world())
+            .map(|(health, hunger, air, poisoning, burning)| {
+                let food = (hunger.points, hunger.saturation);
+                let goes_on = (poisoning.left > 0, burning.left > 0);
+                (health.points, food, air.units, goes_on)
+            })
+            .collect();
+        assert_eq!(found, [(7.0, (5, 2), 600, (true, true))]);
     }
 
     #[test]

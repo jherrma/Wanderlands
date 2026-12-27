@@ -30,7 +30,7 @@ use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::push_back::pushed_back;
 use crate::difficulty::Difficulty;
 use crate::inventory::Inventory;
-use crate::inventory::drops::{LyingItem, PICKUP_DISTANCE, distance_to_body, push_out};
+use crate::inventory::drops::{LyingItem, distance_to_body, push_out};
 use crate::inventory::floating::fall_or_float;
 use crate::items::materials::ARROW_ID;
 use crate::items::stack::ItemStack;
@@ -39,11 +39,8 @@ use crate::player::events::PlayerEvent;
 use crate::player::ground::Collision;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::pointing::entry_distance;
+use crate::scripting::content::active;
 use crate::world::block_world::BlockWorld;
-
-/// How many ticks an arrow stays after it came to rest, if nobody picks it
-/// up: 2 minutes (`game-mechanics/MISC.md`, Items on the ground).
-pub const RESTING_TICKS: u32 = 2400;
 
 /// How far in front of the block it sticks in the place of an arrow is, in
 /// blocks, so that rounding never puts it into the block.
@@ -358,7 +355,8 @@ pub(crate) fn move_arrows<W: CreatureWorld>(
 /// The player picks up every resting arrow within the pickup distance that
 /// fits into the inventory, as any item on the ground
 /// (`game-mechanics/MISC.md`, Picking up). After that, one that has rested its
-/// time disappears.
+/// time disappears. How near and how long is in the script
+/// `data/scripts/core/carrying.lua`.
 pub(crate) fn pick_up_arrows(
     mut commands: Commands,
     mut inventory: Option<ResMut<Inventory>>,
@@ -366,12 +364,13 @@ pub(crate) fn pick_up_arrows(
     players: Query<(&Body, &Health)>,
     mut events: MessageWriter<PlayerEvent>,
 ) {
+    let rules = active().carrying();
     for (entity, arrow) in &arrows {
         let Some(rested) = arrow.rested else {
             continue;
         };
         let in_reach = players.iter().any(|(body, health)| {
-            !health.is_gone() && distance_to_body(arrow.place, body) <= PICKUP_DISTANCE
+            !health.is_gone() && distance_to_body(arrow.place, body) <= rules.picks_up_within
         });
         let picked = in_reach
             && inventory.as_mut().is_some_and(|inventory| {
@@ -381,7 +380,7 @@ pub(crate) fn pick_up_arrows(
         if picked {
             events.write(PlayerEvent::Pickup);
         }
-        if picked || rested >= RESTING_TICKS {
+        if picked || rested >= rules.arrow_lies {
             commands.entity(entity).despawn();
         }
     }

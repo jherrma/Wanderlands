@@ -399,7 +399,7 @@ pub(crate) mod tests {
     // after a reload it lies only for the time it had left.
     #[test]
     fn an_item_lies_only_its_time_left_after_a_reload() {
-        use crate::inventory::drops::{LYING_TICKS, age};
+        use crate::inventory::drops::age;
         use crate::items::stack::ItemStack;
         use bevy::math::Vec3;
 
@@ -410,7 +410,8 @@ pub(crate) mod tests {
         let corner = BlockWorld::chunk_corner(chunk).unwrap_or_default();
         let here = Vec3::new(corner.x as f32 + 4.5, 70.0, corner.y as f32 + 4.5);
         world.put_item(here, ItemStack::new("wanderlands:item:dirt", 1), true);
-        let lain = LYING_TICKS / 2;
+        let lies = crate::scripting::content::active().carrying().item_lies;
+        let lain = lies / 2;
         for _ in 0..lain {
             age(world.items_mut());
         }
@@ -437,7 +438,7 @@ pub(crate) mod tests {
             assert_eq!(restore_chunk(&mut reloaded, &loaded.chunk), Ok(()));
         }
         assert_eq!(reloaded.items_in(chunk).count(), 1, "the item reloads");
-        for _ in 1..LYING_TICKS - lain {
+        for _ in 1..lies - lain {
             age(reloaded.items_mut());
         }
         assert_eq!(
