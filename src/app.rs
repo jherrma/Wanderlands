@@ -36,9 +36,8 @@ impl PluginGroup for GamePlugins {
             // After the storage: the settings are read from its data folder.
             .add(settings::SettingsPlugin)
             .add(frame_rate::FrameRatePlugin)
-            // After the storage and the settings: the mods are read from the data folder and
-            // held to the script memory of the settings, and every area after this one sees the
-            // content they add.
+            // After the storage and the settings: the mods of a world are read from the data
+            // folder and held to the script memory of the settings.
             .add(mods::ModsPlugin)
             .add(hud::messages::MessagesPlugin)
             .add(save::SavePlugin)

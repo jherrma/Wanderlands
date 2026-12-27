@@ -1518,7 +1518,14 @@ impl<K: KeepsChunks> Plugin for ChunkStreamingPlugin<K> {
             .init_resource::<BlockContents>()
             // Before play starts, so that the world is there when the
             // player is put into it.
-            .add_systems(OnExit(AppState::MainMenu), start_made_world)
+            .add_systems(
+                OnExit(AppState::MainMenu),
+                (
+                    tell_new_world_opens.run_if(not(resource_exists::<MadeWorld>)),
+                    start_made_world,
+                )
+                    .chain(),
+            )
             // While the in-game menu pauses the world, no chunk is made or
             // unloaded; streaming goes on where it stood when play resumes.
             .add_systems(
@@ -1536,6 +1543,17 @@ impl<K: KeepsChunks> Plugin for ChunkStreamingPlugin<K> {
             )
             .add_systems(OnExit(AppState::InGame), forget_made_world);
     }
+}
+
+/// A world is about to open: told before anything of it is made or read into
+/// the game, so that what the world uses can be put there first. A world
+/// opened from its save tells it as it enters, a new one before its first
+/// land is made.
+#[derive(Event, Debug, Clone, Copy)]
+pub struct WorldOpens;
+
+fn tell_new_world_opens(mut commands: Commands) {
+    commands.trigger(WorldOpens);
 }
 
 /// Starts the made world as the player leaves the menu for play. A world
