@@ -8,6 +8,9 @@
 //! biome here, from the same noise values (`biome.rs`), because the biome
 //! decides the surface blocks and caps the desert's height. Caves, ravines,
 //! ore and plants are steps of their own and are not made here.
+//!
+//! The numbers and tables of all this are in `data/scripts/core/land.lua` and
+//! `data/scripts/core/waters.lua` ([`WorldRules`]).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -17,147 +20,25 @@ use bevy::math::{IVec2, IVec3};
 use crate::blocks::breaking::WATER_ID;
 use crate::blocks::def::GRASS_BLOCK_ID;
 use crate::blocks::kinds::stone::STONE_ID;
+use crate::scripting::content::world_rules;
+use crate::scripting::world_rules::WorldRules;
+use crate::scripting::world_rules::land::Surface;
+use crate::scripting::world_rules::waters::WaterRules;
 
-use super::biome::{self, Biome, Climate};
+use super::biome::{Biome, Climate};
 use super::noise::{Noise, smooth};
 use super::pools::{Ground, Part, PoolKind, Pools};
 use super::rivers::{Lie, Near, Rivers};
 use super::seed::WorldSeed;
 use super::tuning::Tuning;
 
-/// The dirt id (`game-mechanics/BLOCKS.md`, Ids).
-const DIRT_ID: &str = "wanderlands:block:dirt";
 /// The sand id (`game-mechanics/BLOCKS.md`, Ids).
 pub const SAND_ID: &str = "wanderlands:block:sand";
-/// The gravel id (`game-mechanics/BLOCKS.md`, Ids).
-const GRAVEL_ID: &str = "wanderlands:block:gravel";
 
 /// Sea level: the topmost water block of the sea lies at level 62
 /// (`game-mechanics/WORLD.md`, World height).
+#[cfg(test)]
 pub const SEA_LEVEL: i32 = 62;
-
-/// The highest surface the land can have (`game-mechanics/WORLD.md`,
-/// Terrain height).
-pub const HIGHEST_LAND: i32 = 192;
-
-/// The highest surface of the land outside the mountains, and so the
-/// highest surface of the desert (`game-mechanics/WORLD.md`, Terrain height:
-/// Desert).
-pub const HIGHEST_OUTSIDE_MOUNTAINS: i32 = 116;
-
-/// In the mountains, the level from which the surface is bare stone instead
-/// of grass block, before its jitter. Default chosen: the game spec leaves
-/// it open and only says the tree line of level 112 assumes grass below it
-/// (`game-mechanics/BIOMES.md`, Open questions), so the grass reaches up to
-/// the tree line and the stone starts there.
-pub const MOUNTAIN_STONE_LINE: i32 = 112;
-/// How far the stone line moves up or down from place to place, so its
-/// edge is ragged, not flat. Default chosen.
-const STONE_LINE_JITTER: f64 = 6.0;
-/// Blocks per cycle of the noise that moves the stone line. Default chosen.
-const STONE_LINE_CYCLE: u32 = 64;
-/// Blocks per cycle of the noise that puts gravel on the bare stone of the
-/// mountains ("gravel in places"), and the value above which it does.
-/// Defaults chosen.
-const MOUNTAIN_GRAVEL_CYCLE: u32 = 16;
-const MOUNTAIN_GRAVEL: f64 = 0.45;
-
-/// The coast band's inland edge: in the coast band a column whose surface
-/// lies at this level or lower is sand (`game-mechanics/WORLD.md`, Terrain
-/// height: Shore).
-const SHORE_TOP: i32 = 64;
-
-/// How many blocks of the surface's filler (dirt under grass, sand under
-/// sand) lie under the top block before the stone. Default chosen for the
-/// first terrain generator: the spec says only "grass over dirt".
-const FILLER_DEPTH: i32 = 3;
-
-/// How close to a river a column counts as beside the water, in blocks.
-/// Default chosen.
-const BY_WATER: f64 = 4.0;
-/// How deep the middle of a river lies under its water: the bed is at level
-/// 58 (`game-mechanics/WORLD.md`, Rivers).
-const RIVER_DEPTH: f64 = 4.0;
-/// How far above the water's level the land starts beside water, as a share
-/// of a block, so that the ground at the water's edge lies level with it.
-const EDGE_ABOVE_WATER: f64 = 0.4;
-/// Over how many blocks the ground rises from a river's edge to the height
-/// it would have without the river: at least 24 (`game-mechanics/WORLD.md`,
-/// Rivers). Default chosen within that.
-const RIVER_RISE: f64 = 48.0;
-/// Over how many blocks the weirdness value rises from a river to its own
-/// value, so hills and mountains stand back from the river. Default chosen;
-/// less than the reach of [`Rivers::near`].
-const VALLEY_WIDTH: f64 = 160.0;
-/// |W| at the edge of a river: PV is below -0.85 in the river and nowhere
-/// else (`game-mechanics/WORLD.md`, Rivers).
-const RIVER_W: f64 = 0.05;
-/// |W| at the peaks (`game-mechanics/BIOMES.md`, Noise values).
-const PEAK_W: f64 = 2.0 / 3.0;
-/// The least |W| of land away from the rivers: low land, but no valley cut by
-/// a river. Default chosen.
-const LEAST_W: f64 = 0.15;
-
-/// Blocks per cycle of each noise value (`game-mechanics/WORLD.md`, Noise
-/// scales).
-const CONTINENTALNESS_CYCLE: u32 = 2048;
-const EROSION_CYCLE: u32 = 1024;
-const WEIRDNESS_CYCLE: u32 = 1024;
-/// Blocks per cycle of the noise whose zero line the mountain ranges follow,
-/// and of the noise that ends them here and there. Defaults chosen.
-const RANGE_CYCLE: u32 = 2048;
-const RANGE_GAP_CYCLE: u32 = 1536;
-/// Blocks per cycle of the spurs and side valleys of a range. Default chosen.
-const SPUR_CYCLE: u32 = 224;
-/// How far from its zero line the range noise still raises the land.
-/// Default chosen.
-const RANGE_REACH: f64 = 0.45;
-/// How the erosion value away from the ranges follows from its noise, as
-/// (share of the noise, added), and how far a range lowers it. Defaults
-/// chosen, so that mountains stand in the ranges and hardly elsewhere.
-const EROSION_AWAY: (f64, f64) = (0.6, 0.25);
-const EROSION_IN_RANGE: f64 = 1.15;
-const TEMPERATURE_CYCLE: u32 = 2048;
-const HUMIDITY_CYCLE: u32 = 1024;
-/// Blocks per cycle of the noise that picks gravel, dirt or sand on the sea
-/// floor. Default chosen for the first terrain generator: the spec says only
-/// "sand and gravel, dirt in places".
-const SEA_FLOOR_CYCLE: u32 = 32;
-/// The sea floor is gravel where its noise is above this, dirt where it is
-/// below the negative of [`SEA_FLOOR_DIRT`], sand elsewhere. Defaults chosen
-/// for the first terrain generator.
-const SEA_FLOOR_GRAVEL: f64 = 0.3;
-const SEA_FLOOR_DIRT: f64 = 0.6;
-
-/// Continentalness below which a place is sea (`game-mechanics/BIOMES.md`,
-/// Bands: the ocean is where C is below -0.19).
-const SEA_EDGE: f64 = biome::OCEAN_BELOW_C;
-/// Continentalness at which the coast band ends inland.
-const COAST_EDGE: f64 = biome::MOUNTAINS_FROM_C;
-
-/// Base height from continentalness (`game-mechanics/WORLD.md`, Terrain
-/// height), as (C, level).
-const BASE_HEIGHT: [(f64, f64); 7] = [
-    (-1.0, 24.0),
-    (-0.455, 40.0),
-    (-0.19, 60.0),
-    (-0.11, 64.0),
-    (0.03, 66.0),
-    (0.3, 70.0),
-    (1.0, 72.0),
-];
-
-/// Relief from erosion (`game-mechanics/WORLD.md`, Terrain height), as (E,
-/// blocks).
-const RELIEF: [(f64, f64); 7] = [
-    (-1.0, 120.0),
-    (-0.78, 64.0),
-    (-0.375, 44.0),
-    (-0.2225, 24.0),
-    (0.05, 12.0),
-    (0.45, 4.0),
-    (1.0, 2.0),
-];
 
 /// Where the land is, as the sea, the coast and the inland
 /// (`game-mechanics/BIOMES.md`, Bands: Continentalness).
@@ -233,11 +114,20 @@ struct Fields {
 #[derive(Debug)]
 pub struct Terrain {
     seed: WorldSeed,
+    rules: &'static WorldRules,
     fields: Fields,
-    rivers: Rivers,
-    pools: Pools,
+    /// `None` where the script of the waters failed.
+    waters: Option<Waters>,
     tuning: Tuning,
     columns: RefCell<HashMap<IVec2, Box<KnownColumns>>>,
+}
+
+/// The rivers, lakes and oases of one world.
+#[derive(Debug)]
+struct Waters {
+    rules: &'static WaterRules,
+    rivers: Rivers,
+    pools: Pools,
 }
 
 /// The side of the squares of columns that are kept together.
@@ -249,35 +139,6 @@ const MOST_KEPT: usize = 1024;
 /// The columns of one square that are known.
 type KnownColumns = [Option<Column>; (KEPT * KEPT) as usize];
 
-impl Fields {
-    /// How near a column lies to the middle line of a mountain range: 1 on
-    /// it, 0 away from the ranges.
-    fn range(&self, column: IVec2) -> f64 {
-        let off = self.ranges.broad(column, 2).abs() / RANGE_REACH;
-        let gap = (0.9 + 1.5 * self.range_gaps.broad(column, 1)).clamp(0.0, 1.0);
-        smooth((1.0 - off).max(0.0)) * gap
-    }
-
-    /// The lie of the land the rivers follow: down towards the sea, away
-    /// from the mountain ranges and out of the hot land, where no lake may
-    /// lie (`specification/WORLD.md`, Terrain).
-    fn lie(&self, column: IVec2) -> Lie {
-        let heat = self.temperature.at(column);
-        Lie {
-            height: self.continentalness.broad(column, 1)
-                + 0.3 * self.range(column)
-                + (heat - DRY_FROM_T).max(0.0),
-            sea: self.continentalness.at(column) < SEA_EDGE,
-            lake: heat < DRY_FROM_T,
-        }
-    }
-}
-
-/// Temperature from which no lake lies: a little below the desert's, so that
-/// no part of a lake reaches into the desert (`specification/WORLD.md`,
-/// Terrain).
-const DRY_FROM_T: f64 = biome::DESERT_FROM_T - 0.1;
-
 impl Terrain {
     /// The land of the world with seed `seed`, as the game spec makes it.
     pub fn new(seed: WorldSeed) -> Self {
@@ -288,24 +149,38 @@ impl Terrain {
     /// biome size scales the broad noise values; the fine ones of the
     /// surface blocks keep their own size.
     pub fn tuned(seed: WorldSeed, tuning: Tuning) -> Self {
+        Self::made_by(world_rules(), seed, tuning)
+    }
+
+    /// Like [`Terrain::tuned`], by the rules `rules`.
+    pub fn made_by(rules: &'static WorldRules, seed: WorldSeed, tuning: Tuning) -> Self {
+        let (cycles, land) = (&rules.land.cycles, &rules.land);
         let broad = |name: &str, cycle: u32| Noise::new(seed, name, tuning.cycle(cycle));
         Self {
             seed,
+            rules,
             fields: Fields {
-                continentalness: broad("terrain/continentalness", CONTINENTALNESS_CYCLE),
-                erosion: broad("terrain/erosion", EROSION_CYCLE),
-                ridges: broad("terrain/ridges", WEIRDNESS_CYCLE),
-                spurs: broad("terrain/spurs", SPUR_CYCLE),
-                ranges: broad("terrain/ranges", RANGE_CYCLE),
-                range_gaps: broad("terrain/range_gaps", RANGE_GAP_CYCLE),
-                temperature: broad("biomes/temperature", TEMPERATURE_CYCLE),
-                humidity: broad("biomes/humidity", HUMIDITY_CYCLE),
-                sea_floor: Noise::new(seed, "terrain/sea_floor", SEA_FLOOR_CYCLE),
-                stone_line: Noise::new(seed, "terrain/stone_line", STONE_LINE_CYCLE),
-                mountain_gravel: Noise::new(seed, "terrain/mountain_gravel", MOUNTAIN_GRAVEL_CYCLE),
+                continentalness: broad("terrain/continentalness", cycles.continentalness),
+                erosion: broad("terrain/erosion", cycles.erosion),
+                ridges: broad("terrain/ridges", cycles.ridges),
+                spurs: broad("terrain/spurs", cycles.spurs),
+                ranges: broad("terrain/ranges", cycles.ranges),
+                range_gaps: broad("terrain/range_gaps", cycles.range_gaps),
+                temperature: broad("biomes/temperature", cycles.temperature),
+                humidity: broad("biomes/humidity", cycles.humidity),
+                sea_floor: Noise::new(seed, "terrain/sea_floor", land.sea_floor.cycle),
+                stone_line: Noise::new(seed, "terrain/stone_line", land.high_ground.cycle),
+                mountain_gravel: Noise::new(
+                    seed,
+                    "terrain/mountain_gravel",
+                    land.high_ground.patch_cycle,
+                ),
             },
-            rivers: Rivers::new(seed, tuning),
-            pools: Pools::new(seed, tuning.sea_level),
+            waters: rules.waters.as_ref().map(|rules| Waters {
+                rules,
+                rivers: Rivers::new(&rules.rivers, seed, tuning),
+                pools: Pools::new(rules, seed, tuning.sea_level),
+            }),
             tuning,
             columns: RefCell::default(),
         }
@@ -316,20 +191,58 @@ impl Terrain {
         self.seed
     }
 
+    /// The rules the land is made by.
+    pub fn rules(&self) -> &'static WorldRules {
+        self.rules
+    }
+
     /// The tuning the land is made with.
     pub fn tuning(&self) -> Tuning {
         self.tuning
     }
 
+    /// How near a column lies to the middle line of a mountain range: 1 on
+    /// it, 0 away from the ranges.
+    fn range(&self, column: IVec2) -> f64 {
+        let (fields, ranges) = (&self.fields, &self.rules.land.ranges);
+        let off = fields.ranges.broad(column, 2).abs() / ranges.reach;
+        let gap =
+            (ranges.whole + ranges.broken * fields.range_gaps.broad(column, 1)).clamp(0.0, 1.0);
+        smooth((1.0 - off).max(0.0)) * gap
+    }
+
+    /// The lie of the land the rivers of `waters` follow: down towards the
+    /// sea, away from the mountain ranges and out of the hot land, where no
+    /// lake may lie (`specification/WORLD.md`, Terrain).
+    fn lie(&self, waters: &WaterRules, column: IVec2) -> Lie {
+        let fields = &self.fields;
+        let heat = fields.temperature.at(column);
+        let dry_from = waters.lakes_below_temperature;
+        Lie {
+            height: fields.continentalness.broad(column, 1)
+                + waters.rivers.away_from_ranges * self.range(column)
+                + (heat - dry_from).max(0.0),
+            sea: fields.continentalness.at(column) < self.rules.land.sea_below,
+            lake: heat < dry_from,
+        }
+    }
+
     /// How a column lies to the nearest river.
     fn near_river(&self, column: IVec2) -> Near {
-        self.rivers.near(column, &|at| self.fields.lie(at))
+        self.waters.as_ref().map_or(Near::FAR, |waters| {
+            (waters.rivers).near(column, &|at| self.lie(waters.rules, at))
+        })
     }
 
     /// The rivers of the land and the lie of the land they follow.
     #[cfg(test)]
+    #[expect(
+        clippy::expect_used,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
     pub fn rivers(&self) -> (&Rivers, impl Fn(IVec2) -> Lie) {
-        (&self.rivers, |at| self.fields.lie(at))
+        let waters = self.waters.as_ref().expect("the script of the waters");
+        (&waters.rivers, |at| self.lie(waters.rules, at))
     }
 
     /// The five noise values of a column (`game-mechanics/BIOMES.md`, Noise
@@ -345,27 +258,38 @@ impl Terrain {
     /// and rises away from it up to 2/3, the peaks, along the crests of the
     /// ridges and of the ranges: so the valleys band is where the rivers are.
     fn climate_near(&self, column: IVec2, river: Near) -> Climate {
-        let fields = &self.fields;
-        let range = fields.range(column);
-        let crest_of = |noise: Noise| 1.0 - (1.4 * noise.at(column).abs()).min(1.0);
+        let (fields, land) = (&self.fields, &self.rules.land);
+        let (crests, erosion) = (&land.crests, &land.erosion);
+        let range = self.range(column);
+        let crest_of = |noise: Noise| 1.0 - (crests.narrow * noise.at(column).abs()).min(1.0);
         let ridge = crest_of(fields.ridges);
         // In a range the crest runs along its middle, and spurs with valleys
         // between them stand out from it.
         let crest = if range > 0.0 {
-            0.45 * range + 0.2 * ridge + 0.35 * crest_of(fields.spurs)
+            crests.of_range * range
+                + crests.of_ridge * ridge
+                + crests.of_spur * crest_of(fields.spurs)
         } else {
             ridge
         };
-        let own = LEAST_W + (PEAK_W - LEAST_W) * (ridge + (crest - ridge) * range);
-        let w = if river.is_water() {
-            RIVER_W * river.across
-        } else {
-            RIVER_W + (own - RIVER_W) * smooth((river.edge / VALLEY_WIDTH).clamp(0.0, 1.0))
+        let own = crests.lowest + (crests.peak - crests.lowest) * (ridge + (crest - ridge) * range);
+        let w = match &self.waters {
+            Some(waters) => {
+                let rules = &waters.rules.rivers;
+                if river.is_water() {
+                    rules.weirdness * river.across
+                } else {
+                    rules.weirdness
+                        + (own - rules.weirdness)
+                            * smooth((river.edge / rules.valley).clamp(0.0, 1.0))
+                }
+            }
+            None => own,
         };
         Climate {
             c: fields.continentalness.at(column),
-            e: (EROSION_AWAY.0 * fields.erosion.at(column) + EROSION_AWAY.1
-                - EROSION_IN_RANGE * range)
+            e: (erosion.share * fields.erosion.at(column) + erosion.added
+                - erosion.in_range * range)
                 .clamp(-1.0, 1.0),
             // game-mechanics/BIOMES.md, Noise values: peaks and valleys.
             pv: 1.0 - (3.0 * w - 2.0).abs(),
@@ -409,26 +333,26 @@ impl Terrain {
         let river = self.near_river(column);
         let climate = self.climate_near(column, river);
         let Climate { c, e, pv, .. } = climate;
-        let biome = biome::choose(climate);
-        let inland_share = ((c - SEA_EDGE) / (0.03 - SEA_EDGE)).clamp(0.0, 1.0);
-        let peak_share = ((pv + 0.2) / 1.2).clamp(0.0, 1.0);
+        let rules = &self.rules.land;
+        let biome = rules.choose(climate);
+        let share = |value: f64, (from, whole): (f64, f64)| {
+            ((value - from) / (whole - from)).clamp(0.0, 1.0)
+        };
+        let inland_share = share(c, rules.height.relief_inland);
+        let peak_share = share(pv, rules.height.relief_peaks);
         let tuning = &self.tuning;
-        let mut relief = along(&RELIEF, e);
+        let mut relief = along(&rules.height.relief, e);
         if tuning.hills != super::tuning::AS_SPEC {
             relief *= tuning.hills_factor();
         }
-        let mut height = along(&BASE_HEIGHT, c) + inland_share * relief * peak_share;
+        let mut height = along(&rules.height.base, c) + inland_share * relief * peak_share;
         if tuning.land_height != 0 {
             height += f64::from(tuning.land_height);
         }
-        let highest = if biome == Biome::Desert {
-            HIGHEST_OUTSIDE_MOUNTAINS
-        } else {
-            HIGHEST_LAND
-        };
-        let band = if c < SEA_EDGE {
+        let highest = rules.height.highest_of(biome);
+        let band = if c < rules.sea_below {
             Band::Sea
-        } else if c < COAST_EDGE {
+        } else if c < rules.inland_from {
             Band::Coast
         } else {
             Band::Inland
@@ -437,21 +361,29 @@ impl Terrain {
         // game-mechanics/WORLD.md, Rivers: cut in the valleys, outside the
         // sea, and only ever lowering the land. Beside the water the ground
         // lies level with it and rises gently from there.
-        if band != Band::Sea {
-            let water = f64::from(tuning.sea_level);
-            height = height.min(if river.is_water() {
-                water - ((1.0 - river.across) * 2.0).min(1.0) * RIVER_DEPTH.min(river.half_width)
-            } else {
-                let edge = water + EDGE_ABOVE_WATER;
-                edge + (height - edge).max(0.0) * smooth((river.edge / RIVER_RISE).min(1.0))
-            });
+        let mut by_river = false;
+        let mut cool = false;
+        if let Some(waters) = &self.waters {
+            let rules = &waters.rules.rivers;
+            by_river = river.edge < rules.beside;
+            cool = climate.t < waters.rules.lakes_below_temperature;
+            if band != Band::Sea {
+                let water = f64::from(tuning.sea_level);
+                height = height.min(if river.is_water() {
+                    water
+                        - ((1.0 - river.across) * 2.0).min(1.0) * rules.depth.min(river.half_width)
+                } else {
+                    let edge = water + rules.above_water;
+                    edge + (height - edge).max(0.0) * smooth((river.edge / rules.rise).min(1.0))
+                });
+            }
         }
         let surface = (height.floor() as i32).max(1);
         let ground = Ground {
             height,
             inland: band == Band::Inland,
             desert: biome == Biome::Desert,
-            cool: climate.t < DRY_FROM_T,
+            cool,
             from_river: river.edge,
         };
         let land = Column {
@@ -461,7 +393,7 @@ impl Terrain {
             sea_level: tuning.sea_level,
             water_level: tuning.sea_level,
             // The flat land beside the sea lies little above it.
-            by_water: river.edge < BY_WATER || surface <= tuning.sea_level + 1,
+            by_water: by_river || surface <= tuning.sea_level + rules.beside_sea,
             cover: Cover::Biome,
         };
         (ground, land)
@@ -473,7 +405,10 @@ impl Terrain {
         if !ground.inland {
             return land;
         }
-        let shaped = self.pools.shape(column, ground, &|at| self.ground(at).0);
+        let Some(waters) = &self.waters else {
+            return land;
+        };
+        let shaped = (waters.pools).shape(column, ground, &|at| self.ground(at).0);
         land.surface = (shaped.height.floor() as i32).max(1);
         if let Some((pool, part)) = shaped.at {
             land.by_water |= part != Part::Ring;
@@ -489,10 +424,11 @@ impl Terrain {
         land
     }
 
-    /// The level from which the surface of a mountain column is bare stone.
+    /// The level from which a column is bare high ground, if its biome has any.
     fn stone_line(&self, column: IVec2) -> i32 {
-        let jitter = (self.fields.stone_line.at(column) * STONE_LINE_JITTER).floor() as i32;
-        MOUNTAIN_STONE_LINE + jitter
+        let rules = &self.rules.land.high_ground;
+        let jitter = (self.fields.stone_line.at(column) * rules.ragged).floor() as i32;
+        rules.from + jitter
     }
 
     /// The blocks of a column, from level 1 up, each as its level and id: the
@@ -502,7 +438,7 @@ impl Terrain {
         let (top, filler) = self.surface_blocks(column, land);
         let at = |y: i32| IVec3::new(column.x, y, column.y);
         for y in 1..=land.surface {
-            put(at(y), ground_block(land.surface - y, top, filler));
+            put(at(y), self.ground_block(land.surface - y, top, filler));
         }
         for y in land.surface + 1..=land.water_level {
             put(at(y), WATER_ID);
@@ -518,66 +454,70 @@ impl Terrain {
         if pos.y < 1 || depth < 0 {
             return false;
         }
-        if depth > FILLER_DEPTH {
+        if depth > self.rules.land.under_depth {
             return true;
         }
         let (top, filler) = self.surface_blocks(column, land);
-        ground_block(depth, top, filler) == STONE_ID
+        self.ground_block(depth, top, filler) == STONE_ID
     }
 
     /// The top block of a column and the filler under it, for the land
     /// `land` of that column: the surface blocks of its biome.
     pub fn surface_blocks(&self, column: IVec2, land: Column) -> (&'static str, &'static str) {
+        let Surface { top, under } = self.surface(column, land);
+        (top, under)
+    }
+
+    fn surface(&self, column: IVec2, land: Column) -> Surface {
+        let rules = &self.rules.land;
+        let of_biome = rules.surface_of(land.biome);
+        let sandy = || (self.waters.as_ref()).is_some_and(|waters| waters.pools.sandy(column));
         match land.cover {
-            Cover::Oasis => return (GRASS_BLOCK_ID, DIRT_ID),
+            Cover::Oasis => return rules.oasis,
             // specification/BIOMES.md, Ocean: lakes have the look of the sea,
-            // with sand at the shore. In places only, and not up in the
-            // mountains: a default chosen.
-            Cover::LakeShore if land.biome != Biome::Mountains && self.pools.sandy(column) => {
-                return (SAND_ID, SAND_ID);
-            }
+            // with sand at the shore.
+            Cover::LakeShore if of_biome.sandy_lakes && sandy() => return rules.lake_shore,
             _ => {}
         }
-        match land.band {
-            _ if land.band == Band::Sea || land.cover == Cover::LakeBed => {
-                let pick = self.fields.sea_floor.at(column);
-                let id = if pick > SEA_FLOOR_GRAVEL {
-                    GRAVEL_ID
-                } else if pick < -SEA_FLOOR_DIRT {
-                    DIRT_ID
-                } else {
-                    SAND_ID
-                };
-                (id, id)
+        if land.band == Band::Sea || land.cover == Cover::LakeBed {
+            let floor = &rules.sea_floor;
+            let pick = self.fields.sea_floor.at(column);
+            let id = if pick > floor.above {
+                floor.block_above
+            } else if pick < floor.below {
+                floor.block_below
+            } else {
+                floor.block_between
+            };
+            return Surface { top: id, under: id };
+        }
+        let shore_up_to = rules.shore_up_to + land.sea_level - rules.sea_level;
+        if land.band == Band::Coast && land.surface <= shore_up_to {
+            rules.shore
+        } else if land.surface < land.sea_level {
+            rules.river_bed
+        } else if of_biome.high && land.surface >= self.stone_line(column) {
+            let high = &rules.high_ground;
+            if self.fields.mountain_gravel.at(column) > high.patch_above {
+                high.patch
+            } else {
+                high.surface
             }
-            Band::Coast if land.surface <= SHORE_TOP + land.sea_level - SEA_LEVEL => {
-                (SAND_ID, SAND_ID)
-            }
-            // A river bed under water: sand. Default chosen; the spec names
-            // no block for it.
-            _ if land.surface < land.sea_level => (SAND_ID, SAND_ID),
-            // specification/BIOMES.md: the desert is sand over more sand.
-            _ if land.biome == Biome::Desert => (SAND_ID, SAND_ID),
-            // The upper land of the mountains is bare stone, gravel in places.
-            _ if land.biome == Biome::Mountains && land.surface >= self.stone_line(column) => {
-                if self.fields.mountain_gravel.at(column) > MOUNTAIN_GRAVEL {
-                    (GRAVEL_ID, STONE_ID)
-                } else {
-                    (STONE_ID, STONE_ID)
-                }
-            }
-            _ => (GRASS_BLOCK_ID, DIRT_ID),
+        } else {
+            of_biome.surface
         }
     }
-}
 
-/// The block of the land `depth` blocks under the surface, where `top` is the
-/// surface's block and `filler` the one under it.
-fn ground_block(depth: i32, top: &'static str, filler: &'static str) -> &'static str {
-    match depth {
-        0 => top,
-        1..=FILLER_DEPTH => filler,
-        _ => STONE_ID,
+    /// The block of the land `depth` blocks under the surface, where `top` is
+    /// the surface's block and `filler` the one under it.
+    fn ground_block(&self, depth: i32, top: &'static str, filler: &'static str) -> &'static str {
+        if depth == 0 {
+            top
+        } else if depth <= self.rules.land.under_depth {
+            filler
+        } else {
+            STONE_ID
+        }
     }
 }
 
@@ -655,6 +595,17 @@ mod tests {
 
     /// The highest level (`game-mechanics/WORLD.md`, World height).
     const HIGHEST_LEVEL: i32 = 255;
+    /// The highest surface of the land, of the land outside the mountains, and
+    /// of the sandy shore (`game-mechanics/WORLD.md`, Terrain height).
+    const HIGHEST_LAND: i32 = 192;
+    const HIGHEST_OUTSIDE_MOUNTAINS: i32 = 116;
+    const SHORE_TOP: i32 = 64;
+    /// The level above which no grass is left in the mountains, with what the
+    /// line moves up and down: it starts at the tree line
+    /// (`game-mechanics/BIOMES.md`, Trees per biome).
+    const MOUNTAIN_STONE_LINE: i32 = 112;
+    /// The gravel id (`game-mechanics/BLOCKS.md`, Ids).
+    const GRAVEL_ID: &str = "wanderlands:block:gravel";
 
     /// A strip of columns long enough to cross sea, coast and inland for
     /// most seeds, at a coarse step.
@@ -910,7 +861,10 @@ mod tests {
         let again = Terrain::new(WorldSeed::chosen(31));
         for column in wide_columns() {
             let land = terrain.column(column);
-            assert_eq!(land.biome, biome::choose(terrain.climate(column)));
+            assert_eq!(
+                land.biome,
+                world_rules().land.choose(terrain.climate(column))
+            );
             assert_eq!(again.biome(column), land.biome);
         }
     }
@@ -919,13 +873,14 @@ mod tests {
     // value of the row, halfway between two rows the middle value.
     #[test]
     fn a_table_is_read_in_straight_lines_between_its_rows() {
-        for &(x, y) in &BASE_HEIGHT {
-            assert_eq!(along(&BASE_HEIGHT, x), y);
+        let height = &world_rules().land.height;
+        for &(x, y) in &height.base {
+            assert_eq!(along(&height.base, x), y);
         }
-        for pair in RELIEF.windows(2) {
+        for pair in height.relief.windows(2) {
             let (x0, y0) = pair[0];
             let (x1, y1) = pair[1];
-            let middle = along(&RELIEF, (x0 + x1) / 2.0);
+            let middle = along(&height.relief, (x0 + x1) / 2.0);
             assert!((middle - (y0 + y1) / 2.0).abs() < 1e-9);
         }
     }

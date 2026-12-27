@@ -23,7 +23,9 @@ use mlua::{Lua, Table, Value};
 use super::breaking::{BreakCase, BreakTimes, break_times};
 use super::breaking_defs::Breaking;
 use super::calling::Calling;
+use super::carrying::Carrying;
 use super::creature_defs::{parse_creature, parse_spawning};
+use super::daylight::Daylight;
 use super::defs::{
     BlockData, ItemDef, ToolMaterialDef, parse_block_data, parse_item, parse_properties,
     parse_tool_material,
@@ -34,6 +36,7 @@ use super::hits::{Hits, StrikeRules};
 use super::smelting::Smelting;
 use super::vanishing::Vanishing;
 use super::vein_defs::parse_vein;
+use super::world_rules::WorldRules;
 use super::{Script, ScriptError, ScriptMemory};
 use crate::assets::built_in::BuiltIn;
 use crate::blocks::def::{BlockDef, SideAndBottom};
@@ -45,7 +48,6 @@ use crate::crafting::recipes::{Key, Loose, Out, Recipe};
 use crate::creatures::kinds::CreatureKind;
 use crate::creatures::spawning::Spawning;
 use crate::ids::{BASE_NAMESPACE, IdKind, intern, is_id_of, item_of_defined_block};
-use crate::inventory::STACK_LIMIT;
 use crate::items::tools::{Material, Tool, ToolClass};
 use crate::modes::GameMode;
 use crate::worldgen::features::ores::VeinKind;
@@ -93,6 +95,10 @@ pub struct Content {
     hits: Hits,
     /// How strikes up close land.
     strikes: StrikeRules,
+    /// The day and the light of the open sky; `None` while no script said it.
+    daylight: Option<Daylight>,
+    /// How items are carried and lie; `None` while no script said it.
+    carrying: Option<Carrying>,
     /// Every item id a recipe takes, to look up the items of a grid.
     taken: HashSet<&'static str>,
     creatures: Vec<&'static CreatureKind>,
@@ -199,6 +205,18 @@ pub(super) fn whole_number(
         )));
     }
     Ok(number as u32)
+}
+
+/// The whole number `key` of `table`, which must be there.
+pub(super) fn required_whole_number(
+    table: &Table,
+    key: &str,
+    bounds: (u32, u32),
+) -> mlua::Result<u32> {
+    if !table.contains_key(key)? {
+        return Err(bad(format!("{key} is missing")));
+    }
+    whole_number(table, key, key, bounds.0, bounds)
 }
 
 /// `id` kept for as long as the program runs, if it is a valid id of the kind `kind`
@@ -798,6 +816,19 @@ impl Content {
                 Err(error) => errors.push(error),
             }
         }
+        // Where these fail, it is always day, and nothing is picked up or disappears.
+        if self.daylight.is_none() {
+            match Daylight::ask(memory, BuiltIn::DAYLIGHT_SCRIPT) {
+                Ok(daylight) => self.daylight = Some(daylight),
+                Err(error) => errors.push(error),
+            }
+        }
+        if self.carrying.is_none() {
+            match Carrying::ask(memory, BuiltIn::CARRYING_SCRIPT) {
+                Ok(carrying) => self.carrying = Some(carrying),
+                Err(error) => errors.push(error),
+            }
+        }
         for (name, source) in scripts {
             let result = run(memory, name, source).and_then(|draft| {
                 self.accept(name, draft, trusted)
@@ -1306,7 +1337,7 @@ impl Content {
     pub fn stack_limit(&self, id: &str) -> u32 {
         match self.item(id) {
             Some(item) if !item.stacks => 1,
-            _ => STACK_LIMIT,
+            _ => self.carrying().stack,
         }
     }
 
@@ -1330,6 +1361,16 @@ impl Content {
         self.strikes
     }
 
+    /// The day and the light of the open sky.
+    pub fn daylight(&self) -> Daylight {
+        self.daylight.unwrap_or_default()
+    }
+
+    /// How items are carried, picked up and lie on the ground.
+    pub fn carrying(&self) -> Carrying {
+        self.carrying.unwrap_or_default()
+    }
+
     /// What the furnace turns one item of the kind `id` into, if a furnace recipe takes it.
     pub fn smelted(&self, id: &str) -> Option<&'static str> {
         self.furnace
@@ -1344,33 +1385,52 @@ impl Content {
     }
 }
 
-/// The content of the base game, from its built-in scripts, and the errors of the scripts that
-/// failed, which are left out; the game goes on with the rest. They are made once, the first
-/// time they are asked for.
-fn core_and_errors() -> &'static (Content, Vec<ScriptError>) {
-    static CORE: OnceLock<(Content, Vec<ScriptError>)> = OnceLock::new();
+/// The content of the base game, from its built-in scripts, what they say about new land, and the
+/// errors of the scripts that failed, which are left out; the game goes on with the rest.
+struct Core {
+    content: Content,
+    world: WorldRules,
+    errors: Vec<ScriptError>,
+}
+
+/// What the built-in scripts say. It is made once, the first time it is asked for.
+fn loaded_core() -> &'static Core {
+    static CORE: OnceLock<Core> = OnceLock::new();
     CORE.get_or_init(|| {
         let scripts: Vec<ScriptSource> = BuiltIn::scripts()
             .iter()
             .map(|(name, source)| ((*name).to_owned(), (*source).to_owned()))
             .collect();
-        let (content, errors) = Content::from_scripts(&scripts);
+        let (content, mut errors) = Content::from_scripts(&scripts);
+        let is_block = |id: &str| content.block_data(id).is_some();
+        let (world, failed) = WorldRules::of_the_game(ScriptMemory::game(), &is_block);
+        errors.extend(failed);
         for error in &errors {
             bevy::log::error!("{error}");
         }
-        (content, errors)
+        Core {
+            content,
+            world,
+            errors,
+        }
     })
 }
 
 /// The content of the base game, from its built-in scripts. A built-in script that fails is
 /// logged and left out ([`core_errors`]), and the game goes on with the rest.
 pub fn core() -> &'static Content {
-    &core_and_errors().0
+    &loaded_core().content
+}
+
+/// What the base game's scripts say about new land. It is the same whichever mods are on: a mod
+/// changes nothing world generation makes (`specification/WORLD.md`, Seeds and generation).
+pub fn world_rules() -> &'static WorldRules {
+    &loaded_core().world
 }
 
 /// The errors of the base game's built-in scripts that failed.
 pub fn core_errors() -> &'static [ScriptError] {
-    &core_and_errors().1
+    &loaded_core().errors
 }
 
 static ACTIVE: RwLock<Option<&'static Content>> = RwLock::new(None);
@@ -2281,6 +2341,16 @@ mod tests {
             assert!(errors[0].message.contains(named), "{named}: {}", errors[0]);
         }
         assert_eq!(content.smelted("wanderlands:item:sand"), None);
+    }
+
+    #[test]
+    fn without_the_script_of_carrying_no_item_is_lost() {
+        // AGENTS.md rule 28. No spec says what holds then.
+        let content = Content::empty();
+        assert_eq!(content.stack_limit("wanderlands:item:dirt"), 64);
+        let rules = content.carrying();
+        assert!(rules.picks_up_within < 0.0, "not even what is touched");
+        assert_eq!((rules.item_lies, rules.arrow_lies), (u32::MAX, u32::MAX));
     }
 
     #[test]

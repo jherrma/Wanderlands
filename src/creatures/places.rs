@@ -254,7 +254,7 @@ mod tests {
             "the faintest light of a torch"
         );
         assert!(
-            is_dark_there(light(15, 0), crate::light::NIGHT_SKY_LEVEL),
+            is_dark_there(light(15, 0), crate::light::open_sky_level(18_000)),
             "night"
         );
     }

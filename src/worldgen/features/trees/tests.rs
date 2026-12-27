@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use super::*;
+use crate::blocks::def::GRASS_BLOCK_ID;
 use crate::blocks::kinds::sapling::{SAPLING_ID, TreeSite, grow_tree};
 use crate::blocks::place::gives_way_to_trees;
 use crate::scripting::leaf_decay::DecayScript;
@@ -8,6 +9,37 @@ use crate::worldgen::generate::{Generated, generate_blocks};
 
 /// The lowest level (`game-mechanics/WORLD.md`, World height).
 const LEVEL_0: i32 = 0;
+
+/// The levels at and above which no tree grows in the mountains
+/// (`game-mechanics/BIOMES.md`, Trees per biome), and from which they thin out.
+const MOUNTAIN_TREE_LINE: i32 = 112;
+const MOUNTAIN_THIN_FROM: i32 = 80;
+
+/// The game's rules of trees.
+#[expect(
+    clippy::expect_used,
+    reason = "a test fails by panicking; rule 28 covers non-test code"
+)]
+fn rules() -> &'static TreeRules {
+    let rules = world_rules().trees.as_ref();
+    rules.expect("the script of the trees loads")
+}
+
+fn shapes(tree: TreeType) -> [Shape; SHAPES] {
+    rules().shapes(tree)
+}
+
+fn tree_blocks(tree: TreeType, shape: Shape) -> Vec<(IVec3, Part)> {
+    super::tree_blocks(rules(), tree, shape)
+}
+
+fn grown_tree(tree: TreeType, shape: Shape, roll: u64) -> Vec<(IVec3, Part)> {
+    super::grown_tree(rules(), tree, shape, roll)
+}
+
+fn share_at_height(biome: Biome, surface: i32) -> f64 {
+    rules().of(biome).share_at_height(surface)
+}
 
 fn chunk_columns(chunk: IVec2) -> Vec<IVec2> {
     (0..16)
@@ -65,7 +97,7 @@ struct Census {
 fn census(seed: WorldSeed, columns: &[IVec2]) -> Census {
     let terrain = Terrain::new(seed);
     let mut caves = Caves::new(&terrain);
-    let mut grove = Grove::new(&terrain, &mut caves);
+    let mut grove = Grove::new(rules(), &terrain, &mut caves);
     let mut census = Census {
         columns: BTreeMap::new(),
         trees: BTreeMap::new(),
@@ -203,7 +235,7 @@ fn no_tree_grows_in_the_desert_the_ocean_or_on_the_shore() {
             let column = IVec2::new(tree.foot.x, tree.foot.z);
             let land = terrain.column(column);
             let (top, _) = terrain.surface_blocks(column, land);
-            assert!(GROUND_IDS.contains(&top), "{column}: stands on {top}");
+            assert!(rules().ground.contains(&top), "{column}: stands on {top}");
             assert!(land.is_dry(), "{column}: under water");
         }
     }
@@ -217,7 +249,7 @@ fn every_generated_trunk_stands_on_grass_block_or_dirt() {
     let terrain = Terrain::new(seed);
     let columns = sample_columns(1024, 16);
     let mut caves = Caves::new(&terrain);
-    let mut grove = Grove::new(&terrain, &mut caves);
+    let mut grove = Grove::new(rules(), &terrain, &mut caves);
     let chunks: Vec<IVec2> = columns
         .iter()
         .filter_map(|&column| grove.tree_at(column))
@@ -234,7 +266,7 @@ fn every_generated_trunk_stands_on_grass_block_or_dirt() {
                 feet += 1;
                 let ground = below.map(|b| b.id);
                 assert!(
-                    ground.is_some_and(|id| GROUND_IDS.contains(&id)),
+                    ground.is_some_and(|id| rules().ground.contains(&id)),
                     "{pos}: trunk on {ground:?}"
                 );
             }
@@ -399,11 +431,11 @@ fn border_tree(seed: WorldSeed) -> Option<(PlacedTree, Vec<IVec2>)> {
     let terrain = Terrain::new(seed);
     let columns = sample_columns(1024, 4);
     let mut caves = Caves::new(&terrain);
-    let mut grove = Grove::new(&terrain, &mut caves);
+    let mut grove = Grove::new(rules(), &terrain, &mut caves);
     columns.into_iter().find_map(|column| {
         let tree = grove.tree_at(column)?;
         let mut chunks: Vec<IVec2> = tree
-            .blocks()
+            .blocks(rules())
             .iter()
             .map(|(offset, _)| {
                 let pos = tree.foot + *offset;
@@ -438,7 +470,7 @@ fn a_tree_crossing_a_chunk_border_is_the_same_from_every_chunk() {
     let together = tree_parts(&generated(seed, &all));
     assert_eq!(alone, together);
     let logs = tree
-        .blocks()
+        .blocks(rules())
         .into_iter()
         .filter(|(_, p)| *p == Part::Log)
         .map(|(offset, _)| tree.foot + offset);
@@ -501,7 +533,7 @@ fn every_variation_of_a_tree_keeps_its_leaves_and_its_crown() {
     let rule = decay.ready().ok().flatten().map(|(rule, _)| rule.within);
     let within = rule.unwrap_or_default();
     for placed in varied_trees() {
-        let blocks: HashMap<IVec3, Part> = placed.blocks().into_iter().collect();
+        let blocks: HashMap<IVec3, Part> = placed.blocks(rules()).into_iter().collect();
         let at = |pos: IVec3| match blocks.get(&pos) {
             Some(Part::Log) => leaves::Holds::Log,
             Some(Part::Leaves) => leaves::Holds::Leaves,
@@ -565,7 +597,7 @@ fn a_few_forest_trees_tower_over_the_others() {
                     "{biome:?}"
                 );
                 let logs = tree
-                    .blocks()
+                    .blocks(rules())
                     .iter()
                     .filter(|(_, p)| *p == Part::Log)
                     .count();

@@ -420,7 +420,15 @@ and whether wet one fades, and `rules` the distances and times. The engine finds
 each creature and counts the ticks. When creatures call and chitter by themselves is asked in
 `calling.lua`, for every case of flying, sitting, hunting and dying; how often is in the kind, and the
 engine draws. The sounds of being hurt, dying, striking, shooting and laughing are told by the engine
-when that happens. What a creature does follows from
+when that happens.
+Two more scripts are asked once for numbers alone. `rules` in `daylight.lua` says how long a day is, at
+which time a new world starts, when it gets dark and for how long, and how bright the open sky is by
+night. The light falls and rises evenly in between, which stays in Rust, as the light level is looked
+up on many threads and the picture follows it in every frame. `rules` in `carrying.lua` says how many
+items a slot holds, how near a player picks something up, and after how long an item or an arrow on
+the ground disappears. Without `daylight.lua` it is always day; without `carrying.lua` nothing is
+picked up and nothing disappears.
+What a creature does follows from
 its definition and the scripts below, never from which kind it is. Only the base game uses `properties`, `tool_material`, `spawning` and `vein`:
 a mod says what `properties` says in its own `block` and `stone`, its tools are of the materials
 there are, its creatures appear and vanish by the base game's rules, and it changes nothing world generation
@@ -461,13 +469,16 @@ hurt creature gets back, and `leaves` which items a dead one leaves; the engine 
 of the creature's kind and a function for random numbers. In `hunger.lua`, `work` says how much
 exhaustion each thing a player does costs, `exhaust` what a tick leaves of the bar, saturation and
 exhaustion, `starve` and `heal` how much health a tick with an empty bar takes and a tick of healing
-gives, `eating_lasts` how long eating takes and who can start it, and `eat` what a food gives. In
+gives, `eating_lasts` how long eating takes and who can start it, `eat` what a food gives, and
+`difficulty_set` what setting the world to another difficulty does to the bar. In
 `poisoning.lua`, `ate` says whether a meal poisons and for how long, and `tick` how much that hurts.
 In `falls.lua`, `fall` says how much a fall hurts the player or a creature, `fall_in_lava` what a
 tick in lava leaves of a fall, `block_lands` how much a block hurts the player it lands on, and
-`buried` how much being inside it does. In `returning.lua`, `good_place` says what makes a place near
-the world's original spawn point good to return at, and `safe` for how long nothing hurts a player who
-returned. The level of hunger at which running ends stays a number in Rust, as movement reads it. In
+`buried` how much being inside it does. In `returning.lua`, `dies` says whether a player who dies
+drops what they carry, `returns_at` whether they return at their bed, `good_place` what makes a place
+near the world's original spawn point good to return at, `has` what health, food and air a player who
+returned has, and `safe` for how long nothing hurts them. The engine finds the place, as that looks at
+thousands of blocks. The level of hunger at which running ends stays a number in Rust, as movement reads it. In
 `using.lua`, `use_block` says what a click does on a block
 that can be used, such as a door or a bed, `use_item` what the item in hand does on a block besides being placed
 (tilling, planting, piling up snow, bonemeal, buckets), and `tread` what falling onto a block or
@@ -481,6 +492,19 @@ NOT keep anything about a player from one call to the next.
 
 A behaviour script that fails is reported and not called again. A script called in a
 game tick uses only basic operations, as the tick does. Mods have no behaviour scripts yet.
+
+**World generation.** The numbers and tables of new land are in five scripts, besides the veins in
+`ores.lua`: `land.lua` (which biome lies where, how high the land is and what its surface is made of),
+`waters.lua` (rivers, lakes and oases), `caves.lua` (caves, ravines and their openings), `plants.lua`
+(grass and flowers in each biome) and `trees.lua` (the shapes of trees, their crowns, and which
+trees grow in each biome and how densely). Each has a function `rules` that gives them all; `crown` in
+`trees.lua` gives the layers of leaves of a crown for each shape and height of trunk. The game asks
+once, when it loads the base game's scripts, checks every number and keeps the answers
+(`src/scripting/world_rules/`). Land is made on many threads, a chunk in one or two milliseconds with
+hundreds of thousands of looks at these numbers, so no script is called then. The methods stay in Rust
+(`src/worldgen/`): noise, the way of rivers, finding places for lakes, carving, how far trees stand
+apart and the uneven outline of a crown. When one of these scripts fails, new land lacks what it is
+about; without `land.lua` it is flat grass. Mods do not change world generation.
 
 **Blocks over time.** One kind of behaviour script says how a kind of block changes by itself;
 `crops.lua`, `tilled_dirt.lua` and `leaf_decay.lua` in `data/scripts/core/` are the examples, and

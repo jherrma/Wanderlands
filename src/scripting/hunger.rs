@@ -185,6 +185,27 @@ impl HungerScript {
             possible(script, "eat", after)
         })
     }
+
+    /// `hunger` after the world was set to `difficulty`. `None` once the script failed, whose
+    /// error is given once.
+    pub fn difficulty_set(
+        &mut self,
+        hunger: PlayerHunger,
+        difficulty: Difficulty,
+    ) -> Result<Option<PlayerHunger>, ScriptError> {
+        self.0.ask(|script| {
+            let (points, saturation) = script.call(
+                "difficulty_set",
+                (hunger.points, hunger.saturation, named(difficulty)),
+            )?;
+            let after = PlayerHunger {
+                points,
+                saturation,
+                ..hunger
+            };
+            possible(script, "difficulty_set", after)
+        })
+    }
 }
 
 /// `number`, which `function` of `script` gave, if it is at most `most`.
@@ -259,6 +280,8 @@ mod tests {
         for answer in ["21, 0", "20, 11", "-1, 0", "nil, 0"] {
             let eat = |script: &mut HungerScript| script.eat(hunger, 5);
             assert!(is_stopped("eat", answer, eat), "eat: {answer}");
+            let set = |script: &mut HungerScript| script.difficulty_set(hunger, Difficulty::Hard);
+            assert!(is_stopped("difficulty_set", answer, set), "set: {answer}");
         }
     }
 }

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
-use crate::day_night::DAY_LENGTH_TICKS;
+use crate::day_night::day;
 use crate::difficulty::Difficulty;
 use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
@@ -368,7 +368,7 @@ impl Metadata {
     /// The JSON text of the metadata entry.
     pub fn to_json(&self) -> Result<Vec<u8>, BadMetadata> {
         let s = &self.settings;
-        if s.time_of_day >= DAY_LENGTH_TICKS {
+        if s.time_of_day >= day().lasts {
             return Err(BadMetadata(format!(
                 "time of day {} is not a tick of the day",
                 s.time_of_day
@@ -412,7 +412,7 @@ impl Metadata {
             text.parse::<Version>()
                 .map_err(|error| BadMetadata(error.to_string()))
         };
-        if json.time_of_day >= DAY_LENGTH_TICKS {
+        if json.time_of_day >= day().lasts {
             return Err(BadMetadata(format!(
                 "time of day {} is not a tick of the day",
                 json.time_of_day
@@ -458,7 +458,7 @@ mod tests {
             settings: WorldSettings {
                 name: "Hill \"camp\" ünd more".to_owned(),
                 seed: WorldSeed::chosen(u64::MAX - 7),
-                time_of_day: DAY_LENGTH_TICKS - 1,
+                time_of_day: day().lasts - 1,
                 difficulty: Difficulty::Hard,
                 game_mode: GameMode::Creative,
                 player_chunk: IVec2::new(-3, 12),

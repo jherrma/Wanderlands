@@ -50,24 +50,6 @@ impl Flower {
         Flower::Cornflower,
     ];
 
-    /// The flowers that grow in the common patches of the plains: every
-    /// kind but the tulips (`game-mechanics/FLOWERS.md`, Where flowers grow).
-    pub const COMMON: [Flower; 5] = [
-        Flower::Dandelion,
-        Flower::Poppy,
-        Flower::AzureBluet,
-        Flower::OxeyeDaisy,
-        Flower::Cornflower,
-    ];
-
-    /// The tulips, which grow only in rare patches.
-    pub const TULIPS: [Flower; 4] = [
-        Flower::RedTulip,
-        Flower::OrangeTulip,
-        Flower::WhiteTulip,
-        Flower::PinkTulip,
-    ];
-
     /// The name the player sees (English; `FEATURE-NAMES.md`).
     pub fn name(self) -> &'static str {
         match self {
@@ -304,17 +286,6 @@ mod tests {
         for flower in Flower::ALL {
             assert!(is_placeable(Plant::Flower(flower).id()), "{flower:?}");
         }
-    }
-
-    #[test]
-    fn the_flower_groups_split_the_flowers_of_the_plains() {
-        // game-mechanics/FLOWERS.md, Where flowers grow: tulips and the five
-        // other plains flowers.
-        let mut both: Vec<Flower> = Flower::COMMON.into_iter().chain(Flower::TULIPS).collect();
-        both.sort();
-        let mut all = Flower::ALL.to_vec();
-        all.sort();
-        assert_eq!(both, all);
     }
 
     #[test]

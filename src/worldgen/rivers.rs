@@ -17,6 +17,8 @@
 //!
 //! Everything about a point follows from the seed and the points around it,
 //! so every chunk works out the same rivers.
+//!
+//! The numbers are in `data/scripts/core/waters.lua` ([`RiverRules`]).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -24,41 +26,15 @@ use std::rc::Rc;
 
 use bevy::math::{DVec2, IVec2};
 
+use crate::scripting::world_rules::waters::RiverRules;
+
 use super::noise::Noise;
 use super::seed::WorldSeed;
 use super::tuning::Tuning;
 
-/// The side of the squares that hold one point each, in blocks. Default
-/// chosen: it gives about one river every 500 blocks
-/// (`game-mechanics/WORLD.md`, Noise scales: Weirdness).
-const SQUARE: u32 = 192;
-/// How far a point lies from the middle of its square at most, as a share of
-/// the square's side. Default chosen.
-const POINT_SPREAD: f64 = 0.3;
-/// A point carries a river when the longest course above it has at least
-/// this many points. Default chosen.
-const RIVER_FROM: u32 = 1;
-/// ... and the river is at its widest from this many points on. Default
-/// chosen.
-const WIDEST_FROM: u32 = 4;
-/// Half the width of a river's water where it starts and where it is widest,
-/// in blocks: 8 to 16 blocks of water (`game-mechanics/WORLD.md`, Rivers).
-const HALF_WIDTH: (f64, f64) = (4.5, 8.0);
-/// Half the width of the spring a river starts from, and the share of the
-/// river's first stretch over which it widens. Defaults chosen.
-const SPRING_HALF_WIDTH: f64 = 2.0;
-const SPRING_SHARE: f64 = 0.4;
-/// The radius of the lake at a river's end, in blocks
-/// (`game-mechanics/WORLD.md`, Lakes: 16 to 96 blocks wide).
-const END_LAKE_RADIUS: (u64, u64) = (14, 40);
-/// How far the map is bent, in blocks, and the blocks per cycle of the bends.
-/// Defaults chosen: strong enough to wind, too weak to fold the map.
-const BEND: f64 = 40.0;
-const BEND_CYCLE: u32 = 384;
+/// How many grids of finer detail the noise of the wide bends has: few, so
+/// that the map is never folded.
 const BEND_DETAIL: u32 = 2;
-/// The small bends on top of the wide ones.
-const SMALL_BEND: f64 = 9.0;
-const SMALL_BEND_CYCLE: u32 = 128;
 /// Into how many straight pieces a curve is cut.
 const PIECES: u32 = 10;
 /// How far from a river's edge its place is still asked for, in blocks.
@@ -91,7 +67,7 @@ pub struct Near {
 
 impl Near {
     /// A place with no river near it.
-    const FAR: Near = Near {
+    pub const FAR: Near = Near {
         edge: f64::INFINITY,
         across: f64::INFINITY,
         half_width: 0.0,
@@ -156,6 +132,7 @@ struct Tile {
 /// together are cheap to ask for one after another.
 #[derive(Debug)]
 pub struct Rivers {
+    rules: &'static RiverRules,
     seed: WorldSeed,
     square: f64,
     bend: [Noise; 2],
@@ -189,16 +166,17 @@ fn round(at: DVec2) -> IVec2 {
 }
 
 impl Rivers {
-    /// The rivers of the world with seed `seed`; the biome size of `tuning`
-    /// scales how far apart they lie.
-    pub fn new(seed: WorldSeed, tuning: Tuning) -> Self {
+    /// The rivers of the world with seed `seed` by the rules `rules`; the
+    /// biome size of `tuning` scales how far apart they lie.
+    pub fn new(rules: &'static RiverRules, seed: WorldSeed, tuning: Tuning) -> Self {
         Self {
+            rules,
             seed,
-            square: f64::from(tuning.cycle(SQUARE)),
+            square: f64::from(tuning.cycle(rules.square)),
             bend: ["rivers/bend_x", "rivers/bend_z"]
-                .map(|name| Noise::new(seed, name, tuning.cycle(BEND_CYCLE))),
+                .map(|name| Noise::new(seed, name, tuning.cycle(rules.bends.1))),
             small_bend: ["rivers/small_bend_x", "rivers/small_bend_z"]
-                .map(|name| Noise::new(seed, name, SMALL_BEND_CYCLE)),
+                .map(|name| Noise::new(seed, name, rules.small_bends.1)),
             shore: Noise::new(seed, "rivers/lake_shore", 48),
             points: RefCell::default(),
             next: RefCell::default(),
@@ -212,7 +190,8 @@ impl Rivers {
     fn moved(&self, column: IVec2) -> DVec2 {
         let [x, z] = self.bend.map(|noise| noise.broad(column, BEND_DETAIL));
         let [small_x, small_z] = self.small_bend.map(|noise| noise.broad(column, 0));
-        DVec2::new(x, z) * BEND + DVec2::new(small_x, small_z) * SMALL_BEND
+        DVec2::new(x, z) * self.rules.bends.0
+            + DVec2::new(small_x, small_z) * self.rules.small_bends.0
     }
 
     /// The place on the bent map that belongs to a column.
@@ -239,7 +218,7 @@ impl Rivers {
         let mut stream = self.seed.stream_at("rivers/points", square.x, square.y);
         let mut spread = || {
             let unit = (stream.next_u64() >> 11) as f64 / (1u64 << 53) as f64;
-            0.5 + (2.0 * unit - 1.0) * POINT_SPREAD
+            0.5 + (2.0 * unit - 1.0) * self.rules.spread
         };
         let at = (square.as_dvec2() + DVec2::new(spread(), spread())) * self.square;
         let point = Point {
@@ -318,12 +297,13 @@ impl Rivers {
 
     /// Half the width of the river at a point, if it carries one.
     fn river(&self, square: IVec2, lie: &dyn Fn(IVec2) -> Lie) -> Option<f64> {
-        let above = self.above(square, WIDEST_FROM, lie);
-        if above < RIVER_FROM || !self.ends_well(square, lie) {
+        let ((from, widest_from), half_width) = (self.rules.points_above, self.rules.half_width);
+        let above = self.above(square, widest_from, lie);
+        if above < from || !self.ends_well(square, lie) {
             return None;
         }
-        let share = f64::from(above - RIVER_FROM) / f64::from(WIDEST_FROM - RIVER_FROM);
-        Some(HALF_WIDTH.0 + (HALF_WIDTH.1 - HALF_WIDTH.0) * share)
+        let share = f64::from(above - from) / f64::from(widest_from - from);
+        Some(half_width.0 + (half_width.1 - half_width.0) * share)
     }
 
     /// Adds the river around a point: from the middle of the line to each
@@ -337,7 +317,7 @@ impl Rivers {
             Next::Sea => point,
             Next::Lake => {
                 let mut stream = self.seed.stream_at("rivers/end_lakes", square.x, square.y);
-                let (least, most) = END_LAKE_RADIUS;
+                let (least, most) = self.rules.end_lake;
                 let radius = (least + stream.next_u64() % (most - least + 1)) as f64;
                 into.lakes.push((point, radius));
                 point
@@ -353,18 +333,18 @@ impl Rivers {
             .filter(|&up| self.next(up, lie) == Next::Down(square))
             .filter_map(|up| {
                 let narrow = self.river(up, lie)?;
-                Some((self.above(up, WIDEST_FROM, lie), up, narrow))
+                Some((self.above(up, self.rules.points_above.1, lie), up, narrow))
             })
             .collect();
         above.sort_by_key(|&(long, up, _)| (std::cmp::Reverse(long), up.x, up.y));
         let mut above = above.into_iter();
         let first = into.pieces.len();
         let Some((_, up, narrow)) = above.next() else {
-            let widened = point.lerp(end, SPRING_SHARE);
+            let widened = point.lerp(end, self.rules.spring_widens_over);
             into.pieces.push(Piece {
                 from: point,
                 to: widened,
-                half_widths: (SPRING_HALF_WIDTH, wide),
+                half_widths: (self.rules.spring_half_width, wide),
             });
             into.pieces.push(Piece {
                 from: widened,
@@ -420,7 +400,8 @@ impl Rivers {
             let reach = REACH + wide;
             a.max(b).cmpge(low - reach).all() && a.min(b).cmple(high + reach).all()
         };
-        all.pieces.retain(|p| close(p.from, p.to, HALF_WIDTH.1));
+        all.pieces
+            .retain(|p| close(p.from, p.to, self.rules.half_width.1));
         all.lakes.retain(|&(at, radius)| close(at, at, radius));
         let made = Rc::new(all);
         let mut tiles = self.tiles.borrow_mut();

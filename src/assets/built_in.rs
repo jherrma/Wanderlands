@@ -1632,6 +1632,19 @@ pub(super) const BUILT_IN_SOUNDS: &[(&str, &[u8])] = sounds!(
     "wolf_strike_2",
 );
 
+/// The scripts of world generation, each as (name, source).
+#[derive(Debug, Clone, Copy)]
+pub struct WorldScripts {
+    /// The shape of the land, its biomes and its surface.
+    pub land: (&'static str, &'static str),
+    /// The rivers, lakes and oases.
+    pub waters: (&'static str, &'static str),
+    pub caves: (&'static str, &'static str),
+    /// The grass and flowers.
+    pub plants: (&'static str, &'static str),
+    pub trees: (&'static str, &'static str),
+}
+
 /// The base game's content scripts (`data/scripts/core/`): the items, the block table, the creatures, the
 /// furnace recipes and the crafting recipes, in the order they are run. They are gameplay data, not assets, but they
 /// are built into the program the same way, and this is the one file that names them.
@@ -1789,6 +1802,18 @@ impl BuiltIn {
         include_str!("../../data/scripts/core/returning.lua"),
     );
 
+    /// The script of the day and the light of the open sky, as (name, source).
+    pub const DAYLIGHT_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/daylight",
+        include_str!("../../data/scripts/core/daylight.lua"),
+    );
+
+    /// The script of how items are carried, picked up and lie, as (name, source).
+    pub const CARRYING_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/carrying",
+        include_str!("../../data/scripts/core/carrying.lua"),
+    );
+
     /// The script of how long blocks take to break, as (name, source).
     pub const BREAKING_SCRIPT: (&'static str, &'static str) = (
         "wanderlands:core/breaking",
@@ -1830,6 +1855,30 @@ impl BuiltIn {
         "wanderlands:core/fluids",
         include_str!("../../data/scripts/core/fluids.lua"),
     );
+
+    /// The scripts of the numbers and tables of world generation.
+    pub const WORLD_SCRIPTS: WorldScripts = WorldScripts {
+        land: (
+            "wanderlands:core/land",
+            include_str!("../../data/scripts/core/land.lua"),
+        ),
+        waters: (
+            "wanderlands:core/waters",
+            include_str!("../../data/scripts/core/waters.lua"),
+        ),
+        caves: (
+            "wanderlands:core/caves",
+            include_str!("../../data/scripts/core/caves.lua"),
+        ),
+        plants: (
+            "wanderlands:core/plants",
+            include_str!("../../data/scripts/core/plants.lua"),
+        ),
+        trees: (
+            "wanderlands:core/trees",
+            include_str!("../../data/scripts/core/trees.lua"),
+        ),
+    };
 
     /// The script of how the furnace works, as (name, source).
     pub const SMELTING_SCRIPT: (&'static str, &'static str) = (

@@ -15,18 +15,21 @@ use std::f32::consts::{PI, TAU};
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
-use crate::day_night::{DAY_LENGTH_TICKS, PlayTime};
-use crate::light::{BRIGHTEST, NIGHT_SKY_LEVEL, day_share};
+use crate::day_night::{PlayTime, day};
+use crate::light::{BRIGHTEST, day_share};
 use crate::settings::{Quality, Settings};
 
 use super::graphics::light_shadows;
 
 /// The tick of the day at which the sun stands on the eastern horizon: the
-/// first tick, a quarter of a day before noon (`game-mechanics/LIGHT.md`,
-/// Sky light and time of day: noon at 6,000).
+/// first tick (`game-mechanics/LIGHT.md`, Sky light and time of day).
 const SUNRISE_TICK: u32 = 0;
-/// Noon (`game-mechanics/LIGHT.md`, Sky light and time of day).
-const NOON_TICK: u32 = 6_000;
+
+/// Noon, a quarter of the day after sunrise (`game-mechanics/LIGHT.md`, Sky
+/// light and time of day).
+fn noon() -> u32 {
+    day().lasts / 4
+}
 
 /// How far the sun's path leans to the south (positive z), as a share of
 /// its height: the sun at noon stands a little south of straight up, so
@@ -57,14 +60,14 @@ const FULL_SUN_FROM: f32 = 0.3;
 /// vector: from the east (positive x) at sunrise, highest at noon, to the
 /// west at sunset, and below the horizon by night.
 pub fn towards_sun(tick: u32) -> Vec3 {
-    towards_sun_between(tick % DAY_LENGTH_TICKS, 0.0)
+    towards_sun_between(tick % day().lasts, 0.0)
 }
 
 /// The direction towards the sun when the part `on` of the tick after the
 /// tick of the day `tick` has passed.
 fn towards_sun_between(tick: u32, on: f32) -> Vec3 {
     let since_sunrise = (tick as f32 - SUNRISE_TICK as f32) + on;
-    let angle = since_sunrise / DAY_LENGTH_TICKS as f32 * TAU;
+    let angle = since_sunrise / day().lasts as f32 * TAU;
     let (height, east) = (ops::sin(angle), ops::cos(angle));
     Vec3::new(east, height, SOUTH_LEAN).normalize()
 }
@@ -79,7 +82,7 @@ pub fn daylight(tick: u32) -> f32 {
 /// The light level of the open sky at the tick of the day `tick`, before it
 /// is rounded to a whole level, as a share of the brightest level.
 fn open_share(tick: u32) -> f32 {
-    let night = f32::from(NIGHT_SKY_LEVEL) / f32::from(BRIGHTEST);
+    let night = f32::from(day().night) / f32::from(BRIGHTEST);
     night + (1.0 - night) * day_share(tick)
 }
 
@@ -87,7 +90,7 @@ fn open_share(tick: u32) -> f32 {
 /// towards where it comes from, always above the horizon (the sun by day,
 /// the moon by night), and its strength in lux.
 pub fn sky_light(tick: u32) -> (Vec3, f32) {
-    sky_light_between(tick % DAY_LENGTH_TICKS, 0.0)
+    sky_light_between(tick % day().lasts, 0.0)
 }
 
 /// [`sky_light`] when the part `on` of the tick after `tick` has passed. The
@@ -131,7 +134,7 @@ const SHOWN_AROUND: f32 = 0.4524;
 /// whole day; at dusk it falls to its strength by night, and at dawn it rises
 /// again.
 pub fn light_around(tick: u32) -> f32 {
-    let lost = (sun_on_ground(NOON_TICK) - sun_on_ground(tick)) / SHOWN_AROUND;
+    let lost = (sun_on_ground(noon()) - sun_on_ground(tick)) / SHOWN_AROUND;
     NIGHT_SKY_LIGHT + (DAY_SKY_LIGHT + lost - NIGHT_SKY_LIGHT) * day_share(tick)
 }
 
@@ -206,7 +209,7 @@ pub(super) fn follow_the_sun(
     // Before the first tick there is none to come from.
     let (last, on) = match (&time, ticks) {
         (Some(time), Some(ticks)) if time.ticks > 0 => (
-            (tick + DAY_LENGTH_TICKS - 1) % DAY_LENGTH_TICKS,
+            (tick + day().lasts - 1) % day().lasts,
             ticks.overstep_fraction(),
         ),
         _ => (tick, 0.0),
@@ -234,14 +237,14 @@ mod tests {
 
     /// Noon, sunset and midnight (`game-mechanics/LIGHT.md`, Sky light and
     /// time of day).
-    const NOON: u32 = NOON_TICK;
+    const NOON: u32 = 6_000;
     const SUNSET: u32 = 12_000;
     const MIDNIGHT: u32 = 18_000;
 
     #[test]
     fn the_sun_is_highest_at_noon() {
         let noon = towards_sun(NOON).y;
-        for tick in (0..DAY_LENGTH_TICKS).step_by(250) {
+        for tick in (0..day().lasts).step_by(250) {
             assert!(towards_sun(tick).y <= noon, "tick {tick}");
         }
     }
@@ -272,7 +275,7 @@ mod tests {
 
     #[test]
     fn the_light_always_comes_from_above_the_horizon() {
-        for tick in (0..DAY_LENGTH_TICKS).step_by(100) {
+        for tick in (0..day().lasts).step_by(100) {
             assert!(sky_light(tick).0.y >= 0.0, "tick {tick}");
         }
     }
@@ -288,7 +291,7 @@ mod tests {
     #[test]
     fn the_light_is_strongest_at_noon_and_dim_at_night() {
         let noon = sky_light(NOON).1;
-        for tick in (0..DAY_LENGTH_TICKS).step_by(250) {
+        for tick in (0..day().lasts).step_by(250) {
             assert!(sky_light(tick).1 <= noon, "tick {tick}");
         }
         assert!(sky_light(MIDNIGHT).1 < noon / 2.0, "night is dim");

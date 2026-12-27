@@ -21,7 +21,8 @@ use super::pause_menu::PauseScreen;
 use super::submenu::{BACK_LABEL, panel_head, panel_over, world_screen};
 use crate::controls::{Action, Controls};
 use crate::difficulty::Difficulty;
-use crate::player::hunger::PlayerHunger;
+use crate::player::hunger::Hungers;
+use crate::scripting::hunger::HungerScript;
 use crate::text::font::{interface_text, painted_text};
 use crate::theme::{
     BUTTON_CORNER, EDGE_WIDTH, Edge, Fill, Paint, SPACE_SMALL, TextStyle, visible_if,
@@ -106,6 +107,7 @@ pub struct PauseDifficultyPlugin;
 impl Plugin for PauseDifficultyPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<DifficultySelection>()
+            .init_non_send::<HungerScript>()
             .add_systems(OnEnter(PauseScreen::Difficulty), spawn_screen)
             .add_systems(
                 Update,
@@ -125,23 +127,19 @@ impl Plugin for PauseDifficultyPlugin {
 /// Sets the difficulty of the world the player is in. It takes effect at
 /// once: every rule that follows the difficulty reads the world's level
 /// (`specification/DIFFICULTY.md`, Levels), and the next save of the world
-/// keeps it. Setting it to peaceful fills the hunger bar and saturation of
-/// every player at once (`specification/DIFFICULTY.md`, Hunger). Without a
-/// world open nothing changes.
-pub fn set_world_difficulty<'a>(
+/// keeps it. The hunger of every player hears of it, as peaceful fills it
+/// (`specification/DIFFICULTY.md`, Hunger). Without a world open nothing
+/// changes.
+pub fn set_world_difficulty(
     world: Option<&mut Difficulty>,
     level: Difficulty,
-    players: impl IntoIterator<Item = Mut<'a, PlayerHunger>>,
+    hungers: &mut Hungers,
 ) {
     let Some(world) = world else {
         return;
     };
     *world = level;
-    if level == Difficulty::Peaceful {
-        for mut hunger in players {
-            hunger.fill();
-        }
-    }
+    hungers.difficulty_set(level);
 }
 
 /// The world's current level; a world that is not open has the starting
@@ -313,7 +311,7 @@ fn on_difficulty_action(
     mut selection: ResMut<DifficultySelection>,
     mut next: ResMut<NextState<PauseScreen>>,
     world: Option<ResMut<Difficulty>>,
-    mut players: Query<&mut PlayerHunger>,
+    mut hungers: Hungers,
 ) {
     let Ok(action) = actions.get(activate.entity) else {
         return;
@@ -324,7 +322,7 @@ fn on_difficulty_action(
     selection.0 = *action;
     match action {
         DifficultyAction::Level(level) => {
-            set_world_difficulty(world.map(|w| w.into_inner()), *level, &mut players)
+            set_world_difficulty(world.map(|w| w.into_inner()), *level, &mut hungers)
         }
         DifficultyAction::Back => next.set(PauseScreen::Menu),
     }
