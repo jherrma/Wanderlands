@@ -292,11 +292,3 @@ bird("blue_tit", { size = { 0.19, 0.22 }, sitting = { 0.19, 0.25, 0.22 }, flying
 bird("owl", { health = 4, by_night = true, calls = { every = 320, loudness = -10 },
               size = { 0.29, 0.5 }, sitting = { 0.29, 0.32, 0.5 }, flying = { 0.93, 0.62, 0.31 },
               stride = 2.0, wings = 0.6, tail = 0.05, aside = 2.6 })
-
--- How birds appear (game-mechanics/BIRDS.md). Only the base game says this. How all others do is in
--- appearing.lua, and how they vanish in vanishing.lua.
-spawning {
-  birds_appear = { 16, 64 }, -- how near and how far from a player
-  day_birds = 8, -- with this many that near no more appear
-  owl_one_in = 4, -- the chance of an owl at a dusk
-}

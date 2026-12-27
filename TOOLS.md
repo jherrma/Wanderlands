@@ -372,9 +372,8 @@ built-in sandbox and an interrupt hook that stops a script that never ends.
 `recipe{...}`, `furnace{...}` and, in the base game only, `vein{...}`, which only record what it
 defines. All items of the base game (name, picture, food, fuel, tool, damage), its tool materials,
 the block table (dirt, grass block, tilled dirt, sand, gravel, workbench), the stone family, all
-creature kinds (health, sizes, speeds, attacks, drops, sounds, gaits), the numbers by which
-birds appear, the ore veins and pockets of world generation, and all crafting and
-furnace recipes are scripts in `data/scripts/core/`, built into the program
+creature kinds (health, sizes, speeds, attacks, drops, sounds, gaits), the ore veins and pockets of
+world generation, and all crafting and furnace recipes are scripts in `data/scripts/core/`, built into the program
 (`src/assets/built_in.rs`); those files use every format and are the reference for it. Other block
 kinds (wood, leaves, the furnace and so on) keep their shape and behaviour in Rust; what every block
 says (its sound, light, whether it burns and whether it survives a blast, how hard it is to break,
@@ -429,7 +428,7 @@ items a slot holds, how near a player picks something up, and after how long an 
 the ground disappears. Without `daylight.lua` it is always day; without `carrying.lua` nothing is
 picked up and nothing disappears.
 What a creature does follows from
-its definition and the scripts below, never from which kind it is. Only the base game uses `properties`, `tool_material`, `spawning` and `vein`:
+its definition and the scripts below, never from which kind it is. Only the base game uses `properties`, `tool_material` and `vein`:
 a mod says what `properties` says in its own `block` and `stone`, its tools are of the materials
 there are, its creatures appear and vanish by the base game's rules, and it changes nothing world generation
 makes. Where the veins lie is worked out in Rust, from the seed.
@@ -459,7 +458,15 @@ that is due for a player; `rules` and `hostile_most` say, once, how often it is 
 creatures can be around a player and by which chance one falls due, and `carries_hostile` on which
 solid blocks they appear. Its `land` draws, tells of the land, the blocks, the light, the players
 and the creatures there, and finds room for a body; the script explains it. The engine keeps which
-chunks had their creatures. In `burning.lua`, `tick`
+chunks had their creatures. In `birds.lua`, `rules` says once on which block birds sit, how near a
+player drives them off, how fast they fly, how many there are around a player, and at which times of
+the day those of the day and those of the night come and leave. `day_bird`, `owl_in` and `owl` say
+which bird comes for a player and where, `sits` how long a bird sits, `moves_on` what it does when it
+sat for that long, is driven off or finds no seat (it flies to another seat, sits on or leaves),
+`leaves_in` when it leaves at the end of its time and `leaves_to` in which direction. The engine asks
+only when one of these has to be decided, so a bird that sits or flies calls no script. It counts the
+ticks, looks for seats and for free ways to them, and moves the birds (`src/creatures/birds.rs`). In
+`burning.lua`, `tick`
 says how much fire, lava and burning hurt someone in a tick and how long they burn on. The engine
 asks it only for the player and creatures who touch fire or lava or burn, and takes the health by
 the damage rule. In `air.lua`, `breathe` says how much air a tick under water or out of it leaves the

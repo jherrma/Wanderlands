@@ -1,5 +1,6 @@
 use super::*;
 use crate::app_state::AppState;
+use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::stone::STONE_ID;
 use crate::creatures::events::{CreatureDid, CreatureEvent};
 use crate::creatures::hunting::HurtByPlayer;
@@ -18,6 +19,11 @@ const DUSK: u32 = 12_000;
 /// The middle of the top of the leaves at (x, z) of a tree of [`plant`].
 fn on_the_tree(x: i32, z: i32) -> Vec3 {
     Vec3::new(x as f32 + 0.5, 71.0, z as f32 + 0.5)
+}
+
+/// Whether a bird with its feet at `feet` sits on leaves.
+fn is_on_leaves(meadow: &Meadow, feet: Vec3) -> bool {
+    is_seat(meadow, leaves::ID, feet)
 }
 
 /// Puts the crown of a tree, three by three blocks, around (x, z).
@@ -623,4 +629,66 @@ fn an_owl_is_about_all_night_hoots_as_it_sits_and_leaves_at_dawn() {
     // The day birds that come meanwhile are no owls.
     watch(&mut app, owl, 2400);
     assert!(feet(&app, owl).is_none(), "it is gone by day");
+}
+
+/// The script of the base game with `right` in it replaced by `wrong`.
+fn script_with(right: &str, wrong: &str) -> BirdScript {
+    let (name, source) = crate::assets::built_in::BuiltIn::BIRDS_SCRIPT;
+    assert!(source.contains(right), "the script says `{right}`");
+    BirdScript::of(name, &source.replacen(right, wrong, 1))
+}
+
+#[test]
+fn birds_live_as_the_script_says() {
+    // AGENTS.md rule 62: nothing of this is held in the code besides.
+    let player = Vec3::new(0.5, 65.0, 0.5);
+    let (mut app, _) = app_at(DAWN, &a_wood(), player);
+    app.insert_non_send(script_with("ENOUGH_BY_DAY = 8", "ENOUGH_BY_DAY = 3"));
+    watch(&mut app, Entity::PLACEHOLDER, 600);
+    assert_eq!(birds(&mut app).len(), 3);
+
+    for (shy, flies) in [("SHY = 4", false), ("SHY = 7", true)] {
+        let seat = on_the_tree(0, 0);
+        let (mut app, player) = app_at(NOON, &[(0, 0), (12, 0)], FAR_OFF);
+        app.insert_non_send(script_with("SHY = 4", shy));
+        let bird = put_bird(&mut app, &ROBIN, seat);
+        app.world_mut()
+            .entity_mut(player)
+            .insert(Body::at(seat - Vec3::X * 6.0, 0.0));
+        watch(&mut app, bird, 10);
+        assert_eq!(feet(&app, bird) != Some(seat), flies, "{shy}");
+    }
+}
+
+#[test]
+fn birds_stay_where_they_are_once_the_script_fails_and_the_player_reads_it_once() {
+    // AGENTS.md rules 28 and 35.
+    let seat = on_the_tree(0, 0);
+    for (function, tick, stays) in [
+        ("rules", DAWN, true),
+        ("sits", NOON, true),
+        ("moves_on", NOON, true),
+        ("day_bird", DAWN, true),
+        // Nothing asks for an owl at dawn.
+        ("owl", DAWN, false),
+    ] {
+        let player = Vec3::new(0.5, 65.0, 30.5);
+        let (mut app, _) = app_at(tick, &[(0, 0), (9, 0)], player);
+        app.init_resource::<MessageLog>();
+        let right = format!("function {function}(");
+        let wrong = format!("function {function}() error('broken') end function unused(");
+        app.insert_non_send(script_with(&right, &wrong));
+        app.world_mut().spawn(creature(&ROBIN, false, seat, 0.0));
+        watch(&mut app, Entity::PLACEHOLDER, 600);
+        let mut all = app.world_mut().query::<(&Creature, &CreatureBody)>();
+        let there: Vec<Vec3> = all.iter(app.world()).map(|(_, body)| body.feet).collect();
+        if stays {
+            assert_eq!(there, [seat], "{function}");
+        } else {
+            assert!(there.len() > 1, "{function}: others come");
+        }
+        let log = app.world().resource::<MessageLog>();
+        let told = log.messages().filter(|it| it.text.contains("broken"));
+        assert_eq!(told.count(), usize::from(stays), "{function}");
+    }
 }
