@@ -11,7 +11,7 @@
 //! that the default changes no arithmetic at all and the same seed and
 //! tuning give the same world on every target (AGENTS.md rule 27).
 
-use super::terrain::SEA_LEVEL;
+use crate::scripting::content::world_rules;
 
 /// The quarters of a share that leave a value as the spec gives it.
 pub const AS_SPEC: u32 = 4;
@@ -39,7 +39,7 @@ impl Default for Tuning {
     /// The world of the game spec.
     fn default() -> Self {
         Self {
-            sea_level: SEA_LEVEL,
+            sea_level: world_rules().land.sea_level,
             land_height: 0,
             hills: AS_SPEC,
             biome_size: AS_SPEC,

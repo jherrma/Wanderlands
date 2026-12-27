@@ -43,6 +43,7 @@ mod steady;
 pub mod stopped;
 pub mod using;
 mod vein_defs;
+pub mod world_rules;
 
 use std::fmt;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};

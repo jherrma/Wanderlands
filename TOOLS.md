@@ -468,6 +468,19 @@ NOT keep anything about a player from one call to the next.
 A behaviour script that fails is reported and not called again. A script called in a
 game tick uses only basic operations, as the tick does. Mods have no behaviour scripts yet.
 
+**World generation.** The numbers and tables of new land are in five scripts, besides the veins in
+`ores.lua`: `land.lua` (which biome lies where, how high the land is and what its surface is made of),
+`waters.lua` (rivers, lakes and oases), `caves.lua` (caves, ravines and their openings), `plants.lua`
+(grass and flowers in each biome) and `trees.lua` (the shapes of trees, their crowns, and which
+trees grow in each biome and how densely). Each has a function `rules` that gives them all; `crown` in
+`trees.lua` gives the layers of leaves of a crown for each shape and height of trunk. The game asks
+once, when it loads the base game's scripts, checks every number and keeps the answers
+(`src/scripting/world_rules/`). Land is made on many threads, a chunk in one or two milliseconds with
+hundreds of thousands of looks at these numbers, so no script is called then. The methods stay in Rust
+(`src/worldgen/`): noise, the way of rivers, finding places for lakes, carving, how far trees stand
+apart and the uneven outline of a crown. When one of these scripts fails, new land lacks what it is
+about; without `land.lua` it is flat grass. Mods do not change world generation.
+
 **Blocks over time.** One kind of behaviour script says how a kind of block changes by itself;
 `crops.lua`, `tilled_dirt.lua` and `leaf_decay.lua` in `data/scripts/core/` are the examples, and
 `src/scripting/block_changes.rs` is what each new one is built on. The script is not asked in every

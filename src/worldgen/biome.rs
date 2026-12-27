@@ -5,9 +5,11 @@
 //!
 //! The biome of a column follows from five noise values of the world seed:
 //! continentalness, erosion, peaks and valleys (from weirdness), temperature
-//! and humidity. [`choose`] is the table of `game-mechanics/BIOMES.md`
-//! (Biome choice), tried from the top; it is a pure function, so the same
-//! seed gives the same biome at the same column on every thread and target.
+//! and humidity. The table of `game-mechanics/BIOMES.md` (Biome choice), tried
+//! from the top, is in `data/scripts/core/land.lua`
+//! ([`crate::scripting::world_rules::land::LandRules::choose`]). It asks for
+//! nothing else, so the same seed gives the same biome at the same column on
+//! every thread and target.
 //! The noise values are read in `terrain.rs`, which also shapes the land.
 
 /// The six MVP biomes (`game-mechanics/BIOMES.md`, Biome list). The labels
@@ -63,44 +65,14 @@ pub struct Climate {
     pub h: f64,
 }
 
-/// Continentalness below which a place is ocean (Biome choice, row 1).
-pub const OCEAN_BELOW_C: f64 = -0.19;
-/// Temperature from which a place is desert: the hot band T4 (row 2).
-pub const DESERT_FROM_T: f64 = 0.55;
-/// Continentalness from which mountains can stand (row 3).
-pub const MOUNTAINS_FROM_C: f64 = -0.11;
-/// Erosion below which mountains stand: E0 and E1 (row 3).
-pub const MOUNTAINS_BELOW_E: f64 = -0.375;
-/// Peaks and valleys from which mountains stand: high and peaks (row 3).
-pub const MOUNTAINS_FROM_PV: f64 = 0.2;
-/// Humidity below which a place is plains: H0 and H1 (row 4).
-pub const PLAINS_BELOW_H: f64 = -0.1;
-/// Temperature from which the rest is forest: T2 and T3 (row 5).
-pub const FOREST_FROM_T: f64 = -0.15;
-
-/// The biome of a place with the noise values `climate`: the first row of
-/// `game-mechanics/BIOMES.md` (Biome choice) whose conditions hold. Every
-/// combination of values gives exactly one biome.
-pub fn choose(climate: Climate) -> Biome {
-    let Climate { c, e, pv, t, h } = climate;
-    if c < OCEAN_BELOW_C {
-        Biome::Ocean
-    } else if t >= DESERT_FROM_T {
-        Biome::Desert
-    } else if c >= MOUNTAINS_FROM_C && e < MOUNTAINS_BELOW_E && pv >= MOUNTAINS_FROM_PV {
-        Biome::Mountains
-    } else if h < PLAINS_BELOW_H {
-        Biome::Plains
-    } else if t >= FOREST_FROM_T {
-        Biome::Forest
-    } else {
-        Biome::ConiferForest
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scripting::content::world_rules;
+
+    fn choose(climate: Climate) -> Biome {
+        world_rules().land.choose(climate)
+    }
 
     fn climate(c: f64, e: f64, pv: f64, t: f64, h: f64) -> Climate {
         Climate { c, e, pv, t, h }

@@ -15,7 +15,8 @@ use bevy::math::{IVec2, IVec3};
 use bevy::platform::collections::HashSet;
 
 use crate::blocks::tree_type::TreeType;
-use crate::scripting::content::core;
+use crate::scripting::content::{core, world_rules};
+use crate::scripting::world_rules::WorldRules;
 
 use super::caves::{Caves, write_caves};
 use super::features::ores::{Ores, write_ores};
@@ -87,6 +88,18 @@ pub fn generate_tuned(
     tuning: &Tuning,
     columns: &[IVec2],
     lowest_level: i32,
+    put: impl FnMut(IVec3, Generated),
+) {
+    generate_by(world_rules(), seed, tuning, columns, lowest_level, put);
+}
+
+/// Like [`generate_tuned`], by the rules `rules`.
+fn generate_by(
+    rules: &'static WorldRules,
+    seed: WorldSeed,
+    tuning: &Tuning,
+    columns: &[IVec2],
+    lowest_level: i32,
     mut put: impl FnMut(IVec3, Generated),
 ) {
     let plain = |id| Generated { id, tree: None };
@@ -94,9 +107,9 @@ pub fn generate_tuned(
     // step. The veins are the base game's alone, whichever mods are on
     // (`specification/WORLD.md`, Seeds and generation).
     let (terrain, mut caves, mut ores) = match KEPT.take() {
-        Some(kept) if kept.0.is_of(seed, *tuning) => kept,
+        Some(kept) if kept.0.is_of(seed, *tuning) && std::ptr::eq(kept.0.rules(), rules) => kept,
         _ => {
-            let terrain = Terrain::tuned(seed, *tuning);
+            let terrain = Terrain::made_by(rules, seed, *tuning);
             let caves = Caves::new(&terrain);
             let ores = Ores::new(seed, core().veins());
             (terrain, caves, ores)
@@ -137,13 +150,19 @@ thread_local! {
     /// The land, caves and veins this thread made blocks of last. Rivers,
     /// lakes and the land near a chunk border are worked out for one chunk and
     /// asked for again by the next, so keeping them saves time. It holds only
-    /// what follows from the seed and the tuning, so it changes no block.
+    /// what follows from the rules, the seed and the tuning, so it changes no
+    /// block.
     static KEPT: Cell<Option<(Terrain, Caves, Ores)>> = const { Cell::new(None) };
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
+    use crate::assets::built_in::{BuiltIn, WorldScripts};
+    use crate::blocks::def::GRASS_BLOCK_ID;
+    use crate::scripting::tests::memory_of;
 
     /// The bedrock id (`game-mechanics/BLOCKS.md`, Ids).
     const BEDROCK_ID: &str = "wanderlands:block:bedrock";
@@ -191,6 +210,96 @@ mod tests {
             });
             assert!(made == alone, "{threads} threads");
         }
+    }
+
+    /// The blocks of a few chunks as `scripts` make them, the last one at each
+    /// place, and how many of the scripts failed.
+    fn made_with(scripts: &WorldScripts) -> (BTreeMap<[i32; 3], Generated>, usize) {
+        let is_block = |id: &str| core().block_data(id).is_some();
+        let (rules, errors) = WorldRules::ask(&memory_of(64), scripts, &is_block);
+        let rules: &'static WorldRules = Box::leak(Box::new(rules));
+        let mut blocks = BTreeMap::new();
+        for chunk in [IVec2::new(94, -14), IVec2::new(95, -14), IVec2::new(0, 0)] {
+            let columns: Vec<IVec2> = (0..256)
+                .map(|i| chunk * 16 + IVec2::new(i % 16, i / 16))
+                .collect();
+            let (seed, tuning) = (WorldSeed::chosen(1), Tuning::default());
+            generate_by(rules, seed, &tuning, &columns, LEVEL_0, |pos, block| {
+                blocks.insert(pos.to_array(), block);
+            });
+        }
+        (blocks, errors.len())
+    }
+
+    // AGENTS.md rule 28: a script that fails never stops the game. World
+    // generation goes on without what that script is about.
+    #[test]
+    fn land_is_made_without_what_a_broken_script_is_about() {
+        const BROKEN: (&str, &str) = ("broken", "error('broken')");
+        let whole = BuiltIn::WORLD_SCRIPTS;
+        let has_tree = |blocks: &BTreeMap<_, Generated>| blocks.values().any(|b| b.tree.is_some());
+        let has = |blocks: &BTreeMap<_, Generated>, id| blocks.values().any(|b| b.id == id);
+        const GRASS_ID: &str = "wanderlands:block:grass";
+        let (blocks, failed) = made_with(&whole);
+        assert_eq!(failed, 0);
+        assert!(has_tree(&blocks) && has(&blocks, GRASS_ID), "a forest");
+
+        let (without, failed) = made_with(&WorldScripts {
+            trees: BROKEN,
+            ..whole
+        });
+        assert_eq!(failed, 1);
+        assert!(!has_tree(&without) && has(&without, GRASS_ID), "no trees");
+        let (without, _) = made_with(&WorldScripts {
+            plants: BROKEN,
+            ..whole
+        });
+        assert!(has_tree(&without) && !has(&without, GRASS_ID), "no grass");
+        for scripts in [
+            WorldScripts {
+                waters: BROKEN,
+                ..whole
+            },
+            WorldScripts {
+                caves: BROKEN,
+                ..whole
+            },
+        ] {
+            let (without, failed) = made_with(&scripts);
+            assert_eq!(failed, 1);
+            assert!(has(&without, GRASS_BLOCK_ID), "there is land");
+        }
+        let (flat, failed) = made_with(&WorldScripts {
+            land: BROKEN,
+            waters: BROKEN,
+            caves: BROKEN,
+            plants: BROKEN,
+            trees: BROKEN,
+        });
+        assert_eq!(failed, 5);
+        let grass: Vec<i32> = (flat.iter())
+            .filter(|(_, block)| block.id == GRASS_BLOCK_ID)
+            .map(|(pos, _)| pos[1])
+            .collect();
+        assert_eq!(grass.len(), 3 * 256, "grass on every column");
+        assert!(grass.iter().all(|level| level == &grass[0]), "flat land");
+    }
+
+    // A number of a script decides what is made: with grass on all places of
+    // the forest there is more of it than before.
+    #[test]
+    fn a_number_changed_in_a_script_changes_the_land() {
+        let mut scripts = BuiltIn::WORLD_SCRIPTS;
+        let (name, source) = scripts.plants;
+        let more = source.replace("forest = { grass = 1 }", "forest = { grass = 8 }");
+        assert_ne!(more, source);
+        scripts.plants = (name, String::leak(more));
+        let count = |scripts: &WorldScripts| {
+            let (blocks, _) = made_with(scripts);
+            let grass = |block: &&Generated| block.id == "wanderlands:block:grass";
+            blocks.values().filter(grass).count()
+        };
+        assert!(count(&scripts) > 2 * count(&BuiltIn::WORLD_SCRIPTS));
     }
 
     // Acceptance: caves and ravines never remove the bedrock floor. They are

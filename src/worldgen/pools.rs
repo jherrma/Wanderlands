@@ -14,6 +14,8 @@
 //!
 //! A pool depends only on the seed and on the land around it, so every
 //! chunk works out the same pools.
+//!
+//! The numbers are in `data/scripts/core/waters.lua` ([`WaterRules`]).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -21,45 +23,12 @@ use std::rc::Rc;
 
 use bevy::math::{DVec2, IVec2};
 
+use crate::scripting::world_rules::waters::{PoolRules, WaterRules};
+
 use super::caves::heading;
 use super::noise::{Noise, smooth};
 use super::seed::{SeedStream, WorldSeed};
 
-/// The side of the squares the places are drawn in, in blocks: 64 chunks for
-/// lakes (`game-mechanics/WORLD.md`, Lakes), 256 for oases
-/// (`game-mechanics/BIOMES.md`, Oases).
-const LAKE_SQUARE: i32 = 128;
-const OASIS_SQUARE: i32 = 256;
-/// The most places drawn in one square; the least is none. Many places do
-/// not suit. Defaults chosen, so that about one lake and one oasis is left in
-/// a square of land where they can lie.
-const LAKE_PLACES: u64 = 24;
-const OASIS_PLACES: u64 = 3;
-/// The largest reach of a lake and of an oasis' pool from its middle, in
-/// blocks. The shore runs between half and all of this; so a lake is 16 to
-/// 96 blocks wide and a pool 6 to 16.
-const LAKE_RADIUS: (f64, f64) = (13.0, 48.0);
-const OASIS_RADIUS: (f64, f64) = (4.0, 8.0);
-/// How deep the water of a lake and of an oasis is at most.
-const LAKE_DEPTH: (f64, f64) = (3.0, 9.0);
-const OASIS_DEPTH: (f64, f64) = (1.0, 3.0);
-/// How much shorter than its length a pool can be, as a factor on the
-/// distance across it. Defaults chosen.
-const LAKE_STRETCH: f64 = 1.6;
-const OASIS_STRETCH: f64 = 1.3;
-/// How far two pools stay apart, and a pool from a river. Defaults chosen.
-const APART: f64 = 12.0;
-const FROM_RIVER: f64 = 16.0;
-/// How wide the ground of an oasis is green, in blocks
-/// (`game-mechanics/BIOMES.md`, Oases).
-const GREEN_RING: (f64, f64) = (3.0, 8.0);
-/// The ground this close to a pool is never lower than its water, and no
-/// cave opens in it.
-const SHORE: f64 = 4.0;
-/// How far from its shore a pool still bends the land.
-const REACH: f64 = 40.0;
-/// How far above the water the shore starts, as a share of a block.
-const ABOVE_WATER: f64 = 0.4;
 /// The side of the tiles for which the pools nearby are kept, in blocks.
 const TILE: i32 = 16;
 /// The most tiles and squares kept at once.
@@ -128,6 +97,7 @@ type Square = (PoolKind, IVec2);
 /// The lakes and oases of one world. What was worked out is kept.
 #[derive(Debug)]
 pub struct Pools {
+    rules: &'static WaterRules,
     seed: WorldSeed,
     sea_level: i32,
     outline: Noise,
@@ -149,16 +119,26 @@ fn column_at(place: DVec2) -> IVec2 {
 }
 
 impl Pools {
-    /// The pools of the world with seed `seed` and the sea at `sea_level`.
-    pub fn new(seed: WorldSeed, sea_level: i32) -> Self {
+    /// The pools of the world with seed `seed` and the sea at `sea_level`, by
+    /// the rules `rules`.
+    pub fn new(rules: &'static WaterRules, seed: WorldSeed, sea_level: i32) -> Self {
         Self {
+            rules,
             seed,
             sea_level,
-            outline: Noise::new(seed, "pools/outline", 48),
-            ring: Noise::new(seed, "pools/ring", 10),
+            outline: Noise::new(seed, "pools/outline", rules.outline_cycle),
+            ring: Noise::new(seed, "pools/ring", rules.ring_cycle),
             places: RefCell::default(),
             suits: RefCell::default(),
             tiles: RefCell::default(),
+        }
+    }
+
+    /// The numbers of one kind of pool.
+    fn rules_of(&self, kind: PoolKind) -> &'static PoolRules {
+        match kind {
+            PoolKind::Lake => &self.rules.lakes,
+            PoolKind::Oasis => &self.rules.oases,
         }
     }
 
@@ -167,14 +147,14 @@ impl Pools {
         if let Some(known) = self.places.borrow().get(&(kind, square)) {
             return Rc::clone(known);
         }
-        let (name, most) = match kind {
-            PoolKind::Lake => ("pools/lakes", LAKE_PLACES),
-            PoolKind::Oasis => ("pools/oases", OASIS_PLACES),
+        let name = match kind {
+            PoolKind::Lake => "pools/lakes",
+            PoolKind::Oasis => "pools/oases",
         };
         let mut stream = self.seed.stream_at(name, square.x, square.y);
-        let count = stream.next_u64() % (most + 1);
+        let count = stream.next_u64() % (self.rules_of(kind).places + 1);
         let places: Rc<[Pool]> = (0..count)
-            .map(|_| draw_place(&mut stream, kind, square))
+            .map(|_| self.draw_place(&mut stream, kind, square))
             .collect();
         let mut kept = self.places.borrow_mut();
         if kept.len() >= MOST_KEPT {
@@ -196,8 +176,8 @@ impl Pools {
             return known;
         }
         let level = match place.kind {
-            PoolKind::Lake => lake_level(&place, ground),
-            PoolKind::Oasis => oasis_level(&place, ground),
+            PoolKind::Lake => self.lake_level(&place, ground),
+            PoolKind::Oasis => self.oasis_level(&place, ground),
         };
         let pool = level
             .filter(|&level| level > self.sea_level)
@@ -221,7 +201,7 @@ impl Pools {
                 let pool = self.suited(key, place, ground)?;
                 let at = (pool.middle, pool.middle);
                 let gives_way = self
-                    .places_within(kind, at, pool.radius + APART)
+                    .places_within(kind, at, pool.radius + self.rules.apart)
                     .into_iter()
                     .any(|(key, other)| {
                         other.order < pool.order && self.suited(key, other, ground).is_some()
@@ -239,10 +219,8 @@ impl Pools {
         (low, high): (DVec2, DVec2),
         reach: f64,
     ) -> Vec<((Square, usize), Pool)> {
-        let (side, radius) = match kind {
-            PoolKind::Lake => (LAKE_SQUARE, LAKE_RADIUS.1),
-            PoolKind::Oasis => (OASIS_SQUARE, OASIS_RADIUS.1),
-        };
+        let rules = self.rules_of(kind);
+        let (side, radius) = (rules.square, rules.radius.1);
         let square = |at: DVec2| (at / f64::from(side)).floor().as_ivec2();
         let first = square(low - reach - radius);
         let last = square(high + reach + radius);
@@ -268,8 +246,9 @@ impl Pools {
         }
         let low = tile.as_dvec2() * f64::from(TILE);
         let high = low + f64::from(TILE);
-        let mut near = self.within(PoolKind::Lake, (low, high), REACH, ground);
-        near.extend(self.within(PoolKind::Oasis, (low, high), REACH, ground));
+        let reach = self.rules.bend_most;
+        let mut near = self.within(PoolKind::Lake, (low, high), reach, ground);
+        near.extend(self.within(PoolKind::Oasis, (low, high), reach, ground));
         let near: Rc<[Pool]> = near.into();
         let mut tiles = self.tiles.borrow_mut();
         if tiles.len() >= MOST_KEPT {
@@ -283,6 +262,7 @@ impl Pools {
     /// `own` for the column itself, `ground` for any other. `ground` must
     /// always give the same answer for the same column.
     pub fn shape(&self, column: IVec2, own: Ground, ground: &dyn Fn(IVec2) -> Ground) -> Shaped {
+        let rules = self.rules;
         let pools = self.tile(column.div_euclid(IVec2::splat(TILE)), ground);
         let mut shaped = Shaped {
             height: own.height,
@@ -297,13 +277,14 @@ impl Pools {
         let edges: Vec<(Pool, f64, f64)> = pools
             .iter()
             .map(|&pool| {
-                let edge = pool.edge(column, &self.outline);
+                let edge = self.edge(&pool, column);
                 let level = f64::from(pool.level);
-                let rise = (12.0 + 1.5 * (own.height - level).abs()).min(REACH);
+                let rise = (rules.bend_least + rules.bend_each * (own.height - level).abs())
+                    .min(rules.bend_most);
                 (pool, edge, smooth(((edge - 1.0) / rise).clamp(0.0, 1.0)))
             })
             .collect();
-        let river = smooth(((own.from_river - 2.0) / FROM_RIVER).clamp(0.0, 1.0));
+        let river = smooth(((own.from_river - 2.0) / rules.from_river).clamp(0.0, 1.0));
         let mut free: f64 = edges.iter().map(|(_, _, own)| own).product();
         let mut height = own.height * free;
         for (i, (pool, _, share)) in edges.iter().enumerate() {
@@ -314,7 +295,7 @@ impl Pools {
                 .map(|(_, (_, _, other))| other)
                 .product();
             let pull = (1.0 - share) * others;
-            height += (f64::from(pool.level) + ABOVE_WATER) * pull;
+            height += (f64::from(pool.level) + rules.above_water) * pull;
             free += pull;
         }
         if free > 0.0 {
@@ -323,13 +304,13 @@ impl Pools {
         for (pool, edge, _) in edges {
             let level = f64::from(pool.level);
             if edge < 0.0 {
-                let depth = (1.0 - edge / 2.5).min(pool.depth.floor());
+                let depth = (1.0 - edge / rules.deeper_every).min(pool.depth.floor());
                 shaped.height = level - depth.floor();
                 shaped.at = Some((pool, Part::Water));
-            } else if edge < SHORE {
+            } else if edge < rules.shore {
                 shaped.height = shaped.height.max(level);
                 shaped.at = Some((pool, Part::Shore));
-            } else if pool.kind == PoolKind::Oasis && edge < GREEN_RING.1 {
+            } else if pool.kind == PoolKind::Oasis && edge < rules.ring.1 {
                 shaped.at = Some((pool, Part::Ring));
             } else {
                 continue;
@@ -339,10 +320,10 @@ impl Pools {
         if let Some((pool, Part::Shore | Part::Ring)) = shaped.at
             && pool.kind == PoolKind::Oasis
         {
-            // The ring is 3 to 8 blocks wide, ragged at its edge.
+            // The ring is ragged at its edge.
             let share = (0.5 + 0.5 * self.ring.at(column)).clamp(0.0, 1.0);
-            let wide = GREEN_RING.0 + (GREEN_RING.1 - GREEN_RING.0) * share;
-            if pool.edge(column, &self.outline) >= wide {
+            let wide = rules.ring.0 + (rules.ring.1 - rules.ring.0) * share;
+            if self.edge(&pool, column) >= wide {
                 shaped.at = None;
             }
         }
@@ -351,80 +332,92 @@ impl Pools {
 
     /// Whether the shore of a lake is sand at a column.
     pub fn sandy(&self, column: IVec2) -> bool {
-        self.outline.at(column) > 0.0
+        self.outline.at(column) > self.rules.sandy_above
     }
-}
 
-/// Draws one place of a square: where a pool lies and its shape.
-fn draw_place(stream: &mut SeedStream, kind: PoolKind, square: IVec2) -> Pool {
-    let (side, radius, stretch) = match kind {
-        PoolKind::Lake => (LAKE_SQUARE, LAKE_RADIUS, LAKE_STRETCH),
-        PoolKind::Oasis => (OASIS_SQUARE, OASIS_RADIUS, OASIS_STRETCH),
-    };
-    // Small pools are more common than large ones.
-    let share = draw(stream, (0.0, 1.0));
-    let radius = radius.0 + (radius.1 - radius.0) * share * share.sqrt();
-    let depth = match kind {
-        PoolKind::Lake => (LAKE_DEPTH.0 + radius / 9.0).min(LAKE_DEPTH.1),
-        PoolKind::Oasis => draw(stream, OASIS_DEPTH),
-    };
-    let unit = (0.0, 1.0);
-    let offset = DVec2::new(draw(stream, unit), draw(stream, unit));
-    let (x, z) = heading(stream.next_u64() % 16);
-    Pool {
-        kind,
-        middle: (square.as_dvec2() + offset) * f64::from(side),
-        radius,
-        along: DVec2::new(x, z),
-        stretch: draw(stream, (1.0, stretch)),
-        level: 0,
-        depth,
-        order: stream.next_u64(),
+    /// Draws one place of a square: where a pool lies and its shape.
+    fn draw_place(&self, stream: &mut SeedStream, kind: PoolKind, square: IVec2) -> Pool {
+        let rules = self.rules_of(kind);
+        let (side, radius) = (rules.square, rules.radius);
+        // Small pools are more common than large ones.
+        let share = draw(stream, (0.0, 1.0));
+        let radius = radius.0 + (radius.1 - radius.0) * share * share.sqrt();
+        let depth = match kind {
+            PoolKind::Lake => {
+                (rules.depth.0 + radius / self.rules.lake_deeper_every).min(rules.depth.1)
+            }
+            PoolKind::Oasis => draw(stream, rules.depth),
+        };
+        let unit = (0.0, 1.0);
+        let offset = DVec2::new(draw(stream, unit), draw(stream, unit));
+        let (x, z) = heading(stream.next_u64() % 16);
+        Pool {
+            kind,
+            middle: (square.as_dvec2() + offset) * f64::from(side),
+            radius,
+            along: DVec2::new(x, z),
+            stretch: draw(stream, (1.0, rules.stretch)),
+            level: 0,
+            depth,
+            order: stream.next_u64(),
+        }
     }
-}
 
-/// The level of the water of a lake at a place, if one can lie there: in a
-/// hollow or on level land, not on a hilltop and not on a steep slope. A
-/// small lake high up may lean against a slope.
-fn lake_level(place: &Pool, ground: &dyn Fn(IVec2) -> Ground) -> Option<i32> {
-    let middle = ground(column_at(place.middle));
-    if !middle.inland || !middle.cool {
-        return None;
-    }
-    let (mut low, mut high, mut sum) = (f64::INFINITY, f64::NEG_INFINITY, 0.0);
-    for at in place.around(place.radius) {
-        let shore = ground(at);
-        if !shore.inland || !shore.cool || shore.from_river < FROM_RIVER {
+    /// The level of the water of a lake at a place, if one can lie there: in a
+    /// hollow or on level land, not on a hilltop and not on a steep slope. A
+    /// small lake high up may lean against a slope.
+    fn lake_level(&self, place: &Pool, ground: &dyn Fn(IVec2) -> Ground) -> Option<i32> {
+        let middle = ground(column_at(place.middle));
+        if !middle.inland || !middle.cool {
             return None;
         }
-        low = low.min(shore.height);
-        high = high.max(shore.height);
-        sum += shore.height;
+        let (mut low, mut high, mut sum) = (f64::INFINITY, f64::NEG_INFINITY, 0.0);
+        for at in place.around(place.radius) {
+            let shore = ground(at);
+            if !shore.inland || !shore.cool || shore.from_river < self.rules.from_river {
+                return None;
+            }
+            low = low.min(shore.height);
+            high = high.max(shore.height);
+            sum += shore.height;
+        }
+        let rules = self.rules;
+        let slope = if low > rules.lake_high {
+            rules.lake_slope_high
+        } else {
+            rules.lake_slope
+        };
+        let steepest = rules.lakes.uneven + place.radius * slope;
+        let suits = high - low <= steepest && middle.height <= sum / 16.0;
+        suits.then_some(low.floor() as i32)
     }
-    let steepest = 3.0 + place.radius * if low > HIGH_UP { 0.8 } else { 0.25 };
-    let suits = high - low <= steepest && middle.height <= sum / 16.0;
-    suits.then_some(low.floor() as i32)
-}
 
-/// The level of the water of an oasis at a place, if one can lie there: on
-/// level ground, with desert all around.
-fn oasis_level(place: &Pool, ground: &dyn Fn(IVec2) -> Ground) -> Option<i32> {
-    let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
-    let mut around = place
-        .around(place.radius + GREEN_RING.1 + SHORE)
-        .chain(place.around(place.radius))
-        .map(ground);
-    let suits = around.all(|at| {
-        low = low.min(at.height);
-        high = high.max(at.height);
-        at.inland && at.desert && at.from_river >= FROM_RIVER
-    });
-    (suits && high - low <= 4.0).then_some(low.floor() as i32)
-}
+    /// The level of the water of an oasis at a place, if one can lie there: on
+    /// level ground, with desert all around.
+    fn oasis_level(&self, place: &Pool, ground: &dyn Fn(IVec2) -> Ground) -> Option<i32> {
+        let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
+        let mut around = place
+            .around(place.radius + self.rules.ring.1 + self.rules.shore)
+            .chain(place.around(place.radius))
+            .map(ground);
+        let suits = around.all(|at| {
+            low = low.min(at.height);
+            high = high.max(at.height);
+            at.inland && at.desert && at.from_river >= self.rules.from_river
+        });
+        (suits && high - low <= self.rules.oases.uneven).then_some(low.floor() as i32)
+    }
 
-/// The height above which a lake counts as high up in the mountains. Default
-/// chosen.
-const HIGH_UP: f64 = 88.0;
+    /// The blocks from a column to the water of `pool`: negative in the water.
+    fn edge(&self, pool: &Pool, column: IVec2) -> f64 {
+        let away = column.as_dvec2() + 0.5 - pool.middle;
+        let along = away.dot(pool.along);
+        let across = away.perp_dot(pool.along) * pool.stretch;
+        let away = DVec2::new(along, across).length();
+        let share = self.rules.outline_share;
+        away - pool.radius * ((1.0 - share) + share * self.outline.broad(column, 2))
+    }
+}
 
 impl Pool {
     /// Sixteen columns around the pool, `radius` blocks along it and as much
@@ -436,15 +429,6 @@ impl Pool {
             let across = DVec2::new(-pool.along.y, pool.along.x);
             column_at(pool.middle + (pool.along * x + across * (z / pool.stretch)) * radius)
         })
-    }
-
-    /// The blocks from a column to the pool's water: negative in the water.
-    fn edge(&self, column: IVec2, outline: &Noise) -> f64 {
-        let away = column.as_dvec2() + 0.5 - self.middle;
-        let along = away.dot(self.along);
-        let across = away.perp_dot(self.along) * self.stretch;
-        let away = DVec2::new(along, across).length();
-        away - self.radius * (0.75 + 0.25 * outline.broad(column, 2))
     }
 }
 
