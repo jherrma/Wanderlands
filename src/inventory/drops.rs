@@ -43,12 +43,14 @@ use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, InGameOverlay, playing};
-use crate::controls::{Action, Controls};
+use crate::controls::Action;
 use crate::falling::{DRAG, GRAVITY, TERMINAL_SPEED};
 use crate::items::stack::ItemStack;
 use crate::messages::MessageLog;
 use crate::player::events::PlayerEvent;
 use crate::player::ground::{Collision, Ground};
+use crate::player::input::PlayerInput;
+use crate::player::local::LocalPlayer;
 use crate::player::movement::{Body, WIDTH};
 use crate::scripting::content::active;
 use crate::scripting::returning::ReturningScript;
@@ -59,10 +61,13 @@ use super::Inventory;
 use super::floating::fall_or_float;
 use super::pointer::{DropHeldStack, HeldStack};
 
-/// A request to drop this stack at the player's feet, as items the player
+/// A request to drop `stack` at the feet of `player`, as items the player
 /// drops: what an action of the player leaves over with no slot free for it.
 #[derive(Message, Debug, Clone, PartialEq, Eq)]
-pub struct DropAtFeet(pub ItemStack);
+pub struct DropAtFeet {
+    pub player: Entity,
+    pub stack: ItemStack,
+}
 
 /// The size of a lying item, in blocks: the edge of the small block it is
 /// drawn as, too. Placeholder: no spec gives the size of a lying item.
@@ -345,9 +350,7 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
             // what the pointer carries.
             .add_systems(
                 PostUpdate,
-                drop_held_stack::<W>
-                    .run_if(on_message::<DropHeldStack>)
-                    .run_if(in_state(AppState::InGame)),
+                drop_asked_stacks::<W>.run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 PostUpdate,
@@ -382,48 +385,58 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
 /// controller drops one item during play only: on a screen the d-pad moves the
 /// selection.
 fn drop_with_q<W: ItemWorld>(
-    controls: Controls,
-    overlay: Option<Res<State<InGameOverlay>>>,
-    inventory: Option<ResMut<Inventory>>,
     world: Option<ResMut<W>>,
-    players: Query<&Body>,
+    mut players: Query<(&PlayerInput, &Body, &mut Inventory)>,
 ) {
-    if !controls.just_pressed_behind(Action::Drop, overlay.as_deref()) {
-        return;
-    }
-    let (Some(mut inventory), Some(mut world), Some(body)) =
-        (inventory, world, players.iter().next())
-    else {
+    let Some(mut world) = world else {
         return;
     };
-    let whole = controls.pressed(Action::WholeStack);
     // Lying items are not blocks: the world is not marked changed, so its
     // chunks are not looked at again for drawing.
-    drop_from_selected(
-        &mut inventory,
-        world.bypass_change_detection(),
-        body.feet,
-        whole,
-    );
+    let world = world.bypass_change_detection();
+    for (input, body, mut inventory) in &mut players {
+        if input.just_pressed(Action::Drop) {
+            let whole = input.pressed(Action::WholeStack);
+            drop_from_selected(&mut inventory, world, body.feet, whole);
+        }
+    }
 }
 
-/// Drops the whole stack on the pointer at the player's feet, as items the
-/// player drops: when a screen with slots closes, also into the in-game
-/// menu, and when the player asks for it with a right click outside the
-/// screen's panels or with a controller. Without a world or a player the stack stays on the
-/// pointer.
-fn drop_held_stack<W: ItemWorld>(
-    held: Option<ResMut<HeldStack>>,
+/// Drops the whole stack `held` on a pointer at `body`, the player's, as items the
+/// player drops.
+fn drop_held<W: ItemWorld>(world: &mut W, body: &Body, held: &mut HeldStack) {
+    if let Some(stack) = held.0.take() {
+        world.put_item(body.feet, stack, false);
+    }
+}
+
+/// Drops the stack on the pointer of each player who asks for it, with a right
+/// click outside the screen's panels or with a controller. Without a world the
+/// stack stays on the pointer.
+fn drop_asked_stacks<W: ItemWorld>(
+    mut asked: MessageReader<DropHeldStack>,
     world: Option<ResMut<W>>,
-    players: Query<&Body>,
+    mut players: Query<(&Body, &mut HeldStack)>,
 ) {
-    let (Some(mut held), Some(mut world), Some(body)) = (held, world, players.iter().next()) else {
+    let Some(mut world) = world else {
         return;
     };
-    if let Some(stack) = held.0.take() {
-        world
-            .bypass_change_detection()
-            .put_item(body.feet, stack, false);
+    for DropHeldStack { player } in asked.read() {
+        if let Ok((body, mut held)) = players.get_mut(*player) {
+            drop_held(world.bypass_change_detection(), body, &mut held);
+        }
+    }
+}
+
+/// Drops the stack on the pointer when a screen with slots closes, also into the
+/// in-game menu. Without a world or a player it stays on the pointer.
+fn drop_held_stack<W: ItemWorld>(
+    world: Option<ResMut<W>>,
+    player: Option<Single<(&Body, &mut HeldStack), With<LocalPlayer>>>,
+) {
+    if let (Some(mut world), Some(player)) = (world, player) {
+        let (body, mut held) = player.into_inner();
+        drop_held(world.bypass_change_detection(), body, &mut held);
     }
 }
 
@@ -433,13 +446,15 @@ fn drop_at_feet<W: ItemWorld>(
     world: Option<ResMut<W>>,
     players: Query<&Body>,
 ) {
-    let (Some(mut world), Some(body)) = (world, players.iter().next()) else {
+    let Some(mut world) = world else {
         return;
     };
-    for DropAtFeet(stack) in asked.read() {
-        world
-            .bypass_change_detection()
-            .put_item(body.feet, stack.clone(), false);
+    for DropAtFeet { player, stack } in asked.read() {
+        if let Ok(body) = players.get(*player) {
+            world
+                .bypass_change_detection()
+                .put_item(body.feet, stack.clone(), false);
+        }
     }
 }
 
@@ -448,17 +463,15 @@ fn drop_at_feet<W: ItemWorld>(
 /// says so; without its answer they keep them. The dead player picks nothing up
 /// ([`tick_items`]); the script says whether they can at once when they return.
 fn drop_everything<W: ItemWorld>(
-    inventory: Option<ResMut<Inventory>>,
     world: Option<ResMut<W>>,
-    players: Query<&Body>,
+    player: Option<Single<(&Body, &mut Inventory), With<LocalPlayer>>>,
     mut script: NonSendMut<ReturningScript>,
     mut messages: Option<ResMut<MessageLog>>,
 ) {
-    let (Some(mut inventory), Some(mut world), Some(body)) =
-        (inventory, world, players.iter().next())
-    else {
+    let (Some(mut world), Some(player)) = (world, player) else {
         return;
     };
+    let (body, mut inventory) = player.into_inner();
     let Some(dies) = answer(script.dies(), &mut messages).filter(|dies| dies.drops) else {
         return;
     };
@@ -474,36 +487,32 @@ fn drop_everything<W: ItemWorld>(
 /// items the player drops. Without a world or a player the items stay in
 /// the grid.
 fn empty_crafting_grid<W: ItemWorld>(
-    inventory: Option<ResMut<Inventory>>,
     world: Option<ResMut<W>>,
-    players: Query<&Body>,
+    player: Option<Single<(&Body, &mut Inventory), With<LocalPlayer>>>,
 ) {
-    with_grid_rest::<W>(inventory, world, players, Inventory::close_crafting);
+    with_grid_rest::<W>(world, player, Inventory::close_crafting);
 }
 
 /// Gives the workbench screen its empty 3 by 3 grid when it opens. Without
 /// a world or a player the crafting grid stays as it is.
 fn open_workbench_grid<W: ItemWorld>(
-    inventory: Option<ResMut<Inventory>>,
     world: Option<ResMut<W>>,
-    players: Query<&Body>,
+    player: Option<Single<(&Body, &mut Inventory), With<LocalPlayer>>>,
 ) {
-    with_grid_rest::<W>(inventory, world, players, Inventory::open_workbench);
+    with_grid_rest::<W>(world, player, Inventory::open_workbench);
 }
 
 /// Changes the crafting grid with `change`, and drops the items it gives
 /// back that did not fit into the inventory at the player's feet.
 fn with_grid_rest<W: ItemWorld>(
-    inventory: Option<ResMut<Inventory>>,
     world: Option<ResMut<W>>,
-    players: Query<&Body>,
+    player: Option<Single<(&Body, &mut Inventory), With<LocalPlayer>>>,
     change: fn(&mut Inventory) -> Vec<ItemStack>,
 ) {
-    let (Some(mut inventory), Some(mut world), Some(body)) =
-        (inventory, world, players.iter().next())
-    else {
+    let (Some(mut world), Some(player)) = (world, player) else {
         return;
     };
+    let (body, mut inventory) = player.into_inner();
     for stack in change(&mut inventory) {
         world
             .bypass_change_detection()
@@ -519,9 +528,8 @@ fn with_grid_rest<W: ItemWorld>(
 /// into lava or fire is destroyed in the same tick.
 pub(crate) fn tick_items<W: ItemWorld>(
     world: Option<ResMut<W>>,
-    inventory: Option<ResMut<Inventory>>,
     overlay: Option<Res<State<InGameOverlay>>>,
-    players: Query<&Body>,
+    mut players: Query<(&Body, &mut Inventory)>,
     mut events: MessageWriter<PlayerEvent>,
 ) {
     let Some(mut world) = world else {
@@ -543,8 +551,8 @@ pub(crate) fn tick_items<W: ItemWorld>(
     burn(&mut items, |pos| world.burns(pos));
     // A dead player picks nothing up until they return to the world.
     let dead = overlay.is_some_and(|overlay| *overlay.get() == InGameOverlay::Death);
-    if let Some(mut inventory) = inventory.filter(|_| !dead) {
-        for body in &players {
+    if !dead {
+        for (body, mut inventory) in &mut players {
             if pick_up(inventory.bypass_change_detection(), &mut items, body) > 0 {
                 inventory.set_changed();
                 // One sound for everything picked up in the tick.
@@ -561,6 +569,7 @@ mod tests {
     use super::*;
     use crate::inventory::{STACK_LIMIT, Slot};
     use crate::modes::GameMode;
+    use crate::player::testing::OwnPlayer;
     use crate::world::block_world::CHUNK_WIDTH;
 
     const DIRT: &str = "wanderlands:item:dirt";
@@ -751,9 +760,9 @@ mod tests {
         }
         let mut app = App::new();
         app.insert_resource(world)
-            .insert_resource(inventory)
+            .give(inventory)
             .add_message::<PlayerEvent>();
-        app.world_mut().spawn(standing());
+        app.give(standing());
         assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
         let sounds = app.world().resource::<Messages<PlayerEvent>>();
         sounds.iter_current_update_messages().copied().collect()
@@ -994,7 +1003,7 @@ mod tests {
         let mut app = App::new();
         app.insert_resource(world);
         app.add_message::<PlayerEvent>();
-        app.world_mut().spawn(standing());
+        app.give(standing());
         assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
         assert!(
             app.world().resource::<Floor>().items.is_empty(),
@@ -1020,7 +1029,7 @@ mod tests {
         let mut app = App::new();
         app.insert_resource(world);
         app.add_message::<PlayerEvent>();
-        app.world_mut().spawn(standing());
+        app.give(standing());
         for y in GROUND - 2..=GROUND {
             app.world_mut()
                 .resource_mut::<Floor>()
@@ -1059,10 +1068,11 @@ mod tests {
             .add_sub_state::<InGameOverlay>()
             .init_resource::<Floor>()
             .init_resource::<ButtonInput<KeyCode>>()
-            .insert_resource(HeldStack(held))
+            .give(HeldStack(held))
+            .add_plugins(crate::player::local::OwnInputPlugin)
             .add_plugins(DroppedItemsPlugin::<Floor>::default());
         add(&mut app);
-        app.world_mut().spawn(standing());
+        app.give(standing());
         app.update();
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
@@ -1084,7 +1094,7 @@ mod tests {
         let lying = app.world().resource::<Floor>().items.iter();
         (
             lying.map(|item| item.stack.clone()).collect(),
-            app.world().resource::<HeldStack>().0.clone(),
+            app.own::<HeldStack>().0.clone(),
         )
     }
 
@@ -1107,7 +1117,7 @@ mod tests {
         let mut app = screen_open_holding(None);
         set_overlay(&mut app, InGameOverlay::None);
         set_overlay(&mut app, InGameOverlay::Chest);
-        app.insert_resource(HeldStack(Some(ItemStack::new(DIRT, 7))));
+        app.give(HeldStack(Some(ItemStack::new(DIRT, 7))));
         set_overlay(&mut app, InGameOverlay::None);
         assert_eq!(lying_and_held(&app), (vec![ItemStack::new(DIRT, 7)], None));
     }
@@ -1140,9 +1150,9 @@ mod tests {
         // when the screen closes go back into the inventory.
         let mut app = screen_open_holding(None);
         let inventory = with_in_grid(Inventory::default(), 0, ItemStack::new(DIRT, 3));
-        app.insert_resource(with_in_grid(inventory, 3, ItemStack::new(SAND, 2)));
+        app.give(with_in_grid(inventory, 3, ItemStack::new(SAND, 2)));
         set_overlay(&mut app, InGameOverlay::None);
-        let inventory = app.world().resource::<Inventory>();
+        let inventory = app.own::<Inventory>();
         assert_eq!(
             (items_of(inventory, DIRT), items_of(inventory, SAND)),
             (3, 2)
@@ -1157,13 +1167,13 @@ mod tests {
         // the inventory are dropped into the world.
         let mut app = screen_open_holding(None);
         let full = holding(SAND, STACK_LIMIT * 36);
-        app.insert_resource(with_in_grid(full, 2, ItemStack::new(DIRT, 3)));
+        app.give(with_in_grid(full, 2, ItemStack::new(DIRT, 3)));
         set_overlay(&mut app, InGameOverlay::None);
         assert_eq!(lying_and_held(&app), (vec![ItemStack::new(DIRT, 3)], None));
         let item = &app.world().resource::<Floor>().items[0];
         assert_eq!(item.position, standing().feet, "at the player's feet");
         assert_eq!(
-            app.world().resource::<Inventory>().get(Slot::Craft(2)),
+            app.own::<Inventory>().get(Slot::Craft(2)),
             None,
             "taken out of the grid"
         );
@@ -1173,10 +1183,10 @@ mod tests {
     /// pointer carrying `held`.
     fn workbench_open_holding(held: Option<ItemStack>) -> App {
         let mut app = screen_open_holding(None);
-        app.insert_resource(Inventory::default());
+        app.give(Inventory::default());
         set_overlay(&mut app, InGameOverlay::None);
         set_overlay(&mut app, InGameOverlay::Workbench);
-        app.world_mut().resource_mut::<HeldStack>().0 = held;
+        app.own_mut::<HeldStack>().0 = held;
         app
     }
 
@@ -1186,7 +1196,7 @@ mod tests {
         // by 3 slots, so its ninth slot takes a stack.
         let mut app = workbench_open_holding(None);
         let mut held = Some(ItemStack::new(DIRT, 3));
-        let mut inventory = app.world_mut().resource_mut::<Inventory>();
+        let mut inventory = app.own_mut::<Inventory>();
         inventory.click(
             Slot::Craft(8),
             &mut held,
@@ -1202,11 +1212,11 @@ mod tests {
         // takes every item out of its grid, into the inventory or the world,
         // so the grid is empty when the screen opens again (issue #159).
         let mut app = workbench_open_holding(None);
-        let inventory = app.world().resource::<Inventory>().clone();
-        app.insert_resource(with_in_grid(inventory, 0, ItemStack::new(DIRT, 3)));
+        let inventory = app.own::<Inventory>().clone();
+        app.give(with_in_grid(inventory, 0, ItemStack::new(DIRT, 3)));
         set_overlay(&mut app, InGameOverlay::None);
         set_overlay(&mut app, InGameOverlay::Workbench);
-        let inventory = app.world().resource::<Inventory>();
+        let inventory = app.own::<Inventory>();
         let left: Vec<_> = (0..9)
             .filter_map(|slot| inventory.get(Slot::Craft(slot)))
             .collect();
@@ -1222,7 +1232,7 @@ mod tests {
         let mut app = screen_open_with(None, |app| {
             let mut inventory = Inventory::default();
             inventory.add(&ItemStack::new(DIRT, 7));
-            app.insert_resource(inventory);
+            app.give(inventory);
         });
         let pad = simulated::connect(&mut app);
         simulated::tap(&mut app, pad, GamepadButton::DPadDown);
@@ -1240,7 +1250,7 @@ mod tests {
         let mut app = screen_open_with(None, |app| {
             let mut inventory = Inventory::default();
             inventory.add(&ItemStack::new(DIRT, 7));
-            app.insert_resource(inventory);
+            app.give(inventory);
         });
         simulated::connect(&mut app);
         let right = bindings::Trigger::Mouse(MouseButton::Right);
@@ -1283,7 +1293,7 @@ mod tests {
         world.items[0].ticks_lying = active().carrying().item_lies - 1;
         app.insert_resource(world);
         app.add_message::<PlayerEvent>();
-        app.world_mut().spawn(standing());
+        app.give(standing());
         assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
         assert!(app.world().resource::<Floor>().items.is_empty());
     }
@@ -1293,7 +1303,7 @@ mod tests {
     fn playing_with(inventory: Inventory) -> App {
         let mut app = screen_open_holding(None);
         set_overlay(&mut app, InGameOverlay::None);
-        app.insert_resource(inventory);
+        app.give(inventory);
         app
     }
 
@@ -1303,7 +1313,14 @@ mod tests {
         // one while no slot is free; items are never lost.
         let mut app = playing_with(Inventory::default());
         let left = ItemStack::new(DIRT, 4);
-        app.world_mut().write_message(DropAtFeet(left.clone()));
+        let mut players = app.world_mut().query_filtered::<Entity, With<Body>>();
+        let Ok(player) = players.single(app.world()) else {
+            unreachable!("one player is in the world");
+        };
+        app.world_mut().write_message(DropAtFeet {
+            player,
+            stack: left.clone(),
+        });
         app.update();
         let (lying, _) = lying_and_held(&app);
         assert_eq!(lying, vec![left]);
@@ -1323,7 +1340,7 @@ mod tests {
             .map(|i| i.stack.count)
             .sum();
         assert_eq!(dirt, STACK_LIMIT * 10, "every dirt item, grid included");
-        let inventory = app.world().resource::<Inventory>();
+        let inventory = app.own::<Inventory>();
         assert_eq!(
             (items_of(inventory, DIRT), items_of(inventory, SAND)),
             (0, 0),
@@ -1363,7 +1380,7 @@ mod tests {
                 at_once,
                 "{script}"
             );
-            let kept = items_of(app.world().resource::<Inventory>(), DIRT);
+            let kept = items_of(app.own::<Inventory>(), DIRT);
             assert_eq!(kept, if lies > 0 { 0 } else { 3 }, "{script}");
         }
     }
@@ -1385,13 +1402,13 @@ mod tests {
         // those in the crafting grid and on the pointer.
         let mut app = screen_open_holding(Some(ItemStack::new(SAND, 4)));
         let inventory = with_in_grid(holding(DIRT, 2), 1, ItemStack::new(DIRT, 6));
-        app.insert_resource(inventory);
+        app.give(inventory);
         set_overlay(&mut app, InGameOverlay::Death);
         let (lying, held) = lying_and_held(&app);
         let dirt: u32 = lying.iter().filter(|s| s.id == DIRT).map(|s| s.count).sum();
         let sand: u32 = lying.iter().filter(|s| s.id == SAND).map(|s| s.count).sum();
         assert_eq!((dirt, sand, held), (8, 4, None));
-        let inventory = app.world().resource::<Inventory>();
+        let inventory = app.own::<Inventory>();
         assert_eq!(inventory.get(Slot::Craft(1)), None, "the grid is empty");
     }
 

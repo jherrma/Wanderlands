@@ -502,6 +502,7 @@ mod tests {
     use crate::blocks::kinds::crops::{self, Crop};
     use crate::blocks::kinds::wood::WoodKind;
     use crate::blocks::state::{FACING, TREE_TYPE};
+    use crate::player::testing::OwnPlayer;
     use crate::scripting::crops::CropScript;
 
     use crate::blocks::kinds::stone::STONE_ID;
@@ -775,10 +776,10 @@ mod tests {
             let mut script = CropScript::default();
             let sources = Sources {
                 open_sky: 15,
-                torch: None,
+                torches: Vec::new(),
             };
             for now in 0..=wait {
-                assert!(crop_growth::tick(world, growth, &mut script, sources, now).is_ok());
+                assert!(crop_growth::tick(world, growth, &mut script, &sources, now).is_ok());
             }
             crops::stage(world.block_states(crop))
         };
@@ -824,10 +825,10 @@ mod tests {
             let mut script = CropScript::default();
             let sources = Sources {
                 open_sky: 15,
-                torch: None,
+                torches: Vec::new(),
             };
             for now in 0..=wait {
-                assert!(crop_growth::tick(world, growth, &mut script, sources, now).is_ok());
+                assert!(crop_growth::tick(world, growth, &mut script, &sources, now).is_ok());
             }
             crops::stage(world.block_states(crop))
         };
@@ -1168,9 +1169,8 @@ mod tests {
         let mut app = App::new();
         app.insert_resource(world);
         app.add_message::<crate::player::events::PlayerEvent>();
-        app.insert_resource(Inventory::default());
-        app.world_mut()
-            .spawn(Body::at(feet.as_vec3() + Vec3::new(0.5, 0.0, 0.5), 0.0));
+        app.give(Inventory::default());
+        app.give(Body::at(feet.as_vec3() + Vec3::new(0.5, 0.0, 0.5), 0.0));
         assert!(
             app.world_mut()
                 .run_system_once(tick_items::<MadeWorld>)
@@ -1178,7 +1178,7 @@ mod tests {
         );
         let lying = app.world().resource::<MadeWorld>().lying_items();
         let lying = lying.iter().map(|item| item.stack.clone()).collect();
-        let picked = app.world().resource::<Inventory>().item_in_hand().cloned();
+        let picked = app.own::<Inventory>().item_in_hand().cloned();
         (lying, picked)
     }
 

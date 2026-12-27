@@ -5,37 +5,50 @@ use bevy::prelude::*;
 
 use super::local::LocalPlayer;
 
-/// What the player at this computer has of `T`.
-pub(crate) fn own<T: Component>(app: &App) -> &T {
-    let Some(own) = own_if_any(app) else {
-        unreachable!("the player at this computer has it");
-    };
-    own
+/// The player at this computer in a test app.
+pub(crate) trait OwnPlayer {
+    /// Gives them `thing`. Where there is no such player yet, one who has nothing
+    /// else stands in for them.
+    fn give(&mut self, thing: impl Bundle) -> &mut Self;
+
+    /// What they have of `T`.
+    fn own<T: Component>(&self) -> &T;
+
+    /// [`OwnPlayer::own`], if there is such a player and they have it.
+    fn own_if_any<T: Component>(&self) -> Option<&T>;
+
+    /// [`OwnPlayer::own`], to be changed.
+    fn own_mut<T: Component<Mutability = Mutable>>(&mut self) -> Mut<'_, T>;
 }
 
-/// [`own`], if there is such a player and they have it.
-pub(crate) fn own_if_any<T: Component>(app: &App) -> Option<&T> {
-    let world = app.world();
-    let mut players = world.try_query_filtered::<&T, With<LocalPlayer>>()?;
-    players.single(world).ok()
-}
+impl OwnPlayer for App {
+    fn give(&mut self, thing: impl Bundle) -> &mut Self {
+        let world = self.world_mut();
+        let mut players = world.query_filtered::<Entity, With<LocalPlayer>>();
+        let player = (players.single(world)).unwrap_or_else(|_| world.spawn(LocalPlayer).id());
+        world.entity_mut(player).insert(thing);
+        self
+    }
 
-/// [`own`], to be changed.
-pub(crate) fn own_mut<T: Component<Mutability = Mutable>>(app: &mut App) -> Mut<'_, T> {
-    let world = app.world_mut();
-    let mut players = world.query_filtered::<&mut T, With<LocalPlayer>>();
-    let Ok(own) = players.single_mut(world) else {
-        unreachable!("the player at this computer has it");
-    };
-    own
-}
+    fn own<T: Component>(&self) -> &T {
+        let Some(own) = self.own_if_any() else {
+            unreachable!("the player at this computer has it");
+        };
+        own
+    }
 
-/// Gives the player at this computer `thing`. Where there is none yet, one who has
-/// nothing else stands in for them.
-pub(crate) fn give(app: &mut App, thing: impl Bundle) -> Entity {
-    let world = app.world_mut();
-    let mut players = world.query_filtered::<Entity, With<LocalPlayer>>();
-    let player = (players.single(world)).unwrap_or_else(|_| world.spawn(LocalPlayer).id());
-    world.entity_mut(player).insert(thing);
-    player
+    fn own_if_any<T: Component>(&self) -> Option<&T> {
+        let world = self.world();
+        let mut players = world.try_query_filtered::<&T, With<LocalPlayer>>()?;
+        players.single(world).ok()
+    }
+
+    fn own_mut<T: Component<Mutability = Mutable>>(&mut self) -> Mut<'_, T> {
+        let world = self.world_mut();
+        let mut players = world.query_filtered::<&mut T, With<LocalPlayer>>();
+        let Ok(own) = players.single_mut(world) else {
+            unreachable!("the player at this computer has it");
+        };
+        own
+    }
 }

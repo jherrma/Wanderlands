@@ -180,16 +180,17 @@ pub struct WorldSaver<'w, 's> {
     time: Option<Res<'w, PlayTime>>,
     mode: Option<Res<'w, GameMode>>,
     difficulty: Option<Res<'w, Difficulty>>,
-    inventory: Option<Res<'w, Inventory>>,
     player: Query<'w, 's, SavedPlayer, With<LocalPlayer>>,
     creatures: CreaturesToSave<'w, 's>,
 }
 
-/// What a save reads of the player it holds, the one this game belongs to: the body, and the health, hunger, air,
+/// What a save reads of the player it holds, the one this game belongs to: the
+/// body, the inventory, and the health, hunger, air,
 /// poisoning and burning that a player in play always has, the bed that holds
 /// their spawn point, and the blocks they are hurt inside.
 type SavedPlayer = (
     &'static Body,
+    &'static Inventory,
     Option<&'static Health>,
     Option<&'static PlayerHunger>,
     Option<&'static PlayerAir>,
@@ -247,7 +248,7 @@ impl WorldSaver<'_, '_> {
             pitch: body.pitch,
         });
         let vitals = saved.and_then(
-            |(_, health, hunger, air, poisoning, burning, bed, buried)| {
+            |(_, _, health, hunger, air, poisoning, burning, bed, buried)| {
                 Some(Vitals {
                     health: *health?,
                     hunger: *hunger?,
@@ -274,7 +275,7 @@ impl WorldSaver<'_, '_> {
                 .map(|place| chunk_of_feet(place.feet))
                 .unwrap_or_default(),
             player,
-            inventory: self.inventory.as_deref().cloned(),
+            inventory: saved.map(|(_, inventory, ..)| inventory.clone()),
             vitals,
         };
         let chunks = match self.store.as_deref_mut() {

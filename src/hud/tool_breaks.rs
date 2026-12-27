@@ -9,6 +9,7 @@ use bevy::prelude::*;
 
 use crate::app_state::AppState;
 use crate::inventory::HOTBAR_SLOTS;
+use crate::player::local::LocalPlayer;
 use crate::player::wear::ToolBroke;
 
 use super::HudPart;
@@ -72,10 +73,12 @@ fn above_slot(slot: usize) -> Vec2 {
     )
 }
 
-/// Sends the pieces of each tool that broke flying from its slot, in the
+/// Sends the pieces of each tool that broke in the hand of the player at this
+/// computer flying from its slot, in the
 /// colours of its picture.
 fn spawn_pieces(
     mut broke: MessageReader<ToolBroke>,
+    own: Query<(), With<LocalPlayer>>,
     icons: Res<ItemIcons>,
     mut luck: ResMut<CrumbLuck>,
     stage: Query<Entity, With<PiecesStage>>,
@@ -84,7 +87,10 @@ fn spawn_pieces(
     let Ok(stage) = stage.single() else {
         return;
     };
-    for ToolBroke { item, slot } in broke.read() {
+    for ToolBroke { player, item, slot } in broke.read() {
+        if !own.contains(*player) {
+            continue;
+        }
         for _ in 0..PIECES {
             commands.entity(stage).with_child(flying_crumb(
                 &mut luck,
@@ -114,7 +120,9 @@ mod tests {
         app.update();
         let mut pieces = app.world_mut().query::<&Crumb>();
         assert_eq!(pieces.iter(app.world()).count(), 0, "nothing broke yet");
+        let player = app.world_mut().spawn(LocalPlayer).id();
         app.world_mut().write_message(ToolBroke {
+            player,
             item: ItemStack::new("wanderlands:item:wood_axe", 1),
             slot: 0,
         });

@@ -29,16 +29,18 @@ use crate::modes::GameMode;
 use super::STACK_LIMIT;
 use super::{Inventory, Slot, move_stack};
 
-/// The stack the player carries on the pointer, if any. It never holds a
+/// The stack a player carries on their pointer, if any. It never holds a
 /// stack of 0 items or one above the stack limit.
-#[derive(Resource, Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Component, Debug, Clone, PartialEq, Eq, Default)]
 pub struct HeldStack(pub Option<ItemStack>);
 
-/// Asks for the stack on the pointer to be dropped into the world, as items
-/// the player drops: the player clicked the right mouse button outside the
+/// Asks for the stack on the pointer of `player` to be dropped into the world, as
+/// items the player drops: they clicked the right mouse button outside the
 /// screen's panels.
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DropHeldStack;
+pub struct DropHeldStack {
+    pub player: Entity,
+}
 
 impl Inventory {
     /// What the slot `slot` holds, to change; `None` for a slot beyond the

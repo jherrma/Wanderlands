@@ -359,9 +359,8 @@ pub(crate) fn move_arrows<W: CreatureWorld>(
 /// `data/scripts/core/carrying.lua`.
 pub(crate) fn pick_up_arrows(
     mut commands: Commands,
-    mut inventory: Option<ResMut<Inventory>>,
     arrows: Query<(Entity, &Arrow)>,
-    players: Query<(&Body, &Health)>,
+    mut players: Query<(&Body, &Health, &mut Inventory)>,
     mut events: MessageWriter<PlayerEvent>,
 ) {
     let rules = active().carrying();
@@ -369,14 +368,13 @@ pub(crate) fn pick_up_arrows(
         let Some(rested) = arrow.rested else {
             continue;
         };
-        let in_reach = players.iter().any(|(body, health)| {
-            !health.is_gone() && distance_to_body(arrow.place, body) <= rules.picks_up_within
+        let one = ItemStack::new(ARROW_ID, 1);
+        let picked = players.iter_mut().any(|(body, health, mut inventory)| {
+            !health.is_gone()
+                && distance_to_body(arrow.place, body) <= rules.picks_up_within
+                && inventory.room_for(&one) > 0
+                && inventory.add(&one) > 0
         });
-        let picked = in_reach
-            && inventory.as_mut().is_some_and(|inventory| {
-                let one = ItemStack::new(ARROW_ID, 1);
-                inventory.room_for(&one) > 0 && inventory.add(&one) > 0
-            });
         if picked {
             events.write(PlayerEvent::Pickup);
         }
@@ -394,6 +392,7 @@ mod tests {
     use crate::creatures::tests::{Meadow, app_in_the_meadow};
     use crate::inventory::STACK_LIMIT;
     use crate::player::health::{MAX_HEALTH, full_health};
+    use crate::player::testing::OwnPlayer;
 
     /// No spec gives how an arrow flies; the rules tested here hold for any
     /// flight.
@@ -427,8 +426,7 @@ mod tests {
         for y in 65..70 {
             meadow.put(IVec3::new(wall, y, 0), GRASS_BLOCK_ID);
         }
-        app.world_mut()
-            .spawn((Body::at(PLAYER, 0.0), full_health()));
+        app.give((Body::at(PLAYER, 0.0), full_health()));
         app
     }
 
@@ -472,17 +470,23 @@ mod tests {
             })
     }
 
+    /// An inventory with no room, so that a player leaves an arrow beside them
+    /// where it lies.
+    fn full() -> Inventory {
+        let mut inventory = Inventory::default();
+        while inventory.add(&ItemStack::new(GRASS_BLOCK_ID, STACK_LIMIT)) > 0 {}
+        inventory
+    }
+
     /// The arrows the player carries.
     fn carried(app: &App) -> u32 {
-        app.world()
-            .get_resource::<Inventory>()
-            .map_or(0, |inventory| {
-                let stacks = inventory.hotbar().iter().chain(inventory.grid()).flatten();
-                stacks
-                    .filter(|stack| stack.id == ARROW_ID)
-                    .map(|stack| stack.count)
-                    .sum()
-            })
+        app.own_if_any::<Inventory>().map_or(0, |inventory| {
+            let stacks = inventory.hotbar().iter().chain(inventory.grid()).flatten();
+            stacks
+                .filter(|stack| stack.id == ARROW_ID)
+                .map(|stack| stack.count)
+                .sum()
+        })
     }
 
     #[test]
@@ -551,6 +555,7 @@ mod tests {
     fn an_arrow_that_hit_the_player_comes_to_rest_on_the_ground() {
         // specification/MOBS.md, Arrows: whether it missed or not.
         let mut app = app_with(Difficulty::Easy, GameMode::Survival, 12);
+        app.give(full());
         shoot(&mut app, FLIGHT);
         run_to_rest(&mut app);
         let place = arrow_of(&mut app).map(|arrow| arrow.place);
@@ -571,11 +576,7 @@ mod tests {
             let mut app = app_with(Difficulty::Easy, GameMode::Survival, 5);
             shoot(&mut app, FLIGHT);
             run_to_rest(&mut app);
-            let mut inventory = Inventory::default();
-            if !room {
-                while inventory.add(&ItemStack::new(GRASS_BLOCK_ID, STACK_LIMIT)) > 0 {}
-            }
-            app.insert_resource(inventory);
+            app.give(if room { Inventory::default() } else { full() });
             let mut bodies = app.world_mut().query::<&mut Body>();
             for mut body in bodies.iter_mut(app.world_mut()) {
                 body.feet = feet;
@@ -595,6 +596,7 @@ mod tests {
         // game-mechanics/MISC.md, Items on the ground: 2400 ticks.
         for wall in [5, 12] {
             let mut app = app_with(Difficulty::Easy, GameMode::Survival, wall);
+            app.give(full());
             shoot(&mut app, FLIGHT);
             run_to_rest(&mut app);
             run(&mut app, 2399);

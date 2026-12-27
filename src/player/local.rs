@@ -24,6 +24,13 @@ use super::view::{
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct LocalPlayer;
 
+/// What the player at this computer has of `T`, for what shows it to them. Where
+/// there may be no such player yet, ask for an `Option` of it.
+pub type Own<'w, 's, T> = Single<'w, 's, Ref<'static, T>, With<LocalPlayer>>;
+
+/// [`Own`], to be changed.
+pub type OwnMut<'w, 's, T> = Single<'w, 's, &'static mut T, With<LocalPlayer>>;
+
 /// What the player at this computer needs in this build: [`LocalPlayerPlugin`],
 /// and on macOS the reader of the mouse's own movement with it.
 pub struct LocalPlayerPlugins;

@@ -256,20 +256,19 @@ impl Default for PointedAt {
 pub(super) fn update_pointed<G: Ground>(
     shown: Res<G>,
     mode: Option<Res<GameMode>>,
-    inventory: Option<Res<Inventory>>,
     creatures: Query<(Entity, &CreatureBody), Without<Dying>>,
-    mut players: Query<(&Body, &mut PointedAt)>,
+    mut players: Query<(&Body, &Inventory, &mut PointedAt)>,
 ) {
     let mode = mode.map_or_else(GameMode::default, |mode| *mode);
-    let fills = inventory.is_some_and(|inventory| points_at_fluid(&inventory));
-    let sight = |pos| {
-        if fills && shown.is_still_fluid(pos) {
-            Sight::Block
-        } else {
-            shown.sight(pos)
-        }
-    };
-    for (body, mut pointed) in &mut players {
+    for (body, inventory, mut pointed) in &mut players {
+        let fills = points_at_fluid(inventory);
+        let sight = |pos| {
+            if fills && shown.is_still_fluid(pos) {
+                Sight::Block
+            } else {
+                shown.sight(pos)
+            }
+        };
         let (eye, direction) = eye_and_view(body);
         let creatures = creatures
             .iter()

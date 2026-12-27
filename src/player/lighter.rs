@@ -67,6 +67,7 @@ mod tests {
     use crate::items::stack::ItemStack;
     use crate::items::tools::uses_of;
     use crate::modes::GameMode;
+    use crate::player::testing::OwnPlayer;
     use crate::player::{BlockEditingPlugin, GroundPlugin, PlayerPlugin};
     use crate::world::flat::ShownWorld;
 
@@ -98,7 +99,11 @@ mod tests {
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         let mut hotbar: [Option<ItemStack>; crate::inventory::HOTBAR_SLOTS] = Default::default();
         hotbar[0] = Some(ItemStack::new(LIGHTER_ID, 1));
-        app.insert_resource(Inventory::from_slots(hotbar, Default::default(), 0));
+        app.insert_resource(crate::player::EnterCarrying(Inventory::from_slots(
+            hotbar,
+            Default::default(),
+            0,
+        )));
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
             .set(AppState::InGame);
@@ -131,7 +136,7 @@ mod tests {
 
     /// How many uses the lighter in hand has left.
     fn uses_left(app: &App) -> Option<u32> {
-        let held = app.world().resource::<Inventory>().item_in_hand()?;
+        let held = app.own::<Inventory>().item_in_hand()?;
         Some(uses_of(&held.id)? - held.wear)
     }
 

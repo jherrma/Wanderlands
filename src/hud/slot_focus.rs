@@ -441,6 +441,7 @@ mod tests {
     use crate::items::stack::ItemStack;
     use crate::menu::{inside, laid_out_menu, place_of};
     use crate::modes::GameMode;
+    use crate::player::testing::OwnPlayer;
     use crate::storage::DataFolder;
 
     use GamepadButton as Pad;
@@ -486,11 +487,15 @@ mod tests {
                 // Only nodes that show can be under the pointer.
                 MeshPlugin,
                 VisibilityPlugin,
+                crate::player::local::OwnInputPlugin,
                 InventoryPlugin,
                 InventoryScreenPlugin,
                 HotbarPlugin,
             ))
-            .insert_resource(Inventory::from_slots(slots, [const { None }; 27], 0))
+            .give((
+                crate::player::movement::Body::at(Vec3::ZERO, 0.0),
+                Inventory::from_slots(slots, [const { None }; 27], 0),
+            ))
             .insert_resource(GameMode::Survival)
             .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
             .insert_resource(contents)
@@ -527,11 +532,11 @@ mod tests {
     }
 
     fn held(app: &App) -> Option<ItemStack> {
-        app.world().resource::<HeldStack>().0.clone()
+        app.own::<HeldStack>().0.clone()
     }
 
     fn slot(app: &App, slot: Slot) -> Option<ItemStack> {
-        app.world().resource::<Inventory>().get(slot).cloned()
+        app.own::<Inventory>().get(slot).cloned()
     }
 
     fn selected(app: &App) -> Option<Entity> {
@@ -812,7 +817,7 @@ mod tests {
         tap(&mut app, pad, Pad::North);
         assert_eq!(slot(&app, Slot::Hotbar(0)), None);
         assert_eq!(slot(&app, Slot::Grid(0)), Some(stone(60)));
-        let mut inventory = app.world_mut().resource_mut::<Inventory>();
+        let mut inventory = app.own_mut::<Inventory>();
         inventory.add(&stone(14));
         assert_eq!(slot(&app, Slot::Hotbar(0)), Some(stone(10)));
         go_to_slot(&mut app, pad, Slot::Grid(0));

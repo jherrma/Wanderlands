@@ -29,6 +29,7 @@ use crate::menu::scrollbar::{SCROLLBAR_ROOM, scrollbar};
 use crate::menu::submenu::{panel_head, panel_over};
 use crate::menu::text_field::{TextField, Typing, add_typing, text_field, type_key};
 use crate::modes::{GameMode, creative};
+use crate::player::local::OwnMut;
 use crate::scripting::content;
 use crate::theme::{PANEL_PADDING, Paint, display_if};
 
@@ -296,7 +297,7 @@ fn show_items(
 pub(super) fn pick_items(
     presses: SlotPresses,
     mode: Option<Res<GameMode>>,
-    held: Option<ResMut<HeldStack>>,
+    held: Option<OwnMut<HeldStack>>,
     items: Query<(&ListedItem, &RelativeCursorPosition)>,
 ) {
     let most = presses.takes_most();
@@ -330,6 +331,7 @@ mod tests {
     use crate::inventory::pointer::DropHeldStack;
     use crate::inventory::{HOTBAR_KEYS, INVENTORY_KEY, Inventory, InventoryPlugin, Slot};
     use crate::menu::{ControlsPlugin, inside, laid_out_menu, place_of};
+    use crate::player::testing::OwnPlayer;
     use crate::storage::DataFolder;
     use bevy::input::mouse::MouseScrollUnit;
 
@@ -350,11 +352,15 @@ mod tests {
                 MeshPlugin,
                 VisibilityPlugin,
                 ControlsPlugin,
+                crate::player::local::OwnInputPlugin,
                 InventoryPlugin,
                 InventoryScreenPlugin,
                 HotbarPlugin,
             ))
-            .insert_resource(inventory)
+            .give((
+                crate::player::movement::Body::at(Vec3::ZERO, 0.0),
+                inventory,
+            ))
             .insert_resource(mode);
         app.insert_resource(NextState::Pending(AppState::InGame));
         app.update();
@@ -442,7 +448,7 @@ mod tests {
     }
 
     fn held(app: &App) -> Option<ItemStack> {
-        app.world().resource::<HeldStack>().0.clone()
+        app.own::<HeldStack>().0.clone()
     }
 
     fn overlay(app: &App) -> InGameOverlay {
@@ -502,18 +508,18 @@ mod tests {
         // specification/ITEMS.md, The item list. A right click on the list is
         // no click outside the panels, so it drops nothing.
         let mut app = inventory_open(WINDOW, GameMode::Survival);
-        let before = app.world().resource::<Inventory>().clone();
+        let before = app.own::<Inventory>().clone();
         let carried = Some(ItemStack::new(STONE, 7));
         key(&mut app, KeyCode::ShiftLeft, None, ButtonState::Pressed);
         for wanted in [None, carried] {
-            app.insert_resource(HeldStack(wanted.clone()));
+            app.give(HeldStack(wanted.clone()));
             point_at_item(&mut app, "Dirt");
             for button in [MouseButton::Left, MouseButton::Right, MouseButton::Middle] {
                 click(&mut app, button);
                 assert_eq!(held(&app), wanted, "{button:?}");
             }
         }
-        assert_eq!(*app.world().resource::<Inventory>(), before);
+        assert_eq!(*app.own::<Inventory>(), before);
         let drops = app.world().resource::<Messages<DropHeldStack>>();
         assert!(drops.is_empty(), "nothing is dropped");
     }
@@ -628,7 +634,7 @@ mod tests {
         key(&mut app, KeyCode::Escape, None, ButtonState::Released);
         assert_eq!(app.world().resource::<SeenKeys>().0, []);
         assert_eq!(overlay(&app), InGameOverlay::Inventory, "still open");
-        assert_eq!(app.world().resource::<Inventory>().selected(), 0);
+        assert_eq!(app.own::<Inventory>().selected(), 0);
         let mut fields = app.world_mut().query::<(&ItemSearch, &TextField)>();
         let typed: Vec<&str> = fields
             .iter(app.world())
@@ -636,10 +642,7 @@ mod tests {
             .collect();
         assert_eq!(typed, ["e5q"]);
         assert!(
-            app.world()
-                .resource::<Inventory>()
-                .get(Slot::Hotbar(0))
-                .is_some(),
+            app.own::<Inventory>().get(Slot::Hotbar(0)).is_some(),
             "nothing dropped"
         );
 

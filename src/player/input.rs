@@ -38,6 +38,11 @@ impl PlayerInput {
         self.triggered.insert(action, times);
     }
 
+    /// Ends a frame: what was triggered in it is over, what is held goes on.
+    pub fn end_frame(&mut self) {
+        self.triggered.clear();
+    }
+
     /// Notes that the left stick is pushed to `stick`.
     pub fn push(&mut self, stick: Vec2) {
         self.stick = stick;

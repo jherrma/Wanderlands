@@ -240,6 +240,7 @@ mod tests {
     use crate::modes::GameMode;
     use crate::player::health::MAX_HEALTH;
     use crate::player::movement::Body;
+    use crate::player::testing::OwnPlayer;
     use bevy::state::app::StatesPlugin;
 
     /// The note for every hunger test: where the spec states how the hunger
@@ -390,7 +391,7 @@ mod tests {
             .init_resource::<ButtonInput<MouseButton>>()
             .insert_resource(Assets::<Image>::default())
             .init_resource::<AssetLookup>()
-            .insert_resource(Inventory::default())
+            .give(Inventory::default())
             .add_plugins(crate::hud::HudPlugin);
         app.world_mut().spawn((
             LocalPlayer,

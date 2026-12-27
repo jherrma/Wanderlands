@@ -18,6 +18,7 @@ use crate::inventory::{Inventory, Slot};
 use crate::items::icons::icon_texture;
 use crate::items::stack::ItemStack;
 use crate::modes::{GameMode, creative};
+use crate::player::local::Own;
 use crate::text::font::painted_text;
 use crate::theme::{Edge, Fill, Paint, Ring, SLOT_CORNER, TextStyle, visible_if};
 
@@ -352,7 +353,7 @@ pub fn slot_label(id: &str, count: u32, has_icon: bool) -> String {
 /// whenever the inventory changed or new slots came on screen.
 #[allow(clippy::too_many_arguments)]
 pub fn show_slots(
-    inventory: Option<Res<Inventory>>,
+    inventory: Option<Own<Inventory>>,
     mut icons: ResMut<ItemIcons>,
     mut images: Option<ResMut<Assets<Image>>>,
     lookup: Option<Res<AssetLookup>>,
@@ -400,7 +401,7 @@ type LitSlot = (
 /// item list gets it only in creative mode, where the player can pick its item
 /// (`specification/INTERFACE.md`, Inventory screen).
 pub fn light_slots(
-    inventory: Option<Res<Inventory>>,
+    inventory: Option<Own<Inventory>>,
     mode: Option<Res<GameMode>>,
     mut slots: Query<LitSlot, With<SlotFrame>>,
 ) {
@@ -491,6 +492,7 @@ pub fn show_stack(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::player::testing::OwnPlayer;
 
     #[test]
     fn a_slot_shows_its_count_but_not_for_a_single_item() {
@@ -504,7 +506,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, crate::theme::ThemePlugin))
             .init_resource::<ItemIcons>()
-            .insert_resource(inventory)
+            .give(inventory)
             .add_systems(Update, show_slots);
         for slot in 0..crate::inventory::HOTBAR_SLOTS {
             app.world_mut().spawn(slot_view(Slot::Hotbar(slot)));
@@ -546,7 +548,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, crate::theme::ThemePlugin))
             .init_resource::<ItemIcons>()
-            .init_resource::<Inventory>()
+            .give(Inventory::default())
             .add_systems(Update, (show_slots, light_slots));
         let spawned = [Slot::Output, Slot::Grid(0)].map(|slot| {
             app.world_mut()
@@ -604,7 +606,7 @@ mod tests {
         let mut shown = |wear: u32| {
             let mut inventory = Inventory::default();
             inventory.add(&ItemStack::new("wanderlands:item:iron_axe", 1).with_wear(wear));
-            app.insert_resource(inventory);
+            app.give(inventory);
             app.update();
             let mut bars = app.world_mut().query::<(&SlotWear, &Node, &Visibility)>();
             bars.iter(app.world())

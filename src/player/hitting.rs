@@ -69,16 +69,15 @@ pub(super) fn end_hit(mut players: Query<&mut Hitting>) {
 pub(super) fn hit_pointed<G: Ground>(
     shown: Res<G>,
     mode: Option<Res<GameMode>>,
-    mut inventory: Option<ResMut<Inventory>>,
     mut creatures: Query<(&mut Health, &mut CreatureBody)>,
-    mut players: Query<(&Hitting, &PointedAt, &Body, Option<&mut PlayerHunger>)>,
+    mut players: Query<HittingPlayer>,
     mut hurts: MessageWriter<HurtByPlayer>,
     mut wear: ToolWear,
     mut script: NonSendMut<HungerScript>,
     mut messages: Option<ResMut<MessageLog>>,
 ) {
     let mode = mode.map_or_else(GameMode::default, |mode| *mode);
-    for (hitting, pointed, player, hunger) in &mut players {
+    for (id, hitting, pointed, player, mut inventory, hunger) in &mut players {
         if !hitting.0.now() {
             continue;
         }
@@ -88,9 +87,7 @@ pub(super) fn hit_pointed<G: Ground>(
         let Ok((mut health, mut target)) = creatures.get_mut(creature) else {
             continue;
         };
-        let held = inventory
-            .as_deref()
-            .and_then(|inventory| inventory.item_in_hand());
+        let held = inventory.item_in_hand();
         let does = health.hit(
             Target::Creature,
             Damage {
@@ -113,10 +110,8 @@ pub(super) fn hit_pointed<G: Ground>(
                 |pos| shown.collision(pos),
             );
         }
-        if does.hurts
-            && let Some(inventory) = inventory.as_mut()
-        {
-            wear.wear(inventory, mode, 1);
+        if does.hurts {
+            wear.wear(id, &mut inventory, mode, 1);
         }
         // A hit is work for the player (`game-mechanics/FOOD.md`, Food:
         // exhaustion and falling hunger).
@@ -126,3 +121,13 @@ pub(super) fn hit_pointed<G: Ground>(
         }
     }
 }
+
+/// What a hit reads and changes of the player who hits.
+type HittingPlayer = (
+    Entity,
+    &'static Hitting,
+    &'static PointedAt,
+    &'static Body,
+    &'static mut Inventory,
+    Option<&'static mut PlayerHunger>,
+);

@@ -51,6 +51,7 @@
 //! nothing over them stops the player (Bed). No block that stops the player is
 //! placed in the space over a bed (Space over a bed).
 
+use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::math::ops;
 use bevy::prelude::*;
@@ -295,9 +296,11 @@ pub(super) fn place_pointed<G: BlockEditor>(mut uses: Uses<G>, mut players: Quer
 
 /// What using and placing read and change of a player.
 type UsingPlayer = (
+    Entity,
     &'static mut Using,
     &'static PointedAt,
     &'static Body,
+    &'static mut Inventory,
     Has<Eating>,
     Option<&'static mut BedSpawn>,
 );
@@ -309,7 +312,6 @@ pub(super) struct Uses<'w, 's, G: BlockEditor> {
     time: Option<Res<'w, PlayTime>>,
     creatures: Query<'w, 's, &'static CreatureBody>,
     overlay: Option<ResMut<'w, NextState<InGameOverlay>>>,
-    inventory: Option<ResMut<'w, Inventory>>,
     world: ResMut<'w, G>,
     placed: MessageWriter<'w, BlockPlaced>,
     doors: MessageWriter<'w, DoorUsed>,
@@ -321,22 +323,13 @@ pub(super) struct Uses<'w, 's, G: BlockEditor> {
 
 impl<G: BlockEditor> Uses<'_, '_, G> {
     /// Uses or places for one player, if they do in this frame.
-    fn by(
-        &mut self,
-        (mut using, pointed, body, eating, spawn): (
-            Mut<Using>,
-            &PointedAt,
-            &Body,
-            bool,
-            Option<Mut<BedSpawn>>,
-        ),
-    ) {
+    fn by(&mut self, player: <UsingPlayer as QueryData>::Item<'_, '_>) {
+        let (player, mut using, pointed, body, mut inventory, eating, spawn) = player;
         let Self {
             mode,
             time,
             creatures,
             overlay,
-            inventory,
             world,
             placed,
             doors,
@@ -402,9 +395,6 @@ impl<G: BlockEditor> Uses<'_, '_, G> {
             }
             return;
         }
-        let Some(inventory) = inventory else {
-            return;
-        };
         let Some(held) = inventory.hotbar()[inventory.selected()].clone() else {
             return;
         };
@@ -438,7 +428,7 @@ impl<G: BlockEditor> Uses<'_, '_, G> {
                 placed.write(BlockPlaced { pos, id });
             }
             if wish.wear > 0 {
-                wear.wear(inventory, mode, wish.wear);
+                wear.wear(player, &mut inventory, mode, wish.wear);
             }
             if wish.use_up {
                 inventory.take_selected(false);
@@ -455,7 +445,7 @@ impl<G: BlockEditor> Uses<'_, '_, G> {
         }
         if Tool::from_id(&held.id).is_some_and(|tool| tool.class == ToolClass::Lighter) {
             if lighter.light(&mut **world, body, block) {
-                wear.wear(inventory, mode, 1);
+                wear.wear(player, &mut inventory, mode, 1);
             }
             return;
         }
