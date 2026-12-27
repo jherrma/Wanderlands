@@ -5,13 +5,15 @@
 //! Friendly creatures and wolves come in groups, on land that is made for the
 //! first time and near a player as time passes. Hostile creatures come one at
 //! a time and by chance, in the dark around a player, up to the limit of the
-//! difficulty.
+//! difficulty. The script `data/scripts/core/appearing.lua` says which come
+//! where and when ([`crate::scripting::appearing`]). Here is found out what it
+//! asks, and kept which land had its creatures and for how long is searched.
 //!
 //! Each chunk gets its creatures once, however often it is unloaded and
 //! loaded again: which ones had theirs is saved with the world. A world saved
 //! before creatures were gets them when it is next entered.
 
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
@@ -19,15 +21,19 @@ use bevy::prelude::*;
 use super::body::{CreatureBody, CreatureBox};
 use super::draws::{CreatureDraws, Draws};
 use super::ground::CreatureWorld;
-use super::kinds::{CreatureKind, Nature, all, kind};
-use super::places::{in_the_sea, is_dark, on_full_ground, on_the_land};
-use super::spawning::{Spawning, spawning};
+use super::kinds::{CreatureKind, Nature, kind};
+use super::places::{body_with_room, highest_block, random_floor, water_down};
 use super::{Creature, creature};
+use crate::blocks::family::{Family, family};
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
 use crate::light::open_sky_level;
+use crate::messages::MessageLog;
 use crate::player::movement::Body;
-use crate::tick::TICKS_PER_SECOND;
+use crate::scripting::appearing::{
+    AppearingRules, AppearingScript, Highest, Land, LightThere, What,
+};
+use crate::scripting::stopped::answer;
 use crate::world::block_world::CHUNK_WIDTH;
 use crate::worldgen::terrain::Terrain;
 use crate::worldgen::{Biome, Tuning, WorldSeed};
@@ -35,22 +41,6 @@ use crate::worldgen::{Biome, Tuning, WorldSeed};
 /// How many newly made chunks one tick looks at, so that entering a world
 /// holds up no frame. No rule of the game: every chunk gets its turn.
 const CHUNKS_IN_A_TICK: usize = 8;
-/// How many random columns of a chunk are tried for each creature of a
-/// group, and how many chunks, one each tick, for a new group near a player.
-/// No rules of the game: they end the search where hardly any place fits.
-const COLUMNS_TRIED: u32 = 16;
-const CHUNKS_TRIED: u32 = 64;
-/// How many random columns, one each tick, are tried for a hostile creature
-/// that is due. No rule of the game either.
-const HOSTILE_COLUMNS_TRIED: u32 = 64;
-
-/// Whether a hostile creature falls due for a player in this tick on
-/// `difficulty`. The chance of a second is spread over its ticks, so that one
-/// comes at any moment.
-fn falls_due(rules: &Spawning, difficulty: Difficulty, draws: &mut Draws) -> bool {
-    let one_in_each_second = difficulty.of(rules.hostile_one_in);
-    one_in_each_second > 0 && draws.one_in(one_in_each_second * TICKS_PER_SECOND as u32)
-}
 
 /// The difficulty of the world the player is in; that of a world made
 /// without a choice where none is open.
@@ -109,86 +99,169 @@ fn biome_at((seed, tuning): (WorldSeed, Tuning), column: IVec2) -> Biome {
     biome
 }
 
-/// A random column of `chunk`.
-fn column_in(chunk: IVec2, draws: &mut Draws) -> IVec2 {
-    let across = CHUNK_WIDTH.unsigned_abs();
-    let within = IVec2::new(draws.below(across) as i32, draws.below(across) as i32);
-    chunk * CHUNK_WIDTH + within
-}
-
 /// A creature that appears: its kind, whether it is young, and its body.
 type Newcomer = (&'static CreatureKind, bool, CreatureBody);
 
-/// A group of one kind for `chunk`, whose biomes `biome` gives: the kind is
-/// one that lives in the biome of a random column, and every creature of it
-/// has a place in the chunk that suits it, apart from the creatures that fill
-/// `others`, and that `allowed` lets through.
-/// Fewer than drawn, or none, where the chunk has too few such places.
-pub fn group_in(
-    (world, rules): (&impl CreatureWorld, &Spawning),
-    biome: impl Fn(IVec2) -> Biome,
-    chunk: IVec2,
-    draws: &mut Draws,
-    others: &[CreatureBox],
-    allowed: impl Fn(Vec3) -> bool,
-) -> Vec<Newcomer> {
-    let home = biome(column_in(chunk, draws));
-    let suited: Vec<&'static CreatureKind> = all()
-        .iter()
-        .copied()
-        .filter(|kind| kind.home.contains(&home))
-        .collect();
-    let Some(kind) = draws.pick(&suited) else {
-        return Vec::new();
-    };
-    let count = draws.between(kind.group);
-    let mut group: Vec<Newcomer> = Vec::new();
-    for _ in 0..count {
-        let young = kind.nature == Nature::Friendly && draws.one_in(rules.young_one_in);
-        let form = kind.form(young);
-        for _ in 0..COLUMNS_TRIED {
-            let column = column_in(chunk, draws);
-            if !kind.home.contains(&biome(column)) {
-                continue;
-            }
-            let body = if kind.swims {
-                in_the_sea(world, form, column, draws)
-            } else {
-                on_the_land(world, form, column, draws)
-            };
-            let apart = |body: &CreatureBody| {
-                let own = group.iter().map(|(_, _, body)| body.hit_box().around());
-                is_apart(body, own.chain(others.iter().copied()))
-            };
-            if let Some(body) = body.filter(|body| allowed(body.feet) && apart(body)) {
-                group.push((kind, young, body));
-                break;
-            }
+/// The creatures that are there, as the systems here read them.
+type There<'w, 's> = Query<'w, 's, (Entity, &'static Creature, &'static CreatureBody)>;
+
+/// What the script of appearing asks and wants, in one tick.
+struct Around<'a, W> {
+    world: &'a W,
+    /// The biome of a column.
+    biome: &'a dyn Fn(IVec2) -> Biome,
+    draws: &'a mut Draws,
+    rules: AppearingRules,
+    /// The chunks whose blocks and light are known everywhere, once they are asked for.
+    chunks: OnceCell<Vec<IVec2>>,
+    players: &'a [Vec3],
+    /// The nature of the creatures that are counted, and where they are.
+    counted: Vec<(Nature, Vec3)>,
+    /// Whether a creature that is there reaches into the box.
+    is_taken: &'a dyn Fn(CreatureBox) -> bool,
+    /// The light level of the open sky now.
+    open_sky: u8,
+    /// The places found, until a creature appears there.
+    found: Vec<Option<Newcomer>>,
+    /// Those that appear.
+    came: Vec<Newcomer>,
+}
+
+impl<'a, W> Around<'a, W> {
+    /// Around new land, where nobody is counted.
+    fn new(
+        world: &'a W,
+        rules: AppearingRules,
+        biome: &'a dyn Fn(IVec2) -> Biome,
+        draws: &'a mut Draws,
+        is_taken: &'a dyn Fn(CreatureBox) -> bool,
+    ) -> Self {
+        Self {
+            world,
+            biome,
+            draws,
+            rules,
+            chunks: OnceCell::new(),
+            players: &[],
+            counted: Vec::new(),
+            is_taken,
+            open_sky: 0,
+            found: Vec::new(),
+            came: Vec::new(),
         }
     }
-    group
+
+    fn feet(&self, place: usize) -> Option<Vec3> {
+        let found = self.found.get(place)?.as_ref();
+        found.map(|(_, _, body)| body.feet)
+    }
 }
 
-/// Whether `body` reaches into none of `others`.
-fn is_apart(body: &CreatureBody, mut others: impl Iterator<Item = CreatureBox>) -> bool {
-    let area = body.hit_box().around();
-    others.all(|other| (0..3).any(|i| area.min[i] >= other.max[i] || area.max[i] <= other.min[i]))
+impl<W: CreatureWorld> Land for Around<'_, W> {
+    fn whole(&mut self, least: u32, most: u32) -> u32 {
+        self.draws.between((least, most))
+    }
+
+    fn chunk(&mut self) -> Option<IVec2> {
+        let chunks = self.chunks.get_or_init(|| self.world.settled_chunks());
+        self.draws.pick(chunks)
+    }
+
+    fn biome(&self, column: IVec2) -> Biome {
+        (self.biome)(column)
+    }
+
+    fn highest(&self, column: IVec2, below: Option<i32>) -> Option<Highest<'_>> {
+        let (y, id) = highest_block(self.world, column, below)?;
+        let what = match family(id) {
+            Family::Leaves => What::Leaves,
+            Family::Plant(_) => What::Plant,
+            _ => What::Other,
+        };
+        Some(Highest { y, id, what })
+    }
+
+    fn water(&self, from: IVec3) -> u32 {
+        water_down(self.world, from)
+    }
+
+    fn floor(&mut self, column: IVec2) -> Option<i32> {
+        let rules = self.rules;
+        let carries = |full, see_through| rules.carries(full, see_through);
+        random_floor(self.world, column, carries, self.draws)
+    }
+
+    fn players(&self) -> usize {
+        self.players.len()
+    }
+
+    fn count(&self, player: usize, nature: Nature, within: f32) -> Option<usize> {
+        let player = self.players.get(player)?;
+        let near = |feet: Vec3| player.distance_squared(feet) <= within * within;
+        let there = self.counted.iter().copied();
+        let came = self.came.iter();
+        let came = came.map(|(kind, _, body)| (kind.nature, body.feet));
+        let all = there.chain(came);
+        Some(all.filter(|&(its, at)| its == nature && near(at)).count())
+    }
+
+    fn room(&mut self, kind: &'static CreatureKind, young: bool, at: IVec3) -> Option<usize> {
+        let body = body_with_room(self.world, kind.form(young), kind.swims, at, self.draws)?;
+        self.found.push(Some((kind, young, body)));
+        Some(self.found.len() - 1)
+    }
+
+    fn apart(&self, player: usize, place: usize) -> Option<f64> {
+        let (player, place) = (self.players.get(player)?, self.feet(place)?);
+        // The root of the square as the bodies have it, exact enough that comparing it with a
+        // whole number gives the same as comparing the squares.
+        Some(f64::from(player.distance_squared(place)).sqrt())
+    }
+
+    fn light(&self, place: usize) -> Option<LightThere> {
+        let light = self.world.light_at(self.feet(place)?.floor().as_ivec3());
+        Some(LightThere {
+            level: light.level(self.open_sky),
+            from_blocks: light.blocks,
+        })
+    }
+
+    fn appears(&mut self, place: usize) -> Option<bool> {
+        let found = self.found.get_mut(place)?;
+        let area = found.as_ref()?.2.hit_box().around();
+        let mut came = self.came.iter();
+        if came.any(|(_, _, other)| meet(area, other.hit_box().around())) || (self.is_taken)(area) {
+            return Some(false);
+        }
+        self.came.extend(found.take());
+        Some(true)
+    }
 }
 
-fn spawn(commands: &mut Commands, (kind, young, body): Newcomer) {
-    commands.spawn(creature(kind, young, body.feet, body.yaw));
+/// Whether `one` and `other` reach into each other.
+fn meet(one: CreatureBox, other: CreatureBox) -> bool {
+    (0..3).all(|i| one.min[i] < other.max[i] && one.max[i] > other.min[i])
 }
 
-/// Whether `place` is farther from every player than creatures appear.
-fn far_from_all(rules: &Spawning, place: Vec3, players: &[Vec3]) -> bool {
-    players
-        .iter()
-        .all(|player| player.distance_squared(place) > rules.too_near * rules.too_near)
+/// Whether one of `creatures` reaches into `area`.
+fn is_taken(creatures: &There, area: CreatureBox) -> bool {
+    let mut boxes = creatures.iter().map(|(_, _, body)| body.hit_box().around());
+    boxes.any(|other| meet(area, other))
 }
 
-/// Whether `place` is around the player at `player`.
-fn around(rules: &Spawning, player: Vec3, place: Vec3) -> bool {
-    player.distance_squared(place) <= rules.around * rules.around
+/// The natures and places of `creatures`.
+fn counted(creatures: &There) -> Vec<(Nature, Vec3)> {
+    let nature = |creature: &Creature| kind(creature.kind).map(|kind| kind.nature);
+    let counted = creatures.iter();
+    counted
+        .filter_map(|(_, creature, body)| Some((nature(creature)?, body.feet)))
+        .collect()
+}
+
+fn spawn(commands: &mut Commands, newcomers: Vec<Newcomer>) {
+    for (kind, young, body) in newcomers {
+        commands.spawn(creature(kind, young, body.feet, body.yaw));
+    }
 }
 
 /// Friendly creatures and wolves appear: on each chunk made for the first
@@ -202,11 +275,14 @@ pub(super) fn groups_appear<W: CreatureWorld>(
     mut commands: Commands,
     world: Res<W>,
     draws: Option<ResMut<CreatureDraws>>,
+    mut script: NonSendMut<AppearingScript>,
+    mut messages: Option<ResMut<MessageLog>>,
     mut appearing: ResMut<Appearing>,
     players: Query<&Body>,
-    creatures: Query<(Entity, &Creature, &CreatureBody)>,
+    creatures: There,
 ) {
-    let (Some(mut draws), Some(rules)) = (draws, spawning()) else {
+    let Some(mut draws) = draws else { return };
+    let Some(rules) = answer(script.rules(), &mut messages) else {
         return;
     };
     let land = world.land();
@@ -219,10 +295,7 @@ pub(super) fn groups_appear<W: CreatureWorld>(
     }
     appearing.land = Some(land);
     let biome = |column| biome_at(land, column);
-    let taken: Vec<CreatureBox> = creatures
-        .iter()
-        .map(|(_, _, body)| body.hit_box().around())
-        .collect();
+    let is_taken = |area| is_taken(&creatures, area);
     let chunks = world.settled_chunks();
     let new: Vec<IVec2> = chunks
         .iter()
@@ -231,52 +304,45 @@ pub(super) fn groups_appear<W: CreatureWorld>(
         .take(CHUNKS_IN_A_TICK)
         .collect();
     for chunk in new {
-        appearing.settled.insert(chunk);
         let mut draws = Draws::at(draws.seed, "creatures/new_land", chunk);
-        if draws.one_in(rules.chunks_for_a_group) {
-            for newcomer in group_in((&*world, rules), biome, chunk, &mut draws, &taken, |_| true) {
-                spawn(&mut commands, newcomer);
-            }
+        let mut around = Around::new(&*world, rules, &biome, &mut draws, &is_taken);
+        let asked = script.new_land(&mut around, chunk * CHUNK_WIDTH);
+        if answer(asked, &mut messages).is_none() {
+            // The chunk gets its creatures once the script works again.
+            return;
         }
+        appearing.settled.insert(chunk);
+        spawn(&mut commands, around.came);
     }
 
     appearing.waited += 1;
     if appearing.waited >= rules.new_group_every {
         appearing.waited = 0;
-        appearing.tries = CHUNKS_TRIED;
+        appearing.tries = rules.new_group_tries;
     }
     if appearing.tries == 0 {
         return;
     }
     appearing.tries -= 1;
     let players: Vec<Vec3> = players.iter().map(|body| body.feet).collect();
-    let draws = &mut draws.over_time;
-    let few_near = |player: Vec3| {
-        let friendly = creatures.iter().filter(|(_, creature, body)| {
-            kind(creature.kind).is_some_and(|kind| kind.nature == Nature::Friendly)
-                && around(rules, player, body.feet)
-        });
-        friendly.count() < rules.enough_friendly as usize
+    let mut around = Around {
+        chunks: OnceCell::from(chunks),
+        players: &players,
+        counted: counted(&creatures),
+        ..Around::new(&*world, rules, &biome, &mut draws.over_time, &is_taken)
     };
-    let lonely: Vec<Vec3> = players.iter().copied().filter(|&at| few_near(at)).collect();
-    let (Some(player), Some(chunk)) = (draws.pick(&lonely), draws.pick(&chunks)) else {
+    let Some(came) = answer(script.new_group(&mut around), &mut messages) else {
         return;
     };
-    let group = group_in((&*world, rules), biome, chunk, draws, &taken, |place| {
-        far_from_all(rules, place, &players) && around(rules, player, place)
-    });
-    if !group.is_empty() {
+    if came {
         appearing.tries = 0;
     }
-    for newcomer in group {
-        spawn(&mut commands, newcomer);
-    }
+    spawn(&mut commands, around.came);
 }
 
 /// Hostile creatures appear in the dark: now and then one falls due for a
-/// player with fewer around them than the limit. One random column is tried for
-/// it at each tick until a place is found; with none after
-/// [`HOSTILE_COLUMNS_TRIED`] it does not appear.
+/// player with fewer around them than the limit. The script is asked for it at
+/// each tick, and tries one random column, until it came or enough were tried.
 #[allow(
     clippy::too_many_arguments,
     reason = "a system takes each resource it reads as its own argument"
@@ -284,125 +350,133 @@ pub(super) fn groups_appear<W: CreatureWorld>(
 pub(super) fn hostile_appear<W: CreatureWorld>(
     mut commands: Commands,
     world: Res<W>,
-    difficulty: Option<Res<Difficulty>>,
-    time: Option<Res<PlayTime>>,
+    (difficulty, time): (Option<Res<Difficulty>>, Option<Res<PlayTime>>),
     draws: Option<ResMut<CreatureDraws>>,
+    mut script: NonSendMut<AppearingScript>,
+    mut messages: Option<ResMut<MessageLog>>,
     mut appearing: ResMut<Appearing>,
     players: Query<(Entity, &Body)>,
-    creatures: Query<(&Creature, &CreatureBody)>,
+    creatures: There,
 ) {
-    let (Some(mut draws), Some(rules)) = (draws, spawning()) else {
+    let Some(mut draws) = draws else { return };
+    let Some(rules) = answer(script.rules(), &mut messages) else {
         return;
     };
-    let difficulty = difficulty_of(difficulty);
-    let most = difficulty.of(rules.most_hostile) as usize;
+    let (most, one_in) = rules.hostile(difficulty_of(difficulty));
+    let due = &mut appearing.hostile_due;
     if most == 0 {
-        appearing.hostile_due.clear();
+        due.clear();
         return;
     }
-    let open_sky = open_sky_level(time.map_or(0, |time| time.time_of_day()));
     let (seekers, players): (Vec<Entity>, Vec<Vec3>) = players
         .iter()
         .map(|(entity, body)| (entity, body.feet))
         .unzip();
-    let mut hostile: Vec<Vec3> = creatures
-        .iter()
-        .filter(|(creature, _)| super::is_hostile(creature))
-        .map(|(_, body)| body.feet)
-        .collect();
-    let kinds: Vec<&'static CreatureKind> = all()
-        .iter()
-        .copied()
-        .filter(|kind| kind.nature == Nature::Hostile)
-        .collect();
-    let mut chunks = None;
-    for (seeker, &player) in seekers.into_iter().zip(&players) {
-        let full = |hostile: &[Vec3], player: Vec3| {
-            hostile
-                .iter()
-                .filter(|&&at| around(rules, player, at))
-                .count()
-                >= most
-        };
-        let draws = &mut draws.hostile;
-        let falls_due = falls_due(rules, difficulty, draws);
-        if full(&hostile, player) {
-            appearing.hostile_due.remove(&seeker);
+    let biome = |column| biome_at(world.land(), column);
+    let is_taken = |area| is_taken(&creatures, area);
+    let mut around = Around {
+        players: &players,
+        counted: counted(&creatures),
+        open_sky: open_sky_level(time.map_or(0, |time| time.time_of_day())),
+        ..Around::new(&*world, rules, &biome, &mut draws.hostile, &is_taken)
+    };
+    for (at, seeker) in seekers.into_iter().enumerate() {
+        let falls_due = around.draws.one_in(one_in);
+        let near = around.count(at, Nature::Hostile, rules.hostile_around);
+        if near >= Some(most as usize) {
+            due.remove(&seeker);
             continue;
         }
         if falls_due {
-            let tries = HOSTILE_COLUMNS_TRIED;
-            appearing.hostile_due.insert(seeker, tries);
+            due.insert(seeker, rules.hostile_tries);
         }
-        let Some(tries) = appearing.hostile_due.get_mut(&seeker) else {
+        let Some(tries) = due.get_mut(&seeker) else {
             continue;
         };
         *tries -= 1;
-        if *tries == 0 {
-            appearing.hostile_due.remove(&seeker);
-        }
-        let chunks = chunks.get_or_insert_with(|| world.settled_chunks());
-        let (Some(chunk), Some(kind)) = (draws.pick(chunks), draws.pick(&kinds)) else {
+        let was_last = *tries == 0;
+        let asked = script.hostile(&mut around, at, most);
+        let Some(came) = answer(asked, &mut messages) else {
             return;
         };
-        let column = column_in(chunk, draws);
-        let Some(body) = on_full_ground(&*world, kind.grown, column, draws) else {
-            continue;
-        };
-        let place = body.feet;
-        let allowed = around(rules, player, place)
-            && far_from_all(rules, place, &players)
-            && is_apart(
-                &body,
-                creatures.iter().map(|(_, other)| other.hit_box().around()),
-            )
-            && !players
-                .iter()
-                .any(|&other| around(rules, other, place) && full(&hostile, other));
-        // The light last: it takes the longest to work out.
-        if allowed
-            && is_dark(
-                world.light_at(place.floor().as_ivec3()),
-                open_sky,
-                rules.dark_enough,
-            )
-        {
-            appearing.hostile_due.remove(&seeker);
-            hostile.push(place);
-            spawn(&mut commands, (kind, false, body));
+        if came || was_last {
+            due.remove(&seeker);
         }
     }
+    spawn(&mut commands, around.came);
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
     use crate::blocks::access::BlockAccess;
     use crate::creatures::kinds::{COW, GLOOMER};
-    use crate::creatures::spawning::of_the_base_game;
     use crate::creatures::tests::{Meadow, app_in, creatures, put};
     use crate::creatures::wandering::Home;
     use crate::light::place::PlaceLight;
+    use crate::messages::MessageLog;
+    use crate::tick::TICKS_PER_SECOND;
     use crate::world::streaming::MadeWorld;
+
+    fn rules_of(script: &mut AppearingScript) -> AppearingRules {
+        let rules = script.rules().ok().flatten();
+        assert!(rules.is_some(), "the script gives its rules");
+        rules.unwrap_or_else(|| unreachable!())
+    }
+
+    /// The place the function `function` of the script finds for a grown creature of `kind` in
+    /// `column`.
+    pub(in crate::creatures) fn place_by_the_script(
+        function: &str,
+        world: &impl CreatureWorld,
+        kind: &CreatureKind,
+        column: IVec2,
+        draws: &mut Draws,
+    ) -> Option<CreatureBody> {
+        let mut script = AppearingScript::with(&format!(
+            "function test(land, id, x, z)
+                 for _, kind in land.kinds do
+                     local place = kind.id == id and {function}(land, kind, false, x, z)
+                     if place then land:appears(place) end
+                 end
+             end"
+        ));
+        let rules = rules_of(&mut script);
+        let mut around = Around::new(world, rules, &|_| Biome::Plains, draws, &|_| false);
+        let asked = script.ask_for("test", &mut around, (kind.id, column.x, column.y));
+        assert!(asked.is_ok(), "{asked:?}");
+        around.came.first().map(|(_, _, body)| *body)
+    }
+
+    /// `count` groups for `chunk` of `world`, whose biomes `biome` gives.
+    fn groups_in(
+        world: &impl CreatureWorld,
+        biome: &dyn Fn(IVec2) -> Biome,
+        chunk: IVec2,
+        count: usize,
+    ) -> Vec<Vec<Newcomer>> {
+        let mut script = AppearingScript::with(
+            "function test(land, x, z)
+                 group(land, x, z, function() return true end)
+             end",
+        );
+        let rules = rules_of(&mut script);
+        let mut draws = Draws::named(WorldSeed::chosen(3), "test");
+        let groups = (0..count).map(|_| {
+            let mut around = Around::new(world, rules, biome, &mut draws, &|_| false);
+            let lowest = chunk * CHUNK_WIDTH;
+            let asked = script.ask_for("test", &mut around, (lowest.x, lowest.y));
+            assert!(asked.is_ok(), "{asked:?}");
+            around.came
+        });
+        groups.collect()
+    }
 
     /// The groups of many draws in a flat meadow whose land is all `biome`.
     fn groups_of(biome: Biome) -> Vec<Vec<Newcomer>> {
-        let world = Meadow::default();
-        let mut draws = Draws::named(WorldSeed::chosen(3), "test");
-        (0..150)
-            .map(|_| {
-                group_in(
-                    (&world, of_the_base_game()),
-                    |_| biome,
-                    IVec2::ZERO,
-                    &mut draws,
-                    &[],
-                    |_| true,
-                )
-            })
-            .collect()
+        groups_in(&Meadow::default(), &|_| biome, IVec2::ZERO, 150)
     }
 
     #[test]
@@ -437,8 +511,9 @@ mod tests {
         for group in groups {
             assert!(group.iter().all(|(kind, ..)| kind.id == group[0].0.id));
             for (at, (_, _, body)) in group.iter().enumerate() {
-                let others = group[at + 1..].iter().map(|(_, _, b)| b.hit_box().around());
-                assert!(is_apart(body, others));
+                let area = body.hit_box().around();
+                let mut others = group[at + 1..].iter().map(|(_, _, b)| b.hit_box().around());
+                assert!(!others.any(|other| meet(area, other)));
             }
         }
     }
@@ -497,6 +572,10 @@ mod tests {
         assert_eq!(creatures(&mut app), before, "and no more come");
     }
 
+    fn new_group_every() -> u32 {
+        rules_of(&mut AppearingScript::default()).new_group_every
+    }
+
     /// An app whose land has had its animals and lost them all, with a player,
     /// one tick before a new group is due. The land reaches 32 blocks from
     /// the player to each side, so that much of it is too near.
@@ -514,7 +593,7 @@ mod tests {
             app.world_mut().despawn(creature);
         }
         let player = put_player(&mut app);
-        app.world_mut().resource_mut::<Appearing>().waited = of_the_base_game().new_group_every - 1;
+        app.world_mut().resource_mut::<Appearing>().waited = new_group_every() - 1;
         (app, player)
     }
 
@@ -523,13 +602,13 @@ mod tests {
         // game-mechanics/CREATURES.md, Friendly creatures and wolves,
         // Appearing: every 4 minutes, no nearer than 24 blocks.
         let (mut app, player) = app_before_a_new_group();
-        wait(&mut app, CHUNKS_TRIED);
+        let tries = rules_of(&mut AppearingScript::default()).new_group_tries;
+        wait(&mut app, tries);
         let first = places(&mut app).len();
         assert!((1..=4).contains(&first), "{first} came");
         for _ in 0..8 {
-            app.world_mut().resource_mut::<Appearing>().waited =
-                of_the_base_game().new_group_every - 1;
-            wait(&mut app, CHUNKS_TRIED);
+            app.world_mut().resource_mut::<Appearing>().waited = new_group_every() - 1;
+            wait(&mut app, tries);
         }
         // Where each came, as they wander afterwards.
         let mut homes = app.world_mut().query::<&Home>();
@@ -544,10 +623,11 @@ mod tests {
     #[test]
     fn no_new_group_comes_where_sixteen_friendly_creatures_are() {
         let (mut app, _) = app_before_a_new_group();
+        let tries = rules_of(&mut AppearingScript::default()).new_group_tries;
         for x in 0..16 {
             put(&mut app, &COW, Vec3::new(x as f32 * 2.0, 65.0, 8.5));
         }
-        wait(&mut app, CHUNKS_TRIED);
+        wait(&mut app, tries);
         assert_eq!(creatures(&mut app), 16);
     }
 
@@ -604,6 +684,7 @@ mod tests {
     #[test]
     fn hostile_creatures_come_a_little_more_often_on_a_harder_level() {
         // The same section: 1 in 12, 1 in 10 and 1 in 8 in each second.
+        let rules = rules_of(&mut AppearingScript::default());
         for (difficulty, one_in) in [
             (Difficulty::Easy, 12.0),
             (Difficulty::Medium, 10.0),
@@ -612,9 +693,8 @@ mod tests {
             let mut draws = Draws::named(WorldSeed::chosen(5), "test/chance");
             let seconds = 20_000;
             let ticks = 0..seconds * TICKS_PER_SECOND as u32;
-            let due = ticks
-                .filter(|_| falls_due(of_the_base_game(), difficulty, &mut draws))
-                .count();
+            let (_, in_a_tick) = rules.hostile(difficulty);
+            let due = ticks.filter(|_| draws.one_in(in_a_tick)).count();
             let found = f64::from(seconds) / due as f64;
             assert!(
                 (found - one_in).abs() < 0.6,
@@ -680,19 +760,13 @@ mod tests {
         let world = MadeWorld::new_world(WorldSeed::chosen(31));
         let chunks = world.settled_chunks();
         assert_eq!(chunks.len(), 1, "the middle one of nine");
-        let mut draws = Draws::named(WorldSeed::chosen(3), "test");
         let biome = |column| biome_at(world.land(), column);
-        let group = (0..20)
-            .map(|_| {
-                group_in(
-                    (&world, of_the_base_game()),
-                    biome,
-                    chunks[0],
-                    &mut draws,
-                    &[],
-                    |_| true,
-                )
-            })
+        let mut script = AppearingScript::default();
+        let mut is_dark = |light: PlaceLight, time| {
+            script.is_dark(light.level(open_sky_level(time)), light.blocks)
+        };
+        let group = groups_in(&world, &biome, chunks[0], 20)
+            .into_iter()
             .find(|group| !group.is_empty())
             .unwrap_or_default();
         assert!(!group.is_empty(), "the start lies in the plains");
@@ -704,15 +778,95 @@ mod tests {
                 "on {ground:?}"
             );
             let light = world.light_at(at);
-            let dark_enough = of_the_base_game().dark_enough;
-            assert!(
-                is_dark(light, open_sky_level(18_000), dark_enough),
-                "by night"
+            assert!(is_dark(light, 18_000), "by night");
+            assert!(!is_dark(light, 6_000), "at noon");
+        }
+    }
+
+    #[test]
+    fn no_hostile_creature_comes_near_any_of_several_players_or_beyond_the_most_of_one() {
+        // specification/MOBS.md, The distance rule: never near any player; game-
+        // mechanics/CREATURES.md, Hostile creatures: spawn limits: around each player.
+        let (mut app, first) = app_at_night(Difficulty::Easy, PlaceLight::DARK);
+        app.world_mut().resource_mut::<Meadow>().loaded = 128;
+        let players = [first, first + Vec3::X * 60.0, first - Vec3::X * 120.0];
+        for &feet in &players[1..] {
+            app.world_mut().spawn(Body::at(feet, 0.0));
+        }
+        let mut known: BTreeSet<Entity> = BTreeSet::new();
+        for _ in 0..200 * TICKS_PER_SECOND as u32 {
+            app.update();
+            let mut found = app
+                .world_mut()
+                .query::<(Entity, &Creature, &CreatureBody)>();
+            let hostile = found.iter(app.world());
+            let hostile: Vec<(Entity, Vec3)> = hostile
+                .filter(|(_, creature, _)| crate::creatures::is_hostile(creature))
+                .map(|(entity, _, body)| (entity, body.feet))
+                .collect();
+            for &(entity, place) in &hostile {
+                if !known.insert(entity) {
+                    continue;
+                }
+                for player in players {
+                    let apart = place.distance(player);
+                    assert!(apart > 24.0, "{place} is near {player}");
+                    // More may wander there later.
+                    let around = |at: Vec3| at.distance(player) <= 128.0;
+                    let near = hostile.iter().filter(|(_, at)| around(*at)).count();
+                    assert!(apart > 128.0 || near <= 8, "{near} around {player}");
+                }
+            }
+        }
+        assert!(known.len() > 8, "one player alone has 8 at most");
+    }
+
+    #[test]
+    fn nothing_appears_once_the_script_fails_and_the_player_reads_it_once() {
+        // AGENTS.md rules 28 and 35.
+        let good = "function rules()
+                 return { new_group_every = 1, new_group_tries = 1, hostile_tries = 1,
+                          hostile_around = 128 }
+             end
+             function hostile_most() return 8, 1 end
+             function carries_hostile() return true end
+             function new_land() end
+             function new_group() return false end
+             function hostile() return false end";
+        let comes = "local place = land:room(land.kinds[1], false, 40, 65, 40)
+             if place then land:appears(place) end";
+        for (function, settles) in [
+            ("rules", false),
+            ("new_land", false),
+            ("new_group", true),
+            ("hostile", true),
+        ] {
+            let mut app = app_in(Meadow::lit(PlaceLight::DARK), Difficulty::Hard);
+            for creature in app
+                .world_mut()
+                .query_filtered::<Entity, With<Creature>>()
+                .iter(app.world())
+                .collect::<Vec<_>>()
+            {
+                app.world_mut().despawn(creature);
+            }
+            *app.world_mut().resource_mut::<Appearing>() = Appearing::default();
+            app.init_resource::<MessageLog>();
+            put_player(&mut app);
+            app.insert_non_send(AppearingScript::test(&format!(
+                "{good}
+                 function {function}(land) if land then {comes} end error('broken') end"
+            )));
+            wait(&mut app, 5);
+            assert_eq!(creatures(&mut app), 0, "{function}");
+            let settled = !app.world().resource::<Appearing>().settled.is_empty();
+            assert_eq!(
+                settled, settles,
+                "{function}: the chunks that had their creatures"
             );
-            assert!(
-                !is_dark(light, open_sky_level(6_000), dark_enough),
-                "at noon"
-            );
+            let log = app.world().resource::<MessageLog>();
+            let told = log.messages().filter(|it| it.text.contains("broken"));
+            assert_eq!(told.count(), 1, "{function}");
         }
     }
 }

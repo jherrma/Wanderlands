@@ -1,7 +1,8 @@
 //! When creatures call (`specification/SOUND.md`, Creatures;
 //! `game-mechanics/SOUND.md`, Reach and timing; `game-mechanics/BIRDS.md`,
 //! Calls): each kind now and then, and the murkling, which chitters as it
-//! hunts.
+//! hunts. The script `data/scripts/core/calling.lua` says when one may
+//! ([`crate::scripting::calling`]) and its kind how often; here it is drawn.
 
 use bevy::prelude::*;
 
@@ -9,63 +10,51 @@ use super::birds::Bird;
 use super::body::CreatureBody;
 use super::draws::CreatureDraws;
 use super::events::{CreatureDid, CreatureEvent};
-use super::health::Living;
+use super::health::Dying;
 use super::hunting::Hunt;
 use super::kinds::kind;
-use super::{Creature, Number};
+use super::{Asleep, Creature, Number};
+use crate::scripting::content::active;
 
-/// Whether the kind with the full id `id` is a bird of the trees.
-fn is_bird(id: &str) -> bool {
-    kind(id).is_some_and(|kind| kind.flies.is_some())
-}
+/// What is read of a creature that may be heard.
+type Heard = (
+    &'static Number,
+    &'static Creature,
+    &'static CreatureBody,
+    Option<&'static Bird>,
+    Has<Hunt>,
+    Has<Dying>,
+);
 
-/// Every creature that is awake and not dying calls at random, as often as its kind
-/// says; a bird only as it sits.
+/// Every creature whose surroundings are loaded calls and chitters at random, as often as its
+/// kind says, while the script lets it.
 pub(super) fn calls(
     draws: Option<Res<CreatureDraws>>,
-    creatures: Query<(&Number, &Creature, &CreatureBody, Option<&Bird>), Living>,
+    creatures: Query<Heard, Without<Asleep>>,
     mut events: MessageWriter<CreatureDid>,
 ) {
     let Some(draws) = draws else { return };
-    for (&number, creature, body, bird) in &creatures {
-        // A bird is no bird yet in the tick in which it comes.
-        let silent = match bird {
-            Some(bird) => !bird.sits(),
-            None => is_bird(creature.kind),
-        };
-        let calls = kind(creature.kind).and_then(|kind| kind.calls);
-        let Some(calls) = calls.filter(|_| !silent) else {
+    let rules = active().calling();
+    for (&number, creature, body, bird, hunts, dying) in &creatures {
+        let Some(kind) = kind(creature.kind) else {
             continue;
         };
-        if draws
-            .of_its_own("creatures/calls", number)
-            .one_in(calls.every)
-        {
-            events.write(CreatureDid {
-                kind: creature.kind,
-                event: CreatureEvent::Call,
-                at: body.feet + Vec3::Y * body.form.height,
-            });
-        }
-    }
-}
-
-/// Every creature that hunts and whose kind chitters does so at random besides.
-pub(super) fn chitters(
-    draws: Option<Res<CreatureDraws>>,
-    hunters: Query<(&Number, &Creature, &CreatureBody), (Living, With<Hunt>)>,
-    mut events: MessageWriter<CreatureDid>,
-) {
-    let Some(draws) = draws else { return };
-    for (&number, creature, body) in &hunters {
-        let chitters = kind(creature.kind).and_then(|kind| kind.chitters);
-        let mut draws = draws.of_its_own("creatures/chitters", number);
-        if chitters.is_some_and(|every| draws.one_in(every)) {
-            events.write(CreatureDid {
-                kind: creature.kind,
-                event: CreatureEvent::Chitter,
-                at: body.feet + Vec3::Y * body.form.height,
-            });
+        // A bird is no bird yet in the tick in which it comes: it does not sit.
+        let (flies, sits) = (kind.flies.is_some(), bird.is_some_and(Bird::sits));
+        let calls = kind.calls.map(|calls| calls.every);
+        let calls = calls.filter(|_| rules.calls(flies, sits, dying));
+        let chitters = kind.chitters.filter(|_| rules.chitters(hunts, dying));
+        for (every, name, event) in [
+            (calls, "creatures/calls", CreatureEvent::Call),
+            (chitters, "creatures/chitters", CreatureEvent::Chitter),
+        ] {
+            if every.is_some_and(|every| draws.of_its_own(name, number).one_in(every)) {
+                events.write(CreatureDid {
+                    kind: creature.kind,
+                    event,
+                    at: body.feet + Vec3::Y * body.form.height,
+                });
+            }
         }
     }
 }

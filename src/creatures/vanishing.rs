@@ -2,7 +2,9 @@
 //! vanish; `game-mechanics/CREATURES.md`, Creatures: appearing and vanishing,
 //! Hostile creatures: daylight fade): far from every player, left alone, in
 //! daylight, on peaceful and where a player returns after death. No other
-//! creature does, and one that vanishes drops nothing.
+//! creature does, and one that vanishes drops nothing. The script
+//! `data/scripts/core/vanishing.lua` says all of that ([`crate::scripting::vanishing`]); here is
+//! found out what is around a creature, ticks are counted and what the script says is carried out.
 
 use bevy::prelude::*;
 
@@ -10,15 +12,16 @@ use super::appearing::difficulty_of;
 use super::body::{CreatureBody, squares_in};
 use super::draws::CreatureDraws;
 use super::ground::CreatureWorld;
+use super::kinds::kind;
 use super::places::is_in_the_open;
-use super::spawning::spawning;
-use super::{Asleep, Creature, Number, is_hostile};
+use super::{Asleep, Creature, Number};
 use crate::combat::damage::Health;
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
 use crate::light::open_sky_level;
 use crate::player::death::Returned;
 use crate::player::movement::Body;
+use crate::scripting::content::active;
 
 /// How long a hostile creature has had no player near, in ticks.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -55,16 +58,18 @@ impl Fading {
 /// On peaceful every hostile creature vanishes at once, also while the
 /// in-game menu, where the difficulty is set, is open. One with no health left
 /// has died and does not vanish: its death gives drops.
-pub(super) fn vanish_on_peaceful(
+pub(super) fn vanish_on_difficulty(
     mut commands: Commands,
     difficulty: Option<Res<Difficulty>>,
     creatures: Query<(Entity, &Creature, &Health)>,
 ) {
-    if difficulty_of(difficulty) != Difficulty::Peaceful {
+    let (rules, difficulty) = (active().vanishing(), difficulty_of(difficulty));
+    if rules.all_live_on(difficulty) {
         return;
     }
     for (entity, creature, health) in &creatures {
-        if is_hostile(creature) && !health.is_gone() {
+        let stays = kind(creature.kind).is_none_or(|kind| rules.lives_on(kind.nature, difficulty));
+        if !stays && !health.is_gone() {
             commands.entity(entity).despawn();
         }
     }
@@ -79,15 +84,12 @@ pub(super) fn vanish_on_return(
     players: Query<&Body>,
     creatures: Query<(Entity, &Creature, &CreatureBody, &Health)>,
 ) {
-    let Some(rules) = spawning() else {
-        return;
-    };
-    let near = rules.none_near_return * rules.none_near_return;
+    let rules = active().vanishing();
     for player in returned.read().filter_map(|to| players.get(to.0).ok()) {
         for (entity, creature, body, health) in &creatures {
-            if is_hostile(creature)
+            let near = kind(creature.kind).and_then(|kind| rules.near_return(kind.nature));
+            if near.is_some_and(|near| player.feet.distance_squared(body.feet) <= near * near)
                 && !health.is_gone()
-                && player.feet.distance_squared(body.feet) <= near
             {
                 commands.entity(entity).try_despawn();
             }
@@ -116,18 +118,18 @@ pub(super) fn vanish<W: CreatureWorld>(
     players: Query<&Body>,
     mut creatures: Query<Vanishing>,
 ) {
-    let (Some(draws), Some(rules)) = (draws, spawning()) else {
-        return;
-    };
+    let Some(draws) = draws else { return };
+    let rules = active().vanishing();
     let players: Vec<Vec3> = players.iter().map(|body| body.feet).collect();
     if players.is_empty() {
         return;
     }
-    // It is day while the open is too bright for hostile creatures to
-    // appear.
-    let day = open_sky_level(time.map_or(0, |time| time.time_of_day())) > rules.dark_enough;
+    let sky = open_sky_level(time.map_or(0, |time| time.time_of_day()));
     for (entity, &number, creature, body, health, alone, fading, asleep) in &mut creatures {
-        if !is_hostile(creature) || health.is_gone() {
+        let Some(nature) = kind(creature.kind).map(|kind| kind.nature) else {
+            continue;
+        };
+        if !rules.is_for(nature) || health.is_gone() {
             continue;
         }
         let mut draws = draws.of_its_own("creatures/vanishing", number);
@@ -135,30 +137,31 @@ pub(super) fn vanish<W: CreatureWorld>(
             .iter()
             .map(|player| player.distance_squared(body.feet))
             .fold(f32::INFINITY, f32::min);
-        let left = match alone {
+        let left_alone = match alone {
             Some(mut alone) => {
-                alone.0 = if nearest <= rules.alone_beyond * rules.alone_beyond {
+                alone.0 = if nearest <= rules.near * rules.near {
                     0
                 } else {
                     alone.0.saturating_add(1)
                 };
-                alone.0 > rules.alone_for && draws.one_in(rules.vanishes_one_in)
+                alone.0 > rules.alone_for
             }
             None => {
                 commands.entity(entity).insert(LeftAlone::default());
                 false
             }
         };
-        if left || nearest > rules.around * rules.around {
+        let far = nearest > rules.far * rules.far;
+        let chance = rules.chance(nature, far, left_alone);
+        if chance.is_some_and(|one_in| draws.one_in(one_in)) {
             commands.entity(entity).despawn();
             continue;
         }
         if asleep {
             continue;
         }
-        let fades = day
-            && !squares_in(body.creature_box()).any(|pos| world.is_water(pos))
-            && is_in_the_open(&*world, body);
+        let wet = || squares_in(body.creature_box()).any(|pos| world.is_water(pos));
+        let fades = rules.fades(nature, sky, wet, || is_in_the_open(&*world, body));
         match fading {
             None if fades => {
                 commands.entity(entity).insert(Fading {
@@ -188,6 +191,7 @@ mod tests {
     use crate::app_state::PauseState;
     use crate::creatures::creature;
     use crate::creatures::health::Dying;
+    use crate::creatures::is_hostile;
     use crate::creatures::kinds::{COW, CreatureKind, GLOOMER, WOLF};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, creatures, put, set_pause};
     use crate::worldgen::WorldSeed;
