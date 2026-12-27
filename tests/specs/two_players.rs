@@ -1,0 +1,168 @@
+//! Two players in one world, without a window: what belongs to one of them
+//! does not belong to the other (`specification/MULTIPLAYER.md`, Playing
+//! together). The world is played by the rules the game starts with
+//! ([`RulesPlugins`]); a test says what each player does, as their game would.
+
+use std::f32::consts::FRAC_PI_2;
+use std::time::Duration;
+
+use bevy::ecs::component::Mutable;
+use bevy::prelude::*;
+use bevy::state::app::StatesPlugin;
+use bevy::time::TimeUpdateStrategy;
+use wanderlands::app_state::AppState;
+use wanderlands::controls::Action;
+use wanderlands::difficulty::Difficulty;
+use wanderlands::player::breaking::BreakProgress;
+use wanderlands::player::input::PlayerInput;
+use wanderlands::player::local::LocalPlayer;
+use wanderlands::player::movement::Body;
+use wanderlands::player::{Vitals, add_player};
+use wanderlands::rules::RulesPlugins;
+use wanderlands::save::{ChunkStore, SavePlugin};
+use wanderlands::world::new_world::NewWorldSettings;
+use wanderlands::world::simulation::DistanceSettings;
+use wanderlands::world::streaming::MadeWorld;
+use wanderlands::worldgen::WorldSeed;
+
+const STONE: &str = "wanderlands:block:stone";
+
+/// How far the stone floor of a test reaches from its middle.
+const FLOOR: i32 = 8;
+
+/// A world with two players who stand apart on a stone floor high over the
+/// ground and look down at it.
+struct Shared {
+    app: App,
+    /// The place above the middle of the floor.
+    middle: IVec3,
+    /// The player whose own game this is.
+    host: Entity,
+    guest: Entity,
+}
+
+impl Shared {
+    fn start() -> Self {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            // One game tick in each update, however long it takes.
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                50,
+            )))
+            .add_plugins((RulesPlugins::<ChunkStore>::default(), SavePlugin))
+            .insert_resource(DistanceSettings::of_view(9))
+            .insert_resource(NewWorldSettings {
+                seed: Some(WorldSeed::chosen(1230)),
+                difficulty: Difficulty::Peaceful,
+                ..default()
+            });
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        let world = app.world_mut();
+        let start = world.resource::<MadeWorld>().start_feet();
+        let middle = start.floor().as_ivec3() + IVec3::Y * 20;
+        let mut made = world.resource_mut::<MadeWorld>();
+        for x in -FLOOR..=FLOOR {
+            for z in -FLOOR..=FLOOR {
+                let place = middle + IVec3::new(x, -1, z);
+                assert_eq!(made.set_block(place, STONE), Ok(()), "at {place}");
+            }
+        }
+        let mut hosts = world.query_filtered::<Entity, With<LocalPlayer>>();
+        let Ok(host) = hosts.single(world) else {
+            unreachable!("the game's own player entered the world");
+        };
+        let standing = |x: f32| {
+            let feet = middle.as_vec3() + Vec3::new(x + 0.5, 0.0, 0.5);
+            Body {
+                pitch: -FRAC_PI_2,
+                ..Body::at(feet, 0.0)
+            }
+        };
+        world.entity_mut(host).insert(standing(-4.0));
+        let guest = add_player(&mut world.commands(), standing(4.0), Vitals::default()).id();
+        app.update();
+        Self {
+            app,
+            middle,
+            host,
+            guest,
+        }
+    }
+
+    fn run(&mut self, ticks: u32) {
+        for _ in 0..ticks {
+            self.app.update();
+        }
+    }
+
+    /// What `player` has of `T`.
+    fn of<T: Component>(&self, player: Entity) -> &T {
+        let Some(own) = self.app.world().get(player) else {
+            unreachable!("every player has it");
+        };
+        own
+    }
+
+    fn change<T: Component<Mutability = Mutable>>(&mut self, player: Entity) -> Mut<'_, T> {
+        let Some(own) = self.app.world_mut().get_mut(player) else {
+            unreachable!("every player has it");
+        };
+        own
+    }
+
+    /// From now on `player` holds `actions` and nothing else.
+    fn hold(&mut self, player: Entity, actions: &[Action]) {
+        let mut input = PlayerInput::default();
+        for &action in actions {
+            input.hold(action);
+        }
+        *self.change(player) = input;
+    }
+
+    fn block(&self, place: IVec3) -> Option<&str> {
+        let world = self.app.world().resource::<MadeWorld>();
+        world.block_id(self.middle + place)
+    }
+}
+
+#[test]
+fn each_player_breaks_the_block_they_point_at_in_their_own_time() {
+    // game-mechanics/BREAKING-TIMES.md: by hand stone takes 7.5 seconds, 150
+    // ticks. The guest starts 50 ticks after the host.
+    let mut world = Shared::start();
+    let (host, guest) = (world.host, world.guest);
+    let digs = |world: &Shared, player| world.of::<BreakProgress>(player).digging();
+    world.hold(host, &[Action::Break]);
+    world.run(50);
+    assert!(digs(&world, host).is_some(), "the host digs");
+    assert_eq!(digs(&world, guest), None, "the guest does nothing");
+    world.hold(guest, &[Action::Break]);
+    world.run(99);
+    assert_eq!(world.block(IVec3::new(-4, -1, 0)), Some(STONE), "not yet");
+    world.run(2);
+    assert_eq!(world.block(IVec3::new(-4, -1, 0)), None, "the host's block");
+    assert_eq!(world.block(IVec3::new(4, -1, 0)), Some(STONE), "not yet");
+    let (at, ticks) = digs(&world, guest).unwrap_or_default();
+    assert_eq!(at, world.middle + IVec3::new(4, -1, 0), "the guest's block");
+    assert!((90..=110).contains(&ticks), "{ticks} ticks in");
+    world.run(50);
+    assert_eq!(world.block(IVec3::new(4, -1, 0)), None, "the guest's block");
+}
+
+#[test]
+fn each_player_walks_where_they_want_to() {
+    let mut world = Shared::start();
+    let (host, guest) = (world.host, world.guest);
+    let feet = |world: &Shared, player| world.of::<Body>(player).feet;
+    let before = [host, guest].map(|player| feet(&world, player));
+    world.hold(host, &[Action::Forward]);
+    world.hold(guest, &[Action::Back]);
+    world.run(20);
+    // A view along -Z: forwards is less of z.
+    assert!(feet(&world, host).z < before[0].z - 1.0, "forwards");
+    assert!(feet(&world, guest).z > before[1].z + 1.0, "backwards");
+}

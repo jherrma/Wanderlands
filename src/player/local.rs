@@ -5,9 +5,14 @@
 use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, PauseState, player_controls, playing};
+use crate::app_state::{
+    AppState, InGameOverlay, PauseState, overlay_open, player_controls, playing,
+};
+use crate::controls::{Action, Controls};
+use crate::inventory::HOTBAR_SLOTS;
 
 use super::cursor::{hold_cursor, hold_cursor_again, release_cursor};
+use super::input::PlayerInput;
 use super::view::{
     MouseCounts, PointerHeld, TurnSpeeds, TurnsView, look_around, look_with_stick, place_camera,
 };
@@ -50,7 +55,8 @@ pub struct LocalPlayerPlugin;
 impl Plugin for LocalPlayerPlugin {
     fn build(&self, app: &mut App) {
         // The player enters with the camera, in the same step.
-        app.register_required_components::<LocalPlayer, Camera3d>()
+        app.add_plugins(OwnInputPlugin)
+            .register_required_components::<LocalPlayer, Camera3d>()
             .init_resource::<PointerHeld>()
             .init_resource::<TurnSpeeds>()
             .init_resource::<MouseCounts>()
@@ -71,5 +77,76 @@ impl Plugin for LocalPlayerPlugin {
                     .chain()
                     .run_if(in_state(AppState::InGame)),
             );
+    }
+}
+
+/// Hands what the player at this computer does with the keyboard, the mouse and
+/// the controllers to the rules, as the [`PlayerInput`] of that player.
+pub struct OwnInputPlugin;
+
+impl Plugin for OwnInputPlugin {
+    fn build(&self, app: &mut App) {
+        // Before the ticks of the frame, and after a screen has opened or
+        // closed for it.
+        app.add_systems(
+            RunFixedMainLoop,
+            read_own_input
+                .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
+                .run_if(in_state(AppState::InGame)),
+        );
+    }
+}
+
+/// The actions the rules ask for, but for those of [`works_on_screens`].
+const IN_PLAY: [Action; 13] = [
+    Action::Forward,
+    Action::Back,
+    Action::Left,
+    Action::Right,
+    Action::Jump,
+    Action::Duck,
+    Action::KeepFooting,
+    Action::Run,
+    Action::Break,
+    Action::Use,
+    Action::WholeStack,
+    Action::PreviousSlot,
+    Action::NextSlot,
+];
+
+/// The actions the rules ask for that a key also does while a screen is open
+/// ([`Controls::just_pressed_behind`]).
+fn works_on_screens() -> impl Iterator<Item = Action> {
+    let slots = (0..HOTBAR_SLOTS as u8).map(Action::Slot);
+    [Action::Inventory, Action::Drop].into_iter().chain(slots)
+}
+
+/// While a screen is open, what is held or triggered belongs to it, but for the
+/// few actions that also work there and the key held to drop a whole stack.
+fn read_own_input(
+    controls: Controls,
+    overlay: Option<Res<State<InGameOverlay>>>,
+    mut players: Query<&mut PlayerInput, With<LocalPlayer>>,
+) {
+    let mut input = PlayerInput::default();
+    let on_screen = overlay_open(overlay.as_deref());
+    for action in IN_PLAY {
+        if on_screen && action != Action::WholeStack {
+            continue;
+        }
+        if controls.pressed(action) {
+            input.hold(action);
+        }
+        input.trigger(action, controls.times_pressed(action));
+    }
+    for action in works_on_screens() {
+        let pressed = controls.just_pressed_behind(action, overlay.as_deref());
+        input.trigger(action, i32::from(pressed));
+    }
+    if !on_screen {
+        input.push(controls.move_stick());
+    }
+    for mut own in &mut players {
+        own.set_if_neq(input.clone());
     }
 }

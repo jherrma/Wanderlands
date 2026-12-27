@@ -1,5 +1,7 @@
 //! The input that moves the player: keys, controller buttons and the left stick.
 
+use std::collections::{HashMap, HashSet};
+
 use bevy::prelude::*;
 
 use super::movement::MoveInput;
@@ -12,6 +14,56 @@ pub const DOUBLE_PRESS_TICKS: u32 = 14;
 /// The time window for pressing space, or the bottom face button, twice quickly
 /// to start or stop flying in creative mode, in ticks (`game-mechanics/CONTROLLER.md`).
 pub const FLY_DOUBLE_PRESS_TICKS: u32 = 7;
+
+/// What one player does in this frame with what they play with: the actions they
+/// hold, those they have just triggered and where they push the left stick. The
+/// rules ask this and never a key or a button, so that they do the same for every
+/// player of a world. [`super::local`] fills it for the player at this computer.
+#[derive(Component, Debug, Clone, PartialEq, Default)]
+pub struct PlayerInput {
+    held: HashSet<Action>,
+    /// How often each action was triggered in this frame.
+    triggered: HashMap<Action, i32>,
+    stick: Vec2,
+}
+
+impl PlayerInput {
+    /// Notes that `action` is held in this frame.
+    pub fn hold(&mut self, action: Action) {
+        self.held.insert(action);
+    }
+
+    /// Notes that `action` was triggered `times` times in this frame.
+    pub fn trigger(&mut self, action: Action, times: i32) {
+        self.triggered.insert(action, times);
+    }
+
+    /// Notes that the left stick is pushed to `stick`.
+    pub fn push(&mut self, stick: Vec2) {
+        self.stick = stick;
+    }
+
+    /// Whether `action` is held.
+    pub fn pressed(&self, action: Action) -> bool {
+        self.held.contains(&action)
+    }
+
+    /// Whether `action` was triggered in this frame.
+    pub fn just_pressed(&self, action: Action) -> bool {
+        self.times_pressed(action) > 0
+    }
+
+    /// How often `action` was triggered in this frame: once for a press, and once
+    /// for each step of the wheel.
+    pub fn times_pressed(&self, action: Action) -> i32 {
+        self.triggered.get(&action).copied().unwrap_or_default()
+    }
+
+    /// Where the left stick is pushed: x to the right and y ahead.
+    pub fn move_stick(&self) -> Vec2 {
+        self.stick
+    }
+}
 
 /// The presses that start something between two ticks: of what is pressed twice
 /// quickly, and of the button that starts running

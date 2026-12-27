@@ -26,7 +26,7 @@ use crate::blocks::kinds::{bed, chest};
 use crate::blocks::place::resting_on;
 use crate::blocks::state::BlockStates;
 use crate::blocks::{breaking, times};
-use crate::controls::{Action, Controls};
+use crate::controls::Action;
 use crate::day_night::PlayTime;
 use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
@@ -36,14 +36,15 @@ use crate::modes::GameMode;
 use crate::player::felling::{felling_time, further_logs};
 use crate::player::ground::BlockEditor;
 use crate::player::hunger::PlayerHunger;
+use crate::player::input::PlayerInput;
 use crate::player::movement::Body;
 use crate::player::pointing::{Pointed, PointedAt};
 use crate::player::wear::ToolWear;
 use crate::scripting::hunger::{Deed, HungerScript};
 use crate::scripting::stopped::answer;
 
-/// How far the player has come in breaking one block.
-#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// How far a player has come in breaking one block.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct BreakProgress {
     /// The block being broken, if any.
     block: Option<IVec3>,
@@ -126,80 +127,86 @@ pub struct BlockBroken {
     pub drops: Vec<ItemStack>,
 }
 
-/// One tick of breaking in the world `G`. The block the player breaks wears
+/// One tick of breaking in the world `G`. The block a player breaks wears
 /// the tool in hand by one use, and so does each further log of a tree that
 /// an axe fells (`felling`); what else comes down with a block, such as a
 /// torch set on it, does not.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn break_pointed<G: BlockEditor>(
-    controls: Controls,
-    pointed: Res<PointedAt>,
     mode: Option<Res<GameMode>>,
     mut inventory: Option<ResMut<Inventory>>,
-    mut progress: ResMut<BreakProgress>,
     mut world: ResMut<G>,
     mut broken: MessageWriter<BlockBroken>,
-    mut players: Query<&mut PlayerHunger>,
-    bodies: Query<&Body>,
+    mut players: Query<BreakingPlayer>,
     mut wear: ToolWear,
     time: Option<Res<PlayTime>>,
     mut script: NonSendMut<HungerScript>,
     mut messages: Option<ResMut<MessageLog>>,
 ) {
     let mode = mode.map_or_else(GameMode::default, |mode| *mode);
-    // The tool in hand; `None` is the bare hand, also when the item in hand
-    // is no tool.
-    let tool = (inventory.as_deref()).and_then(|inventory| inventory.tool_in_hand());
-    let block = match pointed.0 {
-        Pointed::Block(block) => Some(block),
-        _ => None,
-    };
-    let id = block.and_then(|block| world.block_id(block).map(str::to_owned));
-    let held = controls.pressed(Action::Break) && id.is_some();
-    let ducking = bodies.iter().any(|body| body.ducking);
-    let further = match block.filter(|_| held) {
-        Some(block) => further_logs(&*world, block, tool, ducking),
-        None => Vec::new(),
-    };
-    if let Some(half) = block
-        && let Some(other) = other_half(&*world, half)
-    {
-        progress.go_on(other, half);
-    }
-    let done = progress.tick(held, block, |_| {
-        let id = id.as_deref()?;
-        let one = breaking::break_time(id, tool, mode)?;
-        Some(felling_time(id, one, further.len()))
-    });
-    let Some((pos, id)) = done.zip(id) else {
-        return;
-    };
     let now = time.map_or(0, |time| time.ticks);
-    let mut all_broken = break_with_attached(&mut *world, pos, id, tool, now);
-    let mut uses = u32::from(!all_broken.is_empty());
-    for log in further {
-        if let Some(id) = world.block_id(log).map(str::to_owned) {
-            let broken = break_with_attached(&mut *world, log, id, tool, now);
-            uses += u32::from(!broken.is_empty());
-            all_broken.extend(broken);
+    for (input, pointed, body, mut progress, mut hunger) in &mut players {
+        // The tool in hand; `None` is the bare hand, also when the item in hand
+        // is no tool.
+        let tool = (inventory.as_deref()).and_then(|inventory| inventory.tool_in_hand());
+        let block = match pointed.0 {
+            Pointed::Block(block) => Some(block),
+            _ => None,
+        };
+        let id = block.and_then(|block| world.block_id(block).map(str::to_owned));
+        let held = input.pressed(Action::Break) && id.is_some();
+        let further = match block.filter(|_| held) {
+            Some(block) => further_logs(&*world, block, tool, body.ducking),
+            None => Vec::new(),
+        };
+        if let Some(half) = block
+            && let Some(other) = other_half(&*world, half)
+        {
+            progress.go_on(other, half);
         }
-    }
-    if uses > 0
-        && let Some(inventory) = inventory.as_mut()
-    {
-        wear.wear(inventory, mode, uses);
-    }
-    for done in all_broken {
-        broken.write(done);
-        // A block broken by the player is work for them (`game-mechanics/FOOD.md`,
-        // Food: exhaustion and falling hunger).
-        let work = script.work(Deed::BreakBlock);
-        let units = answer(work, &mut messages).unwrap_or_default();
-        for mut hunger in &mut players {
-            hunger.tire(units);
+        let done = progress.tick(held, block, |_| {
+            let id = id.as_deref()?;
+            let one = breaking::break_time(id, tool, mode)?;
+            Some(felling_time(id, one, further.len()))
+        });
+        let Some((pos, id)) = done.zip(id) else {
+            continue;
+        };
+        let mut all_broken = break_with_attached(&mut *world, pos, id, tool, now);
+        let mut uses = u32::from(!all_broken.is_empty());
+        for log in further {
+            if let Some(id) = world.block_id(log).map(str::to_owned) {
+                let broken = break_with_attached(&mut *world, log, id, tool, now);
+                uses += u32::from(!broken.is_empty());
+                all_broken.extend(broken);
+            }
+        }
+        if uses > 0
+            && let Some(inventory) = inventory.as_mut()
+        {
+            wear.wear(inventory, mode, uses);
+        }
+        for done in all_broken {
+            broken.write(done);
+            // A block broken by the player is work for them (`game-mechanics/FOOD.md`,
+            // Food: exhaustion and falling hunger).
+            let work = script.work(Deed::BreakBlock);
+            let units = answer(work, &mut messages).unwrap_or_default();
+            if let Some(hunger) = &mut hunger {
+                hunger.tire(units);
+            }
         }
     }
 }
+
+/// What a tick of breaking reads and changes of a player.
+type BreakingPlayer = (
+    &'static PlayerInput,
+    &'static PointedAt,
+    &'static Body,
+    &'static mut BreakProgress,
+    Option<&'static mut PlayerHunger>,
+);
 
 /// Breaks the block `id` at `pos` as the player does with `tool`, and with
 /// it the blocks that need it: a plant on top of it

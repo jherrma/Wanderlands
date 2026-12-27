@@ -118,9 +118,8 @@ pub(super) type Face = [Vec3; 4];
 )]
 fn draw_highlight<G: Ground>(
     mut commands: Commands,
-    pointed: Res<PointedAt>,
     shown: Res<G>,
-    players: Query<(&Transform, &Projection), With<LocalPlayer>>,
+    players: Query<(&Transform, &Projection, &PointedAt), With<LocalPlayer>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     ui_scale: Option<Res<UiScale>>,
     creatures: Query<&CreatureBody>,
@@ -134,7 +133,7 @@ fn draw_highlight<G: Ground>(
         return;
     };
     let mut strips = Strips::default();
-    if let (Some((place, Projection::Perspective(lens))), Ok(window)) =
+    if let (Some((place, Projection::Perspective(lens), pointed)), Ok(window)) =
         (players.iter().next(), windows.single())
     {
         let height = window.height() / ui_scale.map_or(1.0, |scale| scale.0);
@@ -594,7 +593,6 @@ mod tests {
             world,
             MadeWorld::new(WorldSeed::chosen(31)),
         ))
-        .insert_resource(PointedAt(Pointed::Block(pos)))
         .init_resource::<AssetLookup>()
         .init_resource::<Assets<Mesh>>()
         .init_resource::<Assets<StandardMaterial>>();
@@ -605,6 +603,7 @@ mod tests {
             Body::at(feet, 0.0),
             Transform::from_translation(eye),
             Projection::Perspective(PerspectiveProjection::default()),
+            PointedAt(Pointed::Block(pos)),
         ));
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         let drawn = app.world_mut().run_system_once(draw_highlight::<MadeWorld>);

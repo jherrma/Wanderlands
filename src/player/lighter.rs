@@ -91,6 +91,7 @@ mod tests {
             .init_non_send::<FireScript>()
             .add_plugins((
                 PlayerPlugin,
+                crate::player::local::OwnInputPlugin,
                 GroundPlugin::<ShownWorld>::default(),
                 BlockEditingPlugin::<ShownWorld>::default(),
             ));

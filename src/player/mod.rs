@@ -28,6 +28,8 @@ pub mod poisoning;
 mod return_place;
 pub mod spawn;
 pub(crate) mod start_place;
+#[cfg(test)]
+pub(crate) mod testing;
 pub mod treading;
 pub mod using;
 pub mod view;
@@ -44,7 +46,7 @@ use crate::app_state::{
     AppState, InGameOverlay, OpensOverlay, overlay_open, player_controls, playing,
 };
 use crate::combat::burning::{Burning, PlayerBurns};
-use crate::controls::{Action, Controls};
+use crate::controls::Action;
 use crate::falling::hurt::Buried;
 use crate::messages::MessageLog;
 use crate::modes::GameMode;
@@ -57,9 +59,9 @@ use crate::scripting::returning::ReturningScript;
 use crate::scripting::stopped::answer;
 use crate::scripting::using::UseScript;
 use crate::tick::TICKS_PER_SECOND;
-use breaking::{BlockBroken, BreakProgress};
+use breaking::BlockBroken;
 use ground::{BlockEditor, Ground};
-use input::{DOUBLE_PRESS_TICKS, FLY_DOUBLE_PRESS_TICKS, KeyPresses, move_input};
+use input::{DOUBLE_PRESS_TICKS, FLY_DOUBLE_PRESS_TICKS, KeyPresses, PlayerInput, move_input};
 use local::LocalPlayer;
 use movement::{Body, tick_in_fluids};
 use view::{PreviousFeet, camera_transform};
@@ -73,7 +75,6 @@ impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
             .init_resource::<GameMode>()
-            .init_resource::<BreakProgress>()
             .init_non_send::<HungerScript>()
             .init_non_send::<PoisoningScript>()
             .add_message::<BlockBroken>()
@@ -97,12 +98,8 @@ impl Plugin for PlayerPlugin {
                     .chain()
                     .in_set(PlayerSuffers)
                     .run_if(playing),
-            )
-            .add_systems(OnExit(AppState::InGame), forget_progress);
-        app.add_plugins((
-            pointing::PointingPlugin,
-            crate::combat::damage::DamagePlugin,
-        ));
+            );
+        app.add_plugins(crate::combat::damage::DamagePlugin);
     }
 }
 
@@ -130,8 +127,7 @@ impl<G> Default for GroundPlugin<G> {
 impl<G: Ground> Plugin for GroundPlugin<G> {
     fn build(&self, app: &mut App) {
         wear::add_messages(app);
-        app.init_resource::<hitting::Hitting>()
-            .init_non_send::<BurningScript>()
+        app.init_non_send::<BurningScript>()
             .init_non_send::<AirScript>()
             .init_non_send::<FallsScript>()
             .init_non_send::<HungerScript>()
@@ -225,8 +221,7 @@ impl<G> Default for BlockEditingPlugin<G> {
 impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
     fn build(&self, app: &mut App) {
         wear::add_messages(app);
-        app.init_resource::<using::Using>()
-            .init_non_send::<HungerScript>()
+        app.init_non_send::<HungerScript>()
             .init_non_send::<UseScript>()
             .add_message::<placing::BlockPlaced>()
             .add_message::<placing::DoorUsed>()
@@ -273,11 +268,6 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
                     .run_if(player_controls),
             );
     }
-}
-
-/// Breaking progress does not outlast the world it was made in.
-fn forget_progress(mut progress: ResMut<BreakProgress>) {
-    *progress = BreakProgress::default();
 }
 
 /// Where the player enters the world when it is not the ground's start: the
@@ -384,15 +374,14 @@ pub fn add_player<'a>(
 
 /// Counts the presses that start running and flying as the frames report them,
 /// so that a tick sees every press, even one let go again before the tick.
-fn note_presses(controls: Controls, mut players: Query<&mut KeyPresses>) {
-    let seen = |action| (controls.just_pressed(action), controls.pressed(action));
-    let (forward_down, forward_held) = seen(Action::Forward);
-    let (jump_down, jump_held) = seen(Action::Jump);
-    let run_down = controls.just_pressed(Action::Run);
-    for mut presses in &mut players {
+fn note_presses(mut players: Query<(&PlayerInput, &mut KeyPresses)>) {
+    for (input, mut presses) in &mut players {
+        let seen = |action| (input.just_pressed(action), input.pressed(action));
+        let (forward_down, forward_held) = seen(Action::Forward);
+        let (jump_down, jump_held) = seen(Action::Jump);
         presses.forward.see_frame(forward_down, forward_held);
         presses.jump.see_frame(jump_down, jump_held);
-        presses.run |= run_down;
+        presses.run |= input.just_pressed(Action::Run);
     }
 }
 
@@ -404,6 +393,7 @@ pub struct KeepsFlying;
 
 /// What a tick of the body reads and changes on the player.
 type MovingPlayer<'a> = (
+    &'a PlayerInput,
     &'a mut Body,
     &'a mut PreviousFeet,
     &'a mut KeyPresses,
@@ -418,7 +408,6 @@ type MovingPlayer<'a> = (
     reason = "a system takes each resource it reads as its own argument"
 )]
 pub(crate) fn move_player<G: Ground>(
-    controls: Controls,
     shown: Res<G>,
     mode: Res<GameMode>,
     overlay: Option<Res<State<InGameOverlay>>>,
@@ -428,16 +417,25 @@ pub(crate) fn move_player<G: Ground>(
     mut falls: NonSendMut<FallsScript>,
     mut messages: Option<ResMut<MessageLog>>,
 ) {
-    // While an overlay such as the inventory is open, the body still falls
-    // and slows down, but the player's input does not move it.
-    let held = if overlay_open(overlay.as_deref()) {
-        movement::MoveInput::default()
-    } else {
-        move_input(|action| controls.pressed(action), controls.move_stick())
-    };
-    for (mut body, mut previous, mut presses, mut hunger, mut fall, mut health, keeps_flying) in
-        &mut players
+    let on_screen = overlay_open(overlay.as_deref());
+    for (
+        own,
+        mut body,
+        mut previous,
+        mut presses,
+        mut hunger,
+        mut fall,
+        mut health,
+        keeps_flying,
+    ) in &mut players
     {
+        // While an overlay such as the inventory is open, the body still falls
+        // and slows down, but the player's input does not move it.
+        let held = if on_screen {
+            movement::MoveInput::default()
+        } else {
+            move_input(|action| own.pressed(action), own.move_stick())
+        };
         // Space, or the bottom face button, pressed twice quickly starts and
         // stops flying in creative mode (`specification/GAME-MODES.md`).
         let jump_twice = presses.jump.double_pressed(FLY_DOUBLE_PRESS_TICKS);
@@ -525,6 +523,7 @@ pub(crate) mod tests {
     use crate::items::stack::ItemStack;
     use crate::light::place::PlaceLight;
     use crate::player::ground::Collision;
+    use crate::player::testing::own;
 
     /// A test world: solid at level 64 and below, everywhere.
     #[derive(Resource, Default)]
@@ -1299,7 +1298,7 @@ pub(crate) mod tests {
     }
 
     fn pointed(app: &App) -> pointing::Pointed<Entity> {
-        app.world().resource::<pointing::PointedAt>().0
+        own::<pointing::PointedAt>(app).0
     }
 
     fn health(app: &App, creature: Entity) -> Option<f32> {
@@ -1521,7 +1520,7 @@ pub(crate) mod tests {
         let creature = creature_ahead(&mut app, 1.0);
         let pointed_at = |app: &mut App| {
             app.update();
-            let pointed = app.world().resource::<pointing::PointedAt>().0;
+            let pointed = own::<pointing::PointedAt>(app).0;
             pointed == pointing::Pointed::Creature(creature)
         };
         assert!(pointed_at(&mut app), "while it lives");
@@ -3648,7 +3647,7 @@ pub(crate) mod tests {
             look_at(&mut app, half);
             let left = start + held - ticks(&app);
             hold_left(&mut app, left);
-            let digging = app.world().resource::<BreakProgress>().digging();
+            let digging = own::<breaking::BreakProgress>(&app).digging();
             assert_eq!(digging, Some((half, held - 1)), "held for {held} ticks");
         }
         look_at(&mut app, upper);
@@ -3675,7 +3674,7 @@ pub(crate) mod tests {
         hold_left(&mut app, 30);
         look_at(&mut app, next);
         hold_left(&mut app, 5);
-        let digging = app.world().resource::<BreakProgress>().digging();
+        let digging = own::<breaking::BreakProgress>(&app).digging();
         assert!(
             digging.is_some_and(|(block, tick)| block == next && tick < 10),
             "{digging:?}"
