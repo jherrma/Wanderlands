@@ -17,6 +17,7 @@ pub mod air;
 pub mod appearing;
 pub mod attacks;
 pub mod behaviour;
+pub mod birds;
 pub mod block_changes;
 pub mod breaking;
 pub mod breaking_defs;

@@ -20,7 +20,7 @@
 //! Wolves strike the player who hurt them or, once tamed, what their player
 //! fights ([`wolves`]). What a wolf bites strikes back ([`fighting_back`]).
 //!
-//! Birds live in the trees by rules of their own ([`birds`]). When creatures call
+//! Birds live in the trees as a script of their own says ([`birds`]). When creatures call
 //! is in [`calling`]; that and all else they are heard by is told in
 //! [`events::CreatureDid`].
 //!
@@ -54,7 +54,6 @@ pub mod saved;
 mod search;
 pub mod shooting;
 mod sight;
-pub mod spawning;
 mod steps;
 pub mod strikes;
 pub mod summon;
@@ -81,6 +80,7 @@ use crate::player::{PlayerMoves, PlayerSuffers, move_player};
 use crate::scripting::air::AirScript;
 use crate::scripting::appearing::AppearingScript;
 use crate::scripting::attacks::{BlastScript, ShootingScript, StrikingScript};
+use crate::scripting::birds::BirdScript;
 use crate::scripting::burning::BurningScript;
 use crate::scripting::creature_behaviours::Behaviours;
 use crate::scripting::creature_life::CreatureLifeScript;
@@ -221,6 +221,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
             .init_non_send::<BurningScript>()
             .init_non_send::<AirScript>()
             .init_non_send::<AppearingScript>()
+            .init_non_send::<BirdScript>()
             .init_non_send::<FallsScript>()
             .init_non_send::<CreatureLifeScript>()
             .init_resource::<Behaviours>()

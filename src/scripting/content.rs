@@ -24,7 +24,7 @@ use super::breaking::{BreakCase, BreakTimes, break_times};
 use super::breaking_defs::Breaking;
 use super::calling::Calling;
 use super::carrying::Carrying;
-use super::creature_defs::{parse_creature, parse_spawning};
+use super::creature_defs::parse_creature;
 use super::daylight::Daylight;
 use super::defs::{
     BlockData, ItemDef, ToolMaterialDef, parse_block_data, parse_item, parse_properties,
@@ -46,7 +46,6 @@ use crate::blocks::state::TREE_TYPE;
 use crate::blocks::tree_type::TreeType;
 use crate::crafting::recipes::{Key, Loose, Out, Recipe};
 use crate::creatures::kinds::CreatureKind;
-use crate::creatures::spawning::Spawning;
 use crate::ids::{BASE_NAMESPACE, IdKind, intern, is_id_of, item_of_defined_block};
 use crate::items::tools::{Material, Tool, ToolClass};
 use crate::modes::GameMode;
@@ -103,8 +102,6 @@ pub struct Content {
     taken: HashSet<&'static str>,
     creatures: Vec<&'static CreatureKind>,
     creature_by_id: HashMap<&'static str, &'static CreatureKind>,
-    /// The numbers by which birds appear.
-    spawning: Option<Spawning>,
     /// How creatures vanish.
     vanishing: Vanishing,
     /// When creatures call.
@@ -128,7 +125,6 @@ struct Draft {
     recipes: Vec<Recipe>,
     furnace: Vec<FurnaceRecipe>,
     creatures: Vec<CreatureKind>,
-    spawning: Vec<Spawning>,
     veins: Vec<VeinKind>,
 }
 
@@ -142,7 +138,6 @@ impl Draft {
             + self.recipes.len()
             + self.furnace.len()
             + self.creatures.len()
-            + self.spawning.len()
             + self.veins.len()
     }
 }
@@ -750,13 +745,6 @@ fn run(memory: &ScriptMemory, name: &str, source: &str) -> Result<Draft, ScriptE
         define(
             lua,
             &draft,
-            "spawning",
-            |d, spawning| d.spawning.push(spawning),
-            parse_spawning,
-        )?;
-        define(
-            lua,
-            &draft,
             "vein",
             |d, vein| d.veins.push(vein),
             parse_vein,
@@ -1035,11 +1023,6 @@ impl Content {
                 ));
             }
         }
-        for spawning in draft.spawning {
-            if added.spawning.replace(spawning).is_some() {
-                return Err("how birds appear is already defined".to_owned());
-            }
-        }
         if !draft.veins.is_empty() && !trusted {
             // `specification/WORLD.md`, Seeds and generation.
             return Err("only the base game says what lies in the ground".to_owned());
@@ -1245,11 +1228,6 @@ impl Content {
     /// Every creature kind, in the order the scripts define them.
     pub fn creatures(&self) -> &[&'static CreatureKind] {
         &self.creatures
-    }
-
-    /// The numbers by which birds appear, if a script gives them.
-    pub fn spawning(&self) -> Option<&Spawning> {
-        self.spawning.as_ref()
     }
 
     /// How creatures vanish.
@@ -2205,8 +2183,6 @@ mod tests {
             r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, drops = { { item = "wanderlands:item:bone", cooked = "gem:item:nothing" } }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
             r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, drops = { { item = "wanderlands:item:bone", count = { 3, 1 } } }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
             r#"creature { id = "gem:creature:x", nature = "hostile", health = 1, gait = { stride = 0, motions = {} }, grown = { model = "m", width = 0.5, height = 1, hit = { 1, 1, 1 } } }"#,
-            r#"spawning { day_birds = 1 }"#,
-            r#"spawning { birds_appear = { 1, 2 }, day_birds = 1, owl_one_in = 1 }"#,
             r#"item { id = "gem:item:full", emptied = "wanderlands:item:iron_bucket" }"#,
             r#"recipe { loose = { { item = "wanderlands:item:stick", leaves = "emptied" } }, output = "wanderlands:item:wool" }"#,
             r#"recipe { loose = { { item = "wanderlands:item:stick", count = 10 } }, output = "wanderlands:item:wool" }"#,

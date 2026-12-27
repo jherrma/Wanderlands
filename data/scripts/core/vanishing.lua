@@ -3,7 +3,7 @@
 -- vanishes drops nothing. One that has died does not vanish any more. Times are in ticks, 20 to a
 -- second, distances in blocks. The game asks all of this once, when it has loaded the scripts, and
 -- keeps the answers. A creature's nature is "friendly", "neutral", "hostile" or "bird"; how birds
--- leave is not said here.
+-- leave is in birds.lua.
 
 local FAR = 128
 local NEAR = 32

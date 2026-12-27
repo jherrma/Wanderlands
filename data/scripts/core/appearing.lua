@@ -1,6 +1,6 @@
 -- Which creatures appear where and when (specification/MOBS.md, Where and when creatures appear;
 -- game-mechanics/CREATURES.md, Creatures: appearing and vanishing, Hostile creatures: spawn
--- limits, Friendly creatures and wolves). Birds are not said here. Times are in ticks, 20 to a
+-- limits, Friendly creatures and wolves). How birds do is in birds.lua. Times are in ticks, 20 to a
 -- second, distances in blocks. In which biomes a kind lives and how large its groups are is `home`
 -- and `group` in creatures.lua.
 --

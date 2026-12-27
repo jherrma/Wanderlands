@@ -1694,6 +1694,12 @@ impl BuiltIn {
         include_str!("../../data/scripts/core/appearing.lua"),
     );
 
+    /// The script of how birds live, as (name, source).
+    pub const BIRDS_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/birds",
+        include_str!("../../data/scripts/core/birds.lua"),
+    );
+
     /// The script of how creatures vanish, as (name, source).
     pub const VANISHING_SCRIPT: (&'static str, &'static str) = (
         "wanderlands:core/vanishing",

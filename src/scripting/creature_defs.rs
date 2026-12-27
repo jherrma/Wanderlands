@@ -1,6 +1,5 @@
-//! What a script says about a creature kind and about how creatures appear and vanish, and how it
-//! is read (`super::content`). The fields are explained where the base game's script uses them, in
-//! `data/scripts/core/creatures.lua`.
+//! What a script says about a creature kind, and how it is read (`super::content`). The fields are
+//! explained where the base game's script uses them, in `data/scripts/core/creatures.lua`.
 
 use mlua::{Table, Value};
 
@@ -16,7 +15,6 @@ use crate::creatures::kinds::{
     Blaster, Calls, CreatureKind, Damages, Defender, Drop, Flier, Form, Hit, Hunter, Nature,
     Shooter, Strike,
 };
-use crate::creatures::spawning::Spawning;
 use crate::ids::IdKind;
 use crate::tick::TICKS_PER_SECOND;
 use crate::worldgen::Biome;
@@ -390,13 +388,4 @@ pub(super) fn parse_creature(table: &Table) -> mlua::Result<CreatureKind> {
         }
     }
     Ok(kind)
-}
-
-pub(super) fn parse_spawning(table: &Table) -> mlua::Result<Spawning> {
-    let birds = counts(table, "birds_appear", 128)?;
-    Ok(Spawning {
-        birds_appear: birds.ok_or_else(|| bad("birds_appear is missing"))?,
-        day_birds: count(table, "day_birds", 1000)?,
-        owl_one_in: count(table, "owl_one_in", 10_000)?,
-    })
 }
