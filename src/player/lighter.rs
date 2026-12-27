@@ -69,6 +69,7 @@ mod tests {
     use crate::modes::GameMode;
     use crate::player::testing::OwnPlayer;
     use crate::player::{BlockEditingPlugin, GroundPlugin, PlayerPlugin};
+    use crate::scripting::each_world::ScriptsOfEachWorld;
     use crate::world::flat::ShownWorld;
 
     const STONE: &str = "wanderlands:block:stone";
@@ -89,7 +90,7 @@ mod tests {
             .init_state::<AppState>()
             .add_sub_state::<InGameOverlay>()
             .insert_resource(world)
-            .init_non_send::<FireScript>()
+            .init_script::<FireScript>()
             .add_plugins((
                 PlayerPlugin,
                 crate::player::local::OwnInputPlugin,

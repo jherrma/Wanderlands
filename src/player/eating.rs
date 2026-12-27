@@ -192,6 +192,7 @@ mod tests {
     use super::*;
     use crate::player::local::OwnInputPlugin;
     use crate::player::testing::OwnPlayer;
+    use crate::scripting::each_world::ScriptsOfEachWorld;
 
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
@@ -249,8 +250,8 @@ mod tests {
             .init_resource::<ButtonInput<MouseButton>>()
             .init_resource::<Ticks>()
             .init_resource::<Bites>()
-            .init_non_send::<HungerScript>()
-            .init_non_send::<PoisoningScript>()
+            .init_script::<HungerScript>()
+            .init_script::<PoisoningScript>()
             .add_message::<PlayerDid>()
             .add_plugins(OwnInputPlugin)
             .add_systems(

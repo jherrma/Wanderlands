@@ -122,6 +122,7 @@ mod tests {
     use crate::app_state::{AppState, PauseState, playing};
     use crate::combat::damage::DamagePlugin;
     use crate::player::testing::OwnPlayer;
+    use crate::scripting::each_world::ScriptsOfEachWorld;
     use crate::tick::TICK;
 
     /// An app in play with one player of `health` points who was just
@@ -134,7 +135,7 @@ mod tests {
             .init_state::<AppState>()
             .add_sub_state::<PauseState>()
             .play_in(GameMode::Survival)
-            .init_non_send::<PoisoningScript>()
+            .init_script::<PoisoningScript>()
             .add_systems(FixedUpdate, hurt.run_if(playing));
         app.world_mut()
             .resource_mut::<NextState<AppState>>()

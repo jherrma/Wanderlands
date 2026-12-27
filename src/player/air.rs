@@ -144,6 +144,7 @@ mod tests {
     use crate::player::health::full_health;
     use crate::player::hunger::PlayerHunger;
     use crate::player::testing::OwnPlayer;
+    use crate::scripting::each_world::ScriptsOfEachWorld;
     use crate::tick::{TICK, TICKS_PER_SECOND};
 
     /// What a tick under water takes: a full supply lasts 15 seconds
@@ -199,7 +200,7 @@ mod tests {
             .init_state::<AppState>()
             .add_sub_state::<PauseState>()
             .init_resource::<Pool>()
-            .init_non_send::<AirScript>()
+            .init_script::<AirScript>()
             .play_in(mode)
             .init_resource::<Ticks>()
             .add_systems(
@@ -426,7 +427,7 @@ mod tests {
         // stops while the air is empty under water. The healing system runs
         // with the breathing one, and the health runs out.
         let mut app = app_under_water(EMPTY);
-        app.init_non_send::<crate::scripting::hunger::HungerScript>();
+        app.init_script::<crate::scripting::hunger::HungerScript>();
         app.add_systems(FixedUpdate, crate::player::hunger::heal.run_if(playing));
         app.insert_resource(crate::difficulty::Difficulty::Peaceful);
         run_ticks(&mut app, DROWNING_TICKS);

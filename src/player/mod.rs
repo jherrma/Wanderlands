@@ -52,6 +52,7 @@ use crate::messages::MessageLog;
 use crate::modes::{GameMode, WorldMode};
 use crate::scripting::air::AirScript;
 use crate::scripting::burning::BurningScript;
+use crate::scripting::each_world::ScriptsOfEachWorld;
 use crate::scripting::falls::FallsScript;
 use crate::scripting::hunger::HungerScript;
 use crate::scripting::poisoning::PoisoningScript;
@@ -77,8 +78,8 @@ impl Plugin for PlayerPlugin {
         screens::add_screens(app);
         app.insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
             .init_resource::<WorldMode>()
-            .init_non_send::<HungerScript>()
-            .init_non_send::<PoisoningScript>()
+            .init_script::<HungerScript>()
+            .init_script::<PoisoningScript>()
             .add_message::<BlockBroken>()
             // The bites of eating are told, to be heard and shown.
             .add_message::<events::PlayerDid>()
@@ -129,11 +130,11 @@ impl<G> Default for GroundPlugin<G> {
 impl<G: Ground> Plugin for GroundPlugin<G> {
     fn build(&self, app: &mut App) {
         wear::add_messages(app);
-        app.init_non_send::<BurningScript>()
-            .init_non_send::<AirScript>()
-            .init_non_send::<FallsScript>()
-            .init_non_send::<HungerScript>()
-            .init_non_send::<ReturningScript>()
+        app.init_script::<BurningScript>()
+            .init_script::<AirScript>()
+            .init_script::<FallsScript>()
+            .init_script::<HungerScript>()
+            .init_script::<ReturningScript>()
             .add_message::<treading::Trodden>()
             .add_message::<crate::creatures::hunting::HurtByPlayer>()
             .add_systems(OnEnter(AppState::InGame), spawn_player::<G>)
@@ -211,8 +212,8 @@ impl<G> Default for BlockEditingPlugin<G> {
 impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
     fn build(&self, app: &mut App) {
         wear::add_messages(app);
-        app.init_non_send::<HungerScript>()
-            .init_non_send::<UseScript>()
+        app.init_script::<HungerScript>()
+            .init_script::<UseScript>()
             .add_message::<placing::BlockPlaced>()
             .add_message::<placing::DoorUsed>()
             .add_message::<treading::Trodden>()

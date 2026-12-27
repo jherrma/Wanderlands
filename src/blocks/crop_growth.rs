@@ -420,9 +420,15 @@ fn grow<W: CropWorld + LitWorld + Resource<Mutability = Mutable>>(
     }
 }
 
-/// Forgets the waits of the world the player leaves.
-fn forget(mut growth: ResMut<CropGrowth>) {
+/// Forgets the waits of the world the player leaves; the scripts start anew.
+fn forget(
+    mut growth: ResMut<CropGrowth>,
+    mut crops: ResMut<CropScript>,
+    mut soil: ResMut<SoilScript>,
+) {
     *growth = CropGrowth::default();
+    *crops = CropScript::default();
+    *soil = SoilScript::default();
 }
 
 #[cfg(test)]

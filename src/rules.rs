@@ -59,3 +59,56 @@ impl Plugin for PlayStatesPlugin {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use bevy::state::app::StatesPlugin;
+
+    use super::*;
+    use crate::scripting::crops::{CropScript, SoilScript};
+    use crate::scripting::leaf_decay::DecayScript;
+    use crate::scripting::returning::ReturningScript;
+    use crate::world::streaming::KeepsNothing;
+
+    fn go_to(app: &mut App, state: AppState) {
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(state);
+        app.update();
+    }
+
+    /// Which of the scripts of returning, crops, tilled dirt and leaves answer.
+    fn answer(app: &mut App) -> [bool; 4] {
+        let world = app.world_mut();
+        [
+            matches!(world.non_send_mut::<ReturningScript>().dies(), Ok(Some(_))),
+            matches!(world.resource_mut::<CropScript>().ready(), Ok(Some(_))),
+            matches!(world.resource_mut::<SoilScript>().ready(), Ok(Some(_))),
+            matches!(world.resource_mut::<DecayScript>().ready(), Ok(Some(_))),
+        ]
+    }
+
+    #[test]
+    fn a_script_that_failed_in_one_world_works_again_in_the_next() {
+        // specification/MULTIPLAYER.md, Ways to play: the same world plays by
+        // the same rules, whatever happened in a world before it.
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .add_plugins(RulesPlugins::<KeepsNothing>::default());
+        app.update();
+        go_to(&mut app, AppState::InGame);
+        assert_eq!(answer(&mut app), [true; 4], "the scripts of the game work");
+
+        const BROKEN: &str = "this is not lua";
+        app.world_mut().insert_non_send(ReturningScript::of(BROKEN));
+        app.insert_resource(CropScript::of(("test", BROKEN)))
+            .insert_resource(SoilScript::of(("test", BROKEN)))
+            .insert_resource(DecayScript::of(("test", BROKEN)));
+        assert_eq!(answer(&mut app), [false; 4]);
+        assert_eq!(answer(&mut app), [false; 4], "they stay off in this world");
+
+        go_to(&mut app, AppState::MainMenu);
+        go_to(&mut app, AppState::InGame);
+        assert_eq!(answer(&mut app), [true; 4], "in the next world");
+    }
+}
