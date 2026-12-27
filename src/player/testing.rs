@@ -14,6 +14,9 @@ pub(crate) trait OwnPlayer {
     /// else stands in for them.
     fn give(&mut self, thing: impl Bundle) -> &mut Self;
 
+    /// Who they are.
+    fn own_entity(&mut self) -> Entity;
+
     /// They ask to return to the world after they died.
     fn ask_to_return(&mut self, to: ReturnTo);
 
@@ -40,13 +43,18 @@ impl OwnPlayer for App {
         self
     }
 
-    fn ask_to_return(&mut self, to: ReturnTo) {
+    fn own_entity(&mut self) -> Entity {
         let world = self.world_mut();
         let mut players = world.query_filtered::<Entity, With<LocalPlayer>>();
         let Ok(player) = players.single(world) else {
             unreachable!("there is a player at this computer");
         };
-        world.write_message(ReturnToWorld { player, to });
+        player
+    }
+
+    fn ask_to_return(&mut self, to: ReturnTo) {
+        let player = self.own_entity();
+        self.world_mut().write_message(ReturnToWorld { player, to });
     }
 
     fn play_in(&mut self, mode: GameMode) -> &mut Self {

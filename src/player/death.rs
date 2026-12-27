@@ -36,6 +36,7 @@ use super::fall::Fall;
 use super::ground::Ground;
 use super::hunger::PlayerHunger;
 use super::input::KeyPresses;
+use super::local::LocalPlayer;
 use super::movement::Body;
 use super::poisoning::Poisoning;
 use super::return_place::{self, Arrival};
@@ -163,7 +164,7 @@ pub(super) fn arrive<G: Ground>(
     mut messages: Option<ResMut<MessageLog>>,
 ) {
     for (
-        player,
+        (player, own),
         mut returning,
         mut at,
         mut health,
@@ -212,7 +213,8 @@ pub(super) fn arrive<G: Ground>(
             && *spawn == BedSpawn::Gone
         {
             *spawn = BedSpawn::None;
-            if let Some(messages) = &mut messages {
+            // The messages are those of the player at this computer.
+            if let Some(messages) = messages.as_mut().filter(|_| own) {
                 messages.post(BED_GONE);
             }
         }
@@ -246,7 +248,7 @@ pub(super) fn arrive<G: Ground>(
 /// The player, where they return at, and what arriving in the world resets
 /// on them.
 type ReturningPlayer = (
-    Entity,
+    (Entity, Has<LocalPlayer>),
     &'static mut Returning,
     &'static mut Body,
     &'static mut Health,
@@ -627,7 +629,7 @@ mod tests {
     fn returning_from_under_water_is_not_heard_as_coming_out_of_it() {
         // Our reading of specification/SOUND.md, Water: the eyes come out of
         // the water through its surface, not on the way to the spawn point.
-        use crate::player::events::PlayerEvent;
+        use crate::player::events::{PlayerDid, PlayerEvent};
         let mut app = app_in_the_world();
         let mut heard = Vec::new();
         let mut run = |app: &mut App| {
@@ -635,8 +637,9 @@ mod tests {
                 app.update();
                 heard.extend(
                     app.world_mut()
-                        .resource_mut::<Messages<PlayerEvent>>()
-                        .drain(),
+                        .resource_mut::<Messages<PlayerDid>>()
+                        .drain()
+                        .map(|did| did.event),
                 );
             }
         };

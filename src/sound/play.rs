@@ -14,7 +14,7 @@ use super::creatures::creature_sounds;
 use crate::assets::lookup::AssetLookup;
 use crate::blocks::material::Material;
 use crate::creatures::events::{CreatureDid, CreatureEvent};
-use crate::player::events::PlayerEvent;
+use crate::player::events::{PlayerDid, PlayerEvent};
 use crate::player::local::LocalPlayer;
 use crate::settings::{MAX_VOLUME, Settings};
 use crate::worldgen::seed::SplitMix64;
@@ -406,7 +406,8 @@ pub(super) fn add_ears(
 /// Starts each sound written since the last update: a sound of the world where
 /// it happens, unless it is beyond the reach of the player's ears, and one of
 /// the player's own at the same loudness wherever the player looks. The engine
-/// multiplies its loudness by the volume setting when it starts.
+/// multiplies its loudness by the volume setting when it starts. What another
+/// player does to themselves, such as eating, is not heard here.
 #[allow(
     clippy::too_many_arguments,
     reason = "a system takes each resource it reads as its own argument"
@@ -416,10 +417,11 @@ pub(super) fn play_sounds(
     mut creatures: MessageReader<CreatureDid>,
     mut blocks: MessageReader<BlockSound>,
     mut uses: MessageReader<UseSoundAt>,
-    mut own: MessageReader<PlayerEvent>,
+    mut own: MessageReader<PlayerDid>,
     bank: Option<Res<SoundBank>>,
     mut variety: ResMut<Variety>,
     ears: Query<&GlobalTransform, With<SpatialListener>>,
+    player: Query<(), With<LocalPlayer>>,
 ) {
     let Some(bank) = bank else {
         blocks.clear();
@@ -439,12 +441,12 @@ pub(super) fn play_sounds(
         }
     }
     let mut picked_up = false;
-    for sound in own.read() {
+    for PlayerDid { event, .. } in own.read().filter(|did| player.contains(did.player)) {
         // Whatever is picked up at once, lying items and arrows, is one sound.
-        if *sound == PlayerEvent::Pickup && std::mem::replace(&mut picked_up, true) {
+        if *event == PlayerEvent::Pickup && std::mem::replace(&mut picked_up, true) {
             continue;
         }
-        let sound = Sound::Player(*sound);
+        let sound = Sound::Player(*event);
         start(&mut commands, &bank, &mut variety, sound, 1.0, None);
     }
 }
@@ -520,6 +522,7 @@ mod tests {
     use super::*;
     use crate::app_state::{AppState, PauseState};
     use crate::player::movement::Body;
+    use crate::player::testing::OwnPlayer;
     use crate::sound::SoundPlugin;
 
     #[test]
@@ -881,9 +884,27 @@ mod tests {
             .collect()
     }
 
+    fn own_did(app: &mut App, event: PlayerEvent) {
+        let player = app.own_entity();
+        app.world_mut().write_message(PlayerDid { player, event });
+    }
+
+    #[test]
+    fn what_another_player_does_to_themselves_is_not_heard() {
+        // specification/SOUND.md, Goals: eating and the pickup are heard as the
+        // player's own.
+        let mut app = app_in_a_world();
+        let player = app.world_mut().spawn(Body::at(Vec3::X, 0.0)).id();
+        for event in PlayerEvent::ALL {
+            app.world_mut().write_message(PlayerDid { player, event });
+        }
+        app.update();
+        assert_eq!(started_own(&mut app).len(), 0);
+    }
+
     fn write_bites(app: &mut App, count: usize) {
         for _ in 0..count {
-            app.world_mut().write_message(PlayerEvent::Bite);
+            own_did(app, PlayerEvent::Bite);
         }
     }
 
@@ -892,8 +913,8 @@ mod tests {
         // Issue #361: one sound for one or more items; the lying items and
         // the arrows each report their own.
         let mut app = app_in_a_world();
-        app.world_mut().write_message(PlayerEvent::Pickup);
-        app.world_mut().write_message(PlayerEvent::Pickup);
+        own_did(&mut app, PlayerEvent::Pickup);
+        own_did(&mut app, PlayerEvent::Pickup);
         app.update();
         assert_eq!(started_own(&mut app).len(), 1);
     }

@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 
-use crate::player::events::PlayerEvent;
+use crate::player::events::{PlayerDid, PlayerEvent};
 
 use super::death::Returning;
 use super::ground::Ground;
@@ -21,17 +21,23 @@ pub struct EyesUnder(Option<bool>);
 /// the eye height of the body, as for breathing ([`super::air::breathe`]).
 pub(super) fn hear_the_surface<G: Ground>(
     shown: Res<G>,
-    mut players: Query<(&Body, &mut EyesUnder), Without<Returning>>,
-    mut events: MessageWriter<PlayerEvent>,
+    mut players: Query<(Entity, &Body, &mut EyesUnder), Without<Returning>>,
+    mut events: MessageWriter<PlayerDid>,
 ) {
-    for (body, mut eyes) in &mut players {
+    for (player, body, mut eyes) in &mut players {
         let under = shown.eye_in_water(body.feet + Vec3::Y * body.eye_height());
         match (eyes.0.replace(under), under) {
             (Some(false), true) => {
-                events.write(PlayerEvent::EyesUnder);
+                events.write(PlayerDid {
+                    player,
+                    event: PlayerEvent::EyesUnder,
+                });
             }
             (Some(true), false) => {
-                events.write(PlayerEvent::EyesOut);
+                events.write(PlayerDid {
+                    player,
+                    event: PlayerEvent::EyesOut,
+                });
             }
             _ => {}
         }
@@ -75,7 +81,7 @@ mod tests {
     /// each of `feet` for one tick, standing or `ducking`.
     fn heard(feet: &[(f32, bool)]) -> Vec<PlayerEvent> {
         let mut app = App::new();
-        app.init_resource::<Pool>().add_message::<PlayerEvent>();
+        app.init_resource::<Pool>().add_message::<PlayerDid>();
         let body = Body::at(Vec3::ZERO, 0.0);
         let player = app.world_mut().spawn((body, EyesUnder::default())).id();
         for &(height, ducking) in feet {
@@ -90,8 +96,9 @@ mod tests {
                     .is_ok()
             );
         }
-        let sounds = app.world().resource::<Messages<PlayerEvent>>();
-        sounds.iter_current_update_messages().copied().collect()
+        let sounds = app.world().resource::<Messages<PlayerDid>>();
+        let sounds = sounds.iter_current_update_messages();
+        sounds.map(|did| did.event).collect()
     }
 
     #[test]

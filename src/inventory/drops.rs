@@ -47,7 +47,7 @@ use crate::controls::Action;
 use crate::falling::{DRAG, GRAVITY, TERMINAL_SPEED};
 use crate::items::stack::ItemStack;
 use crate::messages::MessageLog;
-use crate::player::events::PlayerEvent;
+use crate::player::events::{PlayerDid, PlayerEvent};
 use crate::player::ground::{Collision, Ground};
 use crate::player::input::PlayerInput;
 use crate::player::movement::{Body, WIDTH};
@@ -338,7 +338,7 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
         add_screens(app);
         app.add_message::<DropHeldStack>()
             .add_message::<DropAtFeet>()
-            .add_message::<PlayerEvent>()
+            .add_message::<PlayerDid>()
             .init_non_send::<ReturningScript>()
             .add_systems(
                 Update,
@@ -497,8 +497,8 @@ fn mind_turned_screens<W: ItemWorld>(
 /// into lava or fire is destroyed in the same tick.
 pub(crate) fn tick_items<W: ItemWorld>(
     world: Option<ResMut<W>>,
-    mut players: Query<(&Body, &OpenScreen, &mut Inventory)>,
-    mut events: MessageWriter<PlayerEvent>,
+    mut players: Query<(Entity, &Body, &OpenScreen, &mut Inventory)>,
+    mut events: MessageWriter<PlayerDid>,
 ) {
     let Some(mut world) = world else {
         return;
@@ -518,14 +518,17 @@ pub(crate) fn tick_items<W: ItemWorld>(
     // up from there.
     burn(&mut items, |pos| world.burns(pos));
     // A dead player picks nothing up until they return to the world.
-    for (body, open, mut inventory) in &mut players {
+    for (player, body, open, mut inventory) in &mut players {
         if open.screen() == InGameOverlay::Death {
             continue;
         }
         if pick_up(inventory.bypass_change_detection(), &mut items, body) > 0 {
             inventory.set_changed();
             // One sound for everything picked up in the tick.
-            events.write(PlayerEvent::Pickup);
+            events.write(PlayerDid {
+                player,
+                event: PlayerEvent::Pickup,
+            });
         }
     }
     age(&mut items);
@@ -729,11 +732,12 @@ mod tests {
         let mut app = App::new();
         app.insert_resource(world)
             .give(inventory)
-            .add_message::<PlayerEvent>();
+            .add_message::<PlayerDid>();
         app.give(standing());
         assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
-        let sounds = app.world().resource::<Messages<PlayerEvent>>();
-        sounds.iter_current_update_messages().copied().collect()
+        let sounds = app.world().resource::<Messages<PlayerDid>>();
+        let sounds = sounds.iter_current_update_messages();
+        sounds.map(|did| did.event).collect()
     }
 
     #[test]
@@ -970,7 +974,7 @@ mod tests {
         world.burning.push(place + IVec3::Y);
         let mut app = App::new();
         app.insert_resource(world);
-        app.add_message::<PlayerEvent>();
+        app.add_message::<PlayerDid>();
         app.give(standing());
         assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
         assert!(
@@ -996,7 +1000,7 @@ mod tests {
         }
         let mut app = App::new();
         app.insert_resource(world);
-        app.add_message::<PlayerEvent>();
+        app.add_message::<PlayerDid>();
         app.give(standing());
         for y in GROUND - 2..=GROUND {
             app.world_mut()
@@ -1260,7 +1264,7 @@ mod tests {
         world.put_item(beside_body(5.0), ItemStack::new(DIRT, 1), true);
         world.items[0].ticks_lying = active().carrying().item_lies - 1;
         app.insert_resource(world);
-        app.add_message::<PlayerEvent>();
+        app.add_message::<PlayerDid>();
         app.give(standing());
         assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
         assert!(app.world().resource::<Floor>().items.is_empty());
@@ -1281,10 +1285,7 @@ mod tests {
         // one while no slot is free; items are never lost.
         let mut app = playing_with(Inventory::default());
         let left = ItemStack::new(DIRT, 4);
-        let mut players = app.world_mut().query_filtered::<Entity, With<Body>>();
-        let Ok(player) = players.single(app.world()) else {
-            unreachable!("one player is in the world");
-        };
+        let player = app.own_entity();
         app.world_mut().write_message(DropAtFeet {
             player,
             stack: left.clone(),

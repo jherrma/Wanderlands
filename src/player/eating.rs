@@ -27,7 +27,7 @@ use crate::controls::Action;
 use crate::food::food;
 use crate::inventory::Inventory;
 use crate::messages::MessageLog;
-use crate::player::events::PlayerEvent;
+use crate::player::events::{PlayerDid, PlayerEvent};
 use crate::scripting::hunger::HungerScript;
 use crate::scripting::poisoning::PoisoningScript;
 use crate::scripting::stopped::answer;
@@ -138,7 +138,7 @@ pub(super) fn eat(
     mut script: NonSendMut<HungerScript>,
     mut poison: NonSendMut<PoisoningScript>,
     mut messages: Option<ResMut<MessageLog>>,
-    mut events: MessageWriter<PlayerEvent>,
+    mut events: MessageWriter<PlayerDid>,
     mut commands: Commands,
 ) {
     for (player, (input, open), mut inventory, mut hunger, mut eating, poisoning, health) in
@@ -150,7 +150,10 @@ pub(super) fn eat(
             continue;
         }
         if eating.ticks.is_multiple_of(BITE_TICKS) {
-            events.write(PlayerEvent::Bite);
+            events.write(PlayerDid {
+                player,
+                event: PlayerEvent::Bite,
+            });
         }
         eating.ticks += 1;
         if eating.ticks < eating.lasts {
@@ -225,10 +228,10 @@ mod tests {
     #[derive(Resource, Default)]
     struct Bites(u32);
 
-    fn count_bites(mut sounds: MessageReader<PlayerEvent>, mut bites: ResMut<Bites>) {
+    fn count_bites(mut sounds: MessageReader<PlayerDid>, mut bites: ResMut<Bites>) {
         bites.0 += sounds
             .read()
-            .filter(|sound| **sound == PlayerEvent::Bite)
+            .filter(|did| did.event == PlayerEvent::Bite)
             .count() as u32;
     }
 
@@ -248,7 +251,7 @@ mod tests {
             .init_resource::<Bites>()
             .init_non_send::<HungerScript>()
             .init_non_send::<PoisoningScript>()
-            .add_message::<PlayerEvent>()
+            .add_message::<PlayerDid>()
             .add_plugins(OwnInputPlugin)
             .add_systems(
                 FixedUpdate,

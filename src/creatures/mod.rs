@@ -74,7 +74,7 @@ use crate::combat::damage::{Health, Target};
 use crate::inventory::drops::tick_items;
 use crate::messages::MessageLog;
 use crate::player::death::Returned;
-use crate::player::events::PlayerEvent;
+use crate::player::events::PlayerDid;
 use crate::player::fall::{Fall, Falls};
 use crate::player::{PlayerMoves, PlayerSuffers, move_player};
 use crate::scripting::air::AirScript;
@@ -231,7 +231,7 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
             .add_message::<wolves::AttacksPlayer>()
             .add_message::<strikes::Bite>()
             .add_message::<blast::Blast>()
-            .add_message::<PlayerEvent>()
+            .add_message::<PlayerDid>()
             .add_message::<Returned>()
             .add_systems(
                 FixedUpdate,
