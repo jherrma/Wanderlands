@@ -287,10 +287,12 @@ mod tests {
         // AGENTS.md rules 28 and 35.
         assert!(ask(RULES, NOTHING).is_some(), "nothing else is wrong");
         for (part, wrong) in [
-            ("far = 9", ""),
+            // Left out: something else in its place keeps the script free of other errors.
+            ("far = 9", "other = 9"),
             ("far = 9", "far = -1"),
             ("near = 8", "near = 0 / 0"),
-            ("alone_for = 7", ""),
+            ("alone_for = 7", "other = 7"),
+            ("fades_for = 5", "other = 5"),
             ("waits_in_daylight = 6", "waits_in_daylight = 1.5"),
             ("fades_for = 5", "fades_for = 0"),
             ("fades_for = 5", "fades_for = 1 / 0"),

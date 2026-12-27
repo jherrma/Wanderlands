@@ -869,7 +869,8 @@ mod tests {
         assert!(!rules.carries(false, false));
         for (part, wrong) in [
             ("new_group_every = 9", "new_group_every = 0"),
-            ("new_group_tries = 8", ""),
+            // Left out: something else in its place keeps the script free of other errors.
+            ("new_group_tries = 8", "other = 8"),
             ("hostile_tries = 7", "hostile_tries = 0.5"),
             ("hostile_around = 6", "hostile_around = 1 / 0"),
         ] {
