@@ -238,7 +238,8 @@ mod tests {
         // AGENTS.md rules 28 and 35.
         assert!(ask(RULES, WORK).is_ok(), "nothing else is wrong with them");
         for (part, wrong) in [
-            ("smelting_time = 5", ""),
+            // Left out: something else in its place keeps the script free of other errors.
+            ("smelting_time = 5", "other = 5"),
             ("smelting_time = 5", "smelting_time = 0"),
             ("smelting_time = 5", "smelting_time = -1"),
             ("smelting_time = 5", "smelting_time = 0.5"),
@@ -247,7 +248,7 @@ mod tests {
             ("smelting_time = 5", "smelting_time = 'long'"),
             ("new_input_starts_over = false", "x = 1"),
             ("new_input_starts_over = false", "new_input_starts_over = 1"),
-            ("fuel = 'fuel'", ""),
+            ("fuel = 'fuel'", "other = 'fuel'"),
             ("fuel = 'fuel'", "fuel = 'stones'"),
             ("takes = {", "slots = {"),
         ] {

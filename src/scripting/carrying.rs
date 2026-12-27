@@ -88,10 +88,11 @@ mod tests {
     fn numbers_that_make_no_sense_are_an_error() {
         // AGENTS.md rules 28 and 35.
         for (part, wrong) in [
-            ("stack = 5", ""),
+            // Left out: something else in its place keeps the script free of other errors.
+            ("stack = 5", "other = 5"),
             ("stack = 5", "stack = 0"),
             ("stack = 5", "stack = 65"),
-            ("picks_up_within = 2.5", ""),
+            ("picks_up_within = 2.5", "other = 2.5"),
             ("picks_up_within = 2.5", "picks_up_within = -1"),
             ("picks_up_within = 2.5", "picks_up_within = 0 / 0"),
             ("item_lies = 30", "item_lies = 0"),

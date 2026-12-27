@@ -290,7 +290,8 @@ mod tests {
         // AGENTS.md rules 28 and 35.
         assert!(ask(RULES, DOES).is_ok(), "nothing else is wrong with them");
         for (part, wrong) in [
-            ("hand = 2", ""),
+            // Left out: something else in its place keeps the script free of other errors.
+            ("hand = 2", "other = 2"),
             ("hand = 2", "hand = -1"),
             ("hand = 2", "hand = 0 / 0"),
             ("push_back = 3", "push_back = 1 / 0"),
@@ -299,7 +300,7 @@ mod tests {
             assert!(ask(&RULES.replace(part, wrong), DOES).is_err(), "{wrong}");
         }
         for (part, wrong) in [
-            ("hurts = true", ""),
+            ("hurts = true", "other = true"),
             ("hurts = true", "hurts = 1"),
             ("protects = 5", "protects = -1"),
             ("protects = 5", "protects = 0.5"),

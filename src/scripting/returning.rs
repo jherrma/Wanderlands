@@ -230,14 +230,15 @@ mod tests {
         };
         assert_eq!(ask(has), Ok(Some(expected)));
         for (part, wrong) in [
-            ("health = 1.5", ""),
+            // Left out: something else in its place keeps the script free of other errors.
+            ("health = 1.5", "other = 1.5"),
             ("health = 1.5", "health = 0"),
             ("health = 1.5", "health = 21"),
             ("health = 1.5", "health = 0 / 0"),
             ("hunger = 2", "hunger = 21"),
             ("saturation = 3", "saturation = -1"),
             ("air = 4", "air = 0.5"),
-            ("poisoned = true", ""),
+            ("poisoned = true", "other = true"),
             ("burns = false", "burns = 'yes'"),
         ] {
             assert!(ask(&has.replace(part, wrong)).is_err(), "{part}: {wrong}");

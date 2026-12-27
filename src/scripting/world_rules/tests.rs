@@ -53,7 +53,8 @@ fn a_script_that_makes_no_sense_is_left_out_with_an_error_that_names_it() {
         (LAND, "sea_level = 62", "sea_level = 0/0"),
         (LAND, "sea_level = 62", "sea_level = 62.5"),
         (LAND, "sea_level = 62", "sea_level = 1e9"),
-        (LAND, "{ biome = \"conifer_forest\" }", ""),
+        // With its comma, so that the script has no other error.
+        (LAND, "{ biome = \"conifer_forest\" },", ""),
         (LAND, "biome = \"plains\"", "biome = \"meadow\""),
         (LAND, "biomes = BIOMES", "biomes = {}"),
         (LAND, "{ -0.455, 40 }", "{ -1, 40 }"),
