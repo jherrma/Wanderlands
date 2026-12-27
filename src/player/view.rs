@@ -13,6 +13,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 
+use super::local::LocalPlayer;
 use super::movement::Body;
 use crate::controls::{Controls, DEAD_ZONE};
 
@@ -95,7 +96,7 @@ pub(super) fn look_around(
     counts: Res<MouseCounts>,
     held: Res<PointerHeld>,
     speeds: Res<TurnSpeeds>,
-    mut players: Query<&mut Body>,
+    mut players: Query<&mut Body, With<LocalPlayer>>,
 ) {
     let delta = counts.0.unwrap_or(motion.delta);
     if !held.0 || held.is_changed() || delta == Vec2::ZERO {
@@ -113,7 +114,7 @@ pub(super) fn look_with_stick(
     controls: Controls,
     speeds: Res<TurnSpeeds>,
     time: Res<Time>,
-    mut players: Query<&mut Body>,
+    mut players: Query<&mut Body, With<LocalPlayer>>,
 ) {
     let push = stick_turn(controls.look_stick());
     if push == Vec2::ZERO {
@@ -140,7 +141,7 @@ fn stick_turn(stick: Vec2) -> Vec2 {
 
 pub(super) fn place_camera(
     time: Res<Time<Fixed>>,
-    mut players: Query<(&Body, &PreviousFeet, &mut Transform)>,
+    mut players: Query<(&Body, &PreviousFeet, &mut Transform), With<LocalPlayer>>,
 ) {
     let fraction = time.overstep_fraction();
     for (body, previous, mut transform) in &mut players {

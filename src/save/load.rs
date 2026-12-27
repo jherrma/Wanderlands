@@ -1676,6 +1676,25 @@ mod tests {
         assert_eq!((bodies[0].yaw, bodies[0].pitch), (place.yaw, place.pitch));
     }
 
+    #[test]
+    fn a_save_holds_the_player_whose_game_it_is_and_no_other() {
+        // Several players in one save are a later step (issue #1232).
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player(&folder);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let own = the_body(&mut app)[0].feet;
+        let other = Body::at(own + Vec3::X * 3.0, 0.5);
+        let world = app.world_mut();
+        crate::player::add_player(&mut world.commands(), other, default());
+        world.flush();
+        save(&mut app);
+
+        leave_and_reopen(&mut app, &folder);
+        let feet: Vec<Vec3> = the_body(&mut app).iter().map(|body| body.feet).collect();
+        assert_eq!(feet, [own]);
+    }
+
     /// The health and hunger of every player in the world.
     fn the_vitals(app: &mut App) -> Vec<(Health, PlayerHunger)> {
         let mut players = app.world_mut().query::<(&Health, &PlayerHunger)>();

@@ -17,6 +17,7 @@ use crate::assets::lookup::AssetLookup;
 use crate::items::stack::ItemStack;
 use crate::player::eating::{BITE_TICKS, Eating};
 use crate::player::events::PlayerEvent;
+use crate::player::local::LocalPlayer;
 use crate::theme::visible_if;
 use crate::worldgen::seed::SplitMix64;
 
@@ -215,7 +216,10 @@ fn ring_segment(index: usize) -> impl Bundle {
 }
 
 /// Shows the view while a player eats, and hides it otherwise.
-fn show_view(eating: Query<(), With<Eating>>, mut view: Query<&mut Visibility, With<EatingView>>) {
+fn show_view(
+    eating: Query<(), (With<Eating>, With<LocalPlayer>)>,
+    mut view: Query<&mut Visibility, With<EatingView>>,
+) {
     let shown = visible_if(!eating.is_empty());
     for mut visibility in &mut view {
         visibility.set_if_neq(shown);
@@ -233,7 +237,7 @@ fn bob(ticks: u32, overstep: f32) -> f32 {
 /// Shows the picture of the food being eaten, if it has one, at the height
 /// that the time since the start of the bite gives.
 fn show_food(
-    eating: Query<&Eating>,
+    eating: Query<&Eating, With<LocalPlayer>>,
     fixed: Res<Time<Fixed>>,
     mut icons: ResMut<ItemIcons>,
     mut images: Option<ResMut<Assets<Image>>>,
@@ -263,7 +267,10 @@ fn show_food(
 
 /// Lights the ring segments that eating has reached: as much of the ring as of
 /// the time that eating takes.
-fn light_ring(eating: Query<&Eating>, mut segments: Query<(&RingSegment, &mut BackgroundColor)>) {
+fn light_ring(
+    eating: Query<&Eating, With<LocalPlayer>>,
+    mut segments: Query<(&RingSegment, &mut BackgroundColor)>,
+) {
     let Some(eating) = eating.iter().next() else {
         return;
     };
@@ -284,7 +291,7 @@ fn light_ring(eating: Query<&Eating>, mut segments: Query<(&RingSegment, &mut Ba
 /// colour when the picture is not there.
 fn spawn_crumbs(
     mut bites: MessageReader<PlayerEvent>,
-    eating: Query<&Eating>,
+    eating: Query<&Eating, With<LocalPlayer>>,
     icons: Res<ItemIcons>,
     fixed: Res<Time<Fixed>>,
     mut luck: ResMut<CrumbLuck>,
@@ -413,12 +420,15 @@ mod tests {
     fn eat(app: &mut App, id: &str, ticks: u32) -> Entity {
         let player = app
             .world_mut()
-            .spawn(Eating {
-                slot: 0,
-                id: id.to_owned(),
-                ticks,
-                lasts: EATING_TICKS,
-            })
+            .spawn((
+                LocalPlayer,
+                Eating {
+                    slot: 0,
+                    id: id.to_owned(),
+                    ticks,
+                    lasts: EATING_TICKS,
+                },
+            ))
             .id();
         app.update();
         player

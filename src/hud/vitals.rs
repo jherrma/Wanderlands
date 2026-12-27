@@ -20,7 +20,7 @@ use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
 use crate::combat::damage::Health;
 use crate::player::hunger::PlayerHunger;
-use crate::player::movement::Body;
+use crate::player::local::LocalPlayer;
 
 use crate::theme::{Paint, visible_if};
 
@@ -174,7 +174,7 @@ fn spawn_vitals(
 /// Shows the player's health, hunger and saturation on the two bars. A
 /// segment changes only when what it shows changes.
 fn show_vitals(
-    players: Query<(&Health, Option<&PlayerHunger>), With<Body>>,
+    players: Query<(&Health, Option<&PlayerHunger>), With<LocalPlayer>>,
     mut segments: Query<(Entity, &mut VitalSegment, &Children)>,
     mut fills: Query<&mut Node, With<SegmentFill>>,
     mut borders: Query<&mut Visibility, With<SaturationBorder>>,
@@ -239,6 +239,7 @@ mod tests {
     use super::*;
     use crate::modes::GameMode;
     use crate::player::health::MAX_HEALTH;
+    use crate::player::movement::Body;
     use bevy::state::app::StatesPlugin;
 
     /// The note for every hunger test: where the spec states how the hunger
@@ -253,6 +254,7 @@ mod tests {
             .init_resource::<AssetLookup>()
             .add_plugins(VitalsPlugin);
         app.world_mut().spawn((
+            LocalPlayer,
             Body::at(Vec3::ZERO, 0.0),
             Health::of(MAX_HEALTH),
             PlayerHunger::default(),
@@ -391,6 +393,7 @@ mod tests {
             .insert_resource(Inventory::default())
             .add_plugins(crate::hud::HudPlugin);
         app.world_mut().spawn((
+            LocalPlayer,
             Body::at(Vec3::ZERO, 0.0),
             Health::of(14.0),
             PlayerHunger {

@@ -29,6 +29,7 @@ use crate::modes::GameMode;
 use crate::player::Vitals;
 use crate::player::air::PlayerAir;
 use crate::player::hunger::PlayerHunger;
+use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
 use crate::player::poisoning::Poisoning;
 use crate::player::spawn::BedSpawn;
@@ -180,11 +181,11 @@ pub struct WorldSaver<'w, 's> {
     mode: Option<Res<'w, GameMode>>,
     difficulty: Option<Res<'w, Difficulty>>,
     inventory: Option<Res<'w, Inventory>>,
-    players: Query<'w, 's, SavedPlayer>,
+    player: Query<'w, 's, SavedPlayer, With<LocalPlayer>>,
     creatures: CreaturesToSave<'w, 's>,
 }
 
-/// What a save reads of the player: the body, and the health, hunger, air,
+/// What a save reads of the player it holds, the one this game belongs to: the body, and the health, hunger, air,
 /// poisoning and burning that a player in play always has, the bed that holds
 /// their spawn point, and the blocks they are hurt inside.
 type SavedPlayer = (
@@ -239,7 +240,7 @@ impl WorldSaver<'_, '_> {
         };
         let id = open.id.as_ref().ok_or(SaveWorldError::NoWorld)?;
         let file = folder.world_file(id).ok_or(SaveWorldError::NoFolder)?;
-        let saved = self.players.iter().next();
+        let saved = self.player.single().ok();
         let player = saved.map(|(body, ..)| PlayerPlace {
             feet: body.feet,
             yaw: body.yaw,

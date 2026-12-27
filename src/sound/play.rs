@@ -15,7 +15,7 @@ use crate::assets::lookup::AssetLookup;
 use crate::blocks::material::Material;
 use crate::creatures::events::{CreatureDid, CreatureEvent};
 use crate::player::events::PlayerEvent;
-use crate::player::movement::Body;
+use crate::player::local::LocalPlayer;
 use crate::settings::{MAX_VOLUME, Settings};
 use crate::worldgen::seed::SplitMix64;
 
@@ -393,7 +393,7 @@ pub(super) fn load_bank(
 /// right, and a sound on the player's left is heard louder on the left.
 pub(super) fn add_ears(
     mut commands: Commands,
-    players: Query<Entity, (With<Body>, Without<SpatialListener>)>,
+    players: Query<Entity, (With<LocalPlayer>, Without<SpatialListener>)>,
 ) {
     for player in &players {
         commands.entity(player).insert(SpatialListener {
@@ -519,6 +519,7 @@ mod tests {
 
     use super::*;
     use crate::app_state::{AppState, PauseState};
+    use crate::player::movement::Body;
     use crate::sound::SoundPlugin;
 
     #[test]
@@ -773,6 +774,7 @@ mod tests {
             .resource_mut::<NextState<AppState>>()
             .set(AppState::InGame);
         app.world_mut().spawn((
+            LocalPlayer,
             Body::at(Vec3::ZERO, 0.0),
             Transform::default(),
             GlobalTransform::default(),
