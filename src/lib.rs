@@ -31,6 +31,7 @@ pub mod modes;
 pub mod mods;
 pub mod player;
 pub mod render;
+pub mod rules;
 pub mod save;
 pub mod scripting;
 pub mod settings;
