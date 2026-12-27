@@ -36,15 +36,17 @@ pub mod pointer;
 
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, InGameOverlay, OpensOverlay, player_controls, playing};
+use crate::app_state::{InGameOverlay, OpensOverlay, player_controls, playing};
 use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
-use crate::controls::{Action, Controls};
+use crate::controls::Action;
 use crate::crafting::grid::CraftingGrid;
 use crate::items::stack::ItemStack;
 use crate::items::tools::{Tool, uses_of};
 use crate::modes::GameMode;
+use crate::player::input::PlayerInput;
+use crate::player::local::Own;
 
-use pointer::{DropHeldStack, HeldStack};
+use pointer::DropHeldStack;
 
 /// Slots in the hotbar (`game-mechanics/MISC.md`, Stacking and inventory).
 pub const HOTBAR_SLOTS: usize = 9;
@@ -92,10 +94,10 @@ pub enum Slot {
     Output,
 }
 
-/// The player's inventory: what each slot holds and which hotbar slot is in
+/// A player's inventory: what each slot holds and which hotbar slot is in
 /// hand. A slot holds no stack of 0 items, and none above the limit except
 /// what an older save left there ([`spread`]).
-#[derive(Resource, Debug, Clone, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct Inventory {
     hotbar: [Option<ItemStack>; HOTBAR_SLOTS],
     grid: [Option<ItemStack>; GRID_SLOTS],
@@ -412,49 +414,28 @@ pub struct InventoryPlugin;
 
 impl Plugin for InventoryPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<DropHeldStack>()
-            .add_systems(OnEnter(AppState::InGame), start_inventory)
-            .add_systems(OnExit(AppState::InGame), forget_inventory)
-            .add_systems(
-                Update,
-                (
-                    select_with_slot_keys,
-                    select_beside.run_if(player_controls),
-                    toggle_inventory_screen.in_set(OpensOverlay),
-                )
-                    .run_if(playing)
-                    .run_if(resource_exists::<Inventory>),
-            );
+        app.add_message::<DropHeldStack>().add_systems(
+            Update,
+            (
+                select_with_slot_keys,
+                select_beside.run_if(player_controls),
+                toggle_inventory_screen.in_set(OpensOverlay),
+            )
+                .run_if(playing),
+        );
     }
-}
-
-/// A new world starts with an empty inventory; a world opened from its save
-/// keeps the inventory the save put in. The pointer starts empty.
-fn start_inventory(mut commands: Commands, existing: Option<Res<Inventory>>) {
-    if existing.is_none() {
-        commands.insert_resource(Inventory::default());
-    }
-    commands.insert_resource(HeldStack::default());
-}
-
-/// The inventory and the pointer do not outlast the world they belong to.
-fn forget_inventory(mut commands: Commands) {
-    commands.remove_resource::<Inventory>();
-    commands.remove_resource::<HeldStack>();
 }
 
 /// The keys of the hotbar slots, 1 to 9 for a new player, choose the slot in
 /// hand, also on the inventory screen.
-fn select_with_slot_keys(
-    controls: Controls,
-    overlay: Option<Res<State<InGameOverlay>>>,
-    mut inventory: ResMut<Inventory>,
-) {
-    let pressed = |slot: &u8| controls.just_pressed_behind(Action::Slot(*slot), overlay.as_deref());
-    if let Some(slot) = (0..HOTBAR_SLOTS as u8).find(pressed).map(usize::from)
-        && inventory.selected() != slot
-    {
-        inventory.select(slot);
+fn select_with_slot_keys(mut players: Query<(&PlayerInput, &mut Inventory)>) {
+    for (input, mut inventory) in &mut players {
+        let pressed = |slot: &u8| input.just_pressed(Action::Slot(*slot));
+        if let Some(slot) = (0..HOTBAR_SLOTS as u8).find(pressed).map(usize::from)
+            && inventory.selected() != slot
+        {
+            inventory.select(slot);
+        }
     }
 }
 
@@ -473,12 +454,14 @@ pub fn stepped_slot(selected: usize, steps: i32) -> usize {
 /// open: the wheel turned up and the left bumper to the previous slot, turned
 /// down and the right one to the next, one slot per step or press, wrapping
 /// around at both ends (`specification/CONTROLS.md`, Inventory and menu).
-fn select_beside(controls: Controls, mut inventory: ResMut<Inventory>) {
-    let steps =
-        controls.times_pressed(Action::NextSlot) - controls.times_pressed(Action::PreviousSlot);
-    if steps != 0 {
-        let slot = stepped_slot(inventory.selected(), steps);
-        inventory.select(slot);
+fn select_beside(mut players: Query<(&PlayerInput, &mut Inventory)>) {
+    for (input, mut inventory) in &mut players {
+        let steps =
+            input.times_pressed(Action::NextSlot) - input.times_pressed(Action::PreviousSlot);
+        if steps != 0 {
+            let slot = stepped_slot(inventory.selected(), steps);
+            inventory.select(slot);
+        }
     }
 }
 
@@ -488,14 +471,14 @@ fn select_beside(controls: Controls, mut inventory: ResMut<Inventory>) {
 /// (`crate::hud::slot_focus`). The in-game menu is not open meanwhile
 /// ([`playing`]).
 fn toggle_inventory_screen(
-    controls: Controls,
+    input: Option<Own<PlayerInput>>,
     overlay: Option<Res<State<InGameOverlay>>>,
     next: Option<ResMut<NextState<InGameOverlay>>>,
 ) {
-    let (Some(overlay), Some(mut next)) = (overlay, next) else {
+    let (Some(input), Some(overlay), Some(mut next)) = (input, overlay, next) else {
         return;
     };
-    if !controls.just_pressed_behind(Action::Inventory, Some(&overlay)) {
+    if !input.just_pressed(Action::Inventory) {
         return;
     }
     next.set(match overlay.get() {
@@ -519,7 +502,9 @@ fn toggle_inventory_screen(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app_state::AppState;
     use crate::controls::{ControllerPlugin, PIXELS_PER_WHEEL_STEP, simulated};
+    use crate::player::testing::OwnPlayer;
     use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
     use bevy::state::app::StatesPlugin;
 
@@ -746,7 +731,12 @@ mod tests {
             .init_state::<AppState>()
             .add_sub_state::<crate::app_state::PauseState>()
             .add_sub_state::<InGameOverlay>()
-            .add_plugins((ControllerPlugin, InventoryPlugin));
+            .add_plugins((
+                ControllerPlugin,
+                crate::player::local::OwnInputPlugin,
+                InventoryPlugin,
+            ))
+            .give(crate::player::movement::Body::at(Vec3::ZERO, 0.0));
         app.update();
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
@@ -775,7 +765,7 @@ mod tests {
         let mut app = app_in_the_world();
         for (slot, key) in HOTBAR_KEYS.into_iter().enumerate().rev() {
             tap(&mut app, key);
-            assert_eq!(app.world().resource::<Inventory>().selected(), slot);
+            assert_eq!(app.own::<Inventory>().selected(), slot);
         }
     }
 
@@ -812,7 +802,7 @@ mod tests {
         // screen with slots they do nothing.
         let mut app = app_in_the_world();
         let pad = simulated::connect(&mut app);
-        let selected = |app: &App| app.world().resource::<Inventory>().selected();
+        let selected = |app: &App| app.own::<Inventory>().selected();
         simulated::tap(&mut app, pad, GamepadButton::LeftTrigger);
         assert_eq!(selected(&app), HOTBAR_SLOTS - 1, "back from the first slot");
         simulated::set_button(&mut app, pad, GamepadButton::RightTrigger, true);
@@ -854,11 +844,11 @@ mod tests {
     }
 
     fn selected(app: &App) -> usize {
-        app.world().resource::<Inventory>().selected()
+        app.own::<Inventory>().selected()
     }
 
     fn select(app: &mut App, slot: usize) {
-        app.world_mut().resource_mut::<Inventory>().select(slot);
+        app.own_mut::<Inventory>().select(slot);
     }
 
     #[test]

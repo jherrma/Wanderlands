@@ -27,7 +27,7 @@ use crate::blocks::contents::{BlockContents, ChunkContents};
 use crate::day_night::StartsAt;
 use crate::fluids::SpreadingFluids;
 use crate::player::movement::Body;
-use crate::player::{EnterAt, EnterWith};
+use crate::player::{EnterAt, EnterCarrying, EnterWith};
 use crate::storage::{DataFolder, WorldId};
 use crate::world::block_world::BlockWorld;
 #[cfg(test)]
@@ -486,7 +486,9 @@ impl OpeningWorld {
         }
         // A save made before the inventory was saved opens with an empty
         // one.
-        world.insert_resource(settings.inventory.clone().unwrap_or_default());
+        world.insert_resource(EnterCarrying(
+            settings.inventory.clone().unwrap_or_default(),
+        ));
         world.insert_resource(self.open);
         world.insert_resource(settings.difficulty);
         world.insert_resource(StartsAt(settings.time_of_day));
@@ -537,6 +539,7 @@ mod tests {
     use crate::player::movement::Body;
     use crate::player::poisoning::Poisoning;
     use crate::player::spawn::BedSpawn;
+    use crate::player::testing::OwnPlayer;
     use crate::save::chunk::tests::sample_chunk;
     use crate::save::compress::compress;
     use crate::save::creatures::tests::some_creatures;
@@ -850,14 +853,14 @@ mod tests {
     // restored with the world.
     #[test]
     fn dropped_items_and_the_inventory_reload_as_they_were() {
-        use crate::inventory::{Inventory, InventoryPlugin};
+        use crate::inventory::Inventory;
         use crate::items::stack::ItemStack;
 
         let (folder, _scratch) = scratch();
-        let mut app = app(&folder);
-        app.init_resource::<ButtonInput<KeyCode>>()
-            .add_plugins(InventoryPlugin);
-        enter_new_world(&mut app, IVec2::ZERO);
+        let mut app = app_with_player(&folder);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        walk_to(&mut app, IVec2::ZERO);
         let here = middle_of(IVec2::ZERO) + Vec3::new(0.1, -100.3, -2.7);
         {
             let mut world = app.world_mut().resource_mut::<MadeWorld>();
@@ -873,12 +876,12 @@ mod tests {
         let expected_items = lying_items(&app);
         assert_eq!(expected_items.len(), 3);
         {
-            let mut inventory = app.world_mut().resource_mut::<Inventory>();
+            let mut inventory = app.own_mut::<Inventory>();
             inventory.add(&ItemStack::new("wanderlands:item:dirt", 70));
             inventory.add(&ItemStack::new("gone_pack:item:gem", 2));
             inventory.select(6);
         }
-        let expected_inventory = app.world().resource::<Inventory>().clone();
+        let expected_inventory = app.own::<Inventory>().clone();
 
         // Away and back: the chunk with the items is unloaded and kept.
         walk_to(&mut app, IVec2::new(20, 20));
@@ -889,10 +892,7 @@ mod tests {
         walk_to(&mut app, IVec2::new(20, 20));
         save(&mut app);
         leave_and_reopen(&mut app, &folder);
-        assert_eq!(
-            app.world().get_resource::<Inventory>(),
-            Some(&expected_inventory)
-        );
+        assert_eq!(app.own_if_any::<Inventory>(), Some(&expected_inventory));
         walk_to(&mut app, IVec2::ZERO);
         app.update();
         assert_eq!(lying_items(&app), expected_items);

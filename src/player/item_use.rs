@@ -133,7 +133,7 @@ mod tests {
     use crate::messages::MessageLog;
     use crate::player::ground::Ground;
     use crate::player::pointing::{Pointed, PointedAt};
-    use crate::player::testing::own;
+    use crate::player::testing::OwnPlayer;
     use crate::player::{BlockEditingPlugin, GroundPlugin, PlayerPlugin};
     use crate::world::flat::ShownWorld;
 
@@ -168,7 +168,11 @@ mod tests {
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         let mut hotbar: [Option<ItemStack>; crate::inventory::HOTBAR_SLOTS] = Default::default();
         hotbar[0] = Some(held);
-        app.insert_resource(Inventory::from_slots(hotbar, Default::default(), 0));
+        app.insert_resource(crate::player::EnterCarrying(Inventory::from_slots(
+            hotbar,
+            Default::default(),
+            0,
+        )));
         let pad = connect(&mut app);
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
@@ -214,7 +218,7 @@ mod tests {
     }
 
     fn in_hand(app: &App) -> Option<ItemStack> {
-        app.world().resource::<Inventory>().item_in_hand().cloned()
+        app.own::<Inventory>().item_in_hand().cloned()
     }
 
     #[test]
@@ -266,7 +270,7 @@ mod tests {
             (DIRT, None, false),
         ] {
             let (app, _) = app(one(held), |world| put(world, POOL, WATER_ID, level));
-            let pointed = own::<PointedAt>(&app).0;
+            let pointed = app.own::<PointedAt>().0;
             assert!(matches!(pointed, Pointed::Block(_)), "{held}: {pointed:?}");
             assert_eq!(
                 pointed == Pointed::Block(POOL),
@@ -308,14 +312,13 @@ mod tests {
                 put(world, POOL, WATER_ID, None);
             });
             if full {
-                let mut inventory = app.world_mut().resource_mut::<Inventory>();
+                let mut inventory = app.own_mut::<Inventory>();
                 while inventory.add(&ItemStack::new(DIRT, 64)) > 0 {}
             }
             right_click(&mut app, 1);
             assert_eq!(in_hand(&app), Some(ItemStack::new(WOOD_BUCKET_ID, 2)));
             let kept = app
-                .world()
-                .resource::<Inventory>()
+                .own::<Inventory>()
                 .hotbar()
                 .contains(&Some(one(WOOD_WATER_BUCKET_ID)));
             assert_eq!(kept, !full, "full: {full}");
@@ -377,13 +380,13 @@ mod tests {
                 let (mut app, _) = app(held.clone(), |world| put(world, POOL, fluid, None));
                 app.insert_resource(GameMode::Creative);
                 if full {
-                    let mut inventory = app.world_mut().resource_mut::<Inventory>();
+                    let mut inventory = app.own_mut::<Inventory>();
                     while inventory.add(&ItemStack::new(DIRT, 64)) > 0 {}
                 }
                 right_click(&mut app, 1);
                 assert_eq!(in_hand(&app), Some(held), "{fluid}, full: {full}");
                 assert_eq!(world(&app).block_id(POOL), None, "{fluid} is taken");
-                let hotbar = app.world().resource::<Inventory>().hotbar();
+                let hotbar = app.own::<Inventory>().hotbar();
                 assert_eq!(hotbar.contains(&Some(one(filled))), !full, "full: {full}");
                 let at_player = (IVec3::new(32, 65, 32), filled.to_owned(), 1);
                 let dropped = if full { vec![at_player] } else { Vec::new() };

@@ -88,7 +88,7 @@ mod tests {
     use crate::player::local::OwnInputPlugin;
     use crate::player::movement::Body;
     use crate::player::pointing::{Pointed, PointedAt};
-    use crate::player::testing::{give, own_mut};
+    use crate::player::testing::OwnPlayer;
     use crate::tick::{TICK, TICKS_PER_SECOND};
     use crate::world::block_world::{BlockWorld, CHUNK_WIDTH};
     use crate::world::flat::ShownWorld;
@@ -273,7 +273,7 @@ mod tests {
                 BlockEditingPlugin::<ShownWorld>::default(),
                 FallingPlugin::<ShownWorld>::default(),
             ));
-        give(&mut app, Body::at(Vec3::ZERO, 0.0));
+        app.give(Body::at(Vec3::ZERO, 0.0));
         app.update();
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
@@ -292,7 +292,7 @@ mod tests {
 
     /// Holds the left button on `block` for one update.
     fn hold_break_on(app: &mut App, block: IVec3) {
-        own_mut::<PointedAt>(app).0 = Pointed::Block(block);
+        app.own_mut::<PointedAt>().0 = Pointed::Block(block);
         app.world_mut()
             .resource_mut::<ButtonInput<MouseButton>>()
             .press(MouseButton::Left);
@@ -318,7 +318,7 @@ mod tests {
             app.world_mut()
                 .resource_mut::<ButtonInput<MouseButton>>()
                 .release(MouseButton::Left);
-            own_mut::<PointedAt>(&mut app).0 = Pointed::Nothing;
+            app.own_mut::<PointedAt>().0 = Pointed::Nothing;
             app.update();
             assert_eq!(shown(&app).block_id(sand), None, "{mode:?}: sand left air");
             assert_eq!(falling_count(&app), 1, "{mode:?}: the sand is falling");
@@ -481,7 +481,7 @@ mod tests {
         app.world_mut()
             .resource_mut::<ButtonInput<MouseButton>>()
             .release(MouseButton::Left);
-        own_mut::<PointedAt>(&mut app).0 = Pointed::Nothing;
+        app.own_mut::<PointedAt>().0 = Pointed::Nothing;
         for _ in 0..40 {
             app.update();
         }
@@ -809,7 +809,7 @@ mod tests {
             .init_state::<AppState>()
             .add_sub_state::<crate::app_state::InGameOverlay>()
             .init_resource::<ButtonInput<KeyCode>>()
-            .insert_resource(crate::inventory::pointer::HeldStack(None))
+            .give(crate::inventory::pointer::HeldStack(None))
             .insert_resource(world)
             .add_plugins((
                 LeafDecayPlugin::<MadeWorld>::default(),

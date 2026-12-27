@@ -81,6 +81,7 @@ impl Eating {
 type Eater = (
     Entity,
     &'static PlayerInput,
+    &'static mut Inventory,
     &'static mut PlayerHunger,
     &'static mut Eating,
     Option<&'static mut Poisoning>,
@@ -98,16 +99,12 @@ fn hunger_points(id: &str) -> Option<u32> {
 /// which says when it used the pointed block, planted the food, or used
 /// bonemeal on a crop or a sapling.
 pub(super) fn start_eating(
-    inventory: Option<Res<Inventory>>,
-    players: Query<(Entity, &Using, &PlayerHunger, Has<Eating>)>,
+    players: Query<(Entity, &Using, &Inventory, &PlayerHunger, Has<Eating>)>,
     mut script: NonSendMut<HungerScript>,
     mut messages: Option<ResMut<MessageLog>>,
     mut commands: Commands,
 ) {
-    let Some(inventory) = inventory else {
-        return;
-    };
-    for (player, using, hunger, eats) in &players {
+    for (player, using, inventory, hunger, eats) in &players {
         if !using.now() || !using.may_eat() {
             continue;
         }
@@ -115,7 +112,7 @@ pub(super) fn start_eating(
         if eats && using.repeated() {
             continue;
         }
-        if let Some(eating) = Eating::start(&inventory, hunger, &mut script, &mut messages) {
+        if let Some(eating) = Eating::start(inventory, hunger, &mut script, &mut messages) {
             commands.entity(player).insert(eating);
         }
     }
@@ -137,7 +134,6 @@ pub(super) fn start_eating(
 )]
 pub(super) fn eat(
     overlay: Option<Res<State<InGameOverlay>>>,
-    inventory: Option<ResMut<Inventory>>,
     world: Option<Res<MadeWorld>>,
     mut players: Query<Eater>,
     mut script: NonSendMut<HungerScript>,
@@ -147,14 +143,9 @@ pub(super) fn eat(
     mut commands: Commands,
 ) {
     let on_screen = overlay_open(overlay.as_deref());
-    let mut inventory = inventory;
-    for (player, input, mut hunger, mut eating, poisoning, health) in &mut players {
+    for (player, input, mut inventory, mut hunger, mut eating, poisoning, health) in &mut players {
         let held = input.pressed(Action::Use) && !on_screen;
-        let Some(inventory) = inventory.as_deref_mut().filter(|_| held) else {
-            commands.entity(player).remove::<Eating>();
-            continue;
-        };
-        if !eating.still_in_hand(inventory) {
+        if !held || !eating.still_in_hand(&inventory) {
             commands.entity(player).remove::<Eating>();
             continue;
         }
@@ -179,7 +170,7 @@ pub(super) fn eat(
                 poisoning.risk(world.seed(), &mut poison, &mut messages);
             }
         }
-        match Eating::start(inventory, &hunger, &mut script, &mut messages) {
+        match Eating::start(&inventory, &hunger, &mut script, &mut messages) {
             Some(next) => *eating = next,
             None => {
                 commands.entity(player).remove::<Eating>();
@@ -196,7 +187,8 @@ pub(crate) const EATING_TICKS: u32 = 32;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::player::local::{LocalPlayer, OwnInputPlugin};
+    use crate::player::local::OwnInputPlugin;
+    use crate::player::testing::OwnPlayer;
 
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
@@ -274,16 +266,15 @@ mod tests {
             );
         let mut hotbar: [Option<ItemStack>; HOTBAR_SLOTS] = Default::default();
         hotbar[0] = Some(stack);
-        app.insert_resource(Inventory::from_slots(hotbar, Default::default(), 0));
         let hunger = PlayerHunger {
             points,
             saturation,
             ..PlayerHunger::default()
         };
-        app.world_mut().spawn((
-            LocalPlayer,
+        app.give((
             PlayerInput::default(),
             Using::default(),
+            Inventory::from_slots(hotbar, Default::default(), 0),
             hunger,
         ));
         app.world_mut()
@@ -329,7 +320,7 @@ mod tests {
 
     /// How many items hotbar slot 0 holds.
     fn left_in_hand_slot(app: &App) -> u32 {
-        app.world().resource::<Inventory>().hotbar()[0]
+        app.own::<Inventory>().hotbar()[0]
             .as_ref()
             .map_or(0, |stack| stack.count)
     }
@@ -339,7 +330,7 @@ mod tests {
     }
 
     fn select(app: &mut App, slot: usize) {
-        assert!(app.world_mut().resource_mut::<Inventory>().select(slot));
+        assert!(app.own_mut::<Inventory>().select(slot));
     }
 
     #[test]

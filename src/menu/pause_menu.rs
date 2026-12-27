@@ -588,6 +588,7 @@ fn on_pause_action(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::player::testing::OwnPlayer;
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
 
@@ -1204,9 +1205,14 @@ mod tests {
         app.add_plugins((
             crate::menu::main_menu::MainMenuPlugin,
             crate::day_night::DayNightPlugin,
+            crate::player::local::OwnInputPlugin,
             crate::inventory::InventoryPlugin,
             crate::hud::hotbar::HotbarPlugin,
         ))
+        .add_systems(
+            OnEnter(AppState::InGame),
+            crate::player::spawn_player::<MadeWorld>,
+        )
         .insert_resource(MadeWorld::new(WorldSeed::chosen(1)));
         set_state(&mut app, AppState::InGame);
         app
@@ -1303,7 +1309,7 @@ mod tests {
                 tap(&mut app, KeyCode::Escape);
                 save_and_quit(&mut app).await;
                 continue_playing(&mut app);
-                assert_eq!(app.world().resource::<Inventory>().selected(), at_quit.1);
+                assert_eq!(app.own::<Inventory>().selected(), at_quit.1);
                 // The slot in hand is the one with a ring.
                 let mut views = app.world_mut().query::<(&SlotView, &Outline)>();
                 let marked: Vec<Slot> = views

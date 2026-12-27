@@ -65,8 +65,8 @@ pub struct CropGrowth {
     lights: BTreeMap<(i32, i32), ChunkLights>,
     /// The chunk whose light was worked out last.
     last_lit: Option<(i32, i32)>,
-    /// The light of the torch in the player's hand, once a crop needs it.
-    torch: Option<TorchLight>,
+    /// The light of the torches in the players' hands, once a crop needs it.
+    torches: Vec<TorchLight>,
 }
 
 /// The light of a torch, its place, and the stamps of the chunks around it
@@ -176,7 +176,7 @@ impl CropGrowth {
         self.last_lit = Some(chunk);
     }
 
-    /// Whether the torch in the player's hand, at `torch`, gives the crop at
+    /// Whether the torch in a player's hand, at `torch`, gives the crop at
     /// `pos` the light level `least`. Its light is worked out only for a crop
     /// near enough, and again when the player comes to another block or a
     /// block near them changes.
@@ -193,12 +193,14 @@ impl CropGrowth {
             return false;
         }
         let from = (torch, stamps_around(world, chunk_of(torch)));
-        let known = self.torch.take().filter(|known| known.from == from);
-        let known = self.torch.insert(known.unwrap_or_else(|| TorchLight {
-            from,
-            light: world.light_of_torch(torch),
-        }));
-        let light = known.light.as_ref();
+        let known = (self.torches.iter()).position(|known| known.from == from);
+        let known = known.unwrap_or_else(|| {
+            self.torches.retain(|known| known.from.0 != torch);
+            let light = world.light_of_torch(torch);
+            self.torches.push(TorchLight { from, light });
+            self.torches.len() - 1
+        });
+        let light = self.torches[known].light.as_ref();
         light.is_some_and(|light| light.at(pos) >= least)
     }
 }
@@ -216,12 +218,12 @@ fn stands_right(world: &impl CropWorld, rule: &GrowsWhere, pos: IVec3) -> bool {
 }
 
 /// What the light in the world comes from in a tick, besides its blocks.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Sources {
     /// The light level of the open sky.
     pub open_sky: u8,
-    /// Where the torch in the player's hand gives its light, if there is one.
-    pub torch: Option<IVec3>,
+    /// Where the torches in the players' hands give their light.
+    pub torches: Vec<IVec3>,
 }
 
 /// One tick of growth in `world`, the tick `now`, as `script` says. Returns
@@ -231,7 +233,7 @@ pub fn tick<W: CropWorld>(
     world: &mut W,
     growth: &mut CropGrowth,
     script: &mut CropScript,
-    Sources { open_sky, torch }: Sources,
+    Sources { open_sky, torches }: &Sources,
     now: u64,
 ) -> Result<bool, ScriptError> {
     let Some((rule, script)) = script.ready()? else {
@@ -292,6 +294,7 @@ pub fn tick<W: CropWorld>(
     growing.retain(|_, crops| !crops.is_empty());
     // A chunk that is not loaded would be read as open air.
     growing.retain(|&chunk, _| !stamps_around(world, chunk).contains(&0));
+    (growth.torches).retain(|known| torches.contains(&known.from.0));
     growth.light_up(&*world, &growing);
     let mut moving_on = Vec::new();
     for pos in growing.into_values().flatten() {
@@ -302,8 +305,8 @@ pub fn tick<W: CropWorld>(
         let Some(light) = light else {
             continue;
         };
-        let lit = light.level(open_sky) >= rule.light
-            || torch.is_some_and(|torch| growth.lit_by_torch(&*world, torch, pos, rule.light));
+        let lit = light.level(*open_sky) >= rule.light
+            || (torches.iter()).any(|&torch| growth.lit_by_torch(&*world, torch, pos, rule.light));
         if !lit {
             continue;
         }
@@ -398,18 +401,18 @@ fn grow<W: CropWorld + LitWorld + Resource<Mutability = Mutable>>(
     mut growth: ResMut<CropGrowth>,
     mut script: ResMut<CropScript>,
     time: Option<Res<PlayTime>>,
-    torch: TorchInHand,
+    torches: TorchInHand,
     mut messages: Option<ResMut<MessageLog>>,
 ) {
     let sources = Sources {
         open_sky: open_sky_level(time.as_ref().map_or(0, |time| time.time_of_day())),
-        torch: torch.place(&*world),
+        torches: torches.places(&*world),
     };
     let ran = tick(
         world.bypass_change_detection(),
         &mut growth,
         &mut script,
-        sources,
+        &sources,
         time.map_or(0, |time| time.now()),
     );
     if answer(ran.map(Some), &mut messages) == Some(true) {
@@ -553,10 +556,10 @@ mod tests {
         let mut script = CropScript::default();
         let sources = Sources {
             open_sky,
-            torch: None,
+            torches: Vec::new(),
         };
         for now in 0..ticks {
-            assert!(tick(field, growth, &mut script, sources, now).is_ok());
+            assert!(tick(field, growth, &mut script, &sources, now).is_ok());
         }
     }
 
@@ -590,9 +593,9 @@ mod tests {
             let mut script = CropScript::of(("test", &format!("{grows} {broken}")));
             let sources = Sources {
                 open_sky: 15,
-                torch: None,
+                torches: Vec::new(),
             };
-            let mut ran = |now| tick(&mut field, &mut growth, &mut script, sources, now);
+            let mut ran = |now| tick(&mut field, &mut growth, &mut script, &sources, now);
             assert!(ran(0).is_err(), "{broken}");
             assert_eq!(ran(1), Ok(false), "{broken}: only once");
             assert_eq!(field.stage(AT), 0, "{broken}");
@@ -753,21 +756,22 @@ mod tests {
         hotbar[1] = Some(ItemStack::new(Crop::Wheat.planted_item(), 1));
         let mut world = World::new();
         world.insert_resource(made);
-        world.insert_resource(Inventory::from_slots(
-            hotbar,
-            std::array::from_fn(|_| None),
-            0,
-        ));
         world.insert_resource(PlayTime {
             start: 18_000,
             ticks: 0,
         });
         world.init_resource::<CropGrowth>();
         world.init_resource::<CropScript>();
-        let player = world.spawn(Body::at(Vec3::ZERO, 0.0)).id();
+        let inventory = Inventory::from_slots(hotbar, std::array::from_fn(|_| None), 0);
+        // Another player, with nothing in hand, stands far away: the torch of any
+        // player counts.
+        world.spawn(Body::at(Vec3::new(-500.0, 200.0, 0.0), 0.0));
+        let player = (world.spawn((Body::at(Vec3::ZERO, 0.0), inventory))).id();
         let grow = world.register_system(grow::<MadeWorld>);
         let mut stage_after = |away: i32, slot: usize, wall: &str| {
-            world.resource_mut::<Inventory>().select(slot);
+            if let Some(mut inventory) = world.get_mut::<Inventory>(player) {
+                inventory.select(slot);
+            }
             let feet = (crop + IVec3::X * away).as_vec3() + Vec3::new(0.5, 0.0, 0.5);
             world.entity_mut(player).insert(Body::at(feet, 0.0));
             let beside = crop + IVec3::X * 2;

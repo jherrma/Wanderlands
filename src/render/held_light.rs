@@ -67,7 +67,7 @@ impl HeldLight {
     }
 }
 
-/// Takes the light of the torch in the player's hand along: worked out anew
+/// Takes the light of the torch in the hand of the player at this computer along: worked out anew
 /// when the player comes to another block or a block near them changes, and
 /// gone as soon as no torch is in hand or the eyes are under water.
 pub(super) fn carry_light<W: DrawnWorld>(
@@ -77,7 +77,7 @@ pub(super) fn carry_light<W: DrawnWorld>(
     images: Option<ResMut<Assets<Image>>>,
 ) {
     let from = torch
-        .place(&*world)
+        .own_place(&*world)
         .map(|place| (place, stamps_around(&*world, place)));
     if held.carried.as_ref().map(|carried| &carried.from) == from.as_ref() {
         return;
@@ -267,6 +267,7 @@ mod tests {
     use crate::items::stack::ItemStack;
     use crate::light::{BRIGHTEST, torch_light};
     use crate::player::movement::Body;
+    use crate::player::testing::OwnPlayer;
 
     const DIRT: &str = "wanderlands:block:dirt";
 
@@ -372,13 +373,13 @@ mod tests {
         .init_resource::<AssetLookup>()
         .init_state::<AppState>()
         .insert_resource(cave)
-        .insert_resource(inventory)
+        .give(inventory)
         .add_plugins(FlatWorldPlugin::<Cave>::shown_in(AppState::MainMenu));
         if let Some(mut images) = app.world_mut().get_resource_mut::<Assets<Image>>() {
             let kept = images.insert(&HELD_LIGHT, dark_picture());
             assert!(kept.is_ok());
         }
-        app.world_mut().spawn(Body::at(middle_of(TORCH), 0.0));
+        app.give(Body::at(middle_of(TORCH), 0.0));
         app.update();
         app.update();
         app
@@ -426,15 +427,12 @@ mod tests {
         walk_to(&mut app, TORCH);
         assert_eq!(level_after_a_frame(&mut app, IN_ROOM), from_torch);
         // Another slot, and back.
-        app.world_mut().resource_mut::<Inventory>().select(1);
+        app.own_mut::<Inventory>().select(1);
         assert_eq!(level_after_a_frame(&mut app, TORCH), 0);
-        app.world_mut().resource_mut::<Inventory>().select(0);
+        app.own_mut::<Inventory>().select(0);
         assert_eq!(level_after_a_frame(&mut app, IN_ROOM), from_torch);
         // The torch is dropped.
-        let dropped = app
-            .world_mut()
-            .resource_mut::<Inventory>()
-            .take_selected(true);
+        let dropped = app.own_mut::<Inventory>().take_selected(true);
         assert!(dropped.is_some());
         assert_eq!(level_after_a_frame(&mut app, TORCH), 0);
     }
@@ -491,7 +489,7 @@ mod tests {
             Some(u32::from(blocks) | u32::from(lost) << 16)
         };
         assert_eq!(tag(&mut app), packed(torch_light() - 4));
-        app.world_mut().resource_mut::<Inventory>().select(1);
+        app.own_mut::<Inventory>().select(1);
         assert_eq!(tag(&mut app), packed(0));
     }
 

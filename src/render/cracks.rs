@@ -246,7 +246,7 @@ mod tests {
     use crate::blocks::kinds::torch;
     use crate::blocks::times::BREAK_STAGES;
     use crate::faces::FACES;
-    use crate::player::testing::give;
+    use crate::player::testing::OwnPlayer;
     use crate::world::streaming::MadeWorld;
     use crate::worldgen::WorldSeed;
 
@@ -570,7 +570,7 @@ mod tests {
         .insert_resource(cave)
         .add_plugins(FlatWorldPlugin::<Cave>::shown_in(AppState::MainMenu))
         .add_systems(PreUpdate, draw_cracks::<Cave>);
-        give(&mut app, progress);
+        app.give(progress);
         for _ in 0..3 {
             app.update();
         }

@@ -17,6 +17,7 @@ use crate::player::events::PlayerEvent;
 /// was in.
 #[derive(Message, Debug, Clone, PartialEq, Eq)]
 pub struct ToolBroke {
+    pub player: Entity,
     pub item: ItemStack,
     pub slot: usize,
 }
@@ -30,10 +31,16 @@ pub(crate) struct ToolWear<'w> {
 }
 
 impl ToolWear<'_> {
-    /// Wears the tool or sword in hand by `uses` uses, as
+    /// Wears the tool or sword in the hand of `player` by `uses` uses, as
     /// [`Inventory::wear_selected`] does. Nothing wears in creative mode
     /// (`specification/GAME-MODES.md`).
-    pub(super) fn wear(&mut self, inventory: &mut ResMut<Inventory>, mode: GameMode, uses: u32) {
+    pub(super) fn wear(
+        &mut self,
+        player: Entity,
+        inventory: &mut Mut<Inventory>,
+        mode: GameMode,
+        uses: u32,
+    ) {
         // An inventory that nothing wears in is not marked changed.
         if mode == GameMode::Creative || inventory.tool_in_hand().is_none() {
             return;
@@ -42,12 +49,16 @@ impl ToolWear<'_> {
         if let Some(item) = worn.broke {
             self.events.write(PlayerEvent::ToolBreaks);
             self.broke.write(ToolBroke {
+                player,
                 item,
                 slot: inventory.selected(),
             });
         }
         if let Some(rest) = worn.left_over {
-            self.leftovers.write(DropAtFeet(rest));
+            self.leftovers.write(DropAtFeet {
+                player,
+                stack: rest,
+            });
         }
     }
 }

@@ -392,7 +392,10 @@ fn update_text<W: SurveyedWorld>(
     *lit = Some((at, light));
     let open_sky = open_sky_level(sources.time.time_of_day());
     // A torch in hand gives its light at the player's own place.
-    let from_torch = sources.torch.place(&**world).map_or(0, |_| torch_light());
+    let from_torch = sources
+        .torch
+        .own_place(&**world)
+        .map_or(0, |_| torch_light());
     let light = light.map(|light| light.level(open_sky).max(from_torch));
     for (which, mut text) in &mut texts {
         let wanted = match which {
@@ -428,6 +431,7 @@ mod tests {
     use crate::app_state::PauseState;
     use crate::assets::lookup::AssetLookup;
     use crate::controls::bindings::DEBUG_OVERLAY_KEY;
+    use crate::player::testing::OwnPlayer;
     use crate::render::block_light::{BlockMaterial, WaterMaterial};
     use crate::render::flat_world::{FlatWorldPlugin, OutOfDepthMaterial};
     use crate::tick::TICKS_PER_SECOND;
@@ -464,7 +468,7 @@ mod tests {
             .insert_resource(world)
             .add_plugins(FlatWorldPlugin::<MadeWorld>::default())
             .add_plugins(DebugOverlayPlugin::<MadeWorld>::default());
-        app.world_mut().spawn((LocalPlayer, Body::at(feet, 0.0)));
+        app.give(Body::at(feet, 0.0));
         app.update();
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
@@ -711,7 +715,7 @@ mod tests {
         let mut app = app_in(world, feet.as_vec3() + Vec3::new(0.5, 0.0, 0.5));
         let mut hotbar = std::array::from_fn(|_| None);
         hotbar[0] = Some(ItemStack::new(torch::ITEM_ID, 1));
-        app.insert_resource(Inventory::from_slots(
+        app.give(Inventory::from_slots(
             hotbar,
             std::array::from_fn(|_| None),
             0,
@@ -722,7 +726,7 @@ mod tests {
             (1, 18_000, "4"),
             (0, 18_000, "14"),
         ] {
-            app.world_mut().resource_mut::<Inventory>().select(slot);
+            app.own_mut::<Inventory>().select(slot);
             app.insert_resource(PlayTime { start, ticks: 0 });
             app.update();
             assert_eq!(value(&mut app, "Light"), level, "slot {slot} at {start}");
@@ -831,7 +835,7 @@ mod tests {
             .add_plugins(FlatWorldPlugin::<MadeWorld>::default())
             .add_plugins(DebugOverlayPlugin::<MadeWorld>::default());
         let feet = Vec3::new(-1_234_567.0, 100.0, -1_234_567.0);
-        app.world_mut().spawn((LocalPlayer, Body::at(feet, 0.0)));
+        app.give(Body::at(feet, 0.0));
         app.insert_resource(NextState::Pending(AppState::InGame));
         app.update();
         // The engine's own key handling is in this app, so no key is tapped.

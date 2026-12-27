@@ -13,6 +13,9 @@ use bevy::time::TimeUpdateStrategy;
 use wanderlands::app_state::AppState;
 use wanderlands::controls::Action;
 use wanderlands::difficulty::Difficulty;
+use wanderlands::inventory::Inventory;
+use wanderlands::inventory::drops::ItemWorld;
+use wanderlands::items::stack::ItemStack;
 use wanderlands::player::breaking::BreakProgress;
 use wanderlands::player::input::PlayerInput;
 use wanderlands::player::local::LocalPlayer;
@@ -26,6 +29,10 @@ use wanderlands::world::streaming::MadeWorld;
 use wanderlands::worldgen::WorldSeed;
 
 const STONE: &str = "wanderlands:block:stone";
+const DIRT: &str = "wanderlands:item:dirt";
+const SAND: &str = "wanderlands:item:sand";
+const STICK: &str = "wanderlands:item:stick";
+const PICKAXE: &str = "wanderlands:item:diamond_pickaxe";
 
 /// How far the stone floor of a test reaches from its middle.
 const FLOOR: i32 = 8;
@@ -96,6 +103,10 @@ impl Shared {
     fn run(&mut self, ticks: u32) {
         for _ in 0..ticks {
             self.app.update();
+            // What is pressed is pressed for one frame.
+            for player in [self.host, self.guest] {
+                self.change::<PlayerInput>(player).end_frame();
+            }
         }
     }
 
@@ -121,6 +132,11 @@ impl Shared {
             input.hold(action);
         }
         *self.change(player) = input;
+    }
+
+    /// `player` presses for `action` in the next frame.
+    fn trigger(&mut self, player: Entity, action: Action) {
+        self.change::<PlayerInput>(player).trigger(action, 1);
     }
 
     fn block(&self, place: IVec3) -> Option<&str> {
@@ -165,4 +181,72 @@ fn each_player_walks_where_they_want_to() {
     // A view along -Z: forwards is less of z.
     assert!(feet(&world, host).z < before[0].z - 1.0, "forwards");
     assert!(feet(&world, guest).z > before[1].z + 1.0, "backwards");
+}
+
+#[test]
+fn each_player_has_their_own_inventory_and_item_in_hand() {
+    let mut world = Shared::start();
+    let (host, guest) = (world.host, world.guest);
+    world
+        .change::<Inventory>(host)
+        .add(&ItemStack::new(DIRT, 5));
+    let mut its = world.change::<Inventory>(guest);
+    its.add(&ItemStack::new(STICK, 1));
+    its.add(&ItemStack::new(SAND, 3));
+    // The guest takes the second slot in hand.
+    world.trigger(guest, Action::Slot(1));
+    world.run(1);
+    let in_hand = |world: &Shared, player| {
+        let inventory = world.of::<Inventory>(player);
+        inventory.item_in_hand().cloned()
+    };
+    assert_eq!(in_hand(&world, host), Some(ItemStack::new(DIRT, 5)));
+    assert_eq!(in_hand(&world, guest), Some(ItemStack::new(SAND, 3)));
+    // Each drops what they have in hand, at their own feet.
+    world.hold(host, &[Action::WholeStack]);
+    world.hold(guest, &[Action::WholeStack]);
+    world.trigger(host, Action::Drop);
+    world.trigger(guest, Action::Drop);
+    world.run(1);
+    assert_eq!(in_hand(&world, host), None);
+    assert_eq!(in_hand(&world, guest), None);
+    let near = |player, id: &str| {
+        let feet = world.of::<Body>(player).feet;
+        let items = world.app.world().resource::<MadeWorld>().lying_items();
+        let mut near = items.iter().filter(|it| it.position.distance(feet) < 2.0);
+        near.any(|item| item.stack.id == id)
+    };
+    assert!(near(host, DIRT) && !near(host, SAND), "the host's");
+    assert!(near(guest, SAND) && !near(guest, DIRT), "the guest's");
+}
+
+#[test]
+fn an_item_goes_to_the_player_who_reaches_it() {
+    let mut world = Shared::start();
+    let (host, guest) = (world.host, world.guest);
+    let feet = world.of::<Body>(guest).feet;
+    let mut made = world.app.world_mut().resource_mut::<MadeWorld>();
+    made.put_item(feet, ItemStack::new(DIRT, 2), true);
+    world.run(1);
+    let has = |player| world.of::<Inventory>(player).item_in_hand().cloned();
+    assert_eq!(has(guest), Some(ItemStack::new(DIRT, 2)));
+    assert_eq!(has(host), None);
+}
+
+#[test]
+fn each_player_wears_the_tool_in_their_own_hand() {
+    // game-mechanics/BREAKING-TIMES.md: with a diamond pickaxe stone takes less
+    // than half a second.
+    let mut world = Shared::start();
+    let (host, guest) = (world.host, world.guest);
+    let new = ItemStack::new(PICKAXE, 1);
+    for player in [host, guest] {
+        world.change::<Inventory>(player).add(&new);
+    }
+    world.hold(guest, &[Action::Break]);
+    world.run(12);
+    assert_eq!(world.block(IVec3::new(4, -1, 0)), None, "broken");
+    let tool = |player| world.of::<Inventory>(player).item_in_hand().cloned();
+    assert_eq!(tool(host), Some(new.clone()), "unused");
+    assert!(tool(guest).is_some_and(|tool| tool != new), "used once");
 }

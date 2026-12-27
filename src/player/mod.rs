@@ -48,6 +48,7 @@ use crate::app_state::{
 use crate::combat::burning::{Burning, PlayerBurns};
 use crate::controls::Action;
 use crate::falling::hurt::Buried;
+use crate::inventory::Inventory;
 use crate::messages::MessageLog;
 use crate::modes::GameMode;
 use crate::scripting::air::AirScript;
@@ -318,12 +319,18 @@ impl Default for Vitals {
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct EnterWith(pub Vitals);
 
+/// What a saved world puts into the player's inventory; without it the player
+/// enters with an empty one. It is used once, when the player enters.
+#[derive(Resource, Debug, Clone, PartialEq)]
+pub struct EnterCarrying(pub Inventory);
+
 /// Lets the player this game belongs to enter the world.
-fn spawn_player<G: Ground>(
+pub(crate) fn spawn_player<G: Ground>(
     mut commands: Commands,
     shown: Res<G>,
     enter_at: Option<Res<EnterAt>>,
     enter_with: Option<Res<EnterWith>>,
+    carrying: Option<Res<EnterCarrying>>,
 ) {
     let body = match enter_at {
         Some(at) => {
@@ -339,11 +346,18 @@ fn spawn_player<G: Ground>(
         }
         None => Vitals::default(),
     };
-    add_player(&mut commands, body, vitals).insert(LocalPlayer);
+    let inventory = match carrying {
+        Some(carrying) => {
+            commands.remove_resource::<EnterCarrying>();
+            carrying.0.clone()
+        }
+        None => Inventory::default(),
+    };
+    add_player(&mut commands, body, vitals).insert((LocalPlayer, inventory));
 }
 
-/// Puts a player with `body` and `vitals` into the world that is played, until
-/// it is left. Every player of a world enters it this way.
+/// Puts a player with `body`, `vitals` and an empty inventory into the world that
+/// is played, until it is left. Every player of a world enters it this way.
 pub fn add_player<'a>(
     commands: &'a mut Commands,
     body: Body,
@@ -523,7 +537,7 @@ pub(crate) mod tests {
     use crate::items::stack::ItemStack;
     use crate::light::place::PlaceLight;
     use crate::player::ground::Collision;
-    use crate::player::testing::own;
+    use crate::player::testing::OwnPlayer;
 
     /// A test world: solid at level 64 and below, everywhere.
     #[derive(Resource, Default)]
@@ -1298,7 +1312,7 @@ pub(crate) mod tests {
     }
 
     fn pointed(app: &App) -> pointing::Pointed<Entity> {
-        own::<pointing::PointedAt>(app).0
+        app.own::<pointing::PointedAt>().0
     }
 
     fn health(app: &App, creature: Entity) -> Option<f32> {
@@ -1520,7 +1534,7 @@ pub(crate) mod tests {
         let creature = creature_ahead(&mut app, 1.0);
         let pointed_at = |app: &mut App| {
             app.update();
-            let pointed = own::<pointing::PointedAt>(app).0;
+            let pointed = app.own::<pointing::PointedAt>().0;
             pointed == pointing::Pointed::Creature(creature)
         };
         assert!(pointed_at(&mut app), "while it lives");
@@ -2031,7 +2045,7 @@ pub(crate) mod tests {
         for (slot, stack) in stacks {
             hotbar[*slot] = Some(stack.clone());
         }
-        app.insert_resource(crate::inventory::Inventory::from_slots(
+        app.give(crate::inventory::Inventory::from_slots(
             hotbar,
             Default::default(),
             selected,
@@ -2039,10 +2053,7 @@ pub(crate) mod tests {
     }
 
     fn hotbar_slot(app: &App, slot: usize) -> Option<ItemStack> {
-        app.world()
-            .resource::<crate::inventory::Inventory>()
-            .hotbar()[slot]
-            .clone()
+        app.own::<crate::inventory::Inventory>().hotbar()[slot].clone()
     }
 
     #[test]
@@ -3647,7 +3658,7 @@ pub(crate) mod tests {
             look_at(&mut app, half);
             let left = start + held - ticks(&app);
             hold_left(&mut app, left);
-            let digging = own::<breaking::BreakProgress>(&app).digging();
+            let digging = app.own::<breaking::BreakProgress>().digging();
             assert_eq!(digging, Some((half, held - 1)), "held for {held} ticks");
         }
         look_at(&mut app, upper);
@@ -3674,7 +3685,7 @@ pub(crate) mod tests {
         hold_left(&mut app, 30);
         look_at(&mut app, next);
         hold_left(&mut app, 5);
-        let digging = own::<breaking::BreakProgress>(&app).digging();
+        let digging = app.own::<breaking::BreakProgress>().digging();
         assert!(
             digging.is_some_and(|(block, tick)| block == next && tick < 10),
             "{digging:?}"

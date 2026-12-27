@@ -19,6 +19,7 @@ use crate::inventory::Inventory;
 use crate::inventory::pointer::HeldStack;
 use crate::items::names::item_name;
 use crate::items::stack::ItemStack;
+use crate::player::local::Own;
 use crate::text::font::interface_text;
 use crate::theme::{Paint, SHEET_CORNER, TextStyle};
 
@@ -89,8 +90,8 @@ fn tooltip_place(pointer: Vec2, size: Vec2, window: Vec2) -> Vec2 {
 )]
 pub fn show_tooltip(
     mut commands: Commands,
-    inventory: Option<Res<Inventory>>,
-    held: Option<Res<HeldStack>>,
+    inventory: Option<Own<Inventory>>,
+    held: Option<Own<HeldStack>>,
     contents: Option<Res<BlockContents>>,
     used: Option<Res<UsedBlock>>,
     used_chest: Option<Res<UsedChest>>,
@@ -173,6 +174,7 @@ mod tests {
     use crate::inventory::Slot;
     use crate::menu::{inside, laid_out_menu, place_of};
     use crate::modes::GameMode;
+    use crate::player::testing::OwnPlayer;
     use crate::storage::DataFolder;
 
     const STONE: &str = "wanderlands:item:stone";
@@ -215,8 +217,8 @@ mod tests {
                 InventoryScreenPlugin,
                 HotbarPlugin,
             ))
-            .insert_resource(inventory)
-            .insert_resource(HeldStack(None))
+            .give(inventory)
+            .give(HeldStack(None))
             .insert_resource(contents)
             .insert_resource(UsedBlock(FURNACE_PLACE))
             .insert_resource(UsedChest(ChestPlaces::single(FURNACE_PLACE)));
@@ -326,10 +328,10 @@ mod tests {
         point_at_slot(&mut app, Slot::Hotbar(0));
         assert_eq!(shown(&mut app), ["Stone"]);
 
-        app.insert_resource(HeldStack(Some(ItemStack::new(STONE, 1))));
+        app.give(HeldStack(Some(ItemStack::new(STONE, 1))));
         settle(&mut app);
         assert!(shown(&mut app).is_empty(), "the pointer carries a stack");
-        app.insert_resource(HeldStack(None));
+        app.give(HeldStack(None));
         settle(&mut app);
         assert_eq!(shown(&mut app), ["Stone"], "put away again");
 
@@ -338,7 +340,7 @@ mod tests {
 
         open(&mut app, InGameOverlay::Inventory);
         assert_eq!(shown(&mut app), ["Stone"], "open again");
-        app.insert_resource(Inventory::default());
+        app.give(Inventory::default());
         settle(&mut app);
         assert!(shown(&mut app).is_empty(), "the item left the slot");
     }

@@ -54,6 +54,7 @@ use crate::menu::on_screen_keyboard::PanelGroup;
 use crate::menu::submenu::{panel_head, panel_over};
 use crate::modes::GameMode;
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
+use crate::player::local::{LocalPlayer, Own};
 use crate::text::font::painted_text;
 use crate::theme::{
     CARD_CORNER, Edge, Fill, PANEL_PADDING, Paint, TextStyle, Tint, soft_shadow, visible_if,
@@ -774,6 +775,9 @@ fn furnace_flame(body: Handle<Image>, core: Handle<Image>) -> impl Bundle {
     )
 }
 
+/// The player, and what they carry in their slots and on the pointer.
+type Carrying = (Entity, &'static mut Inventory, &'static mut HeldStack);
+
 /// The panels of a screen with slots: its own and the item list.
 type IsPanel = Or<(With<InventoryPanel>, With<ItemListPanel>)>;
 
@@ -796,8 +800,7 @@ type IsPanel = Or<(With<InventoryPanel>, With<ItemListPanel>)>;
 )]
 fn click_slots(
     presses: SlotPresses,
-    inventory: Option<ResMut<Inventory>>,
-    held: Option<ResMut<HeldStack>>,
+    own: Option<Single<Carrying, With<LocalPlayer>>>,
     slots: Query<(&SlotView, &RelativeCursorPosition)>,
     furnace_slots: Query<(&FurnaceSlotView, &RelativeCursorPosition)>,
     chest_slots: Query<(&ChestSlotView, &RelativeCursorPosition)>,
@@ -809,9 +812,10 @@ fn click_slots(
     mut drops: MessageWriter<DropHeldStack>,
 ) {
     let mode = mode.map_or_else(GameMode::default, |mode| *mode);
-    let (Some(mut inventory), Some(mut held)) = (inventory, held) else {
+    let Some(own) = own else {
         return;
     };
+    let (player, mut inventory, mut held) = own.into_inner();
     let slot = slots
         .iter()
         .find(|(_, cursor)| cursor.cursor_over())
@@ -843,7 +847,7 @@ fn click_slots(
         inventory.shift_click_output(&mut held.0, mode);
     }
     if presses.drops_taken() && held.0.is_some() {
-        drops.write(DropHeldStack);
+        drops.write(DropHeldStack { player });
     }
     for button in presses.buttons() {
         if chest_open && shift_left(button) {
@@ -876,7 +880,7 @@ fn click_slots(
             && held.0.is_some()
             && !panels.iter().any(RelativeCursorPosition::cursor_over)
         {
-            drops.write(DropHeldStack);
+            drops.write(DropHeldStack { player });
         }
     }
 }
@@ -885,7 +889,7 @@ fn click_slots(
 /// controller has selected, its picture centred on it, and shows it while the pointer carries a stack and is in the
 /// window.
 fn follow_pointer(
-    held: Option<Res<HeldStack>>,
+    held: Option<Own<HeldStack>>,
     focus: Res<SlotFocus>,
     windows: Query<&Window, With<PrimaryWindow>>,
     scale: Option<Res<UiScale>>,
@@ -1012,7 +1016,7 @@ fn show_chest(
     reason = "a system: each argument is one thing it reads or shows"
 )]
 fn show_held_stack(
-    held: Option<Res<HeldStack>>,
+    held: Option<Own<HeldStack>>,
     mut icons: ResMut<ItemIcons>,
     mut images: Option<ResMut<Assets<Image>>>,
     lookup: Option<Res<AssetLookup>>,
@@ -1052,6 +1056,7 @@ mod tests {
     use crate::hud::slots::{SlotLabel, slot_label};
     use crate::items::stack::ItemStack;
     use crate::player::movement::Body;
+    use crate::player::testing::OwnPlayer;
     use bevy::state::app::StatesPlugin;
     use bevy::window::{CursorGrabMode, CursorOptions};
 
@@ -1136,8 +1141,7 @@ mod tests {
     /// `held` on the pointer.
     fn screen_open(inventory: Inventory, held: Option<ItemStack>) -> App {
         let mut app = app_in_the_world();
-        app.insert_resource(inventory)
-            .insert_resource(HeldStack(held));
+        app.give(inventory).give(HeldStack(held));
         set_overlay(&mut app, InGameOverlay::Inventory);
         app
     }
@@ -1156,8 +1160,7 @@ mod tests {
         app.insert_resource(world)
             .init_resource::<ButtonInput<KeyCode>>()
             .add_plugins(DroppedItemsPlugin::<MadeWorld>::default());
-        app.world_mut()
-            .spawn(Body::at(Vec3::new(8.0, 200.0, 8.0), 0.0));
+        app.give(Body::at(Vec3::new(8.0, 200.0, 8.0), 0.0));
         app.update();
         app.world_mut()
             .resource_mut::<ButtonInput<MouseButton>>()
@@ -1167,7 +1170,7 @@ mod tests {
             .map(|item| item.stack.clone())
             .collect();
         assert_eq!(lying, [ItemStack::new(DIRT, 7)]);
-        assert_eq!(app.world().resource::<HeldStack>().0, None);
+        assert_eq!(app.own::<HeldStack>().0, None);
     }
 
     /// Puts the mouse pointer over the slot `slot` of the screen, if one is
@@ -1199,7 +1202,7 @@ mod tests {
     }
 
     fn held(app: &App) -> Option<ItemStack> {
-        app.world().resource::<HeldStack>().0.clone()
+        app.own::<HeldStack>().0.clone()
     }
 
     fn drop_requests(app: &mut App) -> usize {
@@ -1218,8 +1221,7 @@ mod tests {
         let mut inventory = Inventory::default();
         inventory.add(&ItemStack::new(DIRT, 7));
         let mut app = app_in_the_world();
-        app.insert_resource(inventory)
-            .insert_resource(HeldStack(None));
+        app.give(inventory).give(HeldStack(None));
         assert!(
             !shown_slots(&mut app).contains(&Slot::Grid(13)),
             "closed during play"
@@ -1239,7 +1241,7 @@ mod tests {
         point_at(&mut app, Some(Slot::Grid(13)), true);
         click(&mut app, MouseButton::Left);
         assert_eq!(held(&app), None, "the pointer put the stack down");
-        let inventory = app.world().resource::<Inventory>();
+        let inventory = app.own::<Inventory>();
         assert_eq!(inventory.get(Slot::Hotbar(0)), None, "taken from its slot");
         assert_eq!(
             inventory.get(Slot::Grid(13)),
@@ -1255,7 +1257,7 @@ mod tests {
         click(&mut app, MouseButton::Right);
         assert_eq!(held(&app), Some(ItemStack::new(DIRT, 6)));
         assert_eq!(
-            app.world().resource::<Inventory>().get(Slot::Grid(13)),
+            app.own::<Inventory>().get(Slot::Grid(13)),
             Some(&ItemStack::new(DIRT, 1))
         );
     }
@@ -1351,7 +1353,7 @@ mod tests {
             );
             app.init_resource::<AssetLookup>()
                 .init_resource::<Assets<Image>>();
-            app.world_mut().resource_mut::<HeldStack>().set_changed();
+            app.own_mut::<HeldStack>().set_changed();
             app.update();
             let mut views = app
                 .world_mut()
@@ -1473,7 +1475,7 @@ mod tests {
             );
             assert!(inventory.get(Slot::Output).is_some(), "there is a result");
             let mut app = app_in_the_world();
-            app.insert_resource(inventory);
+            app.give(inventory);
             set_overlay(&mut app, screen);
             let mut texts = app
                 .world_mut()
@@ -1509,7 +1511,7 @@ mod tests {
         point_at(&mut app, Some(Slot::Output), true);
         click(&mut app, MouseButton::Left);
         assert_eq!(held(&app), output);
-        let inventory = app.world().resource::<Inventory>();
+        let inventory = app.own::<Inventory>();
         assert_eq!(
             inventory.get(Slot::Hotbar(0)),
             None,
@@ -1539,7 +1541,7 @@ mod tests {
         click(&mut app, MouseButton::Left);
         let planks = ItemStack::new("wanderlands:item:planks", 16).with_states(oak());
         assert_eq!(held(&app), Some(planks));
-        let inventory = app.world().resource::<Inventory>();
+        let inventory = app.own::<Inventory>();
         let grid: Vec<_> = (0..4)
             .filter_map(|i| inventory.get(Slot::Craft(i)))
             .collect();
@@ -1573,7 +1575,7 @@ mod tests {
             click(&mut app, MouseButton::Left);
             let planks = ItemStack::new("wanderlands:item:planks", made).with_states(oak());
             assert_eq!(held(&app), Some(planks), "shift: {shift}");
-            let inventory = app.world().resource::<Inventory>();
+            let inventory = app.own::<Inventory>();
             assert_eq!(inventory.get(Slot::Craft(0)), Some(&log), "shift: {shift}");
         }
     }
@@ -1591,8 +1593,8 @@ mod tests {
             *placed = furnace;
         }
         let mut app = app_in_the_world();
-        app.insert_resource(Inventory::default())
-            .insert_resource(HeldStack(held))
+        app.give(Inventory::default())
+            .give(HeldStack(held))
             .insert_resource(contents)
             .insert_resource(UsedBlock(FURNACE_PLACE));
         set_overlay(&mut app, InGameOverlay::Furnace);
@@ -1773,9 +1775,9 @@ mod tests {
             inventory.add(stack);
         }
         let mut app = app_in_the_world();
-        app.insert_resource(inventory)
+        app.give(inventory)
             .init_resource::<ButtonInput<KeyCode>>()
-            .insert_resource(HeldStack(held))
+            .give(HeldStack(held))
             .insert_resource(contents)
             .insert_resource(UsedChest(ChestPlaces::single(CHEST_PLACE)));
         set_overlay(&mut app, InGameOverlay::Chest);
@@ -1813,7 +1815,7 @@ mod tests {
     }
 
     fn own(app: &App, slot: Slot) -> Option<ItemStack> {
-        app.world().resource::<Inventory>().get(slot).cloned()
+        app.own::<Inventory>().get(slot).cloned()
     }
 
     /// Puts the mouse pointer over the chest's slot `slot` and nowhere else.
@@ -1997,9 +1999,7 @@ mod tests {
 
         let own_full = vec![ItemStack::new(DIRT, 64); 35];
         let mut app = chest_open(&full, &own_full, None);
-        app.world_mut()
-            .resource_mut::<Inventory>()
-            .add(&ItemStack::new(COAL, 50));
+        app.own_mut::<Inventory>().add(&ItemStack::new(COAL, 50));
         point_at_chest(&mut app, Some(4));
         shift_click(&mut app);
         assert_eq!(in_chest(&app, 4), Some(ItemStack::new(COAL, 46)));

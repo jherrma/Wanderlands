@@ -134,7 +134,6 @@ pub struct BlockBroken {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn break_pointed<G: BlockEditor>(
     mode: Option<Res<GameMode>>,
-    mut inventory: Option<ResMut<Inventory>>,
     mut world: ResMut<G>,
     mut broken: MessageWriter<BlockBroken>,
     mut players: Query<BreakingPlayer>,
@@ -145,10 +144,10 @@ pub(crate) fn break_pointed<G: BlockEditor>(
 ) {
     let mode = mode.map_or_else(GameMode::default, |mode| *mode);
     let now = time.map_or(0, |time| time.ticks);
-    for (input, pointed, body, mut progress, mut hunger) in &mut players {
+    for (player, input, pointed, body, mut inventory, mut progress, mut hunger) in &mut players {
         // The tool in hand; `None` is the bare hand, also when the item in hand
         // is no tool.
-        let tool = (inventory.as_deref()).and_then(|inventory| inventory.tool_in_hand());
+        let tool = inventory.tool_in_hand();
         let block = match pointed.0 {
             Pointed::Block(block) => Some(block),
             _ => None,
@@ -181,10 +180,8 @@ pub(crate) fn break_pointed<G: BlockEditor>(
                 all_broken.extend(broken);
             }
         }
-        if uses > 0
-            && let Some(inventory) = inventory.as_mut()
-        {
-            wear.wear(inventory, mode, uses);
+        if uses > 0 {
+            wear.wear(player, &mut inventory, mode, uses);
         }
         for done in all_broken {
             broken.write(done);
@@ -201,9 +198,11 @@ pub(crate) fn break_pointed<G: BlockEditor>(
 
 /// What a tick of breaking reads and changes of a player.
 type BreakingPlayer = (
+    Entity,
     &'static PlayerInput,
     &'static PointedAt,
     &'static Body,
+    &'static mut Inventory,
     &'static mut BreakProgress,
     Option<&'static mut PlayerHunger>,
 );

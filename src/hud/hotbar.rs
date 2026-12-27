@@ -104,6 +104,7 @@ mod tests {
     use crate::hud::slots::{SlotLabel, SlotView};
     use crate::inventory::Inventory;
     use crate::items::stack::ItemStack;
+    use crate::player::testing::OwnPlayer;
     use bevy::state::app::StatesPlugin;
 
     fn app_in_the_world() -> App {
@@ -111,7 +112,7 @@ mod tests {
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .init_state::<AppState>()
             .add_plugins(HotbarPlugin)
-            .insert_resource(Inventory::default());
+            .give(Inventory::default());
         app.update();
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
@@ -137,8 +138,7 @@ mod tests {
     #[test]
     fn the_hotbar_follows_the_inventory() {
         let mut app = app_in_the_world();
-        app.world_mut()
-            .resource_mut::<Inventory>()
+        app.own_mut::<Inventory>()
             .add(&ItemStack::new("wanderlands:item:stick", 7));
         app.update();
         let mut labels = app.world_mut().query_filtered::<&Text, With<SlotLabel>>();
