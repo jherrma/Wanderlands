@@ -21,7 +21,6 @@ impl GameMode {
 
 /// The game mode of the world that is played, chosen on the new world screen when
 /// the world is made (`specification/WORLD.md`) and kept in its save. A player who
-/// enters the world starts in it, and what belongs to no player, such as a furnace,
-/// follows it.
+/// enters the world starts in it.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct WorldMode(pub GameMode);

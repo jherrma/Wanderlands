@@ -1666,7 +1666,7 @@ mod tests {
             .furnace_mut(FURNACE_PLACE)
         {
             for _ in 0..50 {
-                furnace.tick(GameMode::Survival);
+                furnace.tick();
             }
         }
         app.update();
