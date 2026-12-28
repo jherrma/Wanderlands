@@ -3,7 +3,7 @@
 //! puts them into the world as they last left it.
 //!
 //! There is a host while the resource [`Host`] is there. It sends each guest the
-//! land around them.
+//! land around them and the other players there.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::io;
@@ -20,11 +20,13 @@ use super::forms::{self, body_state, slots};
 use super::land::{Kinds, changes, content_digest, pack};
 use super::link::{HostLink, MOST_WAITING, Over};
 use super::network::Door;
+use super::others::{self, Seen};
 use crate::app_state::{AppState, playing};
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
+use crate::inventory::Inventory;
 use crate::modes::{GameMode, WorldMode};
 use crate::player::air::PlayerAir;
 use crate::player::hunger::PlayerHunger;
@@ -35,9 +37,9 @@ use crate::player::username::Username;
 use crate::player::{Moves, PlayerMoves, SentMoves, enter_world};
 use crate::protocol::{
     Admitted, Ailment, AilmentKind, Blocks, Channel, Chunk, ChunkGone, ChunkPlace, ClientMessage,
-    Closing, Content, Details, Enter, EntityId, ErrorCode, HealthPoints, Identity, Input, Kind,
-    KindAdded, List, OwnBody, PROTOCOL_VERSION, PackList, Present, Refused, ServerInfo,
-    ServerMessage, State, Text, Versions, Vitals, Wire, Within, WorldState,
+    Closing, Content, Details, Done, Enter, EntityId, ErrorCode, HealthPoints, Identity, Input,
+    Kind, KindAdded, List, OwnBody, PROTOCOL_VERSION, PackList, Present, Refused, SelectSlot,
+    ServerInfo, ServerMessage, State, Text, Versions, Vitals, Wire, Within, WorldState,
 };
 use crate::save::{OpenWorld, PlayerPlace, Rest, SavedPlayer, SavedPlayers, game_version};
 use crate::tick::TICKS_PER_SECOND;
@@ -165,6 +167,8 @@ struct Guest {
     patience: u32,
     /// How they were told they are.
     vitals: Option<Vitals>,
+    /// The other players they were told of.
+    others: HashMap<EntityId, Seen>,
 }
 
 /// A player who is let in and not in the world yet, as they will enter it.
@@ -224,6 +228,7 @@ impl Host {
             handled: 0,
             patience: MOST_INPUTS * STEADY,
             vitals: None,
+            others: default(),
         };
         if self.fails_too_often(guest.link.address, now) {
             guest.tell_the_end(ErrorCode::TooFast);
@@ -474,6 +479,42 @@ fn steer(mut host: ResMut<Host>, mut bodies: Query<(&Body, &mut SentMoves)>) {
     }
 }
 
+type Others<'w, 's> = Query<
+    'w,
+    's,
+    (
+        (Entity, &'static Body, &'static Inventory, &'static Health),
+        Option<&'static Username>,
+        Has<LocalPlayer>,
+    ),
+>;
+
+/// Tells each guest of the other players on the land they have.
+fn tell_others(mut host: ResMut<Host>, time: Res<PlayTime>, players: Others) {
+    let Host {
+        guests,
+        kinds,
+        username,
+        ..
+    } = &mut *host;
+    for guest in guests {
+        let mut now = Vec::new();
+        for (player, name, is_own) in &players {
+            let (entity, body, ..) = player;
+            let name = if is_own { Some(&*username) } else { name };
+            if let Some(name) = name
+                && !guest.is(entity)
+                && guest.land.contains(&chunk_of_feet(body.feet))
+            {
+                now.extend(others::describe(name, player, kinds));
+            }
+        }
+        for message in others::tell(&mut guest.others, now, time.now()) {
+            guest.tell(kinds, &message);
+        }
+    }
+}
+
 type Feeling = (
     &'static Body,
     &'static Health,
@@ -688,6 +729,18 @@ impl Host {
                     guest.go_on_to(State::Playing, now);
                 }
                 ClientMessage::Input(input) => guest.note_input(&input),
+                ClientMessage::SelectSlot(SelectSlot { sequence, slot }) => {
+                    let selected = guest.player.as_ref().map(|(_, player)| *player);
+                    if let Some(player) = selected {
+                        let select = move |mut inventory: EntityWorldMut| {
+                            if let Some(mut inventory) = inventory.get_mut::<Inventory>() {
+                                inventory.select(slot.get() as usize);
+                            }
+                        };
+                        game.commands.entity(player).queue_silenced(select);
+                    }
+                    guest.link.send(&ServerMessage::Done(Done { sequence }));
+                }
                 ClientMessage::Leave(_) => return Err(None),
                 // Nobody signs in here.
                 ClientMessage::Resume(_) | ClientMessage::SignInStart(_) => {
@@ -789,7 +842,10 @@ impl Plugin for HostPlugin {
         )
         .add_systems(
             FixedUpdate,
-            (steer.before(PlayerMoves), tell_own.after(PlayerMoves))
+            (
+                steer.before(PlayerMoves),
+                (tell_own, tell_others).after(PlayerMoves),
+            )
                 .distributive_run_if(resource_exists::<Host>)
                 .distributive_run_if(playing),
         )

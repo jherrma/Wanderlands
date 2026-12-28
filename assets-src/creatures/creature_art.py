@@ -1,4 +1,4 @@
-"""Every creature as boxes with pixel pictures on their faces.
+"""Every creature and the player as boxes with pixel pictures on their faces.
 
 Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). Drawn only from specification/MOBS.md
 and game-mechanics/ (CREATURES.md, ART-STYLE.md). `make_creature_models.py` turns it into the models.
@@ -52,6 +52,9 @@ T = {
     "glare": Tones("#E2551C", "#C04415", "#F5702F"), "tuft": Tones("#4B2F52", "#3C2542", "#61406A"),
     "mouth": Tones("#3A1B22", "#2D141A", "#5A2A33"), "tongue": Tones("#C4545A"),
     "leather": Tones("#7E4A2A"),
+    # the player, as in the picture of the figure (assets-src/textures/icon_art.py)
+    "skin": Tones("#D9A679"), "hair": Tones("#E0B64A"), "belt": Tones("#6B4428"),
+    "trousers": Tones("#7A6648", "#6B5A40", "#8A7555"),
 }
 
 
@@ -626,8 +629,24 @@ def fish_young():
     ], .14, joints(body=(None, (0, 0, 1)), tail=("body", (0, -1, 1))))
 
 
+# ------------------------------------------------------------------ player
+
+
+def player():
+    """The player's figure, by the shapes and tones of its picture."""
+    return Model("player", [
+        *of("leg_", *pair(0, -1.5, 0, 3, 3, 10, "trousers", "none")),
+        b(-3.5, -2, 10, 7, 4, 11, "shirt", "none", ("around", 0, 8, 7, 1, "belt")),
+        *of("arm_", *pair(3.5, -1.5, 11, 3, 3, 10, "shirt-", "none", ("around", 0, -2, 3, 2, "skin"), ("bottom", 0, 0, 3, 3, "skin"))),
+        *of("head",
+            b(-3.5, -3.5, 21, 7, 7, 7, "skin", "none", *eyes(1, 3, 1, 1), ("front", 0, 0, 1, 3, "hair"), ("front", -1, 0, 1, 3, "hair"),
+              ("sides", 1, 0, 6, 3, "hair"), ("back", 0, 0, 7, 5, "hair")),
+            b(-4, -4, 27, 8, 8, 2, "shirt-", "none")),
+    ], 1.8, joints(body=(None, (0, 0, 10)), head=("body", (0, 0, 21)), arm_=("body", (5, 0, 20)), leg_=(None, (1.5, 0, 10))))
+
+
 MODELS = [
     cow(), pig(), sheep(), chicken(), horse(), fish(), wolf(), gloomer(), murkling(), archer(), cackler(),
     cow_young(), pig_young(), sheep_young(), chicken_young(), horse_young(), fish_young(),
-    sheep(shorn=True), wolf(tamed=True), horse(tamed=True), horse(tamed=True, saddled=True),
+    sheep(shorn=True), wolf(tamed=True), horse(tamed=True), horse(tamed=True, saddled=True), player(),
 ]

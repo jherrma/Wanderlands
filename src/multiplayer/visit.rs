@@ -22,6 +22,7 @@ use super::host::own_versions;
 use super::land::{Arrivals, content_digest};
 use super::link::{GuestLink, MOST_WAITING, Over};
 use super::network::{Met, connect};
+use super::others::Others;
 use super::walk::Walk;
 use crate::app_state::{AppState, IsGuest, moves_on};
 use crate::combat::burning::Burning;
@@ -41,7 +42,8 @@ use crate::player::view::PreviousFeet;
 use crate::player::{EnterAt, EnterCarrying, EnterWith, KeepsFlying, Moves, PlayerMoves, Vitals};
 use crate::protocol::{
     self, AilmentKind, BadMessage, ClientMessage, Details, Enter, ErrorCode, Hello, Identity,
-    Leave, LeaveReason, PacksReady, Ready, ServerMessage, State, Text, Versions, WorldState,
+    Leave, LeaveReason, PacksReady, Ready, SelectSlot, ServerMessage, State, Text, Versions,
+    Within, WorldState,
 };
 use crate::save::OpenWorld;
 use crate::save::open_world::UnsavedWorld;
@@ -74,6 +76,11 @@ pub struct Visit {
     walk: Walk,
     /// How the player is now, until their game has noted it.
     vitals: Option<protocol::Vitals>,
+    others: Others,
+    /// The hotbar slot the server knows to be in hand.
+    selected: usize,
+    /// The number of the last action.
+    sequence: u32,
 }
 
 /// Which server it is, if it is on the network.
@@ -123,6 +130,9 @@ impl Visit {
             land: default(),
             walk: default(),
             vitals: None,
+            others: default(),
+            selected: 0,
+            sequence: 0,
         }
     }
 
@@ -224,6 +234,7 @@ impl Visit {
                     let selected = state.selected.get() as usize;
                     let inventory = forms::inventory(&state.slots, selected, &self.land);
                     self.entering = Some((state, inventory.map_err(bad)?));
+                    self.selected = selected;
                     // No land is ever made from this seed.
                     commands.insert_resource(MadeWorld::new(WorldSeed::chosen(0)));
                     // The world is there from the next frame on.
@@ -250,6 +261,16 @@ impl Visit {
                 }
                 ServerMessage::OwnBody(body) => self.walk.hear(body),
                 ServerMessage::Vitals(vitals) => self.vitals = Some(vitals),
+                ServerMessage::Appear(appear) => {
+                    let appears = self.others.appear(commands, &appear, &self.land);
+                    appears.map_err(bad)?;
+                }
+                ServerMessage::Change(change) => {
+                    let changes = self.others.change(commands, &change, &self.land);
+                    changes.map_err(bad)?;
+                }
+                ServerMessage::Vanish(vanish) => self.others.vanish(commands, &vanish),
+                ServerMessage::Positions(positions) => self.others.moved(&positions),
                 // What else is in the world comes later (#1236, #1237).
                 _ => {}
             }
@@ -302,7 +323,12 @@ impl Drop for Visit {
 }
 
 /// The visit is over: the game goes back to the main menu, or stays there.
-fn go_back(mut world: DeferredWorld, _: HookContext) {
+fn go_back(mut world: DeferredWorld, at: HookContext) {
+    let visit = world.get_mut::<Visit>(at.entity);
+    let mut others = visit.map(|mut visit| std::mem::take(&mut visit.others));
+    if let Some(others) = &mut others {
+        others.clear(&mut world.commands());
+    }
     let state = world.get_resource::<bevy::prelude::State<AppState>>();
     let in_game = state.is_some_and(|state| *state.get() == AppState::InGame);
     let next = if in_game {
@@ -411,6 +437,29 @@ fn walk(
     }
 }
 
+/// Tells the server which hotbar slot the player has in hand, when that changes.
+fn select(mut visit: ResMut<Visit>, own: Option<Own<Inventory>>) {
+    let Some(own) = own else { return };
+    let selected = own.selected();
+    if selected != visit.selected
+        && let Some(slot) = Within::new(selected as u32)
+    {
+        visit.selected = selected;
+        visit.sequence = visit.sequence.wrapping_add(1);
+        let sequence = visit.sequence;
+        let select = SelectSlot { sequence, slot };
+        visit.link.send(&ClientMessage::SelectSlot(select));
+    }
+}
+
+/// The other players walk to where the server has them.
+fn walk_others(
+    visit: Res<Visit>,
+    mut bodies: Query<(&mut Body, &mut PreviousFeet), Without<LocalPlayer>>,
+) {
+    visit.others.walk(&mut bodies);
+}
+
 fn leave(mut commands: Commands) {
     commands.remove_resource::<Visit>();
     commands.remove_resource::<IsGuest>();
@@ -515,13 +564,13 @@ impl Plugin for VisitPlugin {
         app.add_message::<VisitEnd>()
             .add_systems(
                 Update,
-                (follow, feel)
+                (follow, feel, select)
                     .chain()
                     .distributive_run_if(resource_exists::<Visit>),
             )
             .add_systems(
                 FixedUpdate,
-                walk.in_set(PlayerMoves)
+                (walk.in_set(PlayerMoves), walk_others)
                     .run_if(resource_exists::<Visit>)
                     .run_if(moves_on),
             )

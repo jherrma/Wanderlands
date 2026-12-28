@@ -1245,6 +1245,10 @@ pub(super) const BUILT_IN_MODELS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/models/creatures/pig_young.glb"),
     ),
     (
+        "wanderlands:model/creature/player",
+        include_bytes!("../../assets/models/creatures/player.glb"),
+    ),
+    (
         "wanderlands:model/creature/robin",
         include_bytes!("../../assets/models/creatures/robin.glb"),
     ),

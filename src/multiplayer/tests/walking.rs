@@ -17,7 +17,7 @@ const WATER: &str = "wanderlands:fluid:water";
 impl Party {
     /// A world with the rules of the game, which Anna visits. Both stand on a floor
     /// with a step and a pool in it.
-    fn walking() -> (Self, Entity) {
+    pub(super) fn walking() -> (Self, Entity) {
         let mut party = Self::start_with(RulesPlugins::<ChunkStore>::default());
         party.app.insert_resource(Difficulty::Peaceful);
         let mut world = party.app.world_mut().resource_mut::<MadeWorld>();

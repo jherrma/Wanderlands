@@ -2,6 +2,7 @@
 //! done in memory between two frames, so nothing here waits.
 
 mod land;
+mod seeing;
 mod walking;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -21,6 +22,7 @@ use super::network::{WAITING_PER_ADDRESS, connect};
 use super::visit::{Visit, VisitEnd};
 use crate::app_state::AppState;
 use crate::blocks::kinds::stone::STONE_ID;
+use crate::day_night::PlayTime;
 use crate::inventory::pointer::HeldStack;
 use crate::inventory::{Inventory, STACK_LIMIT};
 use crate::items::stack::ItemStack;
@@ -116,12 +118,12 @@ fn visitor() -> App {
     app
 }
 
-/// The states of the game alone.
+/// The states and the clock of the game alone.
 struct PlayStates;
 
 impl Plugin for PlayStates {
     fn build(&self, app: &mut App) {
-        app.init_state::<AppState>();
+        app.init_state::<AppState>().init_resource::<PlayTime>();
     }
 }
 
