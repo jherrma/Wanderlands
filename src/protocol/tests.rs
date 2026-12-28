@@ -7,6 +7,7 @@
     reason = "a test fails by panicking; rule 28 covers non-test code"
 )]
 
+use std::f32::consts::{FRAC_PI_2, TAU};
 use std::fmt::Debug;
 
 use bevy::math::{IVec2, IVec3, Vec2, Vec3};
@@ -538,7 +539,7 @@ fn a_finite_number_just_out_of_its_range_is_refused() {
     }
     let two = |a: f32, b: f32| [a.to_le_bytes(), b.to_le_bytes()].concat();
     let turn = |yaw, pitch| reads::<Turn>(&two(yaw, pitch));
-    assert!(turn(6.28, 1.57) && turn(-6.28, -1.57));
+    assert!(turn(TAU, FRAC_PI_2) && turn(-TAU, -FRAC_PI_2));
     assert!(!turn(6.29, 0.0) && !turn(-6.29, 0.0), "beyond a full turn");
     assert!(
         !turn(0.0, 1.58) && !turn(0.0, -1.58),

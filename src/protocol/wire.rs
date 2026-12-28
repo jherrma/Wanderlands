@@ -257,11 +257,10 @@ macro_rules! choice {
         #[cfg(test)]
         impl $crate::protocol::sample::Sample for $name {
             fn sample(dice: &mut $crate::protocol::sample::Dice) -> Self {
-                use $crate::protocol::sample::{self, Dice};
-                let variants: &[fn(&mut Dice) -> Self] = &[
+                let variants: &[fn(&mut $crate::protocol::sample::Dice) -> Self] = &[
                     $(|_dice| Self::$variant
-                        $((<$inner as sample::Sample>::sample(_dice)))?
-                        $({ $($field: sample::Sample::sample(_dice),)* })?,)*
+                        $((<$inner as $crate::protocol::sample::Sample>::sample(_dice)))?
+                        $({ $($field: $crate::protocol::sample::Sample::sample(_dice),)* })?,)*
                 ];
                 dice.one_of(variants)(dice)
             }
