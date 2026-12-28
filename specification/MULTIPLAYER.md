@@ -20,6 +20,7 @@ origin: reference (playing alone, opening a world, servers); original (sign-in p
 - A username is asked for only when it is needed: when the player first joins a multiplayer world, or first opens a world to the network. The player can cancel, and then nothing is joined or opened.
 - Other players see the username above the player's figure, in the player list and in chat.
 - Two players in one world never have the same username at the same time. Names that differ only in upper and lower case count as the same.
+- A username is saved and shown as the player typed it, upper and lower case included.
 - The form of a username is data in `game-mechanics/`.
 
 ### Without sign-in
