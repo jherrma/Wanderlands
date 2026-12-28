@@ -6,6 +6,7 @@ mod land;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant};
 
+use bevy::app::Plugins;
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
@@ -32,13 +33,14 @@ use crate::protocol::{
 };
 use crate::rules::RulesPlugins;
 use crate::save::{ChunkStore, Rest, SavePlugin, SavedPlayers};
+use crate::tick::TICKS_PER_SECOND;
 use crate::world::block_world::{CHUNK_AREA, CHUNK_PLACES};
 use crate::world::registry::AIR;
 use crate::world::simulation::DistanceSettings;
 use crate::world::streaming::{MadeWorld, chunk_of_feet, chunks_around};
 use crate::worldgen::WorldSeed;
 
-/// How much time passes in a frame.
+/// How much time passes in a frame: a tick.
 const FRAME: Duration = Duration::from_millis(50);
 
 fn username(name: &str) -> Username {
@@ -127,6 +129,16 @@ fn visitor() -> App {
     app
 }
 
+/// The states of the game alone.
+struct PlayStates;
+
+impl Plugin for PlayStates {
+    fn build(&self, app: &mut App) {
+        app.init_state::<AppState>()
+            .insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND));
+    }
+}
+
 /// Puts a floor of stone under `feet`, as far as a guest can see.
 fn lay_floor(world: &mut MadeWorld, feet: Vec3) {
     let Ok(stone) = world.kind_of(STONE_ID) else {
@@ -143,13 +155,19 @@ fn lay_floor(world: &mut MadeWorld, feet: Vec3) {
 
 impl Party {
     fn start() -> Self {
+        // It has no rules, so nothing but the guests changes.
+        Self::start_with(PlayStates)
+    }
+
+    /// A world with the rules `rules`.
+    fn start_with<Marker>(rules: impl Plugins<Marker>) -> Self {
         let mut app = App::new();
         let mut world = MadeWorld::new(WorldSeed::chosen(1234));
         let start = world.start_feet();
         lay_floor(&mut world, start);
         app.add_plugins((MinimalPlugins, StatesPlugin))
-            .init_state::<AppState>()
             .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
+            .add_plugins(rules)
             .add_plugins((SavePlugin, MultiplayerPlugin))
             .init_resource::<WorldMode>()
             .insert_resource(DistanceSettings::of_view(9))
@@ -167,14 +185,14 @@ impl Party {
     }
 
     /// Opens the host to this computer, and says where it is. However many frames
-    /// the network takes, no time limit passes.
+    /// the network takes, hardly any time passes for the limits.
     fn open(&mut self) -> SocketAddr {
         let any = (Ipv4Addr::LOCALHOST, 0).into();
         let host = Certificate::new().and_then(|own| Host::open(username("Host"), any, &own));
         let host = host.unwrap_or_else(|error| unreachable!("{error}"));
         let address = host.address();
         self.app.insert_resource(host);
-        self.each_frame_takes(Duration::ZERO);
+        self.each_frame_takes(Duration::from_millis(1));
         address.unwrap_or_else(|| unreachable!("it is open"))
     }
 

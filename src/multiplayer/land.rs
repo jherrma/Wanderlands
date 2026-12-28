@@ -74,6 +74,7 @@ pub(super) fn content_digest() -> Digest {
 pub(super) fn pack(world: &MadeWorld, chunk: IVec2, kinds: &mut Kinds) -> Option<PackedLand> {
     let blocks = world.chunk_blocks(chunk)?;
     let (stored, states) = blocks.stored.unzip();
+    let mut states = states.into_iter().flatten().peekable();
     let mut palette = Vec::new();
     let mut numbers = HashMap::new();
     // A chunk is mostly long runs of one block.
@@ -81,7 +82,7 @@ pub(super) fn pack(world: &MadeWorld, chunk: IVec2, kinds: &mut Kinds) -> Option
     let mut places = Vec::with_capacity(CHUNK_PLACES);
     for place in 0..CHUNK_PLACES {
         let kind = stored.and_then(|stored| stored.get(place)).unwrap_or(&AIR);
-        let own = states.and_then(|states| states.get(&place));
+        let own = states.next_if(|(at, _)| **at == place).map(|(_, own)| own);
         let number = match last {
             Some((block, number)) if block == (kind, own) => number,
             _ => *numbers.entry((kind, own)).or_insert_with(|| {
@@ -125,6 +126,9 @@ pub(super) fn changes(world: &MadeWorld, places: &[IVec3], kinds: &mut Kinds) ->
     places.iter().filter_map(change).collect()
 }
 
+/// The most states the different blocks of a chunk have together. Each state costs
+/// a hundred times the memory it needs in a message.
+const MOST_STATES: usize = 16_384;
 /// The most changes that wait for their chunk.
 const MOST_EARLY: usize = CHUNK_PLACES;
 
@@ -244,6 +248,10 @@ impl Arrivals {
     }
 
     fn put(&self, world: &mut MadeWorld, chunk: IVec2, land: &Land) -> Result<(), BadMessage> {
+        let states = land.palette().iter().map(|look| look.states.0.len());
+        if states.sum::<usize>() > MOST_STATES {
+            return Err(BadMessage::Damaged);
+        }
         let mut palette = Vec::new();
         for look in land.palette() {
             let kind = world.kind_of(self.name(look.kind)?);

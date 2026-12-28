@@ -34,7 +34,7 @@ use super::metadata::{InventoryJson, PlayerJson, PlayerPlace, VitalsJson};
 use super::stack::StackJson;
 
 /// What a save keeps of a player.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct SavedPlayer {
     /// Where they stood; `None` for a damaged save that puts them where nobody
     /// can stand: they start at the world's start.

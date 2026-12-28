@@ -5,7 +5,7 @@
 //! The visit goes on while the resource [`Visit`] is there. Removing it cancels
 //! joining, or leaves: a player who is in the world then returns to the main menu.
 //! It starts there. Once the land around the player has come, the game enters the
-//! world as [`IsGuest`].
+//! world, which is [`SharedWorld::Visited`] then.
 
 use std::io;
 use std::net::SocketAddr;
@@ -22,7 +22,7 @@ use super::host::own_versions;
 use super::land::{Arrivals, content_digest};
 use super::link::{GuestLink, MOST_WAITING, Over};
 use super::network::{Met, connect};
-use crate::app_state::{AppState, IsGuest};
+use crate::app_state::{AppState, SharedWorld};
 use crate::combat::damage::Health;
 use crate::day_night::StartsAt;
 use crate::inventory::Inventory;
@@ -326,7 +326,7 @@ fn enter(visit: Option<ResMut<Visit>>, mut commands: Commands) {
         .within_limits(),
         ..default()
     };
-    commands.insert_resource(IsGuest);
+    commands.insert_resource(SharedWorld::Visited);
     commands.insert_resource(EnterAt(forms::body(&state.body)));
     commands.insert_resource(EnterWith(vitals));
     commands.insert_resource(EnterCarrying(inventory));
@@ -343,7 +343,7 @@ fn enter(visit: Option<ResMut<Visit>>, mut commands: Commands) {
 
 fn leave(mut commands: Commands) {
     commands.remove_resource::<Visit>();
-    commands.remove_resource::<IsGuest>();
+    commands.remove_resource::<SharedWorld>();
 }
 
 /// Why a visit ended that the player did not end.
