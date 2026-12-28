@@ -34,6 +34,14 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The wire format of the messages between a game and a server (src/protocol/, PROTOCOL.md, Format).
 postcard = { version = "1.1", default-features = false, features = ["alloc"] }
+# The network (src/multiplayer/, PROTOCOL.md, Connection): QUIC, its encryption with the ring library,
+# and the certificate a server makes for itself. quinn runs on tokio and names rustls and ring in its
+# own interface; bevy_quinnet is not used for the reasons in TOOLS.md, Networking.
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+ring = "0.17"
+rcgen = { version = "0.14", default-features = false, features = ["ring"] }
+tokio = { version = "1", default-features = false, features = ["net", "rt-multi-thread", "sync", "time"] }
 
 # Scripts (src/scripting/, issue 777): Luau, which accepts Lua 5.1 syntax, built from its bundled
 # source with a C++17 compiler, so no system library is needed. "send" lets a script run on any

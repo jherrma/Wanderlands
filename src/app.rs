@@ -7,8 +7,8 @@ use crate::app_state::{AppState, WINDOW_TITLE};
 use crate::rules::RulesPlugins;
 use crate::world::streaming::MadeWorld;
 use crate::{
-    assets, controls, frame_rate, glass, hud, menu, mods, player, render, save, settings, sound,
-    storage, text, theme,
+    assets, controls, frame_rate, glass, hud, menu, mods, multiplayer, player, render, save,
+    settings, sound, storage, text, theme,
 };
 
 /// Starts the game: opens the window and adds one plugin per area.
@@ -53,6 +53,7 @@ impl PluginGroup for GamePlugins {
             .add_group(player::local::LocalPlayerPlugins)
             // The save keeps the chunks that are unloaded.
             .add_group(RulesPlugins::<save::ChunkStore>::default())
+            .add(multiplayer::MultiplayerPlugin)
             .add(sound::SoundPlugin)
             .add(ShownWorldPlugin);
         with_debug_tools(group)
