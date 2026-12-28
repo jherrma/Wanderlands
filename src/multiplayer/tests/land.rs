@@ -7,7 +7,6 @@ use crate::app_state::{PauseState, SharedWorld};
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::state::{BlockStates, MAX_STATES, NO_STATES, ORIENTATION};
 use crate::combat::damage::Health;
-use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
 use crate::modes::GameMode;
 use crate::multiplayer::land::{Arrivals, content_digest};
@@ -249,7 +248,7 @@ pub(super) fn content(digest: [u8; 32]) -> ServerMessage {
     ServerMessage::Content(Content { kinds, digest })
 }
 
-fn look(kind: u16) -> Look {
+pub(super) fn look(kind: u16) -> Look {
     Look {
         kind: Kind(kind),
         states: default(),

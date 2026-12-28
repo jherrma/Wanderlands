@@ -8,6 +8,7 @@ pub mod host;
 mod land;
 pub mod link;
 pub mod network;
+mod others;
 pub mod visit;
 mod walk;
 

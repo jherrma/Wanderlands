@@ -24,7 +24,7 @@ use bevy::{
     tasks::{AsyncComputeTaskPool, Task},
 };
 
-use crate::app_state::{AppState, playing};
+use crate::app_state::{AppState, moves_on};
 use crate::assets::lookup::AssetLookup;
 use crate::blocks::breaking::{LAVA_ID, WATER_ID, face_texture};
 use crate::blocks::def::{Face, GRASS_BLOCK_ID};
@@ -387,7 +387,7 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
                 FixedUpdate,
                 super::underwater::count_ticks_under
                     .run_if(in_state(self.state))
-                    .run_if(playing),
+                    .run_if(moves_on),
             );
     }
 }

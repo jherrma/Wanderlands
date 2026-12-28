@@ -3,7 +3,7 @@
 //! puts them into the world as they last left it.
 //!
 //! There is a host while the resource [`Host`] is there. It sends each guest the
-//! land around them.
+//! land around them and the other players there.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::io;
@@ -20,11 +20,13 @@ use super::forms::{self, body_state, slots};
 use super::land::{Kinds, changes, content_digest, pack};
 use super::link::{HostLink, MOST_WAITING, Over};
 use super::network::Door;
+use super::others::{self, Seen};
 use crate::app_state::{AppState, SharedWorld, playing};
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
+use crate::inventory::Inventory;
 use crate::modes::{GameMode, WorldMode};
 use crate::player::air::PlayerAir;
 use crate::player::hunger::PlayerHunger;
@@ -32,12 +34,12 @@ use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
 use crate::player::poisoning::Poisoning;
 use crate::player::username::Username;
-use crate::player::{Moves, PlayerMoves, SentMoves, enter_world};
+use crate::player::{KeepsFooting, Moves, PlayerMoves, SentMoves, enter_world};
 use crate::protocol::{
     Admitted, Ailment, AilmentKind, Blocks, Channel, Chunk, ChunkGone, ChunkPlace, ClientMessage,
-    Closing, Content, Details, Digest, Enter, EntityId, ErrorCode, HealthPoints, Identity, Input,
-    Kind, KindAdded, List, OwnBody, PROTOCOL_VERSION, PackList, Present, Refused, ServerInfo,
-    ServerMessage, State, Text, Versions, Vitals, Wire, Within, WorldState,
+    Closing, Content, Details, Digest, Done, Enter, EntityId, ErrorCode, HealthPoints, Identity,
+    Input, Kind, KindAdded, List, OwnBody, PROTOCOL_VERSION, PackList, Present, Refused,
+    SelectSlot, ServerInfo, ServerMessage, State, Text, Versions, Vitals, Wire, Within, WorldState,
 };
 use crate::save::{OpenWorld, PlayerPlace, Rest, SavedPlayer, SavedPlayers, game_version};
 use crate::tick::TICKS_PER_SECOND;
@@ -170,6 +172,8 @@ struct Guest {
     patience: u32,
     /// How they were told they are.
     vitals: Option<Vitals>,
+    /// The other players they were told of.
+    others: HashMap<EntityId, Seen>,
     /// The turn in which they were last sent chunks.
     served: u64,
 }
@@ -233,6 +237,7 @@ impl Host {
             handled: 0,
             patience: MOST_INPUTS * STEADY,
             vitals: None,
+            others: default(),
             served: 0,
         };
         if self.fails_too_often(guest.link.address, now) {
@@ -484,6 +489,49 @@ fn steer(mut host: ResMut<Host>, mut bodies: Query<(&Body, &mut SentMoves)>) {
     }
 }
 
+type Others<'w, 's> = Query<
+    'w,
+    's,
+    (
+        (
+            Entity,
+            &'static Body,
+            &'static Inventory,
+            &'static Health,
+            &'static KeepsFooting,
+        ),
+        Option<&'static Username>,
+        Has<LocalPlayer>,
+    ),
+>;
+
+/// Tells each guest of the other players on the land they have.
+fn tell_others(mut host: ResMut<Host>, time: Res<PlayTime>, players: Others) {
+    let Host {
+        guests,
+        kinds,
+        username,
+        ..
+    } = &mut *host;
+    let players: Vec<_> = (players.iter())
+        .filter_map(|(player, name, is_own)| {
+            let name = if is_own { Some(&*username) } else { name };
+            others::describe(name?, player, kinds)
+        })
+        .collect();
+    for guest in guests {
+        let own = guest.entity().map(|own| EntityId(own.to_bits()));
+        let near = players.iter().filter(|(_, moved)| {
+            let chunk = chunk_of_feet(moved.position.get());
+            own != Some(moved.entity) && guest.land.contains(&chunk)
+        });
+        let near: Vec<_> = near.collect();
+        for message in others::tell(&mut guest.others, &near, time.now()) {
+            guest.tell(kinds, &message);
+        }
+    }
+}
+
 type Feeling = (
     &'static Body,
     &'static Health,
@@ -729,12 +777,23 @@ impl Host {
                     guest.go_on_to(State::Playing, now);
                 }
                 ClientMessage::Input(input) => guest.note_input(&input),
+                ClientMessage::SelectSlot(SelectSlot { sequence, slot }) => {
+                    if let Some(player) = guest.entity() {
+                        let select = move |mut inventory: EntityWorldMut| {
+                            if let Some(mut inventory) = inventory.get_mut::<Inventory>() {
+                                inventory.select(slot.get() as usize);
+                            }
+                        };
+                        game.commands.entity(player).queue_silenced(select);
+                    }
+                    guest.link.send(&ServerMessage::Done(Done { sequence }));
+                }
                 ClientMessage::Leave(_) => return Err(None),
                 // Nobody signs in here.
                 ClientMessage::Resume(_) | ClientMessage::SignInStart(_) => {
                     return Err(Some(ErrorCode::BadMessage));
                 }
-                // What a guest does in the world comes later (#1235, #1236).
+                // What a guest does in the world comes later (#1236, #1237).
                 _ => {}
             }
         }
@@ -831,7 +890,7 @@ impl Plugin for HostPlugin {
                 FixedUpdate,
                 (
                     steer.before(PlayerMoves),
-                    (tell_own, send_land).after(PlayerMoves),
+                    (tell_own, tell_others, send_land).after(PlayerMoves),
                 )
                     .distributive_run_if(resource_exists::<Host>)
                     .distributive_run_if(playing),

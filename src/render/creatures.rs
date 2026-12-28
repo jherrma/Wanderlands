@@ -57,7 +57,7 @@ pub(super) struct MovingPart {
 
 /// A model ready to be drawn, whose meshes and materials every creature with
 /// this look shares.
-struct ReadyModel(Vec<ReadyPart>);
+pub(super) struct ReadyModel(Vec<ReadyPart>);
 
 struct ReadyPart {
     name: Option<Name>,
@@ -83,7 +83,7 @@ pub(super) fn matte(base: StandardMaterial) -> CreatureMaterial {
     }
 }
 
-fn ready(
+pub(super) fn ready(
     model: Model,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<CreatureMaterial>,
@@ -119,6 +119,30 @@ fn ready(
             .collect(),
     });
     ReadyModel(parts.collect())
+}
+
+/// Puts the parts of `model` on `root`, and hands each part with a name to `each`, with
+/// how it is turned at rest.
+pub(super) fn put_on(
+    commands: &mut Commands,
+    root: Entity,
+    model: &ReadyModel,
+    mut each: impl FnMut(&mut EntityCommands, &str, Quat),
+) {
+    let mut drawn: Vec<Entity> = Vec::new();
+    for part in &model.0 {
+        let hangs_on = part.parent.and_then(|parent| drawn.get(parent)).copied();
+        let hangs_on = ChildOf(hangs_on.unwrap_or(root));
+        let mut entity = commands.spawn((part.place, Visibility::default(), hangs_on));
+        for (mesh, material) in &part.faces {
+            entity.with_child((mesh.clone(), material.clone()));
+        }
+        if let Some(name) = &part.name {
+            entity.insert(name.clone());
+            each(&mut entity, name, part.place.rotation);
+        }
+        drawn.push(entity.id());
+    }
 }
 
 /// The box shown for a creature of the sizes `form` with no usable model: as
@@ -240,41 +264,25 @@ pub(super) fn dress_creatures(
             drawn_place(body, time.overstep_fraction()),
             Visibility::default(),
         ));
-        let mut drawn: Vec<Entity> = Vec::new();
-        for part in &model.0 {
-            let hangs_on = part
-                .parent
-                .and_then(|parent| drawn.get(parent))
-                .copied()
-                .unwrap_or(creature);
-            let mut entity = commands.spawn((part.place, Visibility::default(), ChildOf(hangs_on)));
-            if let Some(name) = &part.name {
-                entity.insert(name.clone());
-                let moves = stride.motions().iter();
-                let motions: Vec<_> = moves.filter(|it| it.part == name.as_str()).collect();
-                let poised = poise.part() == Some(name.as_str());
-                let mut blows = stride.blow().iter();
-                let blow = blows.find(|blow| blow.part == name.as_str());
-                let blow = blow.map_or(0.0, |blow| blow.by);
-                let mut pulls = stride.draw().iter();
-                let pull = pulls.find(|pull| pull.part == name.as_str()).copied();
-                if poised || !motions.is_empty() || blow != 0.0 || pull.is_some() {
-                    entity.insert(MovingPart {
-                        creature,
-                        rest: part.place.rotation,
-                        motions,
-                        poised,
-                        blow,
-                        pull,
-                    });
-                }
+        put_on(&mut commands, creature, &model, |entity, name, rest| {
+            let moves = stride.motions().iter();
+            let motions: Vec<_> = moves.filter(|it| it.part == name).collect();
+            let poised = poise.part() == Some(name);
+            let mut blows = stride.blow().iter();
+            let blow = blows.find(|blow| blow.part == name);
+            let blow = blow.map_or(0.0, |blow| blow.by);
+            let pull = stride.draw().iter().find(|pull| pull.part == name).copied();
+            if poised || !motions.is_empty() || blow != 0.0 || pull.is_some() {
+                entity.insert(MovingPart {
+                    creature,
+                    rest,
+                    motions,
+                    poised,
+                    blow,
+                    pull,
+                });
             }
-            let entity = entity.id();
-            drawn.push(entity);
-            for (mesh, material) in &part.faces {
-                commands.spawn((mesh.clone(), material.clone(), ChildOf(entity)));
-            }
-        }
+        });
     }
 }
 

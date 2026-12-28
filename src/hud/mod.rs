@@ -16,6 +16,7 @@ pub mod slots;
 pub(crate) mod status_bar;
 pub mod tool_breaks;
 pub mod tooltip;
+mod usernames;
 pub mod vitals;
 
 use bevy::prelude::*;
@@ -46,6 +47,7 @@ impl Plugin for HudPlugin {
             hotbar::HotbarPlugin,
             inventory_screen::InventoryScreenPlugin,
             tool_breaks::ToolBreaksPlugin,
+            usernames::UsernamesPlugin,
             vitals::VitalsPlugin,
             HudPartsPlugin,
         ));

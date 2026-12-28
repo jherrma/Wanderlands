@@ -75,6 +75,7 @@ use std::ops::RangeInclusive;
 use bevy::math::ops;
 use bevy::prelude::*;
 
+use super::KeepsFooting;
 use super::breaking::BreakProgress;
 use super::ground::Collision;
 use super::hitting::Hitting;
@@ -275,7 +276,7 @@ impl MoveInput {
 /// breaking, hitting and using.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 #[require(PlayerInput, PointedAt, BreakProgress, Hitting, Using)]
-#[require(Inventory, HeldStack, GameMode, OpenScreen)]
+#[require(Inventory, HeldStack, GameMode, OpenScreen, KeepsFooting)]
 pub struct Body {
     /// The centre of the bottom of the player's box.
     pub feet: Vec3,

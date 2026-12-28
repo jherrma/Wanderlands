@@ -18,6 +18,7 @@ mod held_light;
 mod loose_light;
 mod made_world;
 mod merge;
+mod players;
 pub mod resolution;
 pub mod shading;
 pub mod shadow_reach;
@@ -35,11 +36,10 @@ use bevy::prelude::*;
 use crate::app_state::{AppState, moves_on};
 
 /// Adds the light of the world, the colour of the sky and the sun and the
-/// moon, which follow the time of day, and the
-/// look of creatures, of arrows and of falling blocks, and applies the graphics
-/// settings to every 3D camera, in the menus too. The blocks need the world they
-/// are drawn from, so the start adds them
-/// (`flat_world::FlatWorldPlugin`).
+/// moon, which follow the time of day, and the look of creatures, of the other
+/// players, of arrows and of falling blocks, and applies the graphics settings to
+/// every 3D camera, in the menus too. The blocks need the world they are drawn
+/// from, so the start adds them (`flat_world::FlatWorldPlugin`).
 pub struct RenderPlugin;
 
 impl Plugin for RenderPlugin {
@@ -65,6 +65,16 @@ impl Plugin for RenderPlugin {
                     creatures::dress_creatures,
                     creatures::move_parts,
                     creatures::show_states,
+                )
+                    .chain()
+                    .run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                (
+                    players::dress_players,
+                    players::move_players,
+                    players::show_held,
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame)),

@@ -360,7 +360,7 @@ The state is the one the connection is in when the message arrives. "Text 64" is
 | waypoints | list 100 of waypoints |
 | player present | entity, username text 64 |
 | entity look | 0 player: username text 64, optional look of the held item; 1 creature: kind, young `bool`; 2 lying item: stack; 3 arrow; 4 falling block: look |
-| bearing | hurt, dying, ducking, swimming as `bool` |
+| bearing | hurt, dying, ducking, swimming, holding the key that keeps from walking off an edge as `bool`; the last is for players and hides their username, as ducking does |
 | methods | list 16 of: id text 64, label text 64 |
 | error code | its text of section 7 |
 | details | 0 nothing; 1 protocol version `u32` and game version text 64; 2 methods; 3 reason text 1,024; 4 pack id text 256. Only those section 7 gives for the code; where it says "if given" or "if known", also 0 |

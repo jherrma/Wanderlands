@@ -132,6 +132,8 @@ record! {
         dying: bool,
         ducking: bool,
         swimming: bool,
+        /// Holds the key that keeps them from walking off an edge.
+        keeps_footing: bool,
     }
 
     /// Where a creature, a player or a thing is now.

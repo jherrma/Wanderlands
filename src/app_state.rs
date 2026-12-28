@@ -252,6 +252,20 @@ mod tests {
         assert!(is_playing(&mut app));
     }
 
+    // specification/MULTIPLAYER.md, Playing together: the server decides what
+    // happens, and no menu stops the world for others.
+    #[test]
+    fn a_guests_game_runs_no_rules_and_its_menu_stops_nothing() {
+        let mut app = app_in_the_world();
+        app.insert_resource(SharedWorld::Visited);
+        for pause in [PauseState::Playing, PauseState::Paused] {
+            set(&mut app, pause);
+            assert!(!is_playing(&mut app), "{pause:?}");
+            let moves = app.world_mut().run_system_cached(moves_on);
+            assert!(moves.is_ok_and(|moves| moves), "{pause:?}");
+        }
+    }
+
     #[test]
     fn an_open_inventory_does_not_pause_the_world() {
         // The user's decision: the world keeps running while the inventory

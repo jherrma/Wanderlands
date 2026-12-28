@@ -489,9 +489,14 @@ impl Moves {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Default)]
 pub struct SentMoves(pub Option<Moves>);
 
+/// Whether the player holds the key that keeps them from walking off an edge.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct KeepsFooting(pub bool);
+
 /// What a tick of the body reads and changes on the player.
 type MovingPlayer<'a> = (
     (&'a PlayerInput, &'a OpenScreen, Option<&'a mut SentMoves>),
+    &'a mut KeepsFooting,
     &'a GameMode,
     &'a mut Body,
     &'a mut PreviousFeet,
@@ -516,6 +521,7 @@ pub(crate) fn move_player<G: Ground>(
 ) {
     for (
         (own, open, sent),
+        mut keeps_footing,
         mode,
         mut body,
         mut previous,
@@ -539,6 +545,7 @@ pub(crate) fn move_player<G: Ground>(
                 None => continue,
             },
         };
+        keeps_footing.set_if_neq(KeepsFooting(moves.input.keep_footing));
         let landed = moves.step(&mut body, *mode, hunger.as_deref(), &*shown);
         if let Some(hunger) = hunger.as_deref_mut() {
             hunger.note_movement(&body, previous.0, |deed| {
