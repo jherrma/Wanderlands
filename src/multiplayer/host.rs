@@ -10,14 +10,15 @@ use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
+use bevy::ecs::lifecycle::HookContext;
 use bevy::ecs::system::SystemParam;
+use bevy::ecs::world::DeferredWorld;
 use bevy::prelude::*;
 
 use super::certificate::Certificate;
 use super::link::{HostLink, MOST_WAITING, Over};
 use super::network::Door;
 use crate::app_state::AppState;
-use crate::inventory::drops::DropAtFeet;
 use crate::modes::WorldMode;
 use crate::player::enter_world;
 use crate::player::movement::Body;
@@ -26,7 +27,7 @@ use crate::protocol::{
     Admitted, ClientMessage, Closing, Details, Enter, EntityId, ErrorCode, Identity,
     PROTOCOL_VERSION, PackList, Refused, ServerInfo, ServerMessage, State, Text, Versions, Within,
 };
-use crate::save::{OpenWorld, PlayerPlace, SavedPlayers, game_version};
+use crate::save::{OpenWorld, PlayerPlace, Rest, SavedPlayers, game_version};
 use crate::tick::TICKS_PER_SECOND;
 use crate::world::simulation::DistanceSettings;
 use crate::world::streaming::MadeWorld;
@@ -64,8 +65,10 @@ fn short<const MAX: usize>(text: &str) -> Text<MAX> {
     Text::new(&text.chars().take(MAX).collect::<String>()).unwrap_or_default()
 }
 
-/// Lets others into the world that is played.
+/// Lets others into the world that is played. When it is removed or another takes
+/// its place, its guests are told and leave the world.
 #[derive(Resource, Debug)]
+#[component(on_discard = send_everybody_away)]
 pub struct Host {
     /// The name the player whose world it is plays under.
     username: Username,
@@ -74,6 +77,8 @@ pub struct Host {
     guests: VecDeque<Guest>,
     /// Which addresses failed to join, and when.
     failed: Vec<(IpAddr, Duration)>,
+    /// What its guests are told when it is no more.
+    ends_by: ErrorCode,
 }
 
 /// Somebody who has come to the host.
@@ -109,6 +114,7 @@ impl Host {
             door: None,
             guests: VecDeque::new(),
             failed: Vec::new(),
+            ends_by: ErrorCode::Closed,
         }
     }
 
@@ -117,14 +123,19 @@ impl Host {
         self.door.as_ref()?.address().ok()
     }
 
-    /// Takes in the connection `link`.
+    /// Takes in the connection `link`, unless its address has failed too often.
     pub(super) fn welcome(&mut self, link: HostLink, now: Duration) {
-        self.guests.push_back(Guest {
+        let guest = Guest {
             link,
             state: State::Connected,
             since: now,
             player: None,
-        });
+        };
+        if self.fails_too_often(guest.link.address, now) {
+            guest.tell_the_end(ErrorCode::TooFast);
+        } else {
+            self.guests.push_back(guest);
+        }
     }
 
     /// The names nobody else can have now.
@@ -162,18 +173,18 @@ impl Host {
     }
 
     /// Whether `address` has failed to join too often of late.
-    fn fails_too_often(&mut self, address: IpAddr, now: Duration) -> bool {
-        self.failed
-            .retain(|(_, at)| now.saturating_sub(*at) < MINUTE);
-        self.failed
-            .iter()
-            .filter(|(who, _)| *who == address)
-            .count()
-            >= FAILURES
+    fn fails_too_often(&mut self, address: Option<IpAddr>, now: Duration) -> bool {
+        (self.failed).retain(|(_, at)| now.saturating_sub(*at) < MINUTE);
+        let of_address = self.failed.iter().filter(|(who, _)| Some(*who) == address);
+        of_address.count() >= FAILURES
     }
 }
 
 impl Guest {
+    fn is(&self, player: Entity) -> bool {
+        self.player.as_ref().is_some_and(|(_, own)| *own == player)
+    }
+
     fn go_on_to(&mut self, state: State, now: Duration) {
         self.state = state;
         self.since = now;
@@ -192,14 +203,6 @@ impl Guest {
     }
 }
 
-/// How a guest goes.
-enum Going {
-    /// They left, or have been told why.
-    Quietly,
-    /// They are told why.
-    Told(ErrorCode),
-}
-
 /// What a guest is told of the world, and what lets them into it.
 #[derive(SystemParam)]
 struct Game<'w, 's> {
@@ -211,6 +214,12 @@ struct Game<'w, 's> {
 /// Puts `player`, called `name`, into the world, as they last left it. It is a
 /// command, so that whoever left in the same frame has been kept by then.
 fn enter(world: &mut World, player: Entity, name: Username) {
+    // They may have left in the same frame, or the host ended.
+    let has_them = |host: &Host| host.guests.iter().any(|guest| guest.is(player));
+    if !world.get_resource::<Host>().is_some_and(has_them) {
+        world.commands().entity(player).try_despawn();
+        return;
+    }
     let start = Body::at(world.resource::<MadeWorld>().start_feet(), 0.0);
     let mode = world.resource::<WorldMode>().0;
     let saved = world.resource::<SavedPlayers>().0.get(&name.key()).cloned();
@@ -221,24 +230,27 @@ fn enter(world: &mut World, player: Entity, name: Username) {
     let mut commands = world.commands();
     let mut entity = commands.entity(player);
     enter_world(&mut entity, body, vitals, mode);
-    entity.insert((name, inventory));
-    for stack in rest {
-        commands.write_message(DropAtFeet { player, stack });
-    }
+    entity.insert((name, inventory, Rest(rest)));
 }
 
 impl Host {
-    /// Answers what `guest`, who is not among the guests meanwhile, has sent.
-    fn answer(&mut self, guest: &mut Guest, now: Duration, game: &mut Game) -> Result<(), Going> {
+    /// Answers what `guest`, who is not among the guests meanwhile, has sent. The
+    /// error is that they go, with what they are still to be told.
+    fn answer(
+        &mut self,
+        guest: &mut Guest,
+        now: Duration,
+        game: &mut Game,
+    ) -> Result<(), Option<ErrorCode>> {
         for _ in 0..MOST_WAITING {
             let Some(message) = guest.link.receive(guest.state) else {
                 break;
             };
             let message = message.map_err(|over| match over {
-                Over::Gone => Going::Quietly,
+                Over::Gone => None,
                 Over::Bad(bad) => {
                     debug!("a guest is sent away: {bad}");
-                    Going::Told(ErrorCode::BadMessage)
+                    Some(ErrorCode::BadMessage)
                 }
             })?;
             match message {
@@ -248,7 +260,7 @@ impl Host {
                     let own = own_versions();
                     if (hello.protocol, &hello.game) != (own.protocol, &own.game) {
                         guest.refuse(ErrorCode::Version, Details::Versions(own));
-                        return Err(Going::Quietly);
+                        return Err(None);
                     }
                     let world_name = game.open.as_ref().map_or("", |open| &open.name);
                     let info = ServerMessage::ServerInfo(self.info(world_name));
@@ -257,11 +269,13 @@ impl Host {
                 }
                 ClientMessage::Enter(enter) => {
                     let address = guest.link.address;
-                    if address.is_some_and(|address| self.fails_too_often(address, now)) {
-                        return Err(Going::Told(ErrorCode::TooFast));
+                    if self.fails_too_often(address, now) {
+                        return Err(Some(ErrorCode::TooFast));
                     }
                     match self.admit(&enter) {
                         Ok(name) => {
+                            let ticks_per_second = Within::new(TICKS_PER_SECOND as u32)
+                                .ok_or(Some(ErrorCode::Internal))?;
                             let world = DespawnOnExit(AppState::InGame);
                             let player = game.commands.spawn(world).id();
                             let farthest = game.distances.view.chunks() as u16;
@@ -269,8 +283,7 @@ impl Host {
                                 player: EntityId(player.to_bits()),
                                 username: enter.username,
                                 view_distance: enter.view_distance.min(farthest),
-                                ticks_per_second: Within::new(TICKS_PER_SECOND as u32)
-                                    .ok_or(Going::Told(ErrorCode::Internal))?,
+                                ticks_per_second,
                             }));
                             let packs = default();
                             guest
@@ -286,7 +299,9 @@ impl Host {
                     }
                 }
                 ClientMessage::PacksReady(_) => {
-                    guest.link.place = None;
+                    if let Some(place) = &guest.link.place {
+                        place.free();
+                    }
                     guest.go_on_to(State::Joining, now);
                 }
                 ClientMessage::Ready(_) => {
@@ -295,10 +310,10 @@ impl Host {
                     }
                     guest.go_on_to(State::Playing, now);
                 }
-                ClientMessage::Leave(_) => return Err(Going::Quietly),
+                ClientMessage::Leave(_) => return Err(None),
                 // Nobody signs in here.
                 ClientMessage::Resume(_) | ClientMessage::SignInStart(_) => {
-                    return Err(Going::Told(ErrorCode::BadMessage));
+                    return Err(Some(ErrorCode::BadMessage));
                 }
                 // What a guest does in the world comes later (#1235, #1236).
                 _ => {}
@@ -306,7 +321,7 @@ impl Host {
         }
         let late = |limit| now.saturating_sub(guest.since) > limit;
         if time_limit(guest.state).is_some_and(late) {
-            return Err(Going::Told(ErrorCode::Timeout));
+            return Err(Some(ErrorCode::Timeout));
         }
         Ok(())
     }
@@ -315,34 +330,64 @@ impl Host {
 /// Lets in who has come, and answers everybody who is there.
 fn serve(mut host: ResMut<Host>, mut game: Game, time: Res<Time<Real>>) {
     let now = time.elapsed();
-    while let Some(link) = host.door.as_mut().and_then(Door::accept) {
-        host.welcome(link, now);
+    while let Some(arrival) = host.door.as_mut().and_then(Door::accept) {
+        match arrival {
+            Ok(link) => host.welcome(link, now),
+            Err(address) => host.failed.push((address, now)),
+        }
     }
     for _ in 0..host.guests.len() {
         let Some(mut guest) = host.guests.pop_front() else {
             break;
         };
-        match host.answer(&mut guest, now, &mut game) {
-            Ok(()) => host.guests.push_back(guest),
-            Err(going) => {
-                if let Going::Told(code) = going {
-                    guest.tell_the_end(code);
-                }
-                // The save keeps them as they are now (`crate::save::players`).
-                if let Some((_, player)) = guest.player {
-                    game.commands.entity(player).despawn();
-                }
-            }
+        let Err(told) = host.answer(&mut guest, now, &mut game) else {
+            host.guests.push_back(guest);
+            continue;
+        };
+        // Whoever ends before joining has failed to join. Who only asks what the
+        // server is has not, and who is too fast is counted already.
+        let failed = match guest.state {
+            State::Hello => told.is_some_and(|code| code != ErrorCode::TooFast),
+            State::Connected | State::Packs => true,
+            _ => false,
+        };
+        (host.failed).extend(guest.link.address.filter(|_| failed).map(|who| (who, now)));
+        if let Some(code) = told {
+            guest.tell_the_end(code);
+        }
+        // The save keeps them as they are now (`crate::save::players`).
+        if let Some((_, player)) = guest.player {
+            game.commands.entity(player).try_despawn();
+        }
+    }
+}
+
+/// Tells the guests of a [`Host`] that is no more, and takes them out of the
+/// world.
+fn send_everybody_away(mut world: DeferredWorld, at: HookContext) {
+    let Some(mut host) = world.get_mut::<Host>(at.entity) else {
+        return;
+    };
+    let ends_by = host.ends_by;
+    for guest in std::mem::take(&mut host.guests) {
+        guest.tell_the_end(ends_by);
+        if let Some((_, player)) = guest.player {
+            world.commands().entity(player).try_despawn();
         }
     }
 }
 
 /// The host leaves the world, so everybody has to.
-fn close(mut commands: Commands, host: Res<Host>) {
-    for guest in &host.guests {
-        guest.tell_the_end(ErrorCode::HostLeft);
+fn leave(world: &mut World) -> Option<Host> {
+    world.get_resource_mut::<Host>()?.ends_by = ErrorCode::HostLeft;
+    world.remove_resource()
+}
+
+/// The game ends: it waits for its guests to be told.
+fn end(world: &mut World) {
+    if let Some(door) = leave(world).and_then(|host| host.door) {
+        door.finish();
     }
-    commands.remove_resource::<Host>();
 }
 
 /// Answers the guests of the [`Host`], if there is one.
@@ -350,11 +395,10 @@ pub struct HostPlugin;
 
 impl Plugin for HostPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<DropAtFeet>()
-            .add_systems(Update, serve.run_if(resource_exists::<Host>))
-            .add_systems(
-                OnExit(AppState::InGame),
-                close.run_if(resource_exists::<Host>),
-            );
+        app.add_systems(Update, serve.run_if(resource_exists::<Host>))
+            .add_systems(OnExit(AppState::InGame), |world: &mut World| {
+                leave(world);
+            })
+            .add_systems(Last, end.run_if(on_message::<AppExit>));
     }
 }

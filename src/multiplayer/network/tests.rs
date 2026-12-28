@@ -1,9 +1,13 @@
 //! Connections within this computer. Each test waits for what comes, never for
 //! a time.
 
+use bevy::tasks::futures_lite::future::poll_once;
+
 use super::*;
 use crate::multiplayer::link::Over;
-use crate::protocol::{ClientMessage, ErrorCode, Leave, LeaveReason, State, Text};
+use crate::protocol::{
+    ClientMessage, Closing, ErrorCode, Leave, LeaveReason, ServerMessage, State, Text,
+};
 
 /// A server on this computer.
 fn door() -> (Door, SocketAddr) {
@@ -47,7 +51,10 @@ fn send(connection: &Connection, bytes: &[u8]) -> (SendStream, RecvStream) {
 /// The next link that comes through `door`.
 fn next_link(door: &mut Door) -> HostLink {
     let link = wait_for(door.arrived.recv());
-    link.unwrap_or_else(|| unreachable!("the door is open"))
+    let Some(Ok(link)) = link else {
+        unreachable!("the door is open, and somebody has sent something");
+    };
+    link
 }
 
 /// What comes next to a server from a guest in the state `Packs`.
@@ -94,17 +101,29 @@ fn what_was_sent_arrives_although_the_guest_lets_go_at_once() {
     assert_eq!(next_message(&mut host), Some(Err(Over::Gone)));
 }
 
+// Whoever takes the connections holds the port.
 #[test]
-fn a_closed_door_gives_its_port_back() {
-    let (door, address) = door();
-    drop(door);
-    // The threads of the network give it back, soon but not at once.
-    let mut tries = 0..100_000;
-    let free = tries.any(|_| {
-        std::thread::yield_now();
-        std::net::UdpSocket::bind(address).is_ok()
-    });
-    assert!(free);
+fn nobody_takes_connections_for_a_closed_door() {
+    let (door, _) = door();
+    let (arrives, arrived) = channel(1);
+    drop(arrived);
+    let taking = let_in(door.endpoint.clone(), arrives);
+    assert_eq!(wait_for(poll_once(taking)), Some(()));
+}
+
+// specification/MULTIPLAYER.md, Opening a world: guests are told before the game
+// ends.
+#[test]
+fn the_game_ends_after_its_connections() {
+    let (mut door, address) = door();
+    let Ok((guest, _)) = connect(address, None) else {
+        unreachable!("the address is one to connect to");
+    };
+    guest.send(&ClientMessage::Leave(Leave { reason: None }));
+    drop(next_link(&mut door));
+    let endpoint = door.endpoint.clone();
+    door.finish();
+    assert_eq!(endpoint.open_connections(), 0);
 }
 
 // PROTOCOL.md, Format: the length is checked before memory is reserved. Only the
@@ -136,7 +155,7 @@ fn a_frame_beyond_the_limit_is_refused_by_its_start() {
 
 // PROTOCOL.md, Limits: 4 connections of an address that have not joined.
 #[test]
-fn an_address_has_few_connections_that_have_not_joined() {
+fn an_address_has_few_connections_that_have_neither_joined_nor_closed() {
     let (mut door, address) = door();
     let join = |door: &mut Door| {
         let connection = connection(address).ok()?;
@@ -147,6 +166,18 @@ fn an_address_has_few_connections_that_have_not_joined() {
         .map(|at| join(&mut door).unwrap_or_else(|| unreachable!("connection {at}")))
         .collect();
     assert!(connection(address).is_err(), "one more");
-    waiting[0].0.place = None;
+    // The guest takes no more than fits on the way, so the last words of the game
+    // keep the connection.
+    let (link, _connection, _streams) = waiting.remove(0);
+    let last_words = ServerMessage::Closing(Closing {
+        code: ErrorCode::BadMessage,
+        text: Text::new(&"€".repeat(1024)).unwrap_or_default(),
+    });
+    (0..600).for_each(|_| link.send(&last_words));
+    drop(link);
+    assert!(connection(address).is_err(), "it has not closed");
+    if let Some(place) = &waiting[0].0.place {
+        place.free();
+    }
     assert!(connection(address).is_ok(), "one of them has joined");
 }

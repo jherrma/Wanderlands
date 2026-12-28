@@ -7,6 +7,7 @@
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -19,7 +20,6 @@ use quinn::{
 };
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::mpsc::{Receiver, Sender, UnboundedReceiver, channel};
-use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
 use super::certificate::{Certificate, Recognise};
@@ -55,12 +55,15 @@ fn threads() -> io::Result<&'static Runtime> {
         .map_err(|error| io::Error::other(error.to_string()))
 }
 
+/// A connection that has come with its first message, or the address of one that
+/// ended before.
+pub type Arrival = Result<HostLink, IpAddr>;
+
 /// A server that takes connections, for as long as it is kept.
 #[derive(Debug)]
 pub struct Door {
     endpoint: Endpoint,
-    arrived: Receiver<HostLink>,
-    letting_in: JoinHandle<()>,
+    arrived: Receiver<Arrival>,
 }
 
 impl Door {
@@ -77,12 +80,8 @@ impl Door {
         let _inside = threads.enter();
         let endpoint = Endpoint::server(config, address)?;
         let (arrives, arrived) = channel(WAITING);
-        let letting_in = threads.spawn(let_in(endpoint.clone(), arrives));
-        Ok(Self {
-            endpoint,
-            arrived,
-            letting_in,
-        })
+        threads.spawn(let_in(endpoint.clone(), arrives));
+        Ok(Self { endpoint, arrived })
     }
 
     /// Where it takes connections.
@@ -91,8 +90,16 @@ impl Door {
     }
 
     /// The next connection that has come, if there is one.
-    pub fn accept(&mut self) -> Option<HostLink> {
+    pub fn accept(&mut self) -> Option<Arrival> {
         self.arrived.try_recv().ok()
+    }
+
+    /// Waits until every connection has closed, for as long as last messages may
+    /// take to arrive. The game ends after it.
+    pub fn finish(self) {
+        if let Ok(threads) = threads() {
+            _ = threads.block_on(async { timeout(FAREWELL, self.endpoint.wait_idle()).await });
+        }
     }
 }
 
@@ -100,7 +107,6 @@ impl Drop for Door {
     fn drop(&mut self) {
         // The connections there are may still end in order; then the port is free.
         self.endpoint.set_server_config(None);
-        self.letting_in.abort();
     }
 }
 
@@ -124,12 +130,13 @@ fn lock(waiting: &Waiting) -> MutexGuard<'_, Vec<IpAddr>> {
     waiting.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The place of a connection among those that have not joined; free again when
-/// it is dropped.
+/// The place of a connection among those that have not joined: taken until it has
+/// joined or closed.
 #[derive(Debug)]
 pub struct Place {
     waiting: Waiting,
     address: IpAddr,
+    taken: AtomicBool,
 }
 
 impl Place {
@@ -143,49 +150,66 @@ impl Place {
         Some(Self {
             waiting: waiting.clone(),
             address,
+            taken: true.into(),
         })
     }
-}
 
-impl Drop for Place {
-    fn drop(&mut self) {
+    /// Gives the place to others.
+    pub fn free(&self) {
         let mut taken = lock(&self.waiting);
-        if let Some(at) = taken.iter().position(|address| *address == self.address) {
+        if self.taken.swap(false, Ordering::Relaxed)
+            && let Some(at) = taken.iter().position(|address| *address == self.address)
+        {
             taken.swap_remove(at);
         }
     }
 }
 
-/// Takes the connections that come to `endpoint` and hands each to the game
-/// with its first message.
-async fn let_in(endpoint: Endpoint, arrives: Sender<HostLink>) {
-    let waiting = Waiting::default();
-    while let Some(incoming) = endpoint.accept().await {
-        // An address counts only once it is proven, or somebody could take the
-        // places of another one.
-        if !incoming.remote_address_validated() {
-            _ = incoming.retry();
-            continue;
-        }
-        let address = incoming.remote_address().ip().to_canonical();
-        let Some(place) = Place::take(&waiting, address) else {
-            incoming.refuse();
-            continue;
-        };
-        let arrives = arrives.clone();
-        tokio::spawn(async move {
-            let opened = timeout(FIRST_MESSAGE, first_stream(incoming)).await;
-            let Ok(Some((connection, to, from))) = opened else {
-                return;
-            };
-            let (mut link, carrier) = Link::new();
-            link.address = Some(address);
-            link.place = Some(place);
-            if arrives.send(link).await.is_ok() {
-                carry(connection, to, from, carrier, CLIENT_LIMIT).await;
-            }
-        });
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.free();
     }
+}
+
+/// Takes the connections that come to `endpoint` and hands each to the game with
+/// its first message, until the game closes the door.
+async fn let_in(endpoint: Endpoint, arrives: Sender<Arrival>) {
+    let waiting = Waiting::default();
+    let taking = async {
+        while let Some(incoming) = endpoint.accept().await {
+            // An address counts only once it is proven, or somebody could take
+            // the places of another one.
+            if !incoming.remote_address_validated() {
+                _ = incoming.retry();
+                continue;
+            }
+            let address = incoming.remote_address().ip().to_canonical();
+            match Place::take(&waiting, address) {
+                Some(place) => _ = tokio::spawn(bring(incoming, place, arrives.clone())),
+                None => incoming.refuse(),
+            }
+        }
+    };
+    or(taking, arrives.closed()).await;
+}
+
+/// Hands the connection that comes in to the game and carries it to its end. It
+/// keeps its place that long, unless it joins.
+async fn bring(incoming: Incoming, place: Place, arrives: Sender<Arrival>) {
+    let place = Arc::new(place);
+    let opened = timeout(FIRST_MESSAGE, first_stream(incoming)).await;
+    let Ok(Some((connection, to, from))) = opened else {
+        _ = arrives.send(Err(place.address)).await;
+        return;
+    };
+    let (mut link, carrier) = Link::new();
+    link.address = Some(place.address);
+    link.place = Some(place.clone());
+    if arrives.send(Ok(link)).await.is_ok() {
+        drop(arrives);
+        carry(connection, to, from, carrier, CLIENT_LIMIT).await;
+    }
+    drop(place);
 }
 
 /// The connection and its control stream, which is there once the guest has

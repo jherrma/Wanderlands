@@ -3,8 +3,7 @@
 //! remembers of the servers it has been to.
 
 use std::collections::BTreeMap;
-use std::fs::OpenOptions;
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -18,7 +17,7 @@ use rustls::{DigitallySignedStruct, Error, SignatureScheme};
 
 use super::network::Met;
 use crate::protocol::Digest;
-use crate::storage::write_replacing;
+use crate::storage::{write_replacing, write_replacing_secret};
 
 /// The file of a server's own certificate and secret key in the data folder.
 const CERTIFICATE_FILE: &str = "server_certificate.json";
@@ -47,11 +46,7 @@ impl Certificate {
         }
         let made = Self::new()?;
         let bytes = serde_json::to_vec(&(&*made.certificate, made.key.secret_pkcs8_der()))?;
-        let mut options = OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        options.open(file)?.write_all(&bytes)?;
+        write_replacing_secret(&file, |out| out.write_all(&bytes))?;
         Ok(made)
     }
 
@@ -213,18 +208,20 @@ mod tests {
         let first = print();
         assert!(first.is_some());
         assert_eq!(print(), first);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let file = std::fs::metadata(folder.join(CERTIFICATE_FILE));
-            let mode = file.map(|file| file.permissions().mode() & 0o777).ok();
-            assert_eq!(mode, Some(0o600), "nobody else reads the key");
-        }
+        let file = folder.join(CERTIFICATE_FILE);
         for damaged in ["", "[[1],[2]]"] {
-            assert!(std::fs::write(folder.join(CERTIFICATE_FILE), damaged).is_ok());
+            // A new file, which everybody may read.
+            assert!(std::fs::remove_file(&file).is_ok());
+            assert!(std::fs::write(&file, damaged).is_ok());
             let new = print();
             assert!(new.is_some() && new != first, "{damaged:?}");
             assert_eq!(print(), new, "it is kept");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mode = std::fs::metadata(&file).map(|file| file.permissions().mode() & 0o777);
+                assert_eq!(mode.ok(), Some(0o600), "nobody else reads the key");
+            }
         }
         _ = std::fs::remove_dir_all(folder);
     }

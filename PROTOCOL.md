@@ -50,11 +50,11 @@ connected -> hello -> [sign-in] -> [packs] -> joining -> playing -> closed
 
 What the server may send in each state is in section 13.
 
-A connection from which nothing at all has come for 15 s is broken, in every state. The client shows every 5 s that it is still there, also when it has no message to send.
+A connection from which nothing at all has come for 15 s is broken, in every state. The client shows every 5 s that it is still there, also when it has no message to send. It gives up when it is not in `playing` after 60 s.
 
 After `SignInCancel`, or a `Refused` during the sign-in, the state is `hello` again. `SignInPage`, `SignInFinish` and `SignInCancel` may cross with it on their way: in `hello` they are allowed and ignored.
 
-Connections in every state before `joining` count towards the limit for connections not yet joined, and so do those that have not brought a message yet. An address counts only once it has proven to be the sender's (QUIC's `Retry`); one over the limit is refused without a message.
+Connections in every state before `joining` count towards the limit for connections not yet joined, and so do those that have not brought a message yet, each until it has joined or closed. An address counts only once it has proven to be the sender's (QUIC's `Retry`); one over the limit is refused without a message.
 
 ## 4. Joining
 
@@ -146,7 +146,7 @@ Connections in every state before `joining` count towards the limit for connecti
 | Client messages | 64 a second reliable, 32 a second input; short bursts of twice that |
 | Chat | 256 characters, 1 a second, bursts of 4 |
 | Connections not yet joined | 4 per address, 64 in all |
-| Failed passwords and joins | 8 a minute per address |
+| Failed passwords and joins, which is every end before `joining` but that of a query | 8 a minute per address |
 | Unsent data per client | 16 MiB, then the client is disconnected as too slow |
 
 A client over a rate is first ignored, then disconnected with `too_fast`. The client applies its own limits to the server's messages: a bad server must not crash a game.
