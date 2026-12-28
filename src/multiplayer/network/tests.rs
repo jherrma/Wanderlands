@@ -1,6 +1,8 @@
 //! Connections within this computer. Each test waits for what comes, never for
 //! a time.
 
+use std::time::Instant;
+
 use bevy::tasks::futures_lite::future::poll_once;
 
 use super::*;
@@ -104,11 +106,19 @@ fn what_was_sent_arrives_although_the_guest_lets_go_at_once() {
 
 /// The next message for `link`, whatever its channel.
 fn wait_for_any<S: Wire, R: Wire>(link: &mut Link<S, R>) -> Option<R> {
+    wait_until(|| link.receive(State::Playing)).ok()
+}
+
+/// Looks until there is something. What comes within one computer comes in
+/// milliseconds; the limit only ends a test for which nothing ever will.
+fn wait_until<T>(mut look: impl FnMut() -> Option<T>) -> T {
+    let began = Instant::now();
     loop {
-        match link.receive(State::Playing) {
-            Some(message) => return message.ok(),
-            None => std::thread::yield_now(),
+        if let Some(found) = look() {
+            return found;
         }
+        assert!(began.elapsed() < Duration::from_secs(60), "it never came");
+        std::thread::yield_now();
     }
 }
 
@@ -135,19 +145,15 @@ fn each_channel_carries_its_messages_and_waits_for_no_other() {
     let (chunk, positions, vanish) = (one(11), one(70), one(69));
     const CHUNKS: usize = 2 * MOST_WAITING;
     (0..CHUNKS).for_each(|_| host.send(&chunk));
-    while guest.incoming.bulk.len() < MOST_WAITING {
-        std::thread::yield_now();
-    }
+    wait_until(|| (guest.incoming.bulk.len() == MOST_WAITING).then_some(()));
     host.send(&vanish);
-    while guest.incoming.control.is_empty() {
-        std::thread::yield_now();
-    }
+    wait_until(|| (!guest.incoming.control.is_empty()).then_some(()));
     assert_eq!(wait_for_any(&mut guest), Some(vanish));
     // A datagram may be lost, even within one computer.
-    while guest.incoming.motion.is_empty() {
+    wait_until(|| {
         host.send(&positions);
-        std::thread::yield_now();
-    }
+        (!guest.incoming.motion.is_empty()).then_some(())
+    });
     assert_eq!(wait_for_any(&mut guest), Some(positions.clone()));
     let mut chunks = 0;
     while chunks < CHUNKS {
@@ -156,9 +162,7 @@ fn each_channel_carries_its_messages_and_waits_for_no_other() {
             other => assert_eq!(other, Some(positions.clone())),
         }
     }
-    while host.unsent() > 0 {
-        std::thread::yield_now();
-    }
+    wait_until(|| (host.unsent() == 0).then_some(()));
 }
 
 // Whoever takes the connections holds the port.
