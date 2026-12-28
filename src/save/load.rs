@@ -27,7 +27,6 @@ use crate::blocks::contents::{BlockContents, ChunkContents};
 use crate::day_night::StartsAt;
 use crate::fluids::SpreadingFluids;
 use crate::modes::WorldMode;
-use crate::player::movement::Body;
 use crate::player::{EnterAt, EnterCarrying, EnterWith};
 use crate::storage::{DataFolder, WorldId};
 use crate::world::block_world::BlockWorld;
@@ -41,6 +40,7 @@ use super::file::{Damage, LoadedChunk, OpenError, OpenedWorld, open_world};
 use super::made_world::{capture_chunk, restore_chunk};
 use super::metadata::Metadata;
 use super::open_world::OpenWorld;
+use super::players::SavedPlayers;
 use super::version::FormatNotice;
 use crate::creatures::saved::SavedCreatures;
 
@@ -399,6 +399,7 @@ pub struct OpeningWorld {
     store: ChunkStore,
     contents: BlockContents,
     creatures: SavedCreatures,
+    players: SavedPlayers,
 }
 
 impl OpeningWorld {
@@ -416,6 +417,7 @@ impl OpeningWorld {
             name: settings.name.clone(),
         };
         let creatures = opened.creatures().clone();
+        let players = opened.players().clone();
         let store = ChunkStore {
             seed: Some(settings.seed),
             pending: opened.chunks().into_iter().collect(),
@@ -430,6 +432,7 @@ impl OpeningWorld {
             store,
             contents: BlockContents::default(),
             creatures,
+            players,
             metadata,
         })
     }
@@ -455,10 +458,10 @@ impl OpeningWorld {
 
     /// Puts the world into the game and starts play in it: its name, seed,
     /// time of day, difficulty and game mode, the player where the save
-    /// says (at the world's start when it names no place), its creatures and
-    /// its chunks. The chunk the player was in and the one they enter in are
-    /// loaded first, before play starts; every other chunk is read as it is
-    /// made.
+    /// says (at the world's start when it names no place), its creatures, its
+    /// other players as [`SavedPlayers`] and its chunks. The chunk the player
+    /// was in and the one they enter in are loaded first, before play starts;
+    /// every other chunk is read as it is made.
     pub fn enter(mut self, world: &mut World) {
         world.trigger(WorldOpens);
         let settings = &self.metadata.settings;
@@ -473,13 +476,7 @@ impl OpeningWorld {
                 .restore(&mut self.world, &mut self.contents, chunk);
         }
         if let Some(place) = settings.player {
-            world.insert_resource(EnterAt(Body {
-                feet: place.feet,
-                vertical_speed: 0.0,
-                yaw: place.yaw,
-                pitch: place.pitch,
-                ..Body::at(place.feet, place.yaw)
-            }));
+            world.insert_resource(EnterAt(place.body()));
         }
         // A save made before health and hunger were saved opens with a new
         // player's.
@@ -499,6 +496,7 @@ impl OpeningWorld {
         world.insert_resource(self.store);
         world.insert_resource(self.contents);
         world.insert_resource(self.creatures);
+        world.insert_resource(self.players);
         if let Some(mut next) = world.get_resource_mut::<NextState<AppState>>() {
             next.set(AppState::InGame);
         }
@@ -534,20 +532,24 @@ mod tests {
     use crate::difficulty::Difficulty;
     use crate::falling::FallingPlugin;
     use crate::falling::hurt::Buried;
+    use crate::inventory::Inventory;
     use crate::items::stack::ItemStack;
     use crate::modes::GameMode;
+    use crate::player::add_player;
     use crate::player::death::ReturnTo;
     use crate::player::hunger::PlayerHunger;
     use crate::player::movement::Body;
     use crate::player::poisoning::Poisoning;
     use crate::player::spawn::BedSpawn;
     use crate::player::testing::OwnPlayer;
+    use crate::player::username::Username;
     use crate::save::chunk::tests::sample_chunk;
     use crate::save::compress::compress;
     use crate::save::creatures::tests::some_creatures;
-    use crate::save::file::{INDEX_ENTRY, METADATA_ENTRY, chunk_entry, write_world};
+    use crate::save::file::{INDEX_ENTRY, METADATA_ENTRY, chunk_entry, write_land};
     use crate::save::metadata::WorldSettings;
     use crate::save::open_world::{SavePlugin, Saved, WorldSaver};
+    use crate::save::players::{SavedPlayer, tests::some_player};
     use crate::save::tar;
     use crate::save::version::{SAVE_FORMAT, Version, game_version};
     use crate::world::block_world::BlockWorld;
@@ -1040,7 +1042,7 @@ mod tests {
             vitals: None,
         };
         let mut bytes = Vec::new();
-        assert!(write_world(&mut bytes, &settings, chunks, &Default::default()).is_ok());
+        assert!(write_land(&mut bytes, &settings, chunks).is_ok());
         let file = folder.world_file(&id).unwrap_or_default();
         assert!(std::fs::write(file, bytes).is_ok());
     }
@@ -1679,23 +1681,99 @@ mod tests {
         assert_eq!((bodies[0].yaw, bodies[0].pitch), (place.yaw, place.pitch));
     }
 
+    /// Lets a guest called `name` into the world.
+    fn join(app: &mut App, name: &str, player: &SavedPlayer) -> Entity {
+        let (Some(place), Some(name)) = (player.place, Username::new(name)) else {
+            unreachable!("they have a place and a name");
+        };
+        let world = app.world_mut();
+        let guest = add_player(
+            &mut world.commands(),
+            place.body(),
+            player.vitals,
+            default(),
+        )
+        .insert((name, player.inventory.clone()))
+        .id();
+        world.flush();
+        guest
+    }
+
+    fn saved_players(app: &App) -> Vec<(&str, &SavedPlayer)> {
+        let players = app.world().resource::<SavedPlayers>().0.iter();
+        players.map(|(name, player)| (&**name, player)).collect()
+    }
+
+    // specification/WORLD.md, Saves: a save holds every player who has been in
+    // the world. Its own player is in it when it opens, the others when they
+    // come back.
     #[test]
-    fn a_save_holds_the_player_whose_game_it_is_and_no_other() {
-        // Several players in one save are a later step (issue #1232).
+    fn a_save_holds_every_player_who_has_been_in_the_world() {
         let (folder, _scratch) = scratch();
         let mut app = app_with_player(&folder);
         app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
         set_state(&mut app, AppState::InGame);
         let own = the_body(&mut app)[0].feet;
-        let other = Body::at(own + Vec3::X * 3.0, 0.5);
-        let world = app.world_mut();
-        crate::player::add_player(&mut world.commands(), other, default(), default());
-        world.flush();
+        let (anna, ben) = (
+            some_player(own + Vec3::X * 3.0, 7),
+            some_player(own - Vec3::X * 3.0, 9),
+        );
+        join(&mut app, "Anna", &anna);
+        let left = join(&mut app, "ben", &ben);
+        app.world_mut().despawn(left);
         save(&mut app);
 
         leave_and_reopen(&mut app, &folder);
         let feet: Vec<Vec3> = the_body(&mut app).iter().map(|body| body.feet).collect();
         assert_eq!(feet, [own]);
+        assert_eq!(saved_players(&app), [("anna", &anna), ("ben", &ben)]);
+
+        // Anna comes back, other than she left, and Ben does not.
+        let later = some_player(own, 11);
+        join(&mut app, "ANNA", &later);
+        save(&mut app);
+        leave_and_reopen(&mut app, &folder);
+        assert_eq!(saved_players(&app), [("anna", &later), ("ben", &ben)]);
+    }
+
+    // specification/MULTIPLAYER.md: a player who comes back gets everything of
+    // theirs back.
+    #[test]
+    fn what_a_guest_has_in_the_crafting_grid_is_saved_in_their_inventory() {
+        use crate::inventory::Slot;
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player(&folder);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let mut anna = some_player(middle_of(IVec2::ZERO), 7);
+        let mut pointer = None;
+        for slot in [Slot::Hotbar(3), Slot::Craft(0)] {
+            let mode = GameMode::Survival;
+            (anna.inventory).click(slot, &mut pointer, MouseButton::Left, mode);
+        }
+        assert_eq!(anna.inventory.hotbar()[3], None, "it is in the grid");
+        join(&mut app, "anna", &anna);
+        save(&mut app);
+
+        leave_and_reopen(&mut app, &folder);
+        let players = saved_players(&app);
+        let inventory = players.first().map(|(_, anna)| &anna.inventory);
+        let slots = inventory.into_iter().flat_map(Inventory::hotbar);
+        let items: Vec<ItemStack> = slots.flatten().cloned().collect();
+        assert_eq!(items, [ItemStack::new("wanderlands:item:dirt", 7)]);
+    }
+
+    #[test]
+    fn a_new_world_knows_nobody_of_the_world_before() {
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player(&folder);
+        for _ in 0..2 {
+            app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+            set_state(&mut app, AppState::InGame);
+            assert_eq!(saved_players(&app), []);
+            join(&mut app, "anna", &some_player(middle_of(IVec2::ZERO), 7));
+            set_state(&mut app, AppState::MainMenu);
+        }
     }
 
     /// The health and hunger of every player in the world.

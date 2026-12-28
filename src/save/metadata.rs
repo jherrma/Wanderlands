@@ -1,7 +1,8 @@
 //! The metadata entry of a save: a JSON file with the world's name, seed,
 //! time of day, difficulty, game mode, the two versions, the chunk the
 //! player was in, where the player stood, the inventory and the player's
-//! health and hunger (`specification/WORLD.md`, Saves).
+//! health and hunger. The player is the one at this computer; the others are in
+//! `super::players` (`specification/WORLD.md`, Saves).
 
 use std::fmt;
 
@@ -21,6 +22,7 @@ use crate::player::Vitals;
 use crate::player::air::{FULL_AIR, PlayerAir};
 use crate::player::health::{LONGEST_SAFE, MAX_HEALTH};
 use crate::player::hunger::PlayerHunger;
+use crate::player::movement::Body;
 use crate::player::poisoning::Poisoning;
 use crate::player::spawn::BedSpawn;
 use crate::world::block_world::BlockWorld;
@@ -40,6 +42,16 @@ pub struct PlayerPlace {
     /// The view's tilt up or down, in radians, from straight down to
     /// straight up.
     pub pitch: f32,
+}
+
+impl PlayerPlace {
+    /// The body of a player who comes back there.
+    pub fn body(self) -> Body {
+        Body {
+            pitch: self.pitch,
+            ..Body::at(self.feet, self.yaw)
+        }
+    }
 }
 
 /// The settings of a world that a save keeps.
@@ -108,14 +120,14 @@ enum GameModeName {
 /// The JSON form of [`PlayerPlace`]. The numbers are written as `f64`, which
 /// holds every `f32` exactly, so they read back to the bit.
 #[derive(Serialize, Deserialize)]
-struct PlayerJson {
+pub(super) struct PlayerJson {
     feet: [f64; 3],
     yaw: f64,
     pitch: f64,
 }
 
 impl PlayerJson {
-    fn of(place: &PlayerPlace) -> Self {
+    pub(super) fn of(place: &PlayerPlace) -> Self {
         Self {
             feet: place.feet.to_array().map(f64::from),
             yaw: f64::from(place.yaw),
@@ -127,7 +139,7 @@ impl PlayerJson {
     /// straight down and straight up. `None` for one where no player can
     /// stand ([`TOO_FAR`]; a damaged save): the player starts at the world's
     /// start.
-    fn place(&self) -> Result<Option<PlayerPlace>, BadMetadata> {
+    pub(super) fn place(&self) -> Result<Option<PlayerPlace>, BadMetadata> {
         let number = |value: f64| {
             // `as` turns a value beyond the range of f32 into infinity, which
             // is refused below.
@@ -168,14 +180,14 @@ fn chunk_of_player(chunk: [i32; 2]) -> IVec2 {
 /// grid slots row by row, `null` for an empty slot, and the hotbar slot in
 /// hand.
 #[derive(Serialize, Deserialize)]
-struct InventoryJson {
+pub(super) struct InventoryJson {
     selected: usize,
     hotbar: Vec<Option<StackJson>>,
     grid: Vec<Option<StackJson>>,
 }
 
 impl InventoryJson {
-    fn of(inventory: &Inventory) -> Self {
+    pub(super) fn of(inventory: &Inventory) -> Self {
         let json = |slot: &Option<ItemStack>| slot.as_ref().map(StackJson::of);
         Self {
             selected: inventory.selected(),
@@ -190,7 +202,7 @@ impl InventoryJson {
     /// fix the counts and the slot in hand ([`Inventory::from_slots`]). An
     /// id that is valid but not present is kept (`game-mechanics/BLOCKS.md`,
     /// Ids).
-    fn inventory(self) -> Inventory {
+    pub(super) fn inventory(self) -> Inventory {
         fn slots<const N: usize>(json: Vec<Option<StackJson>>) -> [Option<ItemStack>; N] {
             let mut slots: [Option<ItemStack>; N] = std::array::from_fn(|_| None);
             for (slot, json) in slots.iter_mut().zip(json) {
@@ -207,7 +219,7 @@ impl InventoryJson {
 /// and the burning's numbers as the game counts them ([`PlayerHunger`],
 /// [`PlayerAir`], [`Poisoning`], [`Burning`]).
 #[derive(Serialize, Deserialize)]
-struct VitalsJson {
+pub(super) struct VitalsJson {
     health: f64,
     hunger: u32,
     saturation: u32,
@@ -273,7 +285,7 @@ fn no_recent_drowning_hit() -> u32 {
 }
 
 impl VitalsJson {
-    fn of(vitals: &Vitals) -> Self {
+    pub(super) fn of(vitals: &Vitals) -> Self {
         let hunger = &vitals.hunger;
         Self {
             health: f64::from(vitals.health.points),
@@ -305,7 +317,7 @@ impl VitalsJson {
     /// reach ([`PlayerHunger::within_limits`], [`PlayerAir::within_limits`],
     /// [`Poisoning::within_limits`], [`Burning::saved`],
     /// [`BedSpawn::saved`]).
-    fn vitals(&self) -> Vitals {
+    pub(super) fn vitals(&self) -> Vitals {
         // `as` turns a value beyond the range of f32 into infinity.
         let health = self.health as f32;
         let health = if health.is_finite() {

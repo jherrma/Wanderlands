@@ -17,22 +17,12 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
 use crate::blocks::contents::BlockContents;
-use crate::combat::burning::Burning;
-use crate::combat::damage::Health;
 use crate::creatures::saved::CreaturesToSave;
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
-use crate::falling::hurt::Buried;
 use crate::fluids::{FluidsFlow, SpreadingFluids};
-use crate::inventory::Inventory;
 use crate::modes::WorldMode;
-use crate::player::Vitals;
-use crate::player::air::PlayerAir;
-use crate::player::hunger::PlayerHunger;
 use crate::player::local::LocalPlayer;
-use crate::player::movement::Body;
-use crate::player::poisoning::Poisoning;
-use crate::player::spawn::BedSpawn;
 use crate::storage::{DataFolder, StorageError, WorldId, write_replacing};
 use crate::world::new_world::NewWorldSettings;
 use crate::world::streaming::{KeepsChunks, MadeWorld, chunk_of_feet};
@@ -42,7 +32,8 @@ use super::file::{SaveError, write_world};
 use super::last_played::note_played;
 use super::load::{ChunkStore, go_on_spreading};
 use super::made_world::capture_chunk;
-use super::metadata::{PlayerPlace, WorldSettings};
+use super::metadata::WorldSettings;
+use super::players::{Guests, Kept, SavedPlayers, keep_leaving, place_and_vitals, saved_guest};
 use crate::creatures::saved::SavedCreatures;
 
 /// What the save keeps of the world the player is in, beside its blocks and
@@ -128,10 +119,10 @@ pub enum Saved {
     File(PathBuf),
 }
 
-/// Saves the made chunks of `world`, without creatures, with `settings` to
-/// `file`. The save is put together in memory first, so a world that cannot be
-/// saved never touches the file, and the file is replaced only when all of it
-/// is written.
+/// Saves the made chunks of `world`, without creatures and guests, with
+/// `settings` to `file`. The save is put together in memory first, so a world
+/// that cannot be saved never touches the file, and the file is replaced only
+/// when all of it is written.
 pub fn save_world_to(
     file: &std::path::Path,
     settings: &WorldSettings,
@@ -142,6 +133,7 @@ pub fn save_world_to(
         settings,
         &made_chunks(world),
         &SavedCreatures::default(),
+        &SavedPlayers::default(),
     )
 }
 
@@ -155,16 +147,18 @@ fn made_chunks(world: &MadeWorld) -> Vec<ChunkSave> {
         .collect()
 }
 
-/// Saves `chunks` and `creatures` with `settings` to `file`, replacing the file
-/// only when all of the save is put together and written.
+/// Saves `chunks`, `creatures` and `players` with `settings` to `file`,
+/// replacing the file only when all of the save is put together and written.
 pub fn save_chunks_to(
     file: &std::path::Path,
     settings: &WorldSettings,
     chunks: &[ChunkSave],
     creatures: &SavedCreatures,
+    players: &SavedPlayers,
 ) -> Result<(), SaveWorldError> {
     let mut bytes = Vec::new();
-    write_world(&mut bytes, settings, chunks, creatures).map_err(SaveWorldError::Format)?;
+    write_world(&mut bytes, settings, chunks, creatures, players)
+        .map_err(SaveWorldError::Format)?;
     write_replacing(file, |out| out.write_all(&bytes)).map_err(SaveWorldError::Write)
 }
 
@@ -180,25 +174,11 @@ pub struct WorldSaver<'w, 's> {
     time: Option<Res<'w, PlayTime>>,
     mode: Option<Res<'w, WorldMode>>,
     difficulty: Option<Res<'w, Difficulty>>,
-    player: Query<'w, 's, SavedPlayer, With<LocalPlayer>>,
+    player: Query<'w, 's, Kept, With<LocalPlayer>>,
+    guests: Guests<'w, 's>,
+    players: Option<Res<'w, SavedPlayers>>,
     creatures: CreaturesToSave<'w, 's>,
 }
-
-/// What a save reads of the player it holds, the one this game belongs to: the
-/// body, the inventory, and the health, hunger, air,
-/// poisoning and burning that a player in play always has, the bed that holds
-/// their spawn point, and the blocks they are hurt inside.
-type SavedPlayer = (
-    &'static Body,
-    &'static Inventory,
-    Option<&'static Health>,
-    Option<&'static PlayerHunger>,
-    Option<&'static PlayerAir>,
-    Option<&'static Poisoning>,
-    Option<&'static Burning>,
-    Option<&'static BedSpawn>,
-    Option<&'static Buried>,
-);
 
 /// A save of the open world, copied out of the world and ready to be packed
 /// and written ([`WorldSaver::snapshot`]). It owns everything it writes, so
@@ -207,15 +187,21 @@ type SavedPlayer = (
 #[derive(Debug)]
 pub struct SaveJob {
     /// Where the save goes and what it holds.
-    target: (PathBuf, WorldSettings, Vec<ChunkSave>, SavedCreatures),
+    target: (
+        PathBuf,
+        WorldSettings,
+        Vec<ChunkSave>,
+        SavedCreatures,
+        SavedPlayers,
+    ),
 }
 
 impl SaveJob {
     /// Packs the save and writes it to the world's file, replacing the file
     /// only when all of it is written.
     pub fn write(self) -> Result<Saved, SaveWorldError> {
-        let (file, settings, chunks, creatures) = self.target;
-        save_chunks_to(&file, &settings, &chunks, &creatures)?;
+        let (file, settings, chunks, creatures, players) = self.target;
+        save_chunks_to(&file, &settings, &chunks, &creatures, &players)?;
         Ok(Saved::File(file))
     }
 }
@@ -241,25 +227,8 @@ impl WorldSaver<'_, '_> {
         };
         let id = open.id.as_ref().ok_or(SaveWorldError::NoWorld)?;
         let file = folder.world_file(id).ok_or(SaveWorldError::NoFolder)?;
-        let saved = self.player.single().ok();
-        let player = saved.map(|(body, ..)| PlayerPlace {
-            feet: body.feet,
-            yaw: body.yaw,
-            pitch: body.pitch,
-        });
-        let vitals = saved.and_then(
-            |(_, _, health, hunger, air, poisoning, burning, bed, buried)| {
-                Some(Vitals {
-                    health: *health?,
-                    hunger: *hunger?,
-                    air: *air?,
-                    poisoning: *poisoning?,
-                    burning: *burning?,
-                    bed: bed.copied().unwrap_or_default(),
-                    buried: buried.and_then(Buried::since_hit),
-                })
-            },
-        );
+        let own = self.player.single().ok();
+        let (player, vitals) = own.map(place_and_vitals).unzip();
         let settings = WorldSettings {
             name: open.name.clone(),
             seed: world.seed(),
@@ -275,8 +244,8 @@ impl WorldSaver<'_, '_> {
                 .map(|place| chunk_of_feet(place.feet))
                 .unwrap_or_default(),
             player,
-            inventory: saved.map(|(_, inventory, ..)| inventory.clone()),
-            vitals,
+            inventory: own.map(|(_, inventory, ..)| inventory.clone()),
+            vitals: vitals.flatten(),
         };
         let chunks = match self.store.as_deref_mut() {
             Some(store) => {
@@ -286,8 +255,10 @@ impl WorldSaver<'_, '_> {
             }
             None => made_chunks(world),
         };
+        let mut players = self.players.as_deref().cloned().unwrap_or_default();
+        players.0.extend(self.guests.iter().filter_map(saved_guest));
         Ok(SaveJob {
-            target: (file, settings, chunks, self.creatures.snapshot()),
+            target: (file, settings, chunks, self.creatures.snapshot(), players),
         })
     }
 }
@@ -302,7 +273,7 @@ impl Plugin for SavePlugin {
             OnEnter(AppState::InGame),
             (
                 open_new_world,
-                start_chunk_store,
+                start_stores,
                 note_play.after(open_new_world),
             ),
         )
@@ -310,7 +281,8 @@ impl Plugin for SavePlugin {
             FixedUpdate,
             go_on_spreading.before(FluidsFlow).run_if(playing),
         )
-        .add_systems(OnExit(AppState::InGame), forget_open_world);
+        .add_systems(OnExit(AppState::InGame), forget_open_world)
+        .add_observer(keep_leaving);
     }
 }
 
@@ -353,12 +325,11 @@ fn open_new_world(
     commands.insert_resource(world);
 }
 
-/// A new world starts with an empty chunk store; a world opened from its
-/// save keeps the store the save filled.
-fn start_chunk_store(mut commands: Commands, existing: Option<Res<ChunkStore>>) {
-    if existing.is_none() {
-        commands.insert_resource(ChunkStore::default());
-    }
+/// A new world starts with an empty chunk store and nobody who has been in it;
+/// a world opened from its save keeps what the save filled.
+fn start_stores(world: &mut World) {
+    world.init_resource::<ChunkStore>();
+    world.init_resource::<SavedPlayers>();
 }
 
 /// Play in a world starts, so it is the last played one.
@@ -374,6 +345,7 @@ fn forget_open_world(mut commands: Commands) {
     commands.remove_resource::<UnsavedWorld>();
     commands.remove_resource::<ChunkStore>();
     commands.remove_resource::<SavedCreatures>();
+    commands.remove_resource::<SavedPlayers>();
 }
 
 #[cfg(test)]

@@ -32,6 +32,7 @@ pub(crate) mod start_place;
 #[cfg(test)]
 pub(crate) mod testing;
 pub mod treading;
+pub mod username;
 pub mod using;
 pub mod view;
 pub mod wear;
