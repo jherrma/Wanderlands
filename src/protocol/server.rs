@@ -6,13 +6,13 @@ use serde::{Deserialize, Serialize};
 use super::codes::{DenyCode, ErrorCode, Refused};
 use super::land::PackedLand;
 use super::parts::{
-    BlockPlace, ChunkPlace, Digest, EntityId, FullId, HealthPoints, Kind, List, Point, Text, Turn,
-    Within,
+    BlockPlace, ChunkPlace, Digest, EntityId, FullId, HealthPoints, Kind, List, Point, Secret,
+    Text, Turn, Within,
 };
 use super::values::{
     Ailment, Bearing, BodyState, DifficultyForm, EntityLook, FurnaceState, GameModeForm,
     GameVersion, HotbarSlot, Identity, LogicalName, Look, Methods, Moved, Pack, Present,
-    SlotContent, Stack, Username, Waypoint,
+    SlotContent, Stack, Username, WaypointList,
 };
 use super::wire::{SERVER_LIMIT, State, messages, record};
 use crate::blocks::times::BREAK_STAGES;
@@ -79,7 +79,7 @@ record! {
         air: u32,
         slots: SlotContents,
         selected: HotbarSlot,
-        waypoints: List<Waypoint, 4096>,
+        waypoints: WaypointList,
         players: List<Present, 256>,
     }
 
@@ -201,6 +201,16 @@ record! {
         place: Point,
     }
 
+    /// All waypoints of the player, after a change to them.
+    Waypoints {
+        waypoints: WaypointList,
+    }
+
+    /// What signs the player in at the next visit.
+    ResumeToken {
+        token: Secret<Digest>,
+    }
+
     /// Something to read in the message area; from nobody when it is the
     /// game's own.
     Message {
@@ -298,4 +308,6 @@ messages! {
     81 Closing Control &[State::Hello, State::SignIn, State::Packs, State::Joining, State::Playing];
     82 Done Control &[State::Playing];
     83 Denied Control &[State::Playing];
+    84 Waypoints Control IN_WORLD;
+    85 ResumeToken Control IN_WORLD;
 }

@@ -151,6 +151,9 @@ record! {
 
 /// The name of a waypoint (`game-mechanics/WAYPOINTS.md`, Waypoint names).
 pub type WaypointName = Text<32>;
+/// All waypoints of a player (`game-mechanics/WAYPOINTS.md`, Number of
+/// waypoints).
+pub type WaypointList = List<Waypoint, 100>;
 
 /// One slot of a screen, or what stands for one.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -3,8 +3,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::codes::ErrorCode;
 use super::parts::{BlockPlace, Digest, EntityId, List, Secret, Stick, Text, Turn, Within};
-use super::values::{Face, GameVersion, HotbarSlot, SlotPlace, Username, WaypointName};
+use super::values::{Face, GameVersion, HotbarSlot, PackId, SlotPlace, Username, WaypointName};
 use super::wire::{CLIENT_LIMIT, State, messages, record};
 
 record! {
@@ -94,6 +95,11 @@ record! {
         slot: HotbarSlot,
     }
 
+    /// Lets go of the use button, which ends eating.
+    UseStop {
+        sequence: u32,
+    }
+
     /// Hits a creature or a player.
     Hit {
         sequence: u32,
@@ -176,8 +182,22 @@ record! {
         chunks: u16,
     }
 
-    /// The player leaves.
-    Leave {}
+    /// The player leaves, or the game has to.
+    Leave {
+        reason: Option<LeaveReason>,
+    }
+
+    /// Why the game cannot stay.
+    LeaveReason {
+        code: ErrorCode,
+        /// The pack it is about, if known.
+        pack: Option<PackId>,
+    }
+
+    /// Signs out: the resume token of this connection counts no more.
+    SignOut {
+        sequence: u32,
+    }
 }
 
 /// What the player uses something on.
@@ -236,5 +256,7 @@ messages! {
     46 Chat Control &[State::Playing];
     47 Command Control &[State::Playing];
     48 ViewDistance Control &[State::Playing];
-    49 Leave Control &[State::Playing];
+    49 Leave Control &[State::Packs, State::Joining, State::Playing];
+    50 UseStop Control &[State::Playing];
+    51 SignOut Control &[State::Playing];
 }

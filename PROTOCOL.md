@@ -43,7 +43,7 @@ connected -> hello -> [sign-in] -> [packs] -> joining -> playing -> closed
 | hello | `SignInStart`, `Resume`, `Enter`, or close (a query only) | 5 min, as the player may be typing a password |
 | sign-in | `SignInFinish`, `SignInCancel` | 5 min |
 | packs | `PacksReady`, or `Leave` | 30 s |
-| joining | `Ready` | 60 s |
+| joining | `Ready`, or `Leave` | 60 s |
 | playing | all of section 5 | 15 s without any message |
 
 What the server may send in each state is in section 13.
@@ -259,7 +259,7 @@ Not part of the first version; it gets its own protocol version.
 
 ### Every message
 
-The state is the one the connection is in when the message arrives. "Text 64" is a text of at most 64 characters, "list 64" a list of at most 64 entries. Optional means one byte, 0 for absent or 1 and then the value. A choice is the number given here. The numbers 17 to 31, 50 to 63 and from 84 on are free.
+The state is the one the connection is in when the message arrives. "Text 64" is a text of at most 64 characters, "list 64" a list of at most 64 entries. Optional means one byte, 0 for absent or 1 and then the value. A choice is the number given here. The numbers 17 to 31, 52 to 63 and from 86 on are free.
 
 | Type | Message | From | Channel | States | Fields, in this order |
 | --- | --- | --- | --- | --- | --- |
@@ -272,7 +272,7 @@ The state is the one the connection is in when the message arrives. "Text 64" is
 | 7 | `PackList` | server | control | packs | list 64 of: id text 256, version text 64, name text 256, author text 256, licence text 256, has scripts `bool`, digest 32 bytes |
 | 8 | `PacksReady` | client | control | packs | none |
 | 9 | `Content` | server | control | joining | list 65,536 of full ids, digest 32 bytes; the place of an id in the list, from 0, is the number of its kind |
-| 10 | `WorldState` | server | control | joining | tick `u64`, time of day `u32`, difficulty, game mode, body, health, hunger `u32`, air `u32`, slots, hotbar slot in hand, list 4,096 of waypoints, list 256 of players present |
+| 10 | `WorldState` | server | control | joining | tick `u64`, time of day `u32`, difficulty, game mode, body, health, hunger `u32`, air `u32`, slots, hotbar slot in hand, waypoints, list 256 of players present |
 | 11 | `Chunk` | server | bulk | joining, playing | chunk, revision `u32`, land |
 | 12 | `Ready` | client | control | joining | none |
 | 13 | `SignInStart` | client | control | hello | method text 64, hash of the verifier 32 bytes, port 1 to 65,535 |
@@ -296,7 +296,9 @@ The state is the one the connection is in when the message arrives. "Text 64" is
 | 46 | `Chat` | client | control | playing | sequence, text 256 |
 | 47 | `Command` | client | control | playing | sequence, name text 64, list 16 of text 256 |
 | 48 | `ViewDistance` | client | control | playing | sequence, chunks `u16` |
-| 49 | `Leave` | client | control | playing | none |
+| 49 | `Leave` | client | control | packs, joining, playing | optional reason: error code, optional pack id text 256 |
+| 50 | `UseStop` | client | control | playing | sequence |
+| 51 | `SignOut` | client | control | playing | sequence |
 | 64 | `ChunkGone` | server | control | joining, playing | chunk, revision `u32` |
 | 65 | `Blocks` | server | control | joining, playing | chunk, revision `u32`, list 4,096 of: place in the chunk `u16`, look, optional fluid level 0 to 8 |
 | 66 | `BreakProgress` | server | control | joining, playing | entity, block, stage 0 to 15; 0 when it stopped |
@@ -317,6 +319,8 @@ The state is the one the connection is in when the message arrives. "Text 64" is
 | 81 | `Closing` | server | control | hello, sign-in, packs, joining, playing | error code, text 1,024 |
 | 82 | `Done` | server | control | playing | sequence |
 | 83 | `Denied` | server | control | playing | sequence, error code of a denial |
+| 84 | `Waypoints` | server | control | joining, playing | waypoints |
+| 85 | `ResumeToken` | server | control | joining, playing | token 32 bytes |
 
 ### Values
 
@@ -344,6 +348,7 @@ The state is the one the connection is in when the message arrives. "Text 64" is
 | moves | forward, back, left, right as `bool`; stick x and y from -1 to 1 as `f32`; keep footing, jump, duck, start running as `bool`; turn |
 | body | position of the feet, vertical speed `f32` finite, turn; ducking, running, flying, jumped, swimming, swimming pose as `bool` |
 | waypoint | id `u32`, name text 32, position, tracked `bool` |
+| waypoints | list 100 of waypoints |
 | player present | entity, username text 64 |
 | entity look | 0 player: username text 64, optional look of the held item; 1 creature: kind, young `bool`; 2 lying item: stack; 3 arrow; 4 falling block: look |
 | bearing | hurt, dying, ducking, swimming as `bool` |
@@ -366,8 +371,3 @@ Land that is damaged or not one whole chunk counts as a message that does not de
 - Whether bevy_quinnet 0.24.0 can enforce these size limits before reserving memory. To be proven in a trial when connecting is built.
 - Measured size of a compressed chunk, which sets the limits for land.
 - Whether positions need compression for many creatures.
-- How the player's game hears of a waypoint it added, and how many waypoints a player can have.
-- How the server hears that the player lets go of the use button, which ends eating.
-- How the resume token reaches the game, and how the game signs out.
-- How the server hears why a client leaves, such as `pack_missing` or `content_differs`.
-- An id of more than 256 characters does not fit, while the game spec sets no limit.

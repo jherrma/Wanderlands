@@ -342,7 +342,7 @@ fn a_message_out_of_place_is_refused() {
 
 #[test]
 fn a_message_of_the_other_side_or_of_no_side_is_unknown() {
-    for number in [0, 2, 50, 81, u16::MAX] {
+    for number in [0, 2, 52, 81, u16::MAX] {
         let read = from_client(&frame_of(number, &[]));
         assert_eq!(read, Err(BadMessage::Unknown(number)));
     }
@@ -379,6 +379,38 @@ fn a_text_or_a_list_over_its_own_limit_is_refused() {
     assert_eq!(command(17, 17), Err(BadMessage::Damaged));
     let most = command(u64::MAX, 16);
     assert_eq!(most, Err(BadMessage::Damaged), "far more than there are");
+}
+
+/// game-mechanics/WAYPOINTS.md, Number of waypoints: at most 100.
+#[test]
+fn more_waypoints_than_a_player_can_have_are_refused() {
+    // Waypoint 1 without a name, at the middle of the world.
+    let waypoint = [&[1, 0][..], &[0; 13]].concat();
+    let waypoints = |count: u8| {
+        let fields = [&[count], &waypoint.repeat(count.into())[..]].concat();
+        read_frame::<ServerMessage>(&frame_of(84, &fields), Channel::Control, State::Playing)
+            .map(|read| read.is_some())
+    };
+    assert_eq!(waypoints(100), Ok(true));
+    assert_eq!(waypoints(101), Err(BadMessage::Damaged));
+}
+
+/// game-mechanics/BLOCKS.md, Ids: at most 256 characters.
+#[test]
+fn an_id_too_long_or_against_the_id_rules_is_refused() {
+    let added = |id: &str| {
+        let fields = [&[1], &varint(id.len() as u64)[..], id.as_bytes()].concat();
+        read_frame::<ServerMessage>(&frame_of(80, &fields), Channel::Control, State::Playing)
+            .map(|read| read.is_some())
+    };
+    let id_of = |length: usize| format!("{:a<length$}", "wanderlands:block:");
+    assert_eq!(added(&id_of(256)), Ok(true));
+    assert_eq!(added(&id_of(257)), Err(BadMessage::Damaged));
+    assert_eq!(
+        added("wanderlands:block"),
+        Err(BadMessage::Damaged),
+        "no descriptor"
+    );
 }
 
 /// PROTOCOL.md, Format: numbers are finite and in range, indices too.
