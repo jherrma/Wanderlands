@@ -1513,7 +1513,7 @@ mod tests {
         use crate::menu::text_field::FieldHint;
         use crate::menu::{inside, laid_out_menu, place_of};
         use crate::modes::GameMode;
-        use crate::save::file::write_world;
+        use crate::save::file::write_land;
         use crate::save::metadata::WorldSettings;
         use crate::storage::{DataFolder, WorldId};
         use crate::worldgen::WorldSeed;
@@ -1553,14 +1553,7 @@ mod tests {
                 vitals: None,
             };
             let mut bytes = Vec::new();
-            write_world(
-                &mut bytes,
-                &settings,
-                &[],
-                &Default::default(),
-                &Default::default(),
-            )
-            .ok()?;
+            write_land(&mut bytes, &settings, &[]).ok()?;
             std::fs::write(folder.world_file(&id)?, bytes).ok()?;
             // Every world of a test is saved at the same fixed time, so the
             // list orders them by title, whatever the clock says.

@@ -459,9 +459,9 @@ impl OpeningWorld {
     /// Puts the world into the game and starts play in it: its name, seed,
     /// time of day, difficulty and game mode, the player where the save
     /// says (at the world's start when it names no place), its creatures, its
-    /// other players as [`SavedPlayers`] and its chunks. The chunk the player was in and the one they enter in are
-    /// loaded first, before play starts; every other chunk is read as it is
-    /// made.
+    /// other players as [`SavedPlayers`] and its chunks. The chunk the player
+    /// was in and the one they enter in are loaded first, before play starts;
+    /// every other chunk is read as it is made.
     pub fn enter(mut self, world: &mut World) {
         world.trigger(WorldOpens);
         let settings = &self.metadata.settings;
@@ -532,6 +532,7 @@ mod tests {
     use crate::difficulty::Difficulty;
     use crate::falling::FallingPlugin;
     use crate::falling::hurt::Buried;
+    use crate::inventory::Inventory;
     use crate::items::stack::ItemStack;
     use crate::modes::GameMode;
     use crate::player::add_player;
@@ -545,7 +546,7 @@ mod tests {
     use crate::save::chunk::tests::sample_chunk;
     use crate::save::compress::compress;
     use crate::save::creatures::tests::some_creatures;
-    use crate::save::file::{INDEX_ENTRY, METADATA_ENTRY, chunk_entry, write_world};
+    use crate::save::file::{INDEX_ENTRY, METADATA_ENTRY, chunk_entry, write_land};
     use crate::save::metadata::WorldSettings;
     use crate::save::open_world::{SavePlugin, Saved, WorldSaver};
     use crate::save::players::{SavedPlayer, tests::some_player};
@@ -1041,16 +1042,7 @@ mod tests {
             vitals: None,
         };
         let mut bytes = Vec::new();
-        assert!(
-            write_world(
-                &mut bytes,
-                &settings,
-                chunks,
-                &Default::default(),
-                &Default::default()
-            )
-            .is_ok()
-        );
+        assert!(write_land(&mut bytes, &settings, chunks).is_ok());
         let file = folder.world_file(&id).unwrap_or_default();
         assert!(std::fs::write(file, bytes).is_ok());
     }
@@ -1742,6 +1734,33 @@ mod tests {
         save(&mut app);
         leave_and_reopen(&mut app, &folder);
         assert_eq!(saved_players(&app), [("anna", &later), ("ben", &ben)]);
+    }
+
+    // specification/MULTIPLAYER.md: a player who comes back gets everything of
+    // theirs back.
+    #[test]
+    fn what_a_guest_has_in_the_crafting_grid_is_saved_in_their_inventory() {
+        use crate::inventory::Slot;
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player(&folder);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let mut anna = some_player(middle_of(IVec2::ZERO), 7);
+        let mut pointer = None;
+        for slot in [Slot::Hotbar(3), Slot::Craft(0)] {
+            let mode = GameMode::Survival;
+            (anna.inventory).click(slot, &mut pointer, MouseButton::Left, mode);
+        }
+        assert_eq!(anna.inventory.hotbar()[3], None, "it is in the grid");
+        join(&mut app, "anna", &anna);
+        save(&mut app);
+
+        leave_and_reopen(&mut app, &folder);
+        let players = saved_players(&app);
+        let inventory = players.first().map(|(_, anna)| &anna.inventory);
+        let slots = inventory.into_iter().flat_map(Inventory::hotbar);
+        let items: Vec<ItemStack> = slots.flatten().cloned().collect();
+        assert_eq!(items, [ItemStack::new("wanderlands:item:dirt", 7)]);
     }
 
     #[test]

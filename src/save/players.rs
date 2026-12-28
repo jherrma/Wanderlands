@@ -88,9 +88,12 @@ pub(super) fn saved_guest(
     (name, kept): ROQueryItem<'_, '_, (&'static Username, Kept)>,
 ) -> Option<(String, SavedPlayer)> {
     let (place, vitals) = place_and_vitals(kept);
+    // A save has no crafting grid: its items go back into the inventory.
+    let mut inventory = kept.1.clone();
+    inventory.close_crafting();
     let player = SavedPlayer {
         place: Some(place),
-        inventory: kept.1.clone(),
+        inventory,
         vitals: vitals?,
     };
     Some((name.key(), player))

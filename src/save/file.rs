@@ -27,7 +27,7 @@ use bevy::math::IVec2;
 use serde::{Deserialize, Serialize};
 
 use super::chunk::{self, ChunkSave};
-use super::compress::{checksum, compress, decompress};
+use super::compress::{MAX_UNPACKED, checksum, compress, decompress};
 use super::creatures;
 use super::metadata::{BadMetadata, Metadata, WorldSettings};
 use super::players::{self, SavedPlayers};
@@ -165,6 +165,22 @@ pub fn write_world(
     Ok(())
 }
 
+/// [`write_world`] for a world with no creatures and no other players.
+#[cfg(test)]
+pub(crate) fn write_land(
+    out: &mut impl Write,
+    settings: &WorldSettings,
+    chunks: &[ChunkSave],
+) -> Result<(), SaveError> {
+    write_world(
+        out,
+        settings,
+        chunks,
+        &SavedCreatures::default(),
+        &SavedPlayers::default(),
+    )
+}
+
 /// Why a save's name could not be changed. The save is left as it was.
 #[derive(Debug)]
 pub enum RenameError {
@@ -282,8 +298,9 @@ pub enum Damage {
     /// Some or all of the creatures, or of the list of the land that had its
     /// creatures, cannot be read.
     Creatures,
-    /// A player other than the one at this computer cannot be read, or is in
-    /// the file twice; the first one is kept.
+    /// A player other than the one at this computer cannot be read, comes after
+    /// more players than a save may hold, or is in the file twice; the first one
+    /// is kept.
     Player(String),
     /// A chunk is in the file twice; the first one is kept.
     DuplicateChunk(IVec2),
@@ -422,34 +439,7 @@ pub fn open_world<R: Read + Seek>(mut input: R) -> Result<OpenedWorld<R>, OpenEr
         damage.push(Damage::Creatures);
     }
 
-    let mut players = SavedPlayers::default();
-    let mut lost_players = BTreeSet::new();
-    for entry in &scan.entries {
-        let Some(name) = entry.name.strip_prefix(PLAYER_PREFIX) else {
-            continue;
-        };
-        let key = Username::new(name).map(|name| name.key());
-        let player = tar::read_data(&mut input, entry)
-            .ok()
-            .map(|stored| decompress(&stored))
-            .filter(|unpacked| unpacked.whole)
-            .and_then(|unpacked| players::decode(&unpacked.bytes));
-        match (key, player) {
-            (Some(key), Some(player)) if !players.0.contains_key(&key) => {
-                players.0.insert(key, player);
-            }
-            _ => {
-                lost_players.insert(name.to_owned());
-            }
-        }
-    }
-    let listed = index.iter().flat_map(|index| &index.entries);
-    lost_players.extend(
-        listed
-            .filter_map(|listed| listed.name.strip_prefix(PLAYER_PREFIX))
-            .filter(|name| !players.0.contains_key(*name))
-            .map(str::to_owned),
-    );
+    let (players, lost_players) = read_players(&mut input, &scan, index.as_ref(), MAX_UNPACKED);
     damage.extend(lost_players.into_iter().map(Damage::Player));
 
     Ok(OpenedWorld {
@@ -460,6 +450,52 @@ pub fn open_world<R: Read + Seek>(mut input: R) -> Result<OpenedWorld<R>, OpenEr
         players,
         damage,
     })
+}
+
+/// The players who are not at this computer, and the names of those who are
+/// lost: the damaged ones, those under a name that is no [`Username::key`] or is
+/// there already, and those that come once all unpack to `limit` bytes together.
+fn read_players<R: Read + Seek>(
+    input: &mut R,
+    scan: &tar::Scan,
+    index: Option<&IndexJson>,
+    limit: u64,
+) -> (SavedPlayers, BTreeSet<String>) {
+    let mut players = SavedPlayers::default();
+    let mut lost = BTreeSet::new();
+    let mut left = limit;
+    let mut read = |entry| {
+        if left == 0 {
+            return None;
+        }
+        let unpacked = decompress(&tar::read_data(input, entry).ok()?);
+        left = left.saturating_sub(unpacked.bytes.len() as u64);
+        (unpacked.whole && left > 0)
+            .then(|| players::decode(&unpacked.bytes))
+            .flatten()
+    };
+    for entry in &scan.entries {
+        let Some(name) = entry.name.strip_prefix(PLAYER_PREFIX) else {
+            continue;
+        };
+        let is_key = Username::new(name).is_some_and(|username| username.key() == name);
+        if is_key
+            && !players.0.contains_key(name)
+            && let Some(player) = read(entry)
+        {
+            players.0.insert(name.to_owned(), player);
+        } else {
+            lost.insert(name.to_owned());
+        }
+    }
+    let listed = index.iter().flat_map(|index| &index.entries);
+    lost.extend(
+        listed
+            .filter_map(|listed| listed.name.strip_prefix(PLAYER_PREFIX))
+            .filter(|name| !players.0.contains_key(*name))
+            .map(str::to_owned),
+    );
+    (players, lost)
 }
 
 /// The index, if it is there, whole and readable.
@@ -727,16 +763,7 @@ mod tests {
         let old = with_versions("0.0.1", &SAVE_FORMAT.to_string());
         let settings = open(&old).metadata().settings.clone();
         let mut again = Vec::new();
-        assert!(
-            write_world(
-                &mut again,
-                &settings,
-                &[],
-                &Default::default(),
-                &Default::default()
-            )
-            .is_ok()
-        );
+        assert!(write_land(&mut again, &settings, &[]).is_ok());
         assert_eq!(open(&again).metadata().last_saved_with, game_version());
     }
 
@@ -823,6 +850,30 @@ mod tests {
         }
     }
 
+    fn anna_json() -> String {
+        let json = players::encode(&some_players().0["anna"]).unwrap_or_default();
+        String::from_utf8(json).unwrap_or_default()
+    }
+
+    // AGENTS.md rule 28: many small entries that unpack to much more cannot
+    // fill the memory. The limit here is one that two of the three players fit.
+    #[test]
+    fn players_beyond_what_a_save_may_unpack_to_are_reported_and_left_out() {
+        let json = anna_json();
+        let packed = compress(json.as_bytes()).unwrap_or_default();
+        let mut out = Vec::new();
+        for name in ["anna", "ben", "cleo"] {
+            assert!(tar::write_entry(&mut out, &format!("players/{name}"), &packed).is_ok());
+        }
+        assert!(tar::write_end(&mut out).is_ok());
+        let mut input = Cursor::new(&out);
+        let scan = tar::scan(&mut input).unwrap_or_default();
+        let limit = json.len() as u64 * 5 / 2;
+        let (players, lost) = read_players(&mut input, &scan, None, limit);
+        assert!(players.0.keys().eq(["anna", "ben"]), "{players:?}");
+        assert_eq!(lost, ["cleo".to_owned()].into());
+    }
+
     /// The players and the damage of a save that holds these players' entries.
     fn with_players(entries: &[(&str, &str)]) -> (SavedPlayers, Vec<Damage>) {
         let mut out = with_versions("0.1.0", &SAVE_FORMAT.to_string());
@@ -842,18 +893,18 @@ mod tests {
     #[test]
     fn an_entry_that_is_no_player_is_reported_and_left_out() {
         let good = some_players().0["anna"].clone();
-        let json = String::from_utf8(players::encode(&good).unwrap_or_default());
-        let json = json.unwrap_or_default();
-        let huge = json.replace("\"hunger\":", "\"hunger\":-");
+        let json = anna_json();
+        let negative = json.replace("\"hunger\":", "\"hunger\":-");
         for (name, entry) in [
             ("ben", ""),
             ("ben", "[]"),
             ("ben", "{}"),
-            ("ben", &huge),
-            // Names nobody can join under, and one that is there already.
+            ("ben", &negative),
+            // Names that are no key, and one that is there already.
             ("", &json),
             ("../ben", &json),
-            ("ANNA", &json),
+            ("Ben", &json),
+            ("anna", &json.replace("-0.25", "0.25")),
         ] {
             let path = format!("players/{name}");
             let (players, damage) = with_players(&[("players/anna", &json), (&path, entry)]);
@@ -871,8 +922,7 @@ mod tests {
     #[test]
     fn a_player_in_an_impossible_place_keeps_everything_else() {
         let mut expected = some_players().0["anna"].clone();
-        let json = String::from_utf8(players::encode(&expected).unwrap_or_default());
-        let json = json.unwrap_or_default();
+        let json = anna_json();
         expected.place = None;
         for (from, to) in [
             ("-0.25", "2.5"),
@@ -1007,25 +1057,13 @@ mod tests {
         let mut out = Vec::new();
         let twice = [sample_chunk(IVec2::ZERO), sample_chunk(IVec2::ZERO)];
         assert!(matches!(
-            write_world(
-                &mut out,
-                &settings(),
-                &twice,
-                &Default::default(),
-                &Default::default()
-            ),
+            write_land(&mut out, &settings(), &twice),
             Err(SaveError::SameChunkTwice(_))
         ));
         let mut late = settings();
         late.time_of_day = 24_000;
         assert!(matches!(
-            write_world(
-                &mut out,
-                &late,
-                &[],
-                &Default::default(),
-                &Default::default()
-            ),
+            write_land(&mut out, &late, &[]),
             Err(SaveError::Settings(_))
         ));
     }

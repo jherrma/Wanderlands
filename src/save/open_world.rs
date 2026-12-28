@@ -119,10 +119,10 @@ pub enum Saved {
     File(PathBuf),
 }
 
-/// Saves the made chunks of `world`, without creatures and guests, with `settings` to
-/// `file`. The save is put together in memory first, so a world that cannot be
-/// saved never touches the file, and the file is replaced only when all of it
-/// is written.
+/// Saves the made chunks of `world`, without creatures and guests, with
+/// `settings` to `file`. The save is put together in memory first, so a world
+/// that cannot be saved never touches the file, and the file is replaced only
+/// when all of it is written.
 pub fn save_world_to(
     file: &std::path::Path,
     settings: &WorldSettings,
@@ -147,8 +147,8 @@ fn made_chunks(world: &MadeWorld) -> Vec<ChunkSave> {
         .collect()
 }
 
-/// Saves `chunks`, `creatures` and `players` with `settings` to `file`, replacing the file
-/// only when all of the save is put together and written.
+/// Saves `chunks`, `creatures` and `players` with `settings` to `file`,
+/// replacing the file only when all of the save is put together and written.
 pub fn save_chunks_to(
     file: &std::path::Path,
     settings: &WorldSettings,
