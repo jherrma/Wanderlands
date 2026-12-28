@@ -21,6 +21,7 @@
 //! - Mods: a slider for the script memory with a stop for each choice, in
 //!   MiB, the recommended minimum under it, and a warning when less than that
 //!   is chosen (`game-mechanics/MISC.md`, Script memory; issue #859).
+//! - Player: a text field for the username (issue #1234).
 //!
 //! The other settings come with issue #33.
 //!
@@ -59,8 +60,10 @@ use super::submenu::{BACK_LABEL, panel_head, sized_panel, submenu_screen};
 use super::switch::{
     ROW_SWITCH_HEIGHT, SECTION_SWITCH_HEIGHT, SwitchSide, switch_side, switch_track,
 };
+use super::text_field::{TextField, Typing, add_typing, text_field, type_key};
 use crate::assets::lookup::AssetLookup;
 use crate::controls::{Action, Controls, wheel_scroll};
+use crate::player::username::Username;
 use crate::settings::display::{
     FRAME_RATE_LIMITS, RENDER_RESOLUTIONS, ScreenMode, nearest_frame_rate, nearest_resolution,
 };
@@ -114,11 +117,16 @@ const SCRIPT_MEMORY_HINT: &str = "How much memory all scripts may use together."
 /// minimum.
 const BELOW_MINIMUM_LABEL: &str = "Below the recommended minimum.";
 const BELOW_MINIMUM_HINT: &str = "Scripts may be stopped when they need more memory than this.";
+/// The username's row, and what its field shows while there is none.
+pub const USERNAME_LABEL: &str = "Username";
+const USERNAME_HINT: &str = "At least 2 letters, digits, _ or -. Other players see it.";
+const NO_USERNAME: &str = "None set";
 /// The names of the sections (plain words).
 pub const INPUT_LABEL: &str = "Input";
 pub const SOUND_LABEL: &str = "Sound";
 pub const GRAPHICS_LABEL: &str = "Graphics";
 pub const MODS_LABEL: &str = "Mods";
+pub const PLAYER_LABEL: &str = "Player";
 
 /// A section of the page: the settings of one topic (issue #646).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -127,15 +135,17 @@ pub enum SettingsSection {
     Sound,
     Graphics,
     Mods,
+    Player,
 }
 
 impl SettingsSection {
     /// Every section, in the order of the page.
-    pub const ALL: [SettingsSection; 4] = [
+    pub const ALL: [SettingsSection; 5] = [
         SettingsSection::Input,
         SettingsSection::Sound,
         SettingsSection::Graphics,
         SettingsSection::Mods,
+        SettingsSection::Player,
     ];
 
     fn label(self) -> &'static str {
@@ -144,6 +154,7 @@ impl SettingsSection {
             SettingsSection::Sound => SOUND_LABEL,
             SettingsSection::Graphics => GRAPHICS_LABEL,
             SettingsSection::Mods => MODS_LABEL,
+            SettingsSection::Player => PLAYER_LABEL,
         }
     }
 
@@ -170,6 +181,7 @@ impl SettingsSection {
             .chain([SettingsAction::Switch(Switch::CornerShading)])
             .collect(),
             SettingsSection::Mods => vec![SettingsAction::Slider(SliderKind::ScriptMemory)],
+            SettingsSection::Player => vec![SettingsAction::Username],
         }
     }
 }
@@ -578,6 +590,9 @@ pub enum SettingsAction {
     Ladder(Ladder),
     /// Opens the screen for changing the keys and buttons.
     KeysAndButtons,
+    /// The row of the username: the keys type into its field while it is
+    /// selected.
+    Username,
     Back,
 }
 
@@ -807,7 +822,7 @@ const THUMB_SIZE: f32 = 20.0;
 // approved mockups draw them.
 /// The widths of the switches: of the sections, a setting with two values and
 /// the quality steps.
-const SECTION_SWITCH_WIDTH: f32 = 440.0;
+const SECTION_SWITCH_WIDTH: f32 = 550.0;
 const VALUE_SWITCH_WIDTH: f32 = 220.0;
 const LADDER_SWITCH_WIDTH: f32 = 240.0;
 /// The space above and under the rows.
@@ -848,6 +863,7 @@ pub struct SettingsPagePlugin;
 
 impl Plugin for SettingsPagePlugin {
     fn build(&self, app: &mut App) {
+        add_typing(app);
         app.init_resource::<Settings>()
             .init_resource::<SettingsSelection>()
             .init_resource::<OpenSection>()
@@ -869,6 +885,7 @@ impl Plugin for SettingsPagePlugin {
                     fit_window(PAGE_NEEDS),
                     select_hovered::<SettingsSelection>.run_if(pointer_moved),
                     navigate_with_keys,
+                    type_username,
                     show_button_state::<SettingsSelection>,
                     show_focus::<SettingsSelection>,
                     show_sections,
@@ -991,6 +1008,8 @@ fn spawn_row(rows: &mut ChildSpawnerCommands, row: SettingsAction, settings: &Se
         ));
     } else if row == SettingsAction::KeysAndButtons {
         rows.spawn(keys_row());
+    } else if row == SettingsAction::Username {
+        rows.spawn(username_row(settings));
     }
 }
 
@@ -1066,7 +1085,7 @@ fn setting_name(name: &str, hint: &str, part: impl Bundle) -> impl Bundle {
 /// The switch of the names of the sections, each of which opens its section;
 /// the open one is the chosen side.
 fn section_names(open: SettingsSection) -> impl Bundle {
-    let [input, sound, graphics, mods] = SettingsSection::ALL.map(|section| {
+    let [input, sound, graphics, mods, player] = SettingsSection::ALL.map(|section| {
         switch_side(
             SettingsAction::Section(section),
             section.label(),
@@ -1076,7 +1095,7 @@ fn section_names(open: SettingsSection) -> impl Bundle {
     (
         switch_track(SECTION_SWITCH_WIDTH, SECTION_SWITCH_HEIGHT),
         FocusShown(SettingsAction::Section(open)),
-        children![input, sound, graphics, mods],
+        children![input, sound, graphics, mods, player],
     )
 }
 
@@ -1119,6 +1138,27 @@ fn keys_row() -> impl Bundle {
         children![
             setting_name(KEYS_LABEL, KEYS_HINT, ()),
             foot_button(SettingsAction::KeysAndButtons, CHANGE_LABEL),
+        ],
+    )
+}
+
+/// The row of the username: its name and a text field.
+fn username_row(settings: &Settings) -> impl Bundle {
+    let username = settings.username.as_ref().map_or("", Username::as_str);
+    (
+        setting_row(SettingsAction::Username, side_by_side(ROW_HEIGHT)),
+        children![
+            setting_name(USERNAME_LABEL, USERNAME_HINT, ()),
+            (
+                Node {
+                    width: px(SLIDER_WIDTH),
+                    flex_shrink: 0.0,
+                    // The focus ring of the field is not cut off.
+                    margin: UiRect::right(px(SPACE_TINY)),
+                    ..default()
+                },
+                children![text_field(username, false, NO_USERNAME)],
+            ),
         ],
     )
 }
@@ -1512,7 +1552,7 @@ fn set_slider(
     settings: &mut ResMut<Settings>,
     data_folder: Option<&DataFolder>,
 ) {
-    let mut changed = **settings;
+    let mut changed = Settings::clone(settings);
     kind.set_stop(&mut changed, stop);
     if settings.set_if_neq(changed) {
         store_settings(data_folder, settings);
@@ -1578,6 +1618,27 @@ fn navigate_with_keys(
         *selection = selection.moved(moved, open.0);
     }
     press_selected_on_confirm(&mut commands, &controls, &buttons, &selection.0);
+}
+
+/// The keys type into the field of the username while its row is selected. What
+/// it holds is the username at once, if it is one; if not, the player has none.
+fn type_username(
+    mut typing: Typing,
+    selection: Res<SettingsSelection>,
+    mut field: Single<&mut TextField>,
+    mut settings: ResMut<Settings>,
+    data_folder: Option<Res<DataFolder>>,
+) {
+    let mut now = field.clone();
+    now.focused = selection.0 == SettingsAction::Username;
+    for stroke in typing.read().iter().filter(|_| now.focused) {
+        type_key(&mut now.typed, stroke, Username::can_start);
+    }
+    if now.typed != field.typed {
+        settings.username = Username::new(&now.typed);
+        store_settings(data_folder.as_deref(), &settings);
+    }
+    field.set_if_neq(now);
 }
 
 /// Scrolls the rows with the mouse wheel, keeps the selected row in view when
@@ -1852,8 +1913,8 @@ fn on_settings_action(
         | SettingsAction::Switch(_)
         | SettingsAction::Ladder(_) => {}
         // A slider row only takes the selection; its slider and the left
-        // and right keys set the value.
-        SettingsAction::Slider(_) => {}
+        // and right keys set the value. So does that of the username.
+        SettingsAction::Slider(_) | SettingsAction::Username => {}
         SettingsAction::KeysAndButtons => {
             if let (true, Some(mut menu)) = (opened_from_main_menu(menu_state.as_deref()), menu) {
                 menu.set(MenuScreen::KeysAndButtons);
@@ -1878,6 +1939,8 @@ mod tests {
     use crate::controls::bindings::BACK_KEY;
     use crate::menu::main_menu::{MainMenuPlugin, MenuAction};
     use crate::menu::submenu::Submenu;
+    use crate::menu::text_field::Keystroke;
+    use crate::settings::{load_settings, settings_file};
 
     /// A main menu app with the settings page opened by **Settings**, and
     /// `folder` as its data folder.
@@ -1948,6 +2011,31 @@ mod tests {
             .world_mut()
             .query_filtered::<(), (With<SettingsPage>, With<Submenu>)>();
         pages.iter(app.world()).count()
+    }
+
+    // specification/MULTIPLAYER.md, Username; game-mechanics/MULTIPLAYER.md: 2 to
+    // 64 characters of A-Z a-z 0-9 _ -.
+    #[test]
+    fn a_player_types_a_username_that_is_kept() {
+        let folder = std::env::temp_dir().join(format!("wanderlands-name-{}", std::process::id()));
+        let mut app = app_with_the_page_open(DataFolder::open_folder(folder.clone()));
+        let type_in = |app: &mut App, text: &str| {
+            let stroke = Keystroke::Add(text.to_owned());
+            app.world_mut().write_message(stroke);
+            app.update();
+            let kept = load_settings(&settings_file(&folder)).username;
+            assert_eq!(app.world().resource::<Settings>().username, kept, "{text}");
+            kept.map(|name| name.as_str().to_owned())
+        };
+        assert_eq!(type_in(&mut app, "nobody"), None, "it is not selected");
+        activate(&mut app, SettingsAction::Section(SettingsSection::Player));
+        tap(&mut app, KeyCode::ArrowDown);
+        assert_eq!(type_in(&mut app, "A"), None, "too short");
+        assert_eq!(type_in(&mut app, "n"), Some("An".to_owned()));
+        assert_eq!(type_in(&mut app, "/ä "), Some("An".to_owned()));
+        let longest = format!("An{}", "-".repeat(62));
+        assert_eq!(type_in(&mut app, &"-".repeat(70)), Some(longest));
+        _ = std::fs::remove_dir_all(folder);
     }
 
     #[test]
@@ -2674,10 +2762,13 @@ mod tests {
                 .into_iter()
                 .map(|row| (SettingsSection::Graphics, row)),
         )
-        .chain([(
-            SettingsSection::Mods,
-            SettingsAction::Slider(SliderKind::ScriptMemory),
-        )])
+        .chain([
+            (
+                SettingsSection::Mods,
+                SettingsAction::Slider(SliderKind::ScriptMemory),
+            ),
+            (SettingsSection::Player, SettingsAction::Username),
+        ])
         .collect();
         assert_eq!(rows_by_section(&mut app), wanted);
     }
@@ -2723,9 +2814,9 @@ mod tests {
         // selected name is always the open one. That they stop at the first
         // and the last name is our choice; no spec says it.
         let mut app = app_with_the_page_open(no_folder());
-        use SettingsSection::{Graphics, Input, Mods, Sound};
-        let right = [Sound, Graphics, Mods, Mods].map(|to| (KeyCode::ArrowRight, to));
-        let left = [Graphics, Sound, Input, Input].map(|to| (KeyCode::ArrowLeft, to));
+        use SettingsSection::{Graphics, Input, Mods, Player, Sound};
+        let right = [Sound, Graphics, Mods, Player, Player].map(|to| (KeyCode::ArrowRight, to));
+        let left = [Mods, Graphics, Sound, Input, Input].map(|to| (KeyCode::ArrowLeft, to));
         for (key, wanted) in right.into_iter().chain(left) {
             tap(&mut app, key);
             assert_eq!(open_section(&app), wanted, "after {key:?}");
@@ -2997,7 +3088,7 @@ mod tests {
                 tap(&mut app, KeyCode::ArrowLeft);
             }
             for wanted in choices {
-                let settings = *app.world().resource::<Settings>();
+                let settings = app.world().resource::<Settings>().clone();
                 assert_eq!(kind.text(&settings), *wanted);
                 assert!(texts(&mut app).contains(&wanted.to_string()), "{wanted}");
                 let kept = load_settings(&settings_file(&root));

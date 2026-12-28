@@ -803,7 +803,7 @@ mod tests {
             assert_eq!(screen(&app), wanted);
             // The settings start on Input, whose first setting is a slider; the
             // difficulty screen on the world's level.
-            let settings = *app.world().resource::<crate::settings::Settings>();
+            let settings = app.world().resource::<crate::settings::Settings>().clone();
             let level = *app.world().resource::<Difficulty>();
             for button in [Pad::DPadDown, Pad::DPadRight, Pad::South] {
                 simulated::tap(&mut app, pad, button);

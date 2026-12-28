@@ -8,7 +8,8 @@
 //! the shadows and the anti-aliasing, each switched on or off and with a
 //! quality step (issues #569, #647 and #679), the volume of all sounds and
 //! the mouse sensitivity (issue #646), the turn speed of a controller's right
-//! stick (issue #273), the field of view (issue #828) and the colour scheme of the interface (issue #875). The file is read once at
+//! stick (issue #273), the field of view (issue #828), the colour scheme of the interface (issue #875)
+//! and the username (issue #1234). The file is read once at
 //! start; a missing file is a new player and gives the defaults, and a file that cannot be read or understood is reported in
 //! the log and also gives the defaults, never a crash (rule 28). The
 //! settings page writes the file whenever the player changes a setting.
@@ -21,6 +22,7 @@ use bevy::window::{MonitorSelection, PrimaryWindow};
 use serde::{Deserialize, Serialize};
 
 use crate::controls::bindings::Bindings;
+use crate::player::username::Username;
 use crate::player::view::STARTING_TURN_SPEED;
 use crate::scripting::{MIB, STARTING_SCRIPT_MEMORY};
 use crate::storage::{DataFolder, write_replacing};
@@ -412,8 +414,17 @@ fn colour_scheme_from_file<'de, D: serde::Deserializer<'de>>(
     })
 }
 
+/// The username a settings file holds; a value that is none is none, and keeps
+/// the file's other settings.
+fn username_from_file<'de, D: serde::Deserializer<'de>>(
+    file: D,
+) -> Result<Option<Username>, D::Error> {
+    let written = serde_json::Value::deserialize(file)?;
+    Ok(written.as_str().and_then(Username::new))
+}
+
 /// The player's settings.
-#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Resource, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     /// The layout version of the file the settings were written to.
@@ -493,6 +504,10 @@ pub struct Settings {
     /// memory). A file written before the setting existed starts it at
     /// [`STARTING_SCRIPT_MEMORY`].
     pub script_memory: u32,
+    /// The name the player joins the worlds of others under
+    /// (`specification/MULTIPLAYER.md`, Username). A new player has none.
+    #[serde(deserialize_with = "username_from_file")]
+    pub username: Option<Username>,
 }
 
 impl Default for Settings {
@@ -513,6 +528,7 @@ impl Default for Settings {
             controller_turn_speed: STARTING_TURN_SPEED,
             field_of_view: STARTING_FIELD_OF_VIEW,
             script_memory: STARTING_SCRIPT_MEMORY,
+            username: None,
         }
     }
 }
@@ -522,7 +538,7 @@ impl Settings {
     /// distance, the volume, the mouse sensitivity, the controller turn speed, the field of view and the script memory made valid, each
     /// the nearest choice, and with a quality step that is off replaced by
     /// the starting step.
-    pub fn checked(self) -> Self {
+    pub fn checked(&self) -> Self {
         Self {
             shadows: self.shadows.checked(STARTING_SHADOW_STEP),
             anti_aliasing: self.anti_aliasing.checked(STARTING_ANTI_ALIASING),
@@ -534,7 +550,7 @@ impl Settings {
             controller_turn_speed: nearest_turn_speed(self.controller_turn_speed),
             field_of_view: nearest_field_of_view(self.field_of_view),
             script_memory: nearest_script_memory(self.script_memory, largest_script_memory()),
-            ..self
+            ..self.clone()
         }
     }
 
@@ -655,7 +671,7 @@ pub fn read_settings(file: &Path) -> Result<Settings, SettingsError> {
         Err(error) => return Err(SettingsError::Read(error)),
     };
     serde_json::from_slice::<Settings>(&bytes)
-        .map(Settings::checked)
+        .map(|settings| settings.checked())
         .map_err(SettingsError::Format)
 }
 
@@ -719,7 +735,7 @@ impl Plugin for SettingsPlugin {
             app.insert_resource(bindings);
         }
         follow::build(app);
-        let settings = *app.world().resource::<Settings>();
+        let settings = app.world().resource::<Settings>().clone();
         let mut windows = app
             .world_mut()
             .query_filtered::<&mut Window, With<PrimaryWindow>>();
@@ -869,7 +885,8 @@ mod file_tests {
             controller_turn_speed: MAX_TURN_SPEED,
             field_of_view: MAX_FIELD_OF_VIEW,
             script_memory: SCRIPT_MEMORY_CHOICES[0],
-            ..start
+            username: Username::new("Anna"),
+            ..start.clone()
         };
         assert!(
             changed.window_mode != start.window_mode
@@ -884,7 +901,8 @@ mod file_tests {
                 && changed.mouse_sensitivity != start.mouse_sensitivity
                 && changed.controller_turn_speed != start.controller_turn_speed
                 && changed.field_of_view != start.field_of_view
-                && changed.script_memory != start.script_memory,
+                && changed.script_memory != start.script_memory
+                && changed.username != start.username,
             "every setting is off its starting value"
         );
         let root = scratch("round-trip");
@@ -1306,6 +1324,22 @@ mod file_tests {
                 Some((ColourScheme::Light, true)),
                 "{written}"
             );
+        }
+    }
+
+    // specification/MULTIPLAYER.md, Username: a new player has none.
+    #[test]
+    fn a_damaged_username_is_none_and_keeps_the_rest() {
+        for (written, expected) in [
+            ("\"Anna_B-7\"", Some("Anna_B-7")),
+            ("\"../anna\"", None),
+            ("7", None),
+            ("null", None),
+        ] {
+            let file = format!("{{\"username\": {written}, \"vsync\": true}}");
+            let read = serde_json::from_str::<Settings>(&file).unwrap_or_default();
+            let username = read.username.as_ref().map(Username::as_str);
+            assert_eq!((username, read.vsync), (expected, true), "{written}");
         }
     }
 }

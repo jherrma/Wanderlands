@@ -210,7 +210,9 @@ mod tests {
             assert_eq!(nearest_frame_rate(Some(written)), Some(wanted), "{written}");
         }
         let file = r#"{"window_mode": "sideways", "render_resolution": 4000000000, "frame_rate_limit": 1, "volume": 35}"#;
-        let read = serde_json::from_str(file).map(Settings::checked).ok();
+        let read = serde_json::from_str(file)
+            .map(|read: Settings| read.checked())
+            .ok();
         let wanted = Settings {
             render_resolution: 200,
             frame_rate_limit: Some(30),
@@ -264,7 +266,7 @@ mod tests {
             vsync: true,
             ..default()
         };
-        let mut app = app_with(settings, None);
+        let mut app = app_with(settings.clone(), None);
         // Before the first frame, so that it does not open in the other mode.
         assert!(is_full(&mut app));
         assert_eq!(window(&mut app).present_mode, PresentMode::AutoVsync);
