@@ -3,6 +3,7 @@
 
 use std::marker::PhantomData;
 use std::net::IpAddr;
+use std::sync::Arc;
 
 use bevy::log::error;
 use tokio::sync::mpsc::error::TryRecvError;
@@ -28,7 +29,7 @@ pub struct Link<S, R> {
     /// Where the other side is, if it is on the network.
     pub address: Option<IpAddr>,
     /// The place it takes among the connections that have not joined.
-    pub(super) place: Option<Place>,
+    pub(super) place: Option<Arc<Place>>,
     messages: PhantomData<fn(S) -> R>,
 }
 

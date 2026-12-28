@@ -26,7 +26,7 @@ use bevy::prelude::*;
 
 pub use location::{Environment, Location, LocationError, data_location};
 pub use world_id::{WorldId, WorldIdError};
-pub use write::write_replacing;
+pub use write::{write_replacing, write_replacing_secret};
 
 /// The folder of saved worlds inside the data folder.
 pub const WORLDS_FOLDER: &str = "worlds";

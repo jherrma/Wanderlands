@@ -1,6 +1,7 @@
 //! The window and the plugin list: the one file that names every area.
 
 use bevy::app::PluginGroupBuilder;
+use bevy::log::{DEFAULT_FILTER, LogPlugin};
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, WINDOW_TITLE};
@@ -14,12 +15,20 @@ use crate::{
 /// Starts the game: opens the window and adds one plugin per area.
 pub fn run() {
     App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(primary_window()),
-            // The main menu answers it (`menu::main_menu`).
-            close_when_requested: false,
-            ..default()
-        }))
+        .add_plugins(
+            DefaultPlugins
+                .set(WindowPlugin {
+                    primary_window: Some(primary_window()),
+                    // The main menu answers it (`menu::main_menu`).
+                    close_when_requested: false,
+                    ..default()
+                })
+                .set(LogPlugin {
+                    // It writes the addresses of other players (AGENTS.md rule 34).
+                    filter: format!("{DEFAULT_FILTER}quinn_udp=off"),
+                    ..default()
+                }),
+        )
         .init_state::<AppState>()
         .add_plugins(GamePlugins)
         .run();

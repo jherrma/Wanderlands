@@ -9,6 +9,7 @@
 use std::io;
 use std::net::SocketAddr;
 use std::path::Path;
+use std::time::Duration;
 
 use bevy::prelude::*;
 
@@ -22,6 +23,9 @@ use crate::protocol::{
     Ready, ServerMessage, State, Text, Versions,
 };
 
+/// How long joining may take.
+const JOIN_LIMIT: Duration = Duration::from_secs(60);
+
 /// A visit to a server, from the wish to join on.
 #[derive(Resource, Debug)]
 pub struct Visit {
@@ -29,11 +33,11 @@ pub struct Visit {
     state: State,
     username: Username,
     view_distance: u16,
-    /// Whether the server has said anything.
-    answered: bool,
+    /// Whether the server has said what it is.
+    informed: bool,
+    /// How long joining has taken.
+    waited: Duration,
     server: Option<Server>,
-    /// Why the game has to leave, if it is not the player's wish.
-    has_to_leave: Option<LeaveReason>,
 }
 
 /// Which server it is, if it is on the network.
@@ -75,9 +79,9 @@ impl Visit {
             state: State::Hello,
             username,
             view_distance,
-            answered: false,
+            informed: false,
+            waited: Duration::ZERO,
             server: None,
-            has_to_leave: None,
         }
     }
 
@@ -87,16 +91,21 @@ impl Visit {
         self.state
     }
 
-    /// Goes on with what the server has sent, up to the end of the visit.
-    fn go_on(&mut self) -> Result<(), VisitEnd> {
+    /// Goes on with what the server has sent in the `time` since the last look, up
+    /// to the end of the visit.
+    fn go_on(&mut self, time: Duration) -> Result<(), VisitEnd> {
+        let bad_message = || VisitEnd::Told(ErrorCode::BadMessage, String::new());
         for _ in 0..MOST_WAITING {
             let Some(message) = self.link.receive(self.state) else {
                 break;
             };
             let message = message.map_err(|over| self.end_by(over))?;
-            self.answered = true;
             match message {
+                // It says what it is once, and first.
+                ServerMessage::ServerInfo(_) if self.informed => return Err(bad_message()),
+                ServerMessage::Admitted(_) if !self.informed => return Err(bad_message()),
                 ServerMessage::ServerInfo(info) => {
+                    self.informed = true;
                     if info.identity == Identity::SignIn {
                         return Err(VisitEnd::Told(ErrorCode::SignInRequired, String::new()));
                     }
@@ -133,10 +142,13 @@ impl Visit {
                 ServerMessage::PackList(list) => {
                     // The game cannot compare packs yet (#1238), so it has none.
                     if let Some(pack) = list.packs.first() {
-                        self.has_to_leave = Some(LeaveReason {
+                        let reason = Some(LeaveReason {
                             code: ErrorCode::PackMissing,
                             pack: Some(pack.id.clone()),
                         });
+                        self.link.send(&ClientMessage::Leave(Leave { reason }));
+                        // There is nothing to leave any more.
+                        self.state = State::Hello;
                         let name = pack.name.as_str().to_owned();
                         return Err(VisitEnd::Told(ErrorCode::PackMissing, name));
                     }
@@ -148,6 +160,10 @@ impl Visit {
                 // What is in the world comes later (#1235).
                 _ => {}
             }
+        }
+        self.waited += time;
+        if self.state != State::Playing && self.waited > JOIN_LIMIT {
+            return Err(VisitEnd::TooSlow);
         }
         Ok(())
     }
@@ -161,7 +177,7 @@ impl Visit {
         match over {
             Over::Bad(_) => VisitEnd::Told(ErrorCode::BadMessage, String::new()),
             Over::Gone if self.server.as_ref().is_some_and(is_another) => VisitEnd::OtherServer,
-            Over::Gone if self.answered => VisitEnd::Broken,
+            Over::Gone if self.informed => VisitEnd::Broken,
             Over::Gone => VisitEnd::Unreachable,
         }
     }
@@ -170,8 +186,8 @@ impl Visit {
 impl Drop for Visit {
     fn drop(&mut self) {
         if matches!(self.state, State::Packs | State::Joining | State::Playing) {
-            let reason = self.has_to_leave.take();
-            self.link.send(&ClientMessage::Leave(Leave { reason }));
+            self.link
+                .send(&ClientMessage::Leave(Leave { reason: None }));
         }
     }
 }
@@ -186,6 +202,8 @@ pub enum VisitEnd {
     OtherServer,
     /// The connection broke.
     Broken,
+    /// The server did not let the player in or say no in time.
+    TooSlow,
     /// For the reason of this code, with what the server says besides.
     Told(ErrorCode, String),
 }
@@ -202,6 +220,7 @@ impl VisitEnd {
                     .to_owned();
             }
             Self::Broken => return "The connection to the server broke.".to_owned(),
+            Self::TooSlow => return "The server took too long to answer.".to_owned(),
             Self::Told(code, details) => (code, details),
         };
         let reason = match code {
@@ -244,8 +263,13 @@ impl VisitEnd {
 }
 
 /// Goes on with the visit until it ends.
-fn follow(mut commands: Commands, mut visit: ResMut<Visit>, mut ended: MessageWriter<VisitEnd>) {
-    if let Err(end) = visit.go_on() {
+fn follow(
+    mut commands: Commands,
+    mut visit: ResMut<Visit>,
+    time: Res<Time<Real>>,
+    mut ended: MessageWriter<VisitEnd>,
+) {
+    if let Err(end) = visit.go_on(time.delta()) {
         commands.remove_resource::<Visit>();
         ended.write(end);
     }

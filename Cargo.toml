@@ -36,7 +36,7 @@ serde_json = "1"
 postcard = { version = "1.1", default-features = false, features = ["alloc"] }
 # The network (src/multiplayer/, PROTOCOL.md, Connection): QUIC, its encryption with the ring library,
 # and the certificate a server makes for itself. quinn runs on tokio and names rustls and ring in its
-# own interface; bevy_quinnet is not used for the reasons in TOOLS.md, Networking.
+# own interface; see TOOLS.md, Networking.
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 ring = "0.17"

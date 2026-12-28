@@ -16,7 +16,6 @@ use super::link::{Carrier, GuestLink, HostLink, Over};
 use super::network::{WAITING_PER_ADDRESS, connect};
 use super::visit::{Visit, VisitEnd};
 use crate::app_state::AppState;
-use crate::inventory::drops::DropAtFeet;
 use crate::inventory::pointer::HeldStack;
 use crate::inventory::{Inventory, STACK_LIMIT};
 use crate::items::stack::ItemStack;
@@ -25,10 +24,10 @@ use crate::player::movement::Body;
 use crate::player::username::Username;
 use crate::protocol::{
     Admitted, ClientMessage, Closing, Details, Enter, EntityId, ErrorCode, Hello, Identity, Leave,
-    LeaveReason, List, Pack, PackList, PacksReady, Ready, Refused, ServerInfo, ServerMessage,
-    State, Text, Versions, Within,
+    LeaveReason, List, PROTOCOL_VERSION, Pack, PackList, PacksReady, Ready, Refused, ServerInfo,
+    ServerMessage, State, Text, Versions, Within,
 };
-use crate::save::SavePlugin;
+use crate::save::{Rest, SavePlugin, SavedPlayers};
 use crate::world::simulation::DistanceSettings;
 use crate::world::streaming::MadeWorld;
 use crate::worldgen::WorldSeed;
@@ -145,19 +144,9 @@ impl Party {
     /// led to.
     fn guest_in(&mut self, state: State, name: &str) -> GuestLink {
         let mut guest = self.come_from(None);
-        let steps = [
-            (State::Hello, hello()),
-            (State::Packs, enter(name)),
-            (State::Joining, ClientMessage::PacksReady(PacksReady {})),
-            (State::Playing, ClientMessage::Ready(Ready {})),
-        ];
-        let mut now = State::Connected;
-        for (next, message) in steps {
-            if now == state {
-                break;
-            }
+        let steps = State::ALL.iter().filter(|step| **step != State::SignIn);
+        for (_, message) in steps.take_while(|step| **step != state).zip(joining(name)) {
             guest.send(&message);
-            now = next;
         }
         self.frame();
         // What the host has said to that is not looked at.
@@ -210,6 +199,16 @@ impl Party {
 fn hello() -> ClientMessage {
     let Versions { protocol, game } = own_versions();
     ClientMessage::Hello(Hello { protocol, game })
+}
+
+/// All a guest says to get into the world, in the order of the states.
+fn joining(name: &str) -> [ClientMessage; 4] {
+    [
+        hello(),
+        enter(name),
+        ClientMessage::PacksReady(PacksReady {}),
+        ClientMessage::Ready(Ready {}),
+    ]
 }
 
 fn enter(name: &str) -> ClientMessage {
@@ -268,15 +267,8 @@ fn a_player_who_comes_back_is_where_they_were_with_all_their_items() {
     let world = party.app.world_mut();
     assert_eq!(world.get::<Body>(anna).map(|body| body.feet), Some(feet));
     assert_eq!(world.get::<Inventory>(anna), Some(&full));
-    let dropped: Vec<_> = world
-        .resource_mut::<Messages<DropAtFeet>>()
-        .drain()
-        .collect();
-    let expected = DropAtFeet {
-        player: anna,
-        stack: sand,
-    };
-    assert_eq!(dropped, [expected]);
+    // The land is not there yet, so it is still theirs (`crate::save::players`).
+    assert_eq!(world.get::<Rest>(anna), Some(&Rest(vec![sand])));
 }
 
 // specification/MULTIPLAYER.md, Playing together: no item is ever doubled. The
@@ -297,6 +289,29 @@ fn a_player_who_comes_back_at_once_has_what_they_left_with() {
     let _back = party.guest_in(State::Playing, "Anna");
     let anna = party.players()[0].1;
     assert_eq!(party.app.world().get::<Inventory>(anna), Some(&inventory));
+}
+
+// specification/MULTIPLAYER.md, Joining: nothing they had in the world is lost.
+#[test]
+fn a_player_who_joins_and_leaves_in_one_frame_keeps_what_had_no_room() {
+    let mut party = Party::start();
+    let left = party.guest_in(State::Playing, "Anna");
+    let anna = party.players()[0].1;
+    let rest = vec![ItemStack::new("wanderlands:item:sand", 5)];
+    let mut entity = party.app.world_mut().entity_mut(anna);
+    entity.insert(Rest(rest.clone()));
+    drop(left);
+    party.frame();
+
+    let guest = party.come_from(None);
+    joining("Anna")
+        .iter()
+        .for_each(|message| guest.send(message));
+    guest.send(&ClientMessage::Leave(Leave { reason: None }));
+    party.frame();
+    assert_eq!(party.names(), [""; 0]);
+    let saved = &party.app.world().resource::<SavedPlayers>().0["anna"];
+    assert_eq!(saved.rest, rest);
 }
 
 // specification/MULTIPLAYER.md, Joining: the player can cancel.
@@ -435,10 +450,7 @@ fn an_address_that_fails_to_join_too_often_has_to_wait() {
 
     let mut joins = |party: &mut Party, last, name: &str| {
         let guest = party.come_from(address(last));
-        guest.send(&hello());
-        guest.send(&enter(name));
-        guest.send(&ClientMessage::PacksReady(PacksReady {}));
-        guest.send(&ClientMessage::Ready(Ready {}));
+        joining(name).iter().for_each(|message| guest.send(message));
         party.frame();
         guests.push(guest);
         party.names().contains(&name.to_owned())
@@ -449,21 +461,89 @@ fn an_address_that_fails_to_join_too_often_has_to_wait() {
     assert!(joins(&mut party, 1, "Anna"), "a minute later");
 }
 
+// PROTOCOL.md, Limits: every end before `joining` but that of a query.
+#[test]
+fn every_way_to_not_join_counts_as_a_failure() {
+    let other_version = ClientMessage::Hello(Hello {
+        protocol: PROTOCOL_VERSION + 1,
+        game: text("1"),
+    });
+    let damaged = ClientMessage::Ready(Ready {});
+    for (says, counts) in [
+        (vec![], true),
+        (vec![other_version], true),
+        (vec![damaged], true),
+        (vec![hello()], false),
+        (vec![hello(), enter("Anna")], true),
+        (joining("Anna")[..3].to_vec(), false),
+    ] {
+        let mut party = Party::start();
+        let address = Some(IpAddr::from(Ipv4Addr::LOCALHOST));
+        for _ in 0..8 {
+            let guest = party.come_from(address);
+            says.iter().for_each(|message| guest.send(message));
+            party.frame();
+            drop(guest);
+            party.frame();
+        }
+        let mut guest = party.come_from(address);
+        party.frame();
+        let refused = sent_away(&mut guest) == Some(ErrorCode::TooFast);
+        assert_eq!(refused, counts, "after {says:?}");
+    }
+}
+
 // specification/MULTIPLAYER.md, Opening a world: guests are told why.
 #[test]
-fn everybody_is_told_when_the_host_leaves_the_world() {
-    let mut party = Party::start();
-    party.visit("Anna");
-    let state = AppState::MainMenu;
-    let world = party.app.world_mut();
-    world.resource_mut::<NextState<AppState>>().set(state);
-    for _ in 0..2 {
-        party.frame();
+fn everybody_is_told_and_leaves_when_there_is_no_host_any_more() {
+    type Ending = fn(&mut World);
+    let endings: [(Ending, ErrorCode); 4] = [
+        (
+            |world| {
+                let mut next = world.resource_mut::<NextState<AppState>>();
+                next.set(AppState::MainMenu);
+            },
+            ErrorCode::HostLeft,
+        ),
+        (
+            |world| _ = world.write_message(AppExit::Success),
+            ErrorCode::HostLeft,
+        ),
+        (
+            |world| _ = world.remove_resource::<Host>(),
+            ErrorCode::Closed,
+        ),
+        (
+            |world| world.insert_resource(Host::closed(username("Host"))),
+            ErrorCode::Closed,
+        ),
+    ];
+    for (at, (ending, code)) in endings.into_iter().enumerate() {
+        let mut party = Party::start();
+        party.visit("Anna");
+        ending(party.app.world_mut());
+        for _ in 0..2 {
+            party.frame();
+        }
+        let told = VisitEnd::Told(code, String::new());
+        assert_eq!(party.ends(), [told], "ending {at}");
+        assert_eq!(party.names(), [""; 0], "ending {at}");
     }
-    assert_eq!(
-        party.ends(),
-        [VisitEnd::Told(ErrorCode::HostLeft, String::new())]
-    );
+}
+
+#[test]
+fn a_player_let_in_as_the_host_ends_does_not_enter() {
+    let mut party = Party::start();
+    // Before the host hears the guest, whose player is put in by a command.
+    let end = |mut commands: Commands| commands.remove_resource::<Host>();
+    let hears = |host: Option<Res<Host>>| host.is_some();
+    party.app.add_systems(Update, end.run_if(hears));
+    let guest = party.come_from(None);
+    joining("Anna")
+        .iter()
+        .for_each(|message| guest.send(message));
+    party.frame();
+    assert_eq!(party.names(), [""; 0]);
 }
 
 /// What a server says of itself.
@@ -480,6 +560,15 @@ fn info(identity: Identity) -> ServerMessage {
         password_needed: false,
         identity,
         methods: default(),
+    })
+}
+
+fn admitted() -> ServerMessage {
+    ServerMessage::Admitted(Admitted {
+        player: EntityId(1),
+        username: text("Anna"),
+        view_distance: 9,
+        ticks_per_second: Within::new(20).unwrap_or_else(|| unreachable!("in range")),
     })
 }
 
@@ -521,6 +610,17 @@ fn a_visit_that_fails_says_why() {
             told(ErrorCode::BadMessage, ""),
             "understand",
         ),
+        // It says what it is once, and before it lets anybody in.
+        (
+            vec![info(Identity::Username), info(Identity::Username)],
+            told(ErrorCode::BadMessage, ""),
+            "understand",
+        ),
+        (
+            vec![admitted()],
+            told(ErrorCode::BadMessage, ""),
+            "understand",
+        ),
     ] {
         let (host, guest, wire) = Wire::new();
         party.wires.push(wire);
@@ -536,6 +636,25 @@ fn a_visit_that_fails_says_why() {
         assert!(expected.words().contains(words), "{}", expected.words());
         assert_eq!(party.visit_state(), None);
     }
+}
+
+// PROTOCOL.md, States: a game gives up when it is not in the world after 60 s.
+#[test]
+fn a_player_does_not_wait_for_ever_for_a_server() {
+    let mut party = Party::start();
+    for says in [vec![], vec![info(Identity::Username), admitted()]] {
+        let (host, guest, wire) = Wire::new();
+        party.wires.push(wire);
+        (party.app).insert_resource(Visit::over(guest, username("Anna"), 25));
+        says.iter().for_each(|message| host.send(message));
+        party.pass(59.0);
+        assert_eq!(party.ends(), []);
+        party.pass(2.0);
+        assert_eq!(party.ends(), [VisitEnd::TooSlow]);
+    }
+    party.visit("Anna");
+    party.pass(61.0);
+    assert_eq!(party.ends(), [], "a player in the world stays");
 }
 
 // specification/MULTIPLAYER.md, Packs of the server; PROTOCOL.md, Packs.
@@ -558,12 +677,7 @@ fn a_guest_without_a_pack_of_the_server_does_not_join() {
     };
     let packs = List::new(vec![pack]).unwrap_or_default();
     host.send(&info(Identity::Username));
-    host.send(&ServerMessage::Admitted(Admitted {
-        player: EntityId(1),
-        username: text("Anna"),
-        view_distance: 9,
-        ticks_per_second: Within::new(20).unwrap_or_else(|| unreachable!("in range")),
-    }));
+    host.send(&admitted());
     host.send(&ServerMessage::PackList(PackList { packs }));
     party.frame();
     let name = "More birds".to_owned();
@@ -625,12 +739,7 @@ fn more_players_than_may_wait_can_join_from_one_address() {
         let Ok((guest, _)) = connect(address, None) else {
             unreachable!("the address is one to connect to");
         };
-        for message in [
-            hello(),
-            enter(&format!("guest-{at}")),
-            ClientMessage::PacksReady(PacksReady {}),
-            ClientMessage::Ready(Ready {}),
-        ] {
+        for message in joining(&format!("guest-{at}")) {
             guest.send(&message);
         }
         while party.names().len() == at {
