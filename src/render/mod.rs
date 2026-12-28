@@ -36,11 +36,10 @@ use bevy::prelude::*;
 use crate::app_state::{AppState, moves_on};
 
 /// Adds the light of the world, the colour of the sky and the sun and the
-/// moon, which follow the time of day, and the
-/// look of creatures, of the other players, of arrows and of falling blocks, and applies the graphics
-/// settings to every 3D camera, in the menus too. The blocks need the world they
-/// are drawn from, so the start adds them
-/// (`flat_world::FlatWorldPlugin`).
+/// moon, which follow the time of day, and the look of creatures, of the other
+/// players, of arrows and of falling blocks, and applies the graphics settings to
+/// every 3D camera, in the menus too. The blocks need the world they are drawn
+/// from, so the start adds them (`flat_world::FlatWorldPlugin`).
 pub struct RenderPlugin;
 
 impl Plugin for RenderPlugin {

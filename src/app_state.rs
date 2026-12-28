@@ -79,24 +79,30 @@ pub enum InGameOverlay {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UsedBlock(pub IVec3);
 
-/// There while this game is a guest in the world of another game or of a server,
-/// which decides what happens in it (`specification/MULTIPLAYER.md`, Playing
-/// together): this one shows the world and leaves its rules alone.
-#[derive(Resource, Debug, Clone, Copy)]
-pub struct IsGuest;
+/// There while the world is shared with other games, also while nobody else is in
+/// it (`specification/MULTIPLAYER.md`, Opening a world and Playing together).
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SharedWorld {
+    /// Others can come to the world of this game.
+    Hosted,
+    /// The world is that of another game or of a server, which decides what
+    /// happens in it: this one shows it and leaves its rules alone.
+    Visited,
+}
 
 /// The players at other computers.
 pub type Others<'w, 's> = Query<'w, 's, (), (With<Body>, Without<LocalPlayer>)>;
 
 /// True while the rules of the world run here: while it moves on ([`moves_on`])
-/// and is not another's ([`IsGuest`]).
+/// and is not another's ([`SharedWorld::Visited`]).
 pub fn playing(
     app: Option<Res<State<AppState>>>,
     pause: Option<Res<State<PauseState>>>,
     others: Others,
-    guest: Option<Res<IsGuest>>,
+    shared: Option<Res<SharedWorld>>,
 ) -> bool {
-    guest.is_none() && moves_on(app, pause, others, guest)
+    let visits = (shared.as_ref()).is_some_and(|shared| **shared == SharedWorld::Visited);
+    !visits && moves_on(app, pause, others, shared)
 }
 
 /// True while the world moves on. The in-game menu pauses the world of a player
@@ -108,19 +114,19 @@ pub fn moves_on(
     app: Option<Res<State<AppState>>>,
     pause: Option<Res<State<PauseState>>>,
     others: Others,
-    guest: Option<Res<IsGuest>>,
+    shared: Option<Res<SharedWorld>>,
 ) -> bool {
-    in_game(app) && !stands_still(pause, others, guest)
+    in_game(app) && !stands_still(pause, others, shared)
 }
 
 /// True while the world stands still: the only player in it has the in-game menu
-/// open.
+/// open, and nobody else can come.
 pub fn stands_still(
     pause: Option<Res<State<PauseState>>>,
     others: Others,
-    guest: Option<Res<IsGuest>>,
+    shared: Option<Res<SharedWorld>>,
 ) -> bool {
-    is_paused(pause.as_deref()) && others.is_empty() && guest.is_none()
+    is_paused(pause.as_deref()) && others.is_empty() && shared.is_none()
 }
 
 /// True while the player at this computer is in a world and has the in-game menu
@@ -251,7 +257,7 @@ mod tests {
     #[test]
     fn a_guests_game_runs_no_rules_and_its_menu_stops_nothing() {
         let mut app = app_in_the_world();
-        app.insert_resource(IsGuest);
+        app.insert_resource(SharedWorld::Visited);
         for pause in [PauseState::Playing, PauseState::Paused] {
             set(&mut app, pause);
             assert!(!is_playing(&mut app), "{pause:?}");

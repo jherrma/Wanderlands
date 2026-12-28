@@ -3,9 +3,9 @@
 use std::collections::HashMap;
 
 use super::*;
-use crate::app_state::IsGuest;
+use crate::app_state::{PauseState, SharedWorld};
 use crate::blocks::kinds::air::AIR_ID;
-use crate::blocks::state::{BlockStates, NO_STATES, ORIENTATION};
+use crate::blocks::state::{BlockStates, MAX_STATES, NO_STATES, ORIENTATION};
 use crate::combat::damage::Health;
 use crate::difficulty::Difficulty;
 use crate::modes::GameMode;
@@ -14,7 +14,7 @@ use crate::player::testing::OwnPlayer;
 use crate::protocol::sample::Dice;
 use crate::protocol::{
     BlockChange, Blocks, ChestSlot, Chunk, ChunkGone, ChunkPlace, Content, FullId, Kind, KindAdded,
-    Land, Look, PackedLand, SlotContent, SlotPlace, WorldState,
+    Land, Look, PackedLand, SlotContent, SlotPlace, States, WorldState,
 };
 use crate::save::players::tests::some_player;
 
@@ -123,6 +123,61 @@ fn the_land_follows_the_guest() {
     assert_same_land(&party, around(away));
 }
 
+// specification/MULTIPLAYER.md, Opening a world: the world no longer stops while
+// the host has the in-game menu open. So land is made for somebody who comes to a
+// place far from the host, who is alone.
+#[test]
+fn a_guest_can_join_while_the_host_has_the_menu_open() {
+    let mut party = Party::start_with(RulesPlugins::<ChunkStore>::default());
+    let far = made(&party.app).start_feet() + Vec3::X * 1000.0;
+    let world = party.app.world_mut();
+    let mut players = world.resource_mut::<SavedPlayers>();
+    players.0.insert("anna".to_owned(), some_player(far, 7));
+    let mut menu = world.resource_mut::<NextState<PauseState>>();
+    menu.set(PauseState::Paused);
+    party.frame();
+    let link = party.come_from(None);
+    (party.visitor).insert_resource(Visit::over(link, username("Anna"), 25));
+    // The land is made on other cores meanwhile, so no time limit passes.
+    party.each_frame_takes(Duration::from_millis(1));
+    wait_until(|| {
+        party.frame();
+        assert_eq!(party.ends(), []);
+        (party.visit_state() == Some(State::Playing)).then_some(())
+    });
+}
+
+// Packing a chunk takes milliseconds, so many guests cost the host no more than
+// one, and all of them get their land.
+#[test]
+fn the_guests_share_the_chunks_of_a_tick() {
+    let in_a_tick = |names: &[&str]| {
+        let mut party = Party::start();
+        let mut guests: Vec<GuestLink> = (names.iter())
+            .map(|name| party.guest_in(State::Joining, name))
+            .collect();
+        let mut chunks = |party: &mut Party| -> Vec<usize> {
+            party.frame();
+            let count = |guest: &mut GuestLink| {
+                std::iter::from_fn(|| guest.incoming.bulk.try_recv().ok()).count()
+            };
+            guests.iter_mut().map(count).collect()
+        };
+        chunks(&mut party);
+        (0..6).map(|_| chunks(&mut party)).collect::<Vec<_>>()
+    };
+    let alone = in_a_tick(&["Anna"])[0][0];
+    assert!(alone > 0);
+    let ticks = in_a_tick(&["Anna", "Ben", "Cleo"]);
+    for tick in &ticks {
+        assert_eq!(tick.iter().sum::<usize>(), alone, "{ticks:?}");
+    }
+    for guest in 0..3 {
+        let got: usize = ticks.iter().map(|tick| tick[guest]).sum();
+        assert_eq!(got, 2 * alone, "{ticks:?}");
+    }
+}
+
 // specification/MULTIPLAYER.md, Playing together: the server decides the state of
 // the world.
 #[test]
@@ -175,9 +230,11 @@ fn a_game_whose_visit_is_over_is_back_in_the_menu_and_plays_its_own_worlds() {
     party.app.world_mut().remove_resource::<Host>();
     (0..3).for_each(|_| party.frame());
     assert_eq!(state(&party), AppState::MainMenu);
+    // Nobody can come any more, so the menu of the host stops their world again.
+    assert!(!party.app.world().contains_resource::<SharedWorld>());
     let world = party.visitor.world_mut();
     assert!(!world.contains_resource::<MadeWorld>());
-    assert!(!world.contains_resource::<IsGuest>());
+    assert!(!world.contains_resource::<SharedWorld>());
 }
 
 type State_ = bevy::prelude::State<AppState>;
@@ -216,6 +273,28 @@ fn chunk(x: i32, revision: u32, land: PackedLand) -> Chunk {
         revision,
         land,
     }
+}
+
+/// A look of the block 0 with as many states as there can be, all with the value of
+/// `number`.
+fn full_look(number: usize) -> Look {
+    let mut states = BlockStates::new();
+    for name in 0..MAX_STATES {
+        let set = states.set(&format!("s{name}"), &number.to_string());
+        assert_eq!(set, Ok(()));
+    }
+    let states = States(states);
+    Look { states, ..look(1) }
+}
+
+/// A chunk of these different blocks, the last of them everywhere but at the first
+/// places.
+fn land_of(palette: Vec<Look>) -> PackedLand {
+    let last = palette.len() - 1;
+    let places = (0..CHUNK_PLACES).map(|place| place.min(last) as u16);
+    let land = Land::new(palette, places.collect(), vec![]);
+    let packed = land.and_then(|land| land.pack().ok());
+    packed.unwrap_or_else(|| unreachable!("the land is whole"))
 }
 
 /// The first `count` places of a chunk become the block `kind`.
@@ -303,6 +382,10 @@ fn a_server_that_sends_impossible_land_is_left() {
         kind: Kind(7),
         id: full_id(LOG),
     };
+    let states = |looks| {
+        let palette = (0..looks).map(full_look).collect();
+        ServerMessage::Chunk(chunk(0, 1, land_of(palette)))
+    };
     // Within 9 chunks a guest needs 25, and may have twice as many.
     let many = |count| (0..count).map(|x| ServerMessage::Chunk(chunk(x, 1, land(0))));
     let early = |count| (0..count).map(|_| ServerMessage::Blocks(blocks(0, 1, 0, 4096)));
@@ -313,6 +396,16 @@ fn a_server_that_sends_impossible_land_is_left() {
         (
             "damaged",
             with(vec![ServerMessage::Chunk(chunk(0, 1, damaged))]),
+            bad.clone(),
+        ),
+        (
+            "as many states as there may be",
+            with(vec![states(16_384 / MAX_STATES)]),
+            None,
+        ),
+        (
+            "too many states",
+            with(vec![states(16_384 / MAX_STATES + 1)]),
             bad.clone(),
         ),
         ("too many", with(many(51).collect()), bad.clone()),
@@ -349,6 +442,22 @@ fn a_server_that_sends_impossible_land_is_left() {
     ] {
         assert_eq!(end_after(says), end, "{case}");
     }
+}
+
+// AGENTS.md rule 28: a small message must not take much memory. The states of one
+// block that is everywhere in a chunk are kept once.
+#[test]
+fn the_same_block_in_many_places_costs_its_states_once() {
+    let mut world = MadeWorld::new(WorldSeed::chosen(1));
+    let mut arrivals = Arrivals::default();
+    arrivals.names = vec![full_id(AIR_ID), full_id(STONE_ID)];
+    arrivals.most = 1;
+    let everywhere = land_of(vec![full_look(1)]);
+    assert_eq!(arrivals.chunk(chunk(0, 1, everywhere)), Ok(()));
+    assert_eq!(arrivals.take(&mut world, 1), Ok(()));
+    let states = |y| world.block_states(IVec3::new(3, y, 5));
+    assert_eq!(states(200).len(), MAX_STATES);
+    assert!(states(200).shares_with(states(7)));
 }
 
 // PROTOCOL.md, Connection: chunks and all else keep no order between them. In

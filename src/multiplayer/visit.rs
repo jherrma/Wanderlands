@@ -5,7 +5,7 @@
 //! The visit goes on while the resource [`Visit`] is there. Removing it cancels
 //! joining, or leaves: a player who is in the world then returns to the main menu.
 //! It starts there. Once the land around the player has come, the game enters the
-//! world as [`IsGuest`].
+//! world, which is [`SharedWorld::Visited`] then.
 
 use std::io;
 use std::net::SocketAddr;
@@ -24,7 +24,7 @@ use super::link::{GuestLink, MOST_WAITING, Over};
 use super::network::{Met, connect};
 use super::others::Others;
 use super::walk::Walk;
-use crate::app_state::{AppState, IsGuest, moves_on};
+use crate::app_state::{AppState, SharedWorld, moves_on};
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::day_night::StartsAt;
@@ -39,7 +39,7 @@ use crate::player::poisoning::Poisoning;
 use crate::player::screens::OpenScreen;
 use crate::player::username::Username;
 use crate::player::view::PreviousFeet;
-use crate::player::{EnterAt, EnterCarrying, EnterWith, KeepsFlying, Moves, PlayerMoves, Vitals};
+use crate::player::{EnterAt, EnterCarrying, EnterWith, Moves, PlayerMoves, Vitals};
 use crate::protocol::{
     self, AilmentKind, BadMessage, ClientMessage, Details, Enter, ErrorCode, Hello, Identity,
     Leave, LeaveReason, PacksReady, Ready, SelectSlot, ServerMessage, State, Text, Versions,
@@ -358,7 +358,7 @@ fn enter(visit: Option<ResMut<Visit>>, mut commands: Commands) {
         ..default()
     };
     visit.walk.tick = state.tick;
-    commands.insert_resource(IsGuest);
+    commands.insert_resource(SharedWorld::Visited);
     commands.insert_resource(EnterAt(forms::body(&state.body)));
     commands.insert_resource(EnterWith(vitals));
     commands.insert_resource(EnterCarrying(inventory));
@@ -414,7 +414,6 @@ type Walking = (
     &'static OpenScreen,
     &'static GameMode,
     Option<&'static PlayerHunger>,
-    Has<KeepsFlying>,
     &'static mut KeyPresses,
     &'static mut Body,
     &'static mut PreviousFeet,
@@ -427,9 +426,8 @@ fn walk(
     own: Option<Single<Walking, With<LocalPlayer>>>,
 ) {
     let Some(own) = own else { return };
-    let (input, open, mode, hunger, keeps_flying, mut presses, mut body, mut previous) =
-        own.into_inner();
-    let wants = Moves::of(&body, (input, open, *mode, &mut presses, keeps_flying));
+    let (input, open, mode, hunger, mut presses, mut body, mut previous) = own.into_inner();
+    let wants = Moves::of(&body, (input, open, *mode, &mut presses, false));
     // Where the server puts them right, they glide there within the tick.
     previous.0 = body.feet;
     if let Some(input) = (visit.walk).step(&mut body, &wants, *mode, hunger, &*world) {
@@ -437,7 +435,8 @@ fn walk(
     }
 }
 
-/// Tells the server which hotbar slot the player has in hand, when that changes.
+/// Tells the server which hotbar slot the player has in hand, when that changes. It
+/// looks once in a tick: a wheel passes many slots, and only the last one counts.
 fn select(mut visit: ResMut<Visit>, own: Option<Own<Inventory>>) {
     let Some(own) = own else { return };
     let selected = own.selected();
@@ -462,7 +461,7 @@ fn walk_others(
 
 fn leave(mut commands: Commands) {
     commands.remove_resource::<Visit>();
-    commands.remove_resource::<IsGuest>();
+    commands.remove_resource::<SharedWorld>();
 }
 
 /// Why a visit ended that the player did not end.
@@ -564,13 +563,13 @@ impl Plugin for VisitPlugin {
         app.add_message::<VisitEnd>()
             .add_systems(
                 Update,
-                (follow, feel, select)
+                (follow, feel)
                     .chain()
                     .distributive_run_if(resource_exists::<Visit>),
             )
             .add_systems(
                 FixedUpdate,
-                (walk.in_set(PlayerMoves), walk_others)
+                (walk.in_set(PlayerMoves), walk_others, select)
                     .run_if(resource_exists::<Visit>)
                     .run_if(moves_on),
             )

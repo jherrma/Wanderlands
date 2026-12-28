@@ -76,7 +76,9 @@ pub(super) fn dress_players(
         // The picture is seen from the sides of the player, its right ahead.
         let place =
             Transform::from_translation(HELD).with_rotation(Quat::from_rotation_y(FRAC_PI_2));
-        let held = commands.spawn((place, Visibility::default())).id();
+        let held = commands
+            .spawn((place, Visibility::default(), ChildOf(player)))
+            .id();
         commands.entity(player).insert((
             Figure {
                 feet: body.feet,
@@ -201,9 +203,13 @@ fn lit() -> LooseBlock {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::LazyLock;
+
     use bevy::time::TimeUpdateStrategy;
 
     use super::*;
+    use crate::assets::lookup::AssetSource;
+    use crate::assets::model::tests::body_and_head;
     use crate::items::stack::ItemStack;
     use crate::tick::TICK;
 
@@ -280,6 +286,34 @@ mod tests {
             .get::<Transform>(player)
             .map(|place| *place.up());
         assert!(head.is_some_and(|head| head.y.abs() < 0.001), "it lies");
+    }
+
+    /// A source whose figure of the player has no arms.
+    struct NoArms;
+
+    impl AssetSource for NoArms {
+        fn label(&self) -> &str {
+            "pack"
+        }
+
+        fn bytes(&self, name: &str) -> Option<&[u8]> {
+            static MODEL_BYTES: LazyLock<Vec<u8>> = LazyLock::new(body_and_head);
+            (name == MODEL).then_some(MODEL_BYTES.as_slice())
+        }
+    }
+
+    #[test]
+    fn an_item_goes_with_its_player_though_the_figure_has_no_arm() {
+        let mut app = app();
+        app.insert_resource(AssetLookup::new(vec![Box::new(NoArms)]));
+        let player = other(&mut app, Body::at(Vec3::ZERO, 0.0));
+        app.update();
+        let held = app.world().get::<Figure>(player).map(|figure| figure.held);
+        let Some(held) = held else {
+            unreachable!("they have their figure");
+        };
+        app.world_mut().despawn(player);
+        assert!(app.world().get_entity(held).is_err(), "gone with them");
     }
 
     #[test]

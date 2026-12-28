@@ -96,6 +96,26 @@ fn the_host_sees_what_a_guest_takes_in_hand() {
     assert_eq!(holds.map(|it| it.id).as_deref(), Some(PLANKS));
 }
 
+// PROTOCOL.md, Limits: a wheel turned fast passes more slots than a guest may tell
+// of. It must not get them sent away.
+#[test]
+fn a_guest_who_turns_the_wheel_fast_stays_and_ends_with_the_right_slot() {
+    let (mut party, anna) = Party::walking();
+    let mut input = PlayerInput::default();
+    input.trigger(Action::NextSlot, 1);
+    *party.visitor.own_mut::<PlayerInput>() = input;
+    party.each_frame_takes(Duration::from_millis(1));
+    (0..400).for_each(|_| party.frame());
+    party.visitor.own_mut::<PlayerInput>().end_frame();
+    party.each_frame_takes(FRAME);
+    (0..5).for_each(|_| party.frame());
+    assert_eq!(party.visit_state(), Some(State::Playing));
+    let selected = party.visitor.own::<Inventory>().selected();
+    assert_eq!(selected, 400 % 9);
+    let at_host = party.app.world().get::<Inventory>(anna);
+    assert_eq!(at_host.map(Inventory::selected), Some(selected));
+}
+
 // PROTOCOL.md, Playing: a client is not told of what lies outside its distance.
 #[test]
 fn a_player_far_away_is_not_seen() {
@@ -137,7 +157,9 @@ fn stays_after(says: Vec<ServerMessage>) -> bool {
     (0..10).for_each(|_| party.frame());
     let stays = party.visit_state().is_some();
     if !stays {
-        assert!(other(&mut party.visitor).is_none(), "nobody is left");
+        let world = party.visitor.world_mut();
+        let mut others = world.query_filtered::<(), (With<Body>, Without<LocalPlayer>)>();
+        assert_eq!(others.iter(world).count(), 0, "nobody is left");
     }
     stays
 }

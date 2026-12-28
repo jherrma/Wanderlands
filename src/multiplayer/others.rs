@@ -2,7 +2,7 @@
 //! of them, and how a guest's game keeps them. There each is an entity with a
 //! [`Body`], as in the world of the host, so both show them the same way.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::f32::consts::{PI, TAU};
 
 use bevy::prelude::*;
@@ -56,44 +56,44 @@ pub(super) fn describe(
 /// those that are there `now`.
 pub(super) fn tell(
     knows: &mut HashMap<EntityId, Seen>,
-    now: Vec<(Seen, Moved)>,
+    now: &[&(Seen, Moved)],
     tick: u64,
 ) -> Vec<ServerMessage> {
+    let there: HashSet<EntityId> = now.iter().map(|(_, moved)| moved.entity).collect();
+    let gone: Vec<EntityId> = (knows.keys().copied())
+        .filter(|entity| !there.contains(entity))
+        .collect();
     let mut says = Vec::new();
-    let is_there = |entity: &EntityId| now.iter().any(|(_, moved)| moved.entity == *entity);
-    knows.retain(|&entity, _| {
-        let stays = is_there(&entity);
-        if !stays {
-            says.push(ServerMessage::Vanish(Vanish { entity }));
-        }
-        stays
-    });
-    let mut all = Vec::new();
-    for (seen, moved) in now {
-        let Moved {
-            entity,
-            position,
-            turn,
-        } = moved.clone();
-        let (look, bearing) = seen.clone();
-        match knows.insert(entity, seen.clone()) {
-            None => says.push(ServerMessage::Appear(Appear {
-                entity,
-                look,
-                bearing,
-                position,
-                turn,
-            })),
-            Some(before) if before != seen => says.push(ServerMessage::Change(Change {
-                entity,
-                look,
-                bearing,
-            })),
-            Some(_) => {}
-        }
-        all.push(moved);
+    for entity in gone {
+        knows.remove(&entity);
+        says.push(ServerMessage::Vanish(Vanish { entity }));
     }
-    for some in all.chunks(MOST_MOVED) {
+    for (seen, moved) in now {
+        let entity = moved.entity;
+        let known = knows.get(&entity);
+        if known == Some(seen) {
+            continue;
+        }
+        let (look, bearing) = seen.clone();
+        says.push(if known.is_some() {
+            ServerMessage::Change(Change {
+                entity,
+                look,
+                bearing,
+            })
+        } else {
+            ServerMessage::Appear(Appear {
+                entity,
+                look,
+                bearing,
+                position: moved.position,
+                turn: moved.turn,
+            })
+        });
+        knows.insert(entity, seen.clone());
+    }
+    let moved: Vec<Moved> = now.iter().map(|(_, moved)| moved.clone()).collect();
+    for some in moved.chunks(MOST_MOVED) {
         let moved = List::new(some.to_vec()).unwrap_or_default();
         says.push(ServerMessage::Positions(Positions { tick, moved }));
     }
@@ -169,13 +169,13 @@ impl Others {
         body.pitch = turn.pitch();
         let in_world = DespawnOnExit(AppState::InGame);
         let mut entity = commands.spawn((body, PreviousFeet(feet), in_world));
-        dress(&mut entity, (&appear.look, &appear.bearing), arrivals)?;
         let other = Other {
             entity: entity.id(),
             at: (feet, turn.yaw(), turn.pitch()),
         };
+        // First of all, so that one who is refused is taken out of the world too.
         self.known.insert(appear.entity, other);
-        Ok(())
+        dress(&mut entity, (&appear.look, &appear.bearing), arrivals)
     }
 
     pub fn change(
