@@ -379,7 +379,7 @@ fn land_that_comes_out_of_order_ends_as_it_was_sent() {
         let (mut bulk, mut control) = (bulk.into_iter(), control.into_iter());
         while bulk.len() + control.len() > 0 {
             // In each case the one or the other is behind.
-            let came = if dice.below(12) <= case {
+            let came = if dice.below(13) <= case {
                 (bulk.next()).map_or(Ok(()), |chunk| arrivals.chunk(chunk))
             } else {
                 match control.next() {
