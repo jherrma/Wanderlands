@@ -16,6 +16,7 @@ pub mod made_world;
 pub mod manage;
 pub mod metadata;
 pub mod open_world;
+pub mod players;
 mod stack;
 pub mod tar;
 pub mod version;
@@ -33,4 +34,5 @@ pub use manage::{
 };
 pub use metadata::{Metadata, PlayerPlace, WorldSettings};
 pub use open_world::{OpenWorld, SaveJob, SavePlugin, SaveWorldError, Saved, WorldSaver};
+pub use players::{SavedPlayer, SavedPlayers};
 pub use version::{FormatNotice, SAVE_FORMAT, Version, game_version};

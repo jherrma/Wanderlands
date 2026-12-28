@@ -1553,7 +1553,14 @@ mod tests {
                 vitals: None,
             };
             let mut bytes = Vec::new();
-            write_world(&mut bytes, &settings, &[], &Default::default()).ok()?;
+            write_world(
+                &mut bytes,
+                &settings,
+                &[],
+                &Default::default(),
+                &Default::default(),
+            )
+            .ok()?;
             std::fs::write(folder.world_file(&id)?, bytes).ok()?;
             // Every world of a test is saved at the same fixed time, so the
             // list orders them by title, whatever the clock says.

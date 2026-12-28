@@ -254,7 +254,14 @@ mod tests {
             sample_chunk(IVec2::new(4, 2)),
         ];
         let mut bytes = Vec::new();
-        write_world(&mut bytes, &settings(name), &chunks, &Default::default()).ok()?;
+        write_world(
+            &mut bytes,
+            &settings(name),
+            &chunks,
+            &Default::default(),
+            &Default::default(),
+        )
+        .ok()?;
         std::fs::write(folder.world_file(&id)?, bytes).ok()?;
         Some(id)
     }
@@ -321,6 +328,7 @@ mod tests {
                 &mut expected,
                 &settings("After"),
                 &chunks,
+                &Default::default(),
                 &Default::default()
             )
             .is_ok()

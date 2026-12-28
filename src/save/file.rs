@@ -7,7 +7,9 @@
 //! 2. `chunks/<x>.<z>`: the chunk the player was in, if the save holds it.
 //! 3. `chunks/<x>.<z>`: every other chunk, row by row.
 //! 4. `creatures`: the creatures of the world, if it holds any.
-//! 5. `index.json`: the index, listing every entry before it with its size
+//! 5. `players/<username>`: every player who has been in the world and is not
+//!    the one at this computer.
+//! 6. `index.json`: the index, listing every entry before it with its size
 //!    and the CRC-32 of its stored bytes.
 //!
 //! The index comes last because it describes the stored bytes of the
@@ -17,7 +19,7 @@
 //! Where the file lives is decided by the caller: this module writes to and
 //! reads from any stream of bytes.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::io::{self, Read, Seek, Write};
 
@@ -28,9 +30,11 @@ use super::chunk::{self, ChunkSave};
 use super::compress::{checksum, compress, decompress};
 use super::creatures;
 use super::metadata::{BadMetadata, Metadata, WorldSettings};
+use super::players::{self, SavedPlayers};
 use super::tar;
 use super::version::{FormatNotice, SAVE_FORMAT, format_notice, game_version};
 use crate::creatures::saved::SavedCreatures;
+use crate::player::username::Username;
 
 /// The name of the metadata entry.
 pub const METADATA_ENTRY: &str = "metadata.json";
@@ -39,6 +43,7 @@ pub const CREATURES_ENTRY: &str = "creatures";
 /// The name of the index entry.
 pub const INDEX_ENTRY: &str = "index.json";
 const CHUNK_PREFIX: &str = "chunks/";
+const PLAYER_PREFIX: &str = "players/";
 
 /// The entry name of a chunk.
 pub fn chunk_entry(chunk: IVec2) -> String {
@@ -100,13 +105,15 @@ struct IndexEntryJson {
     crc32: u32,
 }
 
-/// Writes a world: its settings, the given chunks and its creatures. The save records this
-/// game's version as `last_saved_with` and this game's `save_format`.
+/// Writes a world: its settings, the given chunks, its creatures and its other
+/// players. The save records this game's version as `last_saved_with` and this
+/// game's `save_format`.
 pub fn write_world(
     out: &mut impl Write,
     settings: &WorldSettings,
     chunks: &[ChunkSave],
     creatures: &SavedCreatures,
+    players: &SavedPlayers,
 ) -> Result<(), SaveError> {
     let metadata = Metadata {
         settings: settings.clone(),
@@ -133,6 +140,10 @@ pub fn write_world(
     if !creatures.is_empty() {
         let creatures = compress(&creatures::encode(creatures))?;
         entries.push((CREATURES_ENTRY.to_owned(), creatures));
+    }
+    for (name, player) in &players.0 {
+        let player = players::encode(player).map_err(|error| SaveError::Write(error.into()))?;
+        entries.push((format!("{PLAYER_PREFIX}{name}"), compress(&player)?));
     }
     let index = IndexJson {
         entries: entries
@@ -271,6 +282,9 @@ pub enum Damage {
     /// Some or all of the creatures, or of the list of the land that had its
     /// creatures, cannot be read.
     Creatures,
+    /// A player other than the one at this computer cannot be read, or is in
+    /// the file twice; the first one is kept.
+    Player(String),
     /// A chunk is in the file twice; the first one is kept.
     DuplicateChunk(IVec2),
 }
@@ -314,6 +328,7 @@ pub struct OpenedWorld<R> {
     metadata: Metadata,
     chunks: HashMap<IVec2, ChunkEntry>,
     creatures: SavedCreatures,
+    players: SavedPlayers,
     damage: Vec<Damage>,
 }
 
@@ -407,11 +422,42 @@ pub fn open_world<R: Read + Seek>(mut input: R) -> Result<OpenedWorld<R>, OpenEr
         damage.push(Damage::Creatures);
     }
 
+    let mut players = SavedPlayers::default();
+    let mut lost_players = BTreeSet::new();
+    for entry in &scan.entries {
+        let Some(name) = entry.name.strip_prefix(PLAYER_PREFIX) else {
+            continue;
+        };
+        let key = Username::new(name).map(|name| name.key());
+        let player = tar::read_data(&mut input, entry)
+            .ok()
+            .map(|stored| decompress(&stored))
+            .filter(|unpacked| unpacked.whole)
+            .and_then(|unpacked| players::decode(&unpacked.bytes));
+        match (key, player) {
+            (Some(key), Some(player)) if !players.0.contains_key(&key) => {
+                players.0.insert(key, player);
+            }
+            _ => {
+                lost_players.insert(name.to_owned());
+            }
+        }
+    }
+    let listed = index.iter().flat_map(|index| &index.entries);
+    lost_players.extend(
+        listed
+            .filter_map(|listed| listed.name.strip_prefix(PLAYER_PREFIX))
+            .filter(|name| !players.0.contains_key(*name))
+            .map(str::to_owned),
+    );
+    damage.extend(lost_players.into_iter().map(Damage::Player));
+
     Ok(OpenedWorld {
         input,
         metadata,
         chunks,
         creatures,
+        players,
         damage,
     })
 }
@@ -436,6 +482,11 @@ impl<R: Read + Seek> OpenedWorld<R> {
     /// The creatures of the world, those that could be read.
     pub fn creatures(&self) -> &SavedCreatures {
         &self.creatures
+    }
+
+    /// The players who are not at this computer, those who could be read.
+    pub fn players(&self) -> &SavedPlayers {
+        &self.players
     }
 
     /// What was found damaged when the save was opened.
@@ -495,12 +546,18 @@ impl<R: Read + Seek> OpenedWorld<R> {
 mod tests {
     use std::io::Cursor;
 
+    use bevy::math::{IVec3, Vec3};
+
     use super::*;
     use crate::difficulty::Difficulty;
+    use crate::items::stack::ItemStack;
     use crate::modes::GameMode;
+    use crate::player::spawn::BedSpawn;
     use crate::save::chunk::LocalPlace;
     use crate::save::chunk::tests::sample_chunk;
     use crate::save::creatures::tests::some_creatures;
+    use crate::save::metadata::PlayerPlace;
+    use crate::save::players::{SavedPlayer, tests::some_player};
     use crate::save::version::Version;
     use crate::worldgen::WorldSeed;
 
@@ -525,9 +582,26 @@ mod tests {
             .collect()
     }
 
+    fn some_players() -> SavedPlayers {
+        let player = |points| some_player(Vec3::new(-41.1, 70.3, 200.5), points);
+        SavedPlayers(
+            [
+                ("anna".to_owned(), player(7)),
+                ("ben".to_owned(), player(9)),
+            ]
+            .into(),
+        )
+    }
+
     fn saved() -> Vec<u8> {
         let mut out = Vec::new();
-        let written = write_world(&mut out, &settings(), &chunks(), &some_creatures());
+        let written = write_world(
+            &mut out,
+            &settings(),
+            &chunks(),
+            &some_creatures(),
+            &some_players(),
+        );
         assert!(written.is_ok(), "the world is saved: {written:?}");
         out
     }
@@ -653,7 +727,16 @@ mod tests {
         let old = with_versions("0.0.1", &SAVE_FORMAT.to_string());
         let settings = open(&old).metadata().settings.clone();
         let mut again = Vec::new();
-        assert!(write_world(&mut again, &settings, &[], &Default::default()).is_ok());
+        assert!(
+            write_world(
+                &mut again,
+                &settings,
+                &[],
+                &Default::default(),
+                &Default::default()
+            )
+            .is_ok()
+        );
         assert_eq!(open(&again).metadata().last_saved_with, game_version());
     }
 
@@ -719,6 +802,143 @@ mod tests {
                 assert!(loaded.is_some_and(|loaded| loaded.damage.is_empty()));
             }
         }
+    }
+
+    #[test]
+    fn a_damaged_or_lost_player_is_reported_and_costs_nobody_else_anything() {
+        let whole = saved();
+        assert_eq!(open(&whole).players(), &some_players());
+        assert_eq!(open(&whole).damage(), []);
+        let mut others = some_players();
+        others.0.remove("anna");
+        let data = data_of(&whole, "players/anna");
+        let header = data.start - tar::BLOCK as usize;
+        for at in data.step_by(11).chain([header]) {
+            let mut bytes = whole.clone();
+            bytes[at] ^= 0xa5;
+            let world = open(&bytes);
+            let lost = Damage::Player("anna".to_owned());
+            assert!(world.damage().contains(&lost), "byte {at}");
+            assert_eq!(world.players(), &others, "byte {at}");
+        }
+    }
+
+    /// The players and the damage of a save that holds these players' entries.
+    fn with_players(entries: &[(&str, &str)]) -> (SavedPlayers, Vec<Damage>) {
+        let mut out = with_versions("0.1.0", &SAVE_FORMAT.to_string());
+        out.truncate(out.len() - 2 * tar::BLOCK as usize);
+        for (name, json) in entries {
+            let packed = compress(json.as_bytes()).unwrap_or_default();
+            assert!(tar::write_entry(&mut out, name, &packed).is_ok());
+        }
+        assert!(tar::write_end(&mut out).is_ok());
+        let world = open(&out);
+        let mut damage = world.damage().to_vec();
+        damage.retain(|damage| *damage != Damage::Index);
+        (world.players().clone(), damage)
+    }
+
+    // AGENTS.md rule 28.
+    #[test]
+    fn an_entry_that_is_no_player_is_reported_and_left_out() {
+        let good = some_players().0["anna"].clone();
+        let json = String::from_utf8(players::encode(&good).unwrap_or_default());
+        let json = json.unwrap_or_default();
+        let huge = json.replace("\"hunger\":", "\"hunger\":-");
+        for (name, entry) in [
+            ("ben", ""),
+            ("ben", "[]"),
+            ("ben", "{}"),
+            ("ben", &huge),
+            // Names nobody can join under, and one that is there already.
+            ("", &json),
+            ("../ben", &json),
+            ("ANNA", &json),
+        ] {
+            let path = format!("players/{name}");
+            let (players, damage) = with_players(&[("players/anna", &json), (&path, entry)]);
+            assert_eq!(players.0, [("anna".to_owned(), good.clone())].into());
+            assert_eq!(
+                damage,
+                [Damage::Player(name.to_owned())],
+                "{name:?} {entry}"
+            );
+        }
+    }
+
+    // As for the player at this computer: one who stands where nobody can
+    // starts at the world's start and keeps the rest.
+    #[test]
+    fn a_player_in_an_impossible_place_keeps_everything_else() {
+        let mut expected = some_players().0["anna"].clone();
+        let json = String::from_utf8(players::encode(&expected).unwrap_or_default());
+        let json = json.unwrap_or_default();
+        expected.place = None;
+        for (from, to) in [
+            ("-0.25", "2.5"),
+            ("\"feet\":[", "\"feet\":[1e30,0,0],\"was\":["),
+        ] {
+            let bad = json.replace(from, to);
+            assert_ne!(bad, json, "{to} is in it");
+            let (players, damage) = with_players(&[("players/anna", &bad)]);
+            assert_eq!(players.0.get("anna"), Some(&expected), "{to}");
+            assert_eq!(damage, []);
+        }
+        let nowhere = SavedPlayer {
+            place: Some(PlayerPlace {
+                feet: Vec3::NAN,
+                yaw: 0.0,
+                pitch: 0.0,
+            }),
+            ..expected.clone()
+        };
+        let bytes = players::encode(&nowhere).unwrap_or_default();
+        assert_eq!(players::decode(&bytes), Some(expected), "as it is saved");
+    }
+
+    // The metadata of a save as the game wrote it before it saved other players.
+    #[test]
+    fn a_save_from_before_other_players_opens_with_its_player_and_all_of_theirs() {
+        let metadata = r#"{
+          "last_saved_with": "0.1.0",
+          "save_format": "4.0.0",
+          "name": "Old world",
+          "seed": 12345,
+          "time_of_day": 600,
+          "difficulty": "easy",
+          "game_mode": "survival",
+          "player_chunk": [0, -1],
+          "player": { "feet": [8.5, 70.0, -7.5], "yaw": 1.0, "pitch": 0.5 },
+          "inventory": {
+            "selected": 4,
+            "hotbar": [{ "id": "wanderlands:item:dirt", "count": 12 }],
+            "grid": []
+          },
+          "vitals": {
+            "health": 13.5, "hunger": 17, "saturation": 3, "exhaustion": 0,
+            "work": 0, "starving": 0, "healing": 0, "bed": [3, 70, 5]
+          }
+        }"#;
+        let mut out = Vec::new();
+        let packed = compress(metadata.as_bytes()).unwrap_or_default();
+        assert!(tar::write_entry(&mut out, METADATA_ENTRY, &packed).is_ok());
+        assert!(tar::write_end(&mut out).is_ok());
+        let world = open(&out);
+        assert_eq!(world.players(), &SavedPlayers::default());
+        let settings = &world.metadata().settings;
+        let place = PlayerPlace {
+            feet: Vec3::new(8.5, 70.0, -7.5),
+            yaw: 1.0,
+            pitch: 0.5,
+        };
+        assert_eq!(settings.player, Some(place));
+        let inventory = settings.inventory.clone().unwrap_or_default();
+        let dirt = ItemStack::new("wanderlands:item:dirt", 12);
+        assert_eq!(inventory.hotbar()[0], Some(dirt));
+        assert_eq!(inventory.selected(), 4);
+        let vitals = settings.vitals.unwrap_or_default();
+        assert_eq!((vitals.health.points, vitals.hunger.points), (13.5, 17));
+        assert_eq!(vitals.bed, BedSpawn::At(IVec3::new(3, 70, 5)));
     }
 
     // A damaged index is recovered from the entries' headers.
@@ -787,13 +1007,25 @@ mod tests {
         let mut out = Vec::new();
         let twice = [sample_chunk(IVec2::ZERO), sample_chunk(IVec2::ZERO)];
         assert!(matches!(
-            write_world(&mut out, &settings(), &twice, &Default::default()),
+            write_world(
+                &mut out,
+                &settings(),
+                &twice,
+                &Default::default(),
+                &Default::default()
+            ),
             Err(SaveError::SameChunkTwice(_))
         ));
         let mut late = settings();
         late.time_of_day = 24_000;
         assert!(matches!(
-            write_world(&mut out, &late, &[], &Default::default()),
+            write_world(
+                &mut out,
+                &late,
+                &[],
+                &Default::default(),
+                &Default::default()
+            ),
             Err(SaveError::Settings(_))
         ));
     }
