@@ -2,8 +2,8 @@
 //! moves frames and knows no message: a frame is refused by its length before
 //! memory is taken for it, and what is in it is checked where the game reads it.
 //!
-//! The control channel is the one stream the guest opens. The other two have
-//! nothing to carry yet.
+//! The control channel is the one stream the guest opens, the bulk channel the
+//! one the server opens for its first chunk. A motion message is a datagram.
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -12,7 +12,7 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use bevy::log::debug;
-use bevy::tasks::futures_lite::future::or;
+use bevy::tasks::futures_lite::future::{or, pending, zip};
 use quinn::crypto::rustls::QuicClientConfig;
 use quinn::{
     ClientConfig, Connecting, Connection, Endpoint, Incoming, RecvStream, SendStream,
@@ -23,7 +23,7 @@ use tokio::sync::mpsc::{Receiver, Sender, UnboundedReceiver, channel};
 use tokio::time::timeout;
 
 use super::certificate::{Certificate, Recognise};
-use super::link::{Carrier, GuestLink, HostLink, Link};
+use super::link::{Carrier, Each, GuestLink, HostLink, Link, Unsent};
 use crate::protocol::{CLIENT_LIMIT, Digest, MOTION_LIMIT, SERVER_LIMIT};
 
 /// The most connections of one address that have not joined.
@@ -37,6 +37,8 @@ pub(super) const FIRST_MESSAGE: Duration = Duration::from_secs(5);
 const SILENCE: Duration = Duration::from_secs(15);
 /// How long the last messages may take to arrive before the connection closes.
 const FAREWELL: Duration = Duration::from_secs(5);
+/// How many bytes may be on their way at once.
+const ON_THE_WAY: u64 = 1024 * 1024;
 /// How often a guest's game shows that it is still there.
 const SIGN_OF_LIFE: Duration = Duration::from_secs(5);
 
@@ -118,6 +120,7 @@ fn transport() -> io::Result<TransportConfig> {
         .max_idle_timeout(Some(SILENCE.try_into().map_err(io::Error::other)?))
         .max_concurrent_bidi_streams(VarInt::from_u32(0))
         .max_concurrent_uni_streams(VarInt::from_u32(0))
+        .send_window(ON_THE_WAY)
         .datagram_receive_buffer_size(Some(64 * MOTION_LIMIT));
     Ok(transport)
 }
@@ -236,7 +239,7 @@ pub(super) fn connect(address: SocketAddr, known: Option<Digest>) -> io::Result<
             Err(error) => return debug!("no connection to the server: {error}"),
         };
         // The player may have given up meanwhile.
-        if !carrier.outgoing.is_closed()
+        if !carrier.outgoing.control.is_closed()
             && let Ok((to, from)) = connection.open_bi().await
         {
             carry(connection, to, from, carrier, SERVER_LIMIT).await;
@@ -268,7 +271,9 @@ fn dial(address: SocketAddr, known: Option<Digest>) -> io::Result<(Connecting, M
     let crypto = QuicClientConfig::try_from(crypto).map_err(io::Error::other)?;
     let mut config = ClientConfig::new(Arc::new(crypto));
     let mut transport = transport()?;
-    transport.keep_alive_interval(Some(SIGN_OF_LIFE));
+    transport
+        .keep_alive_interval(Some(SIGN_OF_LIFE))
+        .max_concurrent_uni_streams(VarInt::from_u32(1));
     config.transport_config(Arc::new(transport));
 
     let _inside = threads()?.enter();
@@ -283,8 +288,8 @@ fn dial(address: SocketAddr, known: Option<Digest>) -> io::Result<(Connecting, M
 }
 
 /// Carries frames of at most `limit` bytes in and any out, until the other side
-/// ends its stream or the game lets go of its link. What the game has sent by
-/// then still gets some time to arrive.
+/// ends its control stream or the game lets go of its link. What the game has
+/// sent by then still gets some time to arrive.
 async fn carry(
     connection: Connection,
     to: SendStream,
@@ -292,25 +297,88 @@ async fn carry(
     carrier: Carrier,
     limit: usize,
 ) {
-    let Carrier { outgoing, incoming } = carrier;
-    let sending = tokio::spawn(send_out(to, outgoing));
-    or(bring_in(from, &incoming, limit), incoming.closed()).await;
+    let Carrier {
+        outgoing,
+        incoming,
+        unsent,
+    } = carrier;
+    let sending = tokio::spawn(send_out(connection.clone(), to, outgoing, unsent));
+    let others = or(
+        bring_bulk(&connection, &incoming.bulk, limit),
+        bring_motion(&connection, &incoming.motion),
+    );
+    let bringing = or(bring_in(from, &incoming.control, limit), others);
+    or(bringing, incoming.control.closed()).await;
     drop(incoming);
     _ = timeout(FAREWELL, sending).await;
     connection.close(VarInt::from_u32(0), b"");
 }
 
 /// Sends the frames of the game until it lets go of its link and the other side
-/// has all of them.
-async fn send_out(mut to: SendStream, mut outgoing: UnboundedReceiver<Vec<u8>>) {
-    while let Some(frame) = outgoing.recv().await {
+/// has all of them. No channel waits for another, and the control channel goes
+/// before the bulk channel.
+async fn send_out(
+    connection: Connection,
+    control: SendStream,
+    outgoing: Each<UnboundedReceiver<Vec<u8>>>,
+    unsent: Unsent,
+) {
+    _ = control.set_priority(1);
+    let Each {
+        control: controls,
+        bulk: mut chunks,
+        mut motion,
+    } = outgoing;
+    let bulk = async {
+        // The stream is opened for the first of them.
+        if let Some(first) = chunks.recv().await
+            && let Ok(mut to) = connection.open_uni().await
+            && to.write_all(&first).await.is_ok()
+        {
+            unsent.sent(&first);
+            send_frames(to, chunks, &unsent).await;
+        }
+    };
+    let motion = async {
+        while let Some(datagram) = motion.recv().await {
+            unsent.sent(&datagram);
+            // It may be lost anyway.
+            _ = connection.send_datagram(datagram.into());
+        }
+    };
+    zip(send_frames(control, controls, &unsent), zip(bulk, motion)).await;
+}
+
+/// Sends `frames` `to` the other side until there will be no more and it has all
+/// of them.
+async fn send_frames(mut to: SendStream, mut frames: UnboundedReceiver<Vec<u8>>, unsent: &Unsent) {
+    while let Some(frame) = frames.recv().await {
         if to.write_all(&frame).await.is_err() {
             return;
         }
+        unsent.sent(&frame);
     }
     if to.finish().is_ok() {
         _ = to.stopped().await;
     }
+}
+
+/// Hands the frames of the bulk channel to the game. It has no end of its own:
+/// the control channel tells when the connection is over.
+async fn bring_bulk(connection: &Connection, game: &Sender<Vec<u8>>, limit: usize) {
+    if let Ok(from) = connection.accept_uni().await {
+        bring_in(from, game, limit).await;
+    }
+    pending().await
+}
+
+/// Hands the motion messages to the game that it has room for, as
+/// [`bring_bulk`] does.
+async fn bring_motion(connection: &Connection, game: &Sender<Vec<u8>>) {
+    while let Ok(datagram) = connection.read_datagram().await {
+        _ = game.try_send(datagram.into());
+    }
+    pending().await
 }
 
 /// Hands the frames that come `from` the other side to the game. Of one beyond

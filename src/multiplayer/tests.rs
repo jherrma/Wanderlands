@@ -2,7 +2,7 @@
 //! is done in memory between two frames, so nothing here waits.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
@@ -23,9 +23,9 @@ use crate::modes::WorldMode;
 use crate::player::movement::Body;
 use crate::player::username::Username;
 use crate::protocol::{
-    Admitted, ClientMessage, Closing, Details, Enter, EntityId, ErrorCode, Hello, Identity, Leave,
-    LeaveReason, List, PROTOCOL_VERSION, Pack, PackList, PacksReady, Ready, Refused, ServerInfo,
-    ServerMessage, State, Text, Versions, Within,
+    Admitted, ClientMessage, Closing, Details, Enter, EntityId, ErrorCode, Hello, Identity, Input,
+    Leave, LeaveReason, List, Moves, PROTOCOL_VERSION, Pack, PackList, PacksReady, Ready, Refused,
+    SelectSlot, ServerInfo, ServerMessage, State, Stick, Text, Turn, Versions, Within,
 };
 use crate::save::{Rest, SavePlugin, SavedPlayers};
 use crate::world::simulation::DistanceSettings;
@@ -41,6 +41,19 @@ fn username(name: &str) -> Username {
 
 fn text<const MAX: usize>(text: &str) -> Text<MAX> {
     Text::new(text).unwrap_or_default()
+}
+
+/// Looks until there is something. What comes within one computer comes in
+/// milliseconds; the limit only ends a test for which nothing ever will.
+pub(super) fn wait_until<T>(mut look: impl FnMut() -> Option<T>) -> T {
+    let began = Instant::now();
+    loop {
+        if let Some(found) = look() {
+            return found;
+        }
+        assert!(began.elapsed() < Duration::from_secs(60), "it never came");
+        std::thread::yield_now();
+    }
 }
 
 /// Two links joined in memory.
@@ -60,13 +73,32 @@ impl Wire {
     }
 
     fn carry_from(from: &mut Option<Carrier>, to: &mut Option<Carrier>) {
-        while let Some(sender) = from {
-            match (sender.outgoing.try_recv(), &to) {
-                (Ok(frame), Some(to)) => _ = to.incoming.try_send(frame),
-                (Ok(_), None) => {}
-                (Err(TryRecvError::Empty), _) => return,
-                (Err(TryRecvError::Disconnected), _) => return *to = None,
+        let Some(sender) = from else { return };
+        let mut closed = false;
+        let taken = to.as_ref().map(|to| &to.incoming);
+        for (sent, taken) in [
+            (&mut sender.outgoing.control, taken.map(|to| &to.control)),
+            (&mut sender.outgoing.bulk, taken.map(|to| &to.bulk)),
+            (&mut sender.outgoing.motion, taken.map(|to| &to.motion)),
+        ] {
+            // What the other end has no room for waits, as on the network.
+            while taken.is_none_or(|to| to.capacity() > 0) {
+                match sent.try_recv() {
+                    Ok(frame) => {
+                        sender.unsent.sent(&frame);
+                        if let Some(to) = taken {
+                            _ = to.try_send(frame);
+                        }
+                    }
+                    Err(error) => {
+                        closed |= error == TryRecvError::Disconnected;
+                        break;
+                    }
+                }
             }
+        }
+        if closed {
+            *to = None;
         }
     }
 }
@@ -150,7 +182,7 @@ impl Party {
         }
         self.frame();
         // What the host has said to that is not looked at.
-        while guest.incoming.try_recv().is_ok() {}
+        while guest.incoming.control.try_recv().is_ok() {}
         guest
     }
 
@@ -415,7 +447,7 @@ fn a_guest_who_sends_what_they_may_not_is_sent_away_and_nobody_else() {
     ] {
         let mut guest = party.guest_in(state, "Ben");
         if let Some(Wire(Some(host), _)) = party.wires.last() {
-            assert!(host.incoming.try_send(bytes.clone()).is_ok());
+            assert!(host.incoming.control.try_send(bytes.clone()).is_ok());
         }
         party.frame();
         let code = sent_away(&mut guest);
@@ -423,6 +455,113 @@ fn a_guest_who_sends_what_they_may_not_is_sent_away_and_nobody_else() {
         assert_eq!(party.names(), ["Anna"]);
     }
     assert_eq!(anna.receive(State::Playing), None, "Anna notices nothing");
+}
+
+fn select(sequence: u32) -> ClientMessage {
+    let Some(slot) = Within::new(0) else {
+        unreachable!("there is a first slot");
+    };
+    ClientMessage::SelectSlot(SelectSlot { sequence, slot })
+}
+
+fn input(tick: u64) -> ClientMessage {
+    let (Some(stick), Some(turn)) = (Stick::new(Vec2::ZERO), Turn::new(0.0, 0.0)) else {
+        unreachable!("both are in range");
+    };
+    let now = Moves {
+        forward: true,
+        back: false,
+        left: false,
+        right: false,
+        stick,
+        keep_footing: false,
+        jump: false,
+        duck: false,
+        run: false,
+        turn,
+    };
+    let before = default();
+    ClientMessage::Input(Input { tick, now, before })
+}
+
+// PROTOCOL.md, Limits: 64 reliable messages and 32 of input a second, twice as
+// many at once; a guest over it is first ignored, then sent away.
+#[test]
+fn a_guest_who_sends_too_much_is_ignored_and_then_sent_away() {
+    let mut party = Party::start();
+    for (message, rate) in [(select(1), 64), (input(1), 32)] {
+        let mut guest = party.guest_in(State::Playing, "Anna");
+        let mut sends = |party: &mut Party, count| {
+            for _ in 0..count {
+                guest.send(&message);
+                party.pass(0.0);
+            }
+            sent_away(&mut guest)
+        };
+        party.pass(4.0);
+        assert_eq!(sends(&mut party, 4 * rate), None, "only ignored");
+        party.pass(1.0);
+        assert_eq!(sends(&mut party, rate), None, "after a second");
+        let ended = sends(&mut party, 1);
+        assert_eq!(ended, Some(ErrorCode::TooFast), "{message:?}");
+    }
+
+    // Leaving is ignored too, once there were too many before.
+    for (before, stays) in [(100, false), (128, true)] {
+        let guest = party.guest_in(State::Playing, "Ben");
+        party.pass(4.0);
+        (0..before).for_each(|at| guest.send(&select(at)));
+        guest.send(&ClientMessage::Leave(Leave { reason: None }));
+        (0..3).for_each(|_| party.pass(0.0));
+        assert_eq!(party.names().contains(&"Ben".to_owned()), stays);
+        drop(guest);
+        party.frame();
+    }
+}
+
+// PROTOCOL.md, States: 15 s without any message.
+#[test]
+fn a_guest_in_the_world_who_says_nothing_for_15_seconds_is_sent_away() {
+    let mut party = Party::start();
+    let mut guest = party.guest_in(State::Playing, "Anna");
+    party.pass(14.0);
+    guest.send(&input(1));
+    party.pass(14.0);
+    party.pass(14.0);
+    assert_eq!(sent_away(&mut guest), None, "still in time");
+    party.pass(2.0);
+    assert_eq!(sent_away(&mut guest), Some(ErrorCode::Timeout));
+}
+
+// PROTOCOL.md, Format: a datagram can overtake the message that starts its state.
+#[test]
+fn input_that_comes_before_the_guest_is_in_the_world_is_passed_over() {
+    let mut party = Party::start();
+    let mut guest = party.guest_in(State::Joining, "Anna");
+    guest.send(&input(1));
+    party.frame();
+    assert_eq!(sent_away(&mut guest), None);
+    guest.send(&ClientMessage::Ready(Ready {}));
+    party.frame();
+    assert_eq!(party.names(), ["Anna"]);
+}
+
+// PROTOCOL.md, Limits: 16 MiB of unsent data.
+#[test]
+fn a_guest_whose_connection_takes_too_little_is_sent_away() {
+    let mut party = Party::start();
+    let mut guest = party.guest_in(State::Playing, "Anna");
+    let waits = |party: &Party, bytes| {
+        if let Some(Wire(Some(host), _)) = party.wires.last() {
+            host.unsent.add(bytes);
+        }
+    };
+    waits(&party, 16 * 1024 * 1024);
+    party.frame();
+    assert_eq!(sent_away(&mut guest), None);
+    waits(&party, 1);
+    party.frame();
+    assert_eq!(sent_away(&mut guest), Some(ErrorCode::TooSlow));
 }
 
 // PROTOCOL.md, Limits: 8 failed joins a minute for each address.
@@ -744,7 +883,7 @@ fn more_players_than_may_wait_can_join_from_one_address() {
         }
         while party.names().len() == at {
             party.app.update();
-            let gone = guest.incoming.is_closed() && guest.incoming.is_empty();
+            let gone = guest.incoming.control.is_closed() && guest.incoming.control.is_empty();
             assert!(!gone, "guest {at} is refused");
             std::thread::yield_now();
         }

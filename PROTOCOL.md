@@ -20,7 +20,7 @@ How a game and a server talk. It serves `specification/MULTIPLAYER.md` and `spec
 | Bulk | reliable, any order | whole chunks |
 | Motion | unreliable | movement input; positions of players, creatures and moving things |
 
-The control channel is one stream in both directions, which the client opens with its first message. A motion message is one QUIC datagram. Either side closes the connection once its last messages have arrived, or after 5 s.
+The control channel is one stream in both directions, which the client opens with its first message. The bulk channel is one stream from the server, which it opens with its first chunk; so chunks arrive in the order they were sent, but not in order with the control channel, which goes first. A motion message is one QUIC datagram. Either side closes the connection once its last messages have arrived, or after 5 s.
 
 Motion messages carry a tick number; older ones are dropped. A chunk carries a revision. The client holds back a block change for a chunk it does not have yet, up to a limit, and drops changes older than the chunk's revision.
 
@@ -149,7 +149,7 @@ Connections in every state before `joining` count towards the limit for connecti
 | Failed passwords and joins, which is every end before `joining` but that of a query | 8 a minute per address |
 | Unsent data per client | 16 MiB, then the client is disconnected as too slow |
 
-A client over a rate is first ignored, then disconnected with `too_fast`. The client applies its own limits to the server's messages: a bad server must not crash a game.
+A client over a rate is first ignored, then, after as many again as a burst may have, disconnected with `too_fast`. The client applies its own limits to the server's messages: a bad server must not crash a game.
 
 ## 7. Error codes
 
@@ -374,6 +374,5 @@ Land that is damaged or not one whole chunk counts as a message that does not de
 
 ## Open points
 
-- How the bulk channel uses streams. To be decided when the land is sent.
 - Measured size of a compressed chunk, which sets the limits for land.
 - Whether positions need compression for many creatures.

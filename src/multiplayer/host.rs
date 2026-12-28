@@ -24,8 +24,9 @@ use crate::player::enter_world;
 use crate::player::movement::Body;
 use crate::player::username::Username;
 use crate::protocol::{
-    Admitted, ClientMessage, Closing, Details, Enter, EntityId, ErrorCode, Identity,
-    PROTOCOL_VERSION, PackList, Refused, ServerInfo, ServerMessage, State, Text, Versions, Within,
+    Admitted, Channel, ClientMessage, Closing, Details, Enter, EntityId, ErrorCode, Identity,
+    PROTOCOL_VERSION, PackList, Refused, ServerInfo, ServerMessage, State, Text, Versions, Wire,
+    Within,
 };
 use crate::save::{OpenWorld, PlayerPlace, Rest, SavedPlayers, game_version};
 use crate::tick::TICKS_PER_SECOND;
@@ -39,17 +40,46 @@ pub const MOST_PLAYERS: usize = 8;
 const FAILURES: usize = 8;
 const MINUTE: Duration = Duration::from_secs(60);
 
-/// How long a guest may stay in `state`; `None` where the connection itself
-/// tells when nothing comes any more.
-fn time_limit(state: State) -> Option<Duration> {
+/// How many reliable messages a guest may send in a second, and how many of
+/// their input (`PROTOCOL.md`, Limits).
+const RELIABLE_RATE: f32 = 64.0;
+const INPUT_RATE: f32 = 32.0;
+/// The most bytes that may wait for a guest's connection to take them.
+const MOST_UNSENT: usize = 16 * 1024 * 1024;
+
+/// How long a guest may stay in `state`, or in [`State::Playing`] send nothing.
+fn time_limit(state: State) -> Duration {
     let seconds = match state {
         State::Connected => 5,
         State::Hello | State::SignIn => 5 * 60,
         State::Packs => 30,
         State::Joining => 60,
-        State::Playing => return None,
+        State::Playing => 15,
     };
-    Some(Duration::from_secs(seconds))
+    Duration::from_secs(seconds)
+}
+
+/// How fast messages of one sort come.
+#[derive(Debug, Default)]
+struct Pace {
+    /// How many came of late, less those that `rate` has allowed since.
+    count: f32,
+    last: Duration,
+}
+
+impl Pace {
+    /// Notes a message, of which `rate` may come in a second and twice as many at
+    /// once. Says whether to listen to it; the error is that it is far too many,
+    /// as many again beyond those.
+    fn note(&mut self, rate: f32, now: Duration) -> Result<bool, ErrorCode> {
+        let passed = now.saturating_sub(self.last).as_secs_f32();
+        self.count = (self.count - rate * passed).max(0.0) + 1.0;
+        self.last = now;
+        if self.count > 4.0 * rate {
+            return Err(ErrorCode::TooFast);
+        }
+        Ok(self.count <= 2.0 * rate)
+    }
 }
 
 /// The versions of this game.
@@ -86,8 +116,11 @@ pub struct Host {
 struct Guest {
     link: HostLink,
     state: State,
-    /// When that state began.
+    /// When that state began, or in [`State::Playing`] when they last sent
+    /// something.
     since: Duration,
+    reliable: Pace,
+    input: Pace,
     /// Who they are, once they are let in, and the entity that is theirs.
     player: Option<(Username, Entity)>,
 }
@@ -129,6 +162,8 @@ impl Host {
             link,
             state: State::Connected,
             since: now,
+            reliable: default(),
+            input: default(),
             player: None,
         };
         if self.fails_too_often(guest.link.address, now) {
@@ -253,6 +288,16 @@ impl Host {
                     Some(ErrorCode::BadMessage)
                 }
             })?;
+            if guest.state == State::Playing {
+                guest.since = now;
+            }
+            let heard = match message.rule().channel {
+                Channel::Motion => guest.input.note(INPUT_RATE, now),
+                Channel::Control | Channel::Bulk => guest.reliable.note(RELIABLE_RATE, now),
+            };
+            if !heard? {
+                continue;
+            }
             match message {
                 ClientMessage::Hello(hello) => {
                     // Only the same build can join until the protocol has a
@@ -319,9 +364,11 @@ impl Host {
                 _ => {}
             }
         }
-        let late = |limit| now.saturating_sub(guest.since) > limit;
-        if time_limit(guest.state).is_some_and(late) {
+        if now.saturating_sub(guest.since) > time_limit(guest.state) {
             return Err(Some(ErrorCode::Timeout));
+        }
+        if guest.link.unsent() > MOST_UNSENT {
+            return Err(Some(ErrorCode::TooSlow));
         }
         Ok(())
     }
