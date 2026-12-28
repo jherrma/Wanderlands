@@ -33,7 +33,9 @@ use super::last_played::note_played;
 use super::load::{ChunkStore, go_on_spreading};
 use super::made_world::capture_chunk;
 use super::metadata::WorldSettings;
-use super::players::{Guests, Kept, SavedPlayers, keep_leaving, place_and_vitals, saved_guest};
+use super::players::{
+    Guests, Kept, SavedPlayers, drop_rest, keep_leaving, place_and_vitals, saved_guest,
+};
 use crate::creatures::saved::SavedCreatures;
 
 /// What the save keeps of the world the player is in, beside its blocks and
@@ -281,6 +283,7 @@ impl Plugin for SavePlugin {
             FixedUpdate,
             go_on_spreading.before(FluidsFlow).run_if(playing),
         )
+        .add_systems(Update, drop_rest.run_if(in_state(AppState::InGame)))
         .add_systems(OnExit(AppState::InGame), forget_open_world)
         .add_observer(keep_leaving);
     }

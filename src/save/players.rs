@@ -17,6 +17,8 @@ use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::falling::hurt::Buried;
 use crate::inventory::Inventory;
+use crate::inventory::pointer::HeldStack;
+use crate::items::stack::ItemStack;
 use crate::player::Vitals;
 use crate::player::air::PlayerAir;
 use crate::player::hunger::PlayerHunger;
@@ -26,7 +28,10 @@ use crate::player::poisoning::Poisoning;
 use crate::player::spawn::BedSpawn;
 use crate::player::username::Username;
 
+use crate::world::streaming::MadeWorld;
+
 use super::metadata::{InventoryJson, PlayerJson, PlayerPlace, VitalsJson};
+use super::stack::StackJson;
 
 /// What a save keeps of a player.
 #[derive(Debug, Clone, PartialEq)]
@@ -35,7 +40,30 @@ pub struct SavedPlayer {
     /// can stand: they start at the world's start.
     pub place: Option<PlayerPlace>,
     pub inventory: Inventory,
+    /// What was on the pointer and in the crafting grid and has no room in the
+    /// inventory: what [`Rest`] holds when they come back.
+    pub rest: Vec<ItemStack>,
     pub vitals: Vitals,
+}
+
+/// What a player came back with that has no room in their inventory. It is
+/// dropped at their feet, as when a screen closes, once the world holds the land
+/// there: land put back from the save loses what lay in it.
+#[derive(Component, Debug, Clone, Default, PartialEq)]
+pub struct Rest(pub Vec<ItemStack>);
+
+/// Drops the [`Rest`] of each player who stands on land that is there.
+pub(super) fn drop_rest(world: Option<ResMut<MadeWorld>>, mut players: Query<(&Body, &mut Rest)>) {
+    let Some(mut world) = world else { return };
+    for (body, mut rest) in &mut players {
+        if !rest.0.is_empty() && world.holds(body.feet.floor().as_ivec3()) {
+            for stack in rest.0.drain(..) {
+                // The land is not marked changed: lying items are no blocks.
+                let world = world.bypass_change_detection();
+                world.put_item(body.feet, stack, false);
+            }
+        }
+    }
 }
 
 /// The players who have been in the open world, by [`Username::key`], as they
@@ -81,19 +109,33 @@ pub(super) fn place_and_vitals(
     (place, vitals())
 }
 
+/// What a save reads of a player who is not at this computer.
+type Guest = (
+    &'static Username,
+    &'static HeldStack,
+    Option<&'static Rest>,
+    Kept,
+);
+
 /// The players in the world who are not at this computer.
-pub(super) type Guests<'w, 's> = Query<'w, 's, (&'static Username, Kept), Without<LocalPlayer>>;
+pub(super) type Guests<'w, 's> = Query<'w, 's, Guest, Without<LocalPlayer>>;
 
 pub(super) fn saved_guest(
-    (name, kept): ROQueryItem<'_, '_, (&'static Username, Kept)>,
+    (name, held, rest, kept): ROQueryItem<'_, '_, Guest>,
 ) -> Option<(String, SavedPlayer)> {
     let (place, vitals) = place_and_vitals(kept);
-    // A save has no crafting grid: its items go back into the inventory.
+    // A save has no crafting grid and no pointer: their items go back into the
+    // inventory.
     let mut inventory = kept.1.clone();
-    inventory.close_crafting();
+    let mut rest = rest.map(|rest| rest.0.clone()).unwrap_or_default();
+    rest.extend(inventory.close_crafting());
+    let mut held = held.0.clone();
+    inventory.take_from(&mut held);
+    rest.extend(held);
     let player = SavedPlayer {
         place: Some(place),
         inventory,
+        rest,
         vitals: vitals?,
     };
     Some((name.key(), player))
@@ -115,6 +157,9 @@ pub(super) fn keep_leaving(
 struct PlayerEntry {
     place: Option<PlayerJson>,
     inventory: InventoryJson,
+    /// Missing in a save made before it was kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    rest: Vec<StackJson>,
     vitals: VitalsJson,
 }
 
@@ -125,6 +170,7 @@ pub(super) fn encode(player: &SavedPlayer) -> serde_json::Result<Vec<u8>> {
     serde_json::to_vec(&PlayerEntry {
         place: place.filter(|place| place.place().is_ok()),
         inventory: InventoryJson::of(&player.inventory),
+        rest: player.rest.iter().map(StackJson::of).collect(),
         vitals: VitalsJson::of(&player.vitals),
     })
 }
@@ -133,9 +179,11 @@ pub(super) fn encode(player: &SavedPlayer) -> serde_json::Result<Vec<u8>> {
 /// what play can reach, as in the metadata, and an impossible place is left out.
 pub(super) fn decode(bytes: &[u8]) -> Option<SavedPlayer> {
     let entry: PlayerEntry = serde_json::from_slice(bytes).ok()?;
+    let rest = entry.rest.into_iter().filter_map(StackJson::stack);
     Some(SavedPlayer {
         place: entry.place.and_then(|place| place.place().ok().flatten()),
         inventory: entry.inventory.inventory(),
+        rest: rest.filter_map(ItemStack::fit).collect(),
         vitals: entry.vitals.vitals(),
     })
 }
@@ -143,7 +191,7 @@ pub(super) fn decode(bytes: &[u8]) -> Option<SavedPlayer> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::items::stack::ItemStack;
+    use crate::inventory::STACK_LIMIT;
 
     /// A player with nothing like a new player's.
     pub(crate) fn some_player(feet: Vec3, points: u32) -> SavedPlayer {
@@ -156,11 +204,23 @@ pub(crate) mod tests {
                 pitch: -0.25,
             }),
             inventory: Inventory::from_slots(hotbar, Default::default(), 3),
+            rest: Vec::new(),
             vitals: Vitals {
                 health: Health::of(points as f32),
                 bed: BedSpawn::At(IVec3::new(3, 70, points as i32)),
                 ..default()
             },
         }
+    }
+
+    // AGENTS.md rule 28; game-mechanics/MISC.md, Stacking and inventory.
+    #[test]
+    fn a_stack_of_an_impossible_size_beside_the_inventory_is_left_out_or_cut() {
+        let stack = |count| ItemStack::new("wanderlands:item:dirt", count);
+        let mut player = some_player(Vec3::ZERO, 1);
+        player.rest = vec![stack(0), stack(u32::MAX)];
+        let read = decode(&encode(&player).unwrap_or_default());
+        player.rest = vec![stack(STACK_LIMIT)];
+        assert_eq!(read, Some(player));
     }
 }
