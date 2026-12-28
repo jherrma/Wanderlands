@@ -159,18 +159,21 @@ record! {
         effects: List<Ailment, 16>,
     }
 
-    /// A screen opens, with all its slots.
+    /// What the player has open now, with all slots that hold something. Screen 0
+    /// is that of no block.
     Screen {
         screen: u32,
         revision: u32,
         kind: ScreenKind,
+        /// The place of the block the screen belongs to, of a large chest that of
+        /// the half with the upper rows.
+        block: Option<BlockPlace>,
         slots: SlotContents,
         held: Option<Stack>,
         progress: Option<FurnaceState>,
     }
 
-    /// Slots of a screen that changed. Screen 0 is the player's own inventory,
-    /// open or not.
+    /// Slots of the screen of the last `Screen` that changed.
     Slots {
         screen: u32,
         revision: u32,
@@ -261,6 +264,8 @@ choice! {
         Furnace,
         Chest,
         LargeChest,
+        /// No screen is open.
+        Nothing,
     }
 
     /// What a message to read says.

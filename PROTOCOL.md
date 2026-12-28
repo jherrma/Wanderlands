@@ -94,9 +94,9 @@ Connections in every state before `joining` count towards the limit for connecti
 | `UseStop` | none; the player let go of the use button, which ends eating | a use is going on |
 | `Hit` | entity | reach, attack pause |
 | `SelectSlot` | slot | in range |
-| `ScreenOpen`, `ScreenClose` | own inventory; block screens open by `Use` | reach, for as long as it is open |
-| `SlotClick` | screen id, revision, slot, kind of click | screen open, slot in range; the server works out the result |
-| `Drop` | slot, one or all | item present |
+| `ScreenOpen`, `ScreenClose` | own inventory; block screens open by `Use` | no other screen is open; of a block, reach for as long as it is open |
+| `SlotClick` | screen id, revision, slot, kind of click | that screen is open and has the slot, and nobody else has changed the slot or the stack on the pointer since that revision; the server works out the result |
+| `Drop` | a hotbar slot, one or all, or the stack on the pointer | item present |
 | `Return` | where: the spawn point or the world's start | the player is dead |
 | `WaypointAdd`, `WaypointTrack`, `WaypointDelete` | name or id | limits of the game spec |
 | `Chat` | text | length, rate, no control characters |
@@ -107,6 +107,7 @@ Connections in every state before `joining` count towards the limit for connecti
 
 - Each action carries a sequence number. The server answers with `Done` or `Denied` (sequence, error code). The client may show an expected result at once and takes it back on `Denied`.
 - The server keeps at most 8 inputs that wait for their tick, the newest. When none is there, the body waits for up to 8 ticks, as the next may only be late; for each tick it has waited it must have moved on time for 20 before it can wait so long again. A body that may not wait any more moves on without a wish of the player, so it falls.
+- The client shows the slots of its player as the server tells them and never changes them itself. A click may follow another before the answer to that has come: what only the client's own clicks have changed since the revision does not count as changed.
 - The client never sends an item, a count, a damage or a position as a fact. The one exception is taking an item from the item list in creative mode: it names the item, and the server checks the mode.
 
 ### Server to client
@@ -120,7 +121,8 @@ Connections in every state before `joining` count towards the limit for connecti
 | `Positions` (motion) | tick, list of entity, position, turn |
 | `OwnBody` (motion) | last input handled, exact body state; the client replays its later inputs from here |
 | `Vitals` | health, hunger, saturation, air, effects |
-| `Screen`, `Slots` | screen id, revision, slots, held stack, progress |
+| `Screen` | what the player has open now, also nothing: screen id, revision, kind, place of its block, slots, held stack, progress; sent when that turns, whoever opened or closed it |
+| `Slots` | the same without kind and place: the slots that changed |
 | `World` | time, difficulty, game mode |
 | `Sound`, `Effect` | logical name, place |
 | `Players` | joined, left, username |
@@ -317,8 +319,8 @@ The state is the one the connection is in when the message arrives. "Text 64" is
 | 70 | `Positions` | server | motion | playing | tick `u64`, list 36 of: entity, position, turn |
 | 71 | `OwnBody` | server | motion | playing | tick of the last input handled `u64`, body |
 | 72 | `Vitals` | server | control | joining, playing | health, hunger `u32`, saturation `u32`, air `u32`, list 16 of: effect (0 poisoned, 1 burning), ticks left `u32` |
-| 73 | `Screen` | server | control | joining, playing | screen `u32`, revision `u32`, kind (0 inventory, 1 workbench, 2 furnace, 3 chest, 4 large chest), slots, optional held stack, optional furnace state |
-| 74 | `Slots` | server | control | joining, playing | screen `u32`, revision `u32`, the slots that changed, optional held stack, optional furnace state; screen 0 is the player's own inventory, open or not |
+| 73 | `Screen` | server | control | joining, playing | screen `u32`, revision `u32`, kind (0 inventory, 1 workbench, 2 furnace, 3 chest, 4 large chest, 5 nothing open), optional block, which a kind from 1 to 4 has and no other, the slots that hold something, optional held stack, optional furnace state; the screen is 0 for the kinds 0 and 5 and counts from 1 for those of blocks |
+| 74 | `Slots` | server | control | joining, playing | screen `u32`, revision `u32`, the slots that changed, optional held stack, optional furnace state; the screen is that of the last `Screen` |
 | 75 | `World` | server | control | joining, playing | time of day `u32`, difficulty, game mode |
 | 76 | `Sound` | server | control | joining, playing | logical name text 256, position |
 | 77 | `Effect` | server | control | joining, playing | logical name text 256, position |

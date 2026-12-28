@@ -16,6 +16,7 @@ use bevy::ecs::lifecycle::HookContext;
 use bevy::ecs::world::DeferredWorld;
 use bevy::prelude::*;
 
+use super::asks::{self, Asks};
 use super::certificate::KnownServers;
 use super::forms;
 use super::host::own_versions;
@@ -23,8 +24,9 @@ use super::land::{Arrivals, content_digest};
 use super::link::{GuestLink, MOST_WAITING, Over};
 use super::network::{Met, connect};
 use super::others::Others;
+use super::slots::{Shown, block_screen, show};
 use super::walk::Walk;
-use crate::app_state::{AppState, SharedWorld, moves_on};
+use crate::app_state::{AppState, InGameOverlay, SharedWorld, moves_on};
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::day_night::StartsAt;
@@ -42,8 +44,8 @@ use crate::player::view::PreviousFeet;
 use crate::player::{EnterAt, EnterCarrying, EnterWith, Moves, PlayerMoves, Vitals};
 use crate::protocol::{
     self, AilmentKind, BadMessage, ClientMessage, Details, Enter, ErrorCode, Hello, Identity,
-    Leave, LeaveReason, PacksReady, Ready, SelectSlot, ServerMessage, State, Text, Versions,
-    Within, WorldState,
+    Leave, LeaveReason, PacksReady, Ready, ScreenKind, ServerMessage, State, Text, Versions,
+    WorldState,
 };
 use crate::save::OpenWorld;
 use crate::save::open_world::UnsavedWorld;
@@ -60,7 +62,7 @@ const CHUNKS_A_FRAME: usize = 4;
 #[derive(Resource, Debug)]
 #[component(on_discard = go_back)]
 pub struct Visit {
-    link: GuestLink,
+    pub(super) link: GuestLink,
     state: State,
     username: Username,
     view_distance: u16,
@@ -72,15 +74,14 @@ pub struct Visit {
     world_name: String,
     /// The world as the player enters it, until they do.
     entering: Option<(WorldState, Inventory)>,
-    land: Arrivals,
+    pub(super) land: Arrivals,
     walk: Walk,
     /// How the player is now, until their game has noted it.
     vitals: Option<protocol::Vitals>,
     others: Others,
-    /// The hotbar slot the server knows to be in hand.
-    selected: usize,
-    /// The number of the last action.
-    sequence: u32,
+    pub(super) asks: Asks,
+    /// The screen of the player.
+    pub(super) shown: Shown,
 }
 
 /// Which server it is, if it is on the network.
@@ -131,8 +132,8 @@ impl Visit {
             walk: default(),
             vitals: None,
             others: default(),
-            selected: 0,
-            sequence: 0,
+            asks: default(),
+            shown: default(),
         }
     }
 
@@ -234,7 +235,7 @@ impl Visit {
                     let selected = state.selected.get() as usize;
                     let inventory = forms::inventory(&state.slots, selected, &self.land);
                     self.entering = Some((state, inventory.map_err(bad)?));
-                    self.selected = selected;
+                    self.asks.selected = selected;
                     // No land is ever made from this seed.
                     commands.insert_resource(MadeWorld::new(WorldSeed::chosen(0)));
                     // The world is there from the next frame on.
@@ -271,7 +272,24 @@ impl Visit {
                 }
                 ServerMessage::Vanish(vanish) => self.others.vanish(commands, &vanish),
                 ServerMessage::Positions(positions) => self.others.moved(&positions),
-                // What else is in the world comes later (#1236, #1237).
+                ServerMessage::Screen(screen) => {
+                    match (block_screen(screen.kind), screen.kind) {
+                        (Some(of_block), _) => self.asks.open = of_block,
+                        (None, ScreenKind::Nothing)
+                            if self.asks.open != InGameOverlay::Inventory =>
+                        {
+                            self.asks.open = InGameOverlay::None;
+                        }
+                        _ => {}
+                    }
+                    let news = self.shown.screen(screen, &self.land).map_err(bad)?;
+                    commands.run_system_cached_with(show, news);
+                }
+                ServerMessage::Slots(slots) => {
+                    let news = self.shown.slots(slots, &self.land).map_err(bad)?;
+                    commands.run_system_cached_with(show, news);
+                }
+                // What else is in the world comes later (#1237).
                 _ => {}
             }
         }
@@ -435,22 +453,6 @@ fn walk(
     }
 }
 
-/// Tells the server which hotbar slot the player has in hand, when that changes. It
-/// looks once in a tick: a wheel passes many slots, and only the last one counts.
-fn select(mut visit: ResMut<Visit>, own: Option<Own<Inventory>>) {
-    let Some(own) = own else { return };
-    let selected = own.selected();
-    if selected != visit.selected
-        && let Some(slot) = Within::new(selected as u32)
-    {
-        visit.selected = selected;
-        visit.sequence = visit.sequence.wrapping_add(1);
-        let sequence = visit.sequence;
-        let select = SelectSlot { sequence, slot };
-        visit.link.send(&ClientMessage::SelectSlot(select));
-    }
-}
-
 /// The other players walk to where the server has them.
 fn walk_others(
     visit: Res<Visit>,
@@ -563,13 +565,17 @@ impl Plugin for VisitPlugin {
         app.add_message::<VisitEnd>()
             .add_systems(
                 Update,
-                (follow, feel)
+                (follow, feel, asks::note)
                     .chain()
                     .distributive_run_if(resource_exists::<Visit>),
             )
             .add_systems(
                 FixedUpdate,
-                (walk.in_set(PlayerMoves), walk_others, select)
+                (
+                    walk.in_set(PlayerMoves),
+                    walk_others,
+                    asks::send.after(walk),
+                )
                     .run_if(resource_exists::<Visit>)
                     .run_if(moves_on),
             )

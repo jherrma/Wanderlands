@@ -45,7 +45,7 @@ pub struct DropHeldStack {
 impl Inventory {
     /// What the slot `slot` holds, to change; `None` for a slot beyond the
     /// last.
-    fn slot_mut(&mut self, slot: Slot) -> Option<&mut Option<ItemStack>> {
+    pub(super) fn slot_mut(&mut self, slot: Slot) -> Option<&mut Option<ItemStack>> {
         match slot {
             Slot::Hotbar(i) => self.hotbar.get_mut(i),
             Slot::Grid(i) => self.grid.get_mut(i),

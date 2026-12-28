@@ -158,6 +158,12 @@ impl Arrivals {
         Ok(name.ok_or(BadMessage::Damaged)?.as_str())
     }
 
+    /// The number of the item or block `id`, if it has one.
+    pub fn kind(&self, id: &str) -> Option<Kind> {
+        let number = self.names.iter().position(|name| name.as_str() == id)?;
+        u16::try_from(number).ok().map(Kind)
+    }
+
     pub fn has(&self, chunk: IVec2) -> bool {
         self.there.contains_key(&chunk)
     }

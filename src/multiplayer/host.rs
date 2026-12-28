@@ -16,12 +16,15 @@ use bevy::ecs::world::DeferredWorld;
 use bevy::prelude::*;
 
 use super::certificate::Certificate;
+use super::deeds;
 use super::forms::{self, body_state, slots};
 use super::land::{Kinds, changes, content_digest, pack};
 use super::link::{HostLink, MOST_WAITING, Over};
 use super::network::Door;
 use super::others::{self, Seen};
+use super::slots::{Told, tell_slots};
 use crate::app_state::{AppState, SharedWorld, playing};
+use crate::blocks::contents::BlockContents;
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::day_night::PlayTime;
@@ -37,9 +40,9 @@ use crate::player::username::Username;
 use crate::player::{KeepsFooting, Moves, PlayerMoves, SentMoves, enter_world};
 use crate::protocol::{
     Admitted, Ailment, AilmentKind, Blocks, Channel, Chunk, ChunkGone, ChunkPlace, ClientMessage,
-    Closing, Content, Details, Digest, Done, Enter, EntityId, ErrorCode, HealthPoints, Identity,
-    Input, Kind, KindAdded, List, OwnBody, PROTOCOL_VERSION, PackList, Present, Refused,
-    SelectSlot, ServerInfo, ServerMessage, State, Text, Versions, Vitals, Wire, Within, WorldState,
+    Closing, Content, Details, Digest, Enter, EntityId, ErrorCode, HealthPoints, Identity, Input,
+    Kind, KindAdded, List, OwnBody, PROTOCOL_VERSION, PackList, Present, Refused, ServerInfo,
+    ServerMessage, State, Text, Versions, Vitals, Wire, Within, WorldState,
 };
 use crate::save::{OpenWorld, PlayerPlace, Rest, SavedPlayer, SavedPlayers, game_version};
 use crate::tick::TICKS_PER_SECOND;
@@ -132,8 +135,8 @@ pub struct Host {
     username: Username,
     id: [u8; 16],
     door: Option<Door>,
-    guests: VecDeque<Guest>,
-    kinds: Kinds,
+    pub(super) guests: VecDeque<Guest>,
+    pub(super) kinds: Kinds,
     /// What tells its content from that of another game.
     digest: Digest,
     /// How often a guest was sent chunks.
@@ -146,8 +149,8 @@ pub struct Host {
 
 /// Somebody who has come to the host.
 #[derive(Debug)]
-struct Guest {
-    link: HostLink,
+pub(super) struct Guest {
+    pub(super) link: HostLink,
     state: State,
     /// When that state began, or in [`State::Playing`] when they last sent
     /// something.
@@ -174,6 +177,8 @@ struct Guest {
     vitals: Option<Vitals>,
     /// The other players they were told of.
     others: HashMap<EntityId, Seen>,
+    /// What they were told of their slots.
+    pub(super) slots: Told,
     /// The turn in which they were last sent chunks.
     served: u64,
 }
@@ -238,6 +243,7 @@ impl Host {
             patience: MOST_INPUTS * STEADY,
             vitals: None,
             others: default(),
+            slots: default(),
             served: 0,
         };
         if self.fails_too_often(guest.link.address, now) {
@@ -245,6 +251,11 @@ impl Host {
         } else {
             self.guests.push_back(guest);
         }
+    }
+
+    /// The guest who is `player`.
+    pub(super) fn guest_mut(&mut self, player: Entity) -> Option<&mut Guest> {
+        self.guests.iter_mut().find(|guest| guest.is(player))
     }
 
     /// The names nobody else can have now.
@@ -295,7 +306,7 @@ impl Guest {
     }
 
     /// The entity that is theirs, once they are let in.
-    fn entity(&self) -> Option<Entity> {
+    pub(super) fn entity(&self) -> Option<Entity> {
         self.player.as_ref().map(|(_, player)| *player)
     }
 
@@ -306,7 +317,7 @@ impl Guest {
 
     /// Sends `message`, after the names of those of the `kinds` they do not know
     /// yet.
-    fn tell(&mut self, kinds: &Kinds, message: &ServerMessage) {
+    pub(super) fn tell(&mut self, kinds: &Kinds, message: &ServerMessage) {
         for (number, id) in kinds.ids().iter().enumerate().skip(self.known_kinds) {
             self.link.send(&ServerMessage::KindAdded(KindAdded {
                 kind: Kind(number as u16),
@@ -404,7 +415,7 @@ fn prepare(world: &mut World, player: Entity, name: &Username) {
     let mut host = world.resource_mut::<Host>();
     let digest = host.digest;
     let kinds = List::new(host.kinds.ids().to_vec()).unwrap_or_default();
-    let Some(guest) = host.guests.iter_mut().find(|guest| guest.is(player)) else {
+    let Some(guest) = host.guest_mut(player) else {
         return;
     };
     let Some(state) = state else {
@@ -777,24 +788,18 @@ impl Host {
                     guest.go_on_to(State::Playing, now);
                 }
                 ClientMessage::Input(input) => guest.note_input(&input),
-                ClientMessage::SelectSlot(SelectSlot { sequence, slot }) => {
-                    if let Some(player) = guest.entity() {
-                        let select = move |mut inventory: EntityWorldMut| {
-                            if let Some(mut inventory) = inventory.get_mut::<Inventory>() {
-                                inventory.select(slot.get() as usize);
-                            }
-                        };
-                        game.commands.entity(player).queue_silenced(select);
-                    }
-                    guest.link.send(&ServerMessage::Done(Done { sequence }));
-                }
                 ClientMessage::Leave(_) => return Err(None),
                 // Nobody signs in here.
                 ClientMessage::Resume(_) | ClientMessage::SignInStart(_) => {
                     return Err(Some(ErrorCode::BadMessage));
                 }
-                // What a guest does in the world comes later (#1236, #1237).
-                _ => {}
+                // A wish. It is a command, as they enter the world by one.
+                wish => {
+                    if let Some(player) = guest.entity() {
+                        (game.commands)
+                            .queue(move |world: &mut World| deeds::answer(world, player, wish));
+                    }
+                }
             }
         }
         if now.saturating_sub(guest.since) > time_limit(guest.state) {
@@ -891,6 +896,10 @@ impl Plugin for HostPlugin {
                 (
                     steer.before(PlayerMoves),
                     (tell_own, tell_others, send_land).after(PlayerMoves),
+                    (|| None)
+                        .pipe(tell_slots)
+                        .after(PlayerMoves)
+                        .run_if(resource_exists::<BlockContents>),
                 )
                     .distributive_run_if(resource_exists::<Host>)
                     .distributive_run_if(playing),

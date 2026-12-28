@@ -3,6 +3,7 @@
 
 mod land;
 mod seeing;
+mod slots;
 mod walking;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
