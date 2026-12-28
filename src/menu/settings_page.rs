@@ -863,46 +863,48 @@ pub struct SettingsPagePlugin;
 
 impl Plugin for SettingsPagePlugin {
     fn build(&self, app: &mut App) {
+        add_typing(app);
         app.init_resource::<Settings>()
             .init_resource::<SettingsSelection>()
             .init_resource::<OpenSection>()
             .init_resource::<ReturnsFromBindings>()
-            .add_message::<MouseWheel>();
-        add_typing(app);
-        app.add_systems(
-            OnEnter(MenuScreen::Settings),
-            spawn_page(MenuScreen::Settings),
-        )
-        .add_systems(
-            OnEnter(PauseScreen::Settings),
-            spawn_page(PauseScreen::Settings),
-        )
-        .add_systems(OnExit(MenuScreen::Settings), full_size)
-        .add_systems(OnExit(PauseScreen::Settings), full_size)
-        .add_systems(
-            Update,
-            (
-                fit_window(PAGE_NEEDS),
-                select_hovered::<SettingsSelection>.run_if(pointer_moved),
-                navigate_with_keys,
-                type_username,
-                show_button_state::<SettingsSelection>,
-                show_focus::<SettingsSelection>,
-                show_sections,
-                show_values,
-                show_switches,
-                show_ladders,
-                show_sliders,
-                show_memory_warning,
-                scroll_rows,
+            .add_message::<MouseWheel>()
+            .add_systems(
+                OnEnter(MenuScreen::Settings),
+                spawn_page(MenuScreen::Settings),
             )
-                .chain()
-                .run_if(in_state(MenuScreen::Settings).or_else(in_state(PauseScreen::Settings))),
-        )
-        .add_observer(on_settings_action)
-        .add_observer(on_step_chosen)
-        .add_observer(on_value_chosen)
-        .add_observer(on_slider_change);
+            .add_systems(
+                OnEnter(PauseScreen::Settings),
+                spawn_page(PauseScreen::Settings),
+            )
+            .add_systems(OnExit(MenuScreen::Settings), full_size)
+            .add_systems(OnExit(PauseScreen::Settings), full_size)
+            .add_systems(
+                Update,
+                (
+                    fit_window(PAGE_NEEDS),
+                    select_hovered::<SettingsSelection>.run_if(pointer_moved),
+                    navigate_with_keys,
+                    type_username,
+                    show_button_state::<SettingsSelection>,
+                    show_focus::<SettingsSelection>,
+                    show_sections,
+                    show_values,
+                    show_switches,
+                    show_ladders,
+                    show_sliders,
+                    show_memory_warning,
+                    scroll_rows,
+                )
+                    .chain()
+                    .run_if(
+                        in_state(MenuScreen::Settings).or_else(in_state(PauseScreen::Settings)),
+                    ),
+            )
+            .add_observer(on_settings_action)
+            .add_observer(on_step_chosen)
+            .add_observer(on_value_chosen)
+            .add_observer(on_slider_change);
     }
 }
 

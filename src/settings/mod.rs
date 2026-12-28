@@ -538,7 +538,7 @@ impl Settings {
     /// distance, the volume, the mouse sensitivity, the controller turn speed, the field of view and the script memory made valid, each
     /// the nearest choice, and with a quality step that is off replaced by
     /// the starting step.
-    pub fn checked(self) -> Self {
+    pub fn checked(&self) -> Self {
         Self {
             shadows: self.shadows.checked(STARTING_SHADOW_STEP),
             anti_aliasing: self.anti_aliasing.checked(STARTING_ANTI_ALIASING),
@@ -550,7 +550,7 @@ impl Settings {
             controller_turn_speed: nearest_turn_speed(self.controller_turn_speed),
             field_of_view: nearest_field_of_view(self.field_of_view),
             script_memory: nearest_script_memory(self.script_memory, largest_script_memory()),
-            ..self
+            ..self.clone()
         }
     }
 
@@ -558,7 +558,7 @@ impl Settings {
     /// not larger than it, within the choices of this computer.
     pub fn set_script_memory(&mut self, mib: u32) {
         self.script_memory = mib;
-        *self = self.clone().checked();
+        *self = self.checked();
     }
 
     /// The script memory as the scripts are held to it, in bytes.
@@ -578,7 +578,7 @@ impl Settings {
     /// choice nearest to `chunks`.
     pub fn set_view_distance(&mut self, chunks: u32) {
         self.view_distance = chunks;
-        *self = self.clone().checked();
+        *self = self.checked();
     }
 
     /// The simulation distance: how far from the player the world keeps
@@ -592,21 +592,21 @@ impl Settings {
     /// [`MAX_VOLUME`].
     pub fn set_volume(&mut self, percent: u32) {
         self.volume = percent;
-        *self = self.clone().checked();
+        *self = self.checked();
     }
 
     /// Sets the mouse sensitivity to the step nearest to `percent`, within
     /// its range.
     pub fn set_mouse_sensitivity(&mut self, percent: u32) {
         self.mouse_sensitivity = percent;
-        *self = self.clone().checked();
+        *self = self.checked();
     }
 
     /// Sets the turn speed of a controller's right stick to the step nearest to
     /// `degrees` per second, within its range.
     pub fn set_controller_turn_speed(&mut self, degrees: u32) {
         self.controller_turn_speed = degrees;
-        *self = self.clone().checked();
+        *self = self.checked();
     }
 
     /// How fast a controller's right stick turns the view at full push, in
@@ -619,7 +619,7 @@ impl Settings {
     /// range.
     pub fn set_field_of_view(&mut self, degrees: u32) {
         self.field_of_view = degrees;
-        *self = self.clone().checked();
+        *self = self.checked();
     }
 
     /// The field of view of the camera of play, from the bottom to the top
@@ -671,7 +671,7 @@ pub fn read_settings(file: &Path) -> Result<Settings, SettingsError> {
         Err(error) => return Err(SettingsError::Read(error)),
     };
     serde_json::from_slice::<Settings>(&bytes)
-        .map(Settings::checked)
+        .map(|settings| settings.checked())
         .map_err(SettingsError::Format)
 }
 
@@ -692,7 +692,7 @@ pub fn load_settings(file: &Path) -> Settings {
 pub fn write_settings(file: &Path, settings: &Settings) -> io::Result<()> {
     let written = Settings {
         version: SETTINGS_VERSION,
-        ..settings.clone().checked()
+        ..settings.checked()
     };
     let bytes = serde_json::to_vec_pretty(&written).map_err(io::Error::other)?;
     write_replacing(file, |out| out.write_all(&bytes))

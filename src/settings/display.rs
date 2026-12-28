@@ -210,7 +210,9 @@ mod tests {
             assert_eq!(nearest_frame_rate(Some(written)), Some(wanted), "{written}");
         }
         let file = r#"{"window_mode": "sideways", "render_resolution": 4000000000, "frame_rate_limit": 1, "volume": 35}"#;
-        let read = serde_json::from_str(file).map(Settings::checked).ok();
+        let read = serde_json::from_str(file)
+            .map(|read: Settings| read.checked())
+            .ok();
         let wanted = Settings {
             render_resolution: 200,
             frame_rate_limit: Some(30),
