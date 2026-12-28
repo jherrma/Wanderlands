@@ -32,12 +32,10 @@ pub struct FurnaceCase {
     pub room: bool,
     /// It has something that burns in the fuel slot.
     pub fuel: bool,
-    /// The player is in creative mode.
-    pub creative: bool,
 }
 
-/// How many cases there are: one for each answer to the five questions.
-const CASES: usize = 1 << 5;
+/// How many cases there are: one for each answer to the four questions.
+const CASES: usize = 1 << 4;
 
 impl FurnaceCase {
     fn of_index(index: usize) -> Self {
@@ -47,7 +45,6 @@ impl FurnaceCase {
             smeltable: is(1),
             room: is(2),
             fuel: is(3),
-            creative: is(4),
         }
     }
 
@@ -56,23 +53,18 @@ impl FurnaceCase {
             | usize::from(self.smeltable) << 1
             | usize::from(self.room) << 2
             | usize::from(self.fuel) << 3
-            | usize::from(self.creative) << 4
     }
 }
 
 /// What a furnace does in one tick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Work {
-    /// It lights the next fuel item.
+    /// It lights the next fuel item, which leaves its slot.
     pub lights: bool,
     /// Its fire burns down by the tick.
     pub burns: bool,
     /// Its input gets on by the tick.
     pub smelts: bool,
-    /// A fuel item that it lights leaves its slot.
-    pub uses_fuel: bool,
-    /// An input that has become its output is used up.
-    pub uses_input: bool,
 }
 
 /// How furnaces work. By default, as when the script fails, they stand still, keep what they hold
@@ -132,7 +124,6 @@ fn told(script: &Script, case: FurnaceCase) -> mlua::Result<Table> {
     told.raw_set("smeltable", case.smeltable)?;
     told.raw_set("room", case.room)?;
     told.raw_set("fuel", case.fuel)?;
-    told.raw_set("creative", case.creative)?;
     Ok(told)
 }
 
@@ -174,8 +165,6 @@ fn work_in(case: FurnaceCase, given: &Table) -> mlua::Result<Work> {
         lights: yes_or_no(given, "lights")?,
         burns: yes_or_no(given, "burns")?,
         smelts: yes_or_no(given, "smelts")?,
-        uses_fuel: yes_or_no(given, "uses_fuel")?,
-        uses_input: yes_or_no(given, "uses_input")?,
     };
     if work.lights && (case.burning || !case.fuel) {
         return Err(bad("only a furnace that has fuel and does not burn lights"));
@@ -195,8 +184,7 @@ mod tests {
 
     const RULES: &str = "smelting_time = 5, new_input_starts_over = false, \
          takes = { input = 'anything', fuel = 'fuel', output = 'nothing' }";
-    const WORK: &str = "lights = false, burns = false, smelts = false, \
-         uses_fuel = false, uses_input = false";
+    const WORK: &str = "lights = false, burns = false, smelts = false";
 
     fn ask(rules: &str, work: &str) -> Result<Smelting, ScriptError> {
         let source = format!(
@@ -211,8 +199,7 @@ mod tests {
         // AGENTS.md rule 62. This script lights fuel although there is nothing to smelt, and its
         // fires never burn down.
         let work = "lights = furnace.fuel and not furnace.burning, burns = false, \
-             smelts = furnace.room and furnace.burning, uses_fuel = furnace.creative, \
-             uses_input = furnace.smeltable";
+             smelts = furnace.room and furnace.burning";
         let smelting = ask(RULES, work).unwrap_or_default();
         let case = FurnaceCase::default();
         let fuel = FurnaceCase { fuel: true, ..case };
@@ -226,8 +213,6 @@ mod tests {
         let all = FurnaceCase::of_index(CASES - 1);
         let smelts = Work {
             smelts: true,
-            uses_fuel: true,
-            uses_input: true,
             ..Work::default()
         };
         assert_eq!(smelting.work(all), smelts);
@@ -268,7 +253,7 @@ mod tests {
             ("burns = false", "burns = true"),
             ("smelts = false", "smelts = true"),
             ("smelts = false", "smelts = furnace.smeltable"),
-            ("uses_input = false", "uses_input = nil"),
+            ("smelts = false", "smelts = nil"),
         ] {
             assert!(ask(RULES, &WORK.replace(part, wrong)).is_err(), "{wrong}");
         }

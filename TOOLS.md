@@ -394,10 +394,9 @@ lands. So blocks that fall call no script either; which ones fall, and how fast,
 `blocks.lua` and the engine's gravity. How furnaces work is asked in the same way, in `smelting.lua`:
 `rules` says once how long smelting takes, what a player can put into each slot and whether a new
 input starts over, and `work` says for every case (whether it burns, has something to smelt, room for
-the output and fuel, and whether the game is in creative mode) what a furnace does in a tick: whether
-it lights fuel, burns down and smelts on, and whether fuel and input are used up. However many
-furnaces there are, they call no script while they work; the engine counts their ticks and moves
-their items.
+the output and fuel) what a furnace does in a tick: whether it lights fuel, burns down and smelts on.
+However many furnaces there are, they call no script while they work; the engine counts their ticks
+and moves their items.
 How water and lava spread is asked in the same way, in `fluids.lua`: `pace` says how
 many ticks they take from one block to the next, `enters` what happens to each kind of block in their
 way, `goes` whether they go down or to the sides, `level_beside`, `level_fed` and `turns_still` which

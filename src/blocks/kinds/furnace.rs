@@ -25,7 +25,6 @@ use crate::food;
 use crate::blocks::kinds::stairs::Facing;
 use crate::inventory::pointer::click_slot;
 use crate::items::stack::ItemStack;
-use crate::modes::GameMode;
 use crate::scripting::content::{Content, active};
 use crate::scripting::smelting::{FurnaceCase, Takes};
 #[cfg(test)]
@@ -254,11 +253,11 @@ impl Furnace {
 
     /// One game tick of the furnace (`specification/RECIPES.md`, The
     /// furnace). What it does in the case it is in (whether it lights the next
-    /// fuel item, whether its fire burns down, whether its input gets on and
-    /// what is used up) and how long an input takes are up to the script
+    /// fuel item, whether its fire burns down and whether its input gets
+    /// on) and how long an input takes are up to the script
     /// `data/scripts/core/smelting.lua`; here only the ticks are counted and the
     /// items moved.
-    pub fn tick(&mut self, mode: GameMode) {
+    pub fn tick(&mut self) {
         let content = active();
         let smelting = content.smelting();
         let result = self.next_result(content);
@@ -269,15 +268,12 @@ impl Furnace {
             smeltable: result.is_some(),
             room: result.is_some_and(|(_, room)| room),
             fuel: fuel_burns.is_some(),
-            creative: mode == GameMode::Creative,
         });
         if work.lights
             && let Some(ticks) = fuel_burns
         {
             self.burn_left = ticks;
-            if work.uses_fuel {
-                take_one(&mut self.slots.fuel);
-            }
+            take_one(&mut self.slots.fuel);
         }
         if work.burns {
             self.burn_left = self.burn_left.saturating_sub(1);
@@ -292,9 +288,7 @@ impl Furnace {
             return;
         }
         self.progress = 0;
-        if work.uses_input {
-            self.slots.input = None;
-        }
+        self.slots.input = None;
         match self.slots.output.as_mut() {
             Some(output) => output.count += 1,
             None => self.slots.output = Some(ItemStack::new(result, 1)),
@@ -490,7 +484,7 @@ mod tests {
 
     fn run(furnace: &mut Furnace, ticks: u32) {
         for _ in 0..ticks {
-            furnace.tick(GameMode::Survival);
+            furnace.tick();
         }
     }
 
@@ -695,22 +689,6 @@ mod tests {
         run(&mut furnace, 1);
         assert_eq!(furnace.slots.fuel, stack(COAL_ID, 2));
         assert!(furnace.burning());
-    }
-
-    #[test]
-    fn in_creative_mode_the_fuel_and_the_input_stay_in_their_slots() {
-        // specification/GAME-MODES.md, Creative; specification/RECIPES.md, The
-        // furnace: Creative mode. A stick burns 100 ticks, so each item takes
-        // two.
-        let mut furnace = furnace_with(stack(RAW_IRON, 1), stack(STICK_ID, 1), None);
-        for made in 1..=2 {
-            for _ in 0..SMELT_TICKS {
-                furnace.tick(GameMode::Creative);
-            }
-            assert_eq!(furnace.slots.output, stack(IRON_INGOT_ID, made));
-            assert_eq!(furnace.slots.input, stack(RAW_IRON, 1), "the input stays");
-            assert_eq!(furnace.slots.fuel, stack(STICK_ID, 1), "the fuel stays");
-        }
     }
 
     #[test]

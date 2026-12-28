@@ -23,16 +23,13 @@ end
 -- furnace.smeltable: a furnace recipe takes what lies in the input slot
 -- furnace.room: the output slot has room for what that becomes; false without such an input
 -- furnace.fuel: something that burns lies in the fuel slot
--- furnace.creative: the player is in creative mode
 --
 -- It answers with yes (true) or no (false) to each of these:
--- lights: does it light the next fuel item, which then burns for its whole time? Only one that
---   has fuel and does not burn yet can
+-- lights: does it light the next fuel item, which then leaves its slot and burns for its whole
+--   time? Only one that has fuel and does not burn yet can
 -- burns: does its fire burn down by this tick?
 -- smelts: does the input get on by this tick? Only one with room for the output can. Otherwise
 --   what was done of it stays as it is
--- uses_fuel: does a fuel item that it lights leave its slot?
--- uses_input: is an input used up when it has become its output?
 function work(furnace)
   local can_smelt = furnace.smeltable and furnace.room
   local lights = can_smelt and furnace.fuel and not furnace.burning
@@ -41,7 +38,5 @@ function work(furnace)
     lights = lights,
     burns = burns,
     smelts = burns and can_smelt,
-    uses_fuel = not furnace.creative,
-    uses_input = not furnace.creative,
   }
 end

@@ -26,7 +26,6 @@ use crate::blocks::contents::BlockContents;
 use crate::blocks::kinds::chest::CHEST_ID;
 use crate::blocks::kinds::furnace::{self, FURNACE_ID};
 use crate::items::stack::ItemStack;
-use crate::modes::WorldMode;
 use crate::player::breaking::{BlockBroken, break_pointed};
 use crate::player::ground::BlockEditor;
 use crate::player::movement::Body;
@@ -55,16 +54,13 @@ impl<W: BlockEditor> Plugin for FurnaceWorkPlugin<W> {
 }
 
 /// One tick of every furnace within the simulation distance of a player,
-/// and its block's lit state kept in step with whether it burns. A furnace belongs
-/// to no player, so it goes by the game mode of the world.
+/// and its block's lit state kept in step with whether it burns.
 fn work_furnaces<W: BlockEditor>(
     contents: Option<ResMut<BlockContents>>,
     world: Option<ResMut<W>>,
     distances: Option<Res<DistanceSettings>>,
-    mode: Option<Res<WorldMode>>,
     players: Query<&Body>,
 ) {
-    let mode = mode.as_deref().copied().unwrap_or_default().0;
     let Some(mut contents) = contents else {
         return;
     };
@@ -76,7 +72,7 @@ fn work_furnaces<W: BlockEditor>(
         .collect();
     for (place, furnace) in contents.furnaces_mut() {
         if players.iter().any(|&player| reach.reaches(player, place)) {
-            furnace.tick(mode);
+            furnace.tick();
             if let Some(world) = world.as_mut() {
                 show_burning(world, place, furnace.burning());
             }
@@ -309,8 +305,9 @@ mod tests {
     }
 
     #[test]
-    fn a_furnace_in_a_creative_world_uses_nothing_up() {
-        // specification/GAME-MODES.md, Creative.
+    fn a_furnace_in_a_creative_world_uses_up_its_fuel_and_its_input() {
+        // specification/GAME-MODES.md, Creative; specification/RECIPES.md, The
+        // furnace: Creative mode.
         let place = IVec3::new(3, 64, 3);
         let mut app = app_with_player_at(Vec3::new(8.0, 64.0, 8.0));
         app.play_in(GameMode::Creative);
@@ -319,7 +316,7 @@ mod tests {
         let contents = app.world().resource::<BlockContents>();
         let made = FurnaceSlots {
             output: Some(ItemStack::new(IRON_INGOT_ID, 1)),
-            ..iron_with_coal()
+            ..FurnaceSlots::default()
         };
         assert_eq!(contents.furnace(place).map(|f| f.slots.clone()), Some(made));
     }
