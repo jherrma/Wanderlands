@@ -1,12 +1,12 @@
 //! What a client sends (`PROTOCOL.md`, Joining and Playing). It asks and never
 //! states a fact about the world; the server checks each wish.
 
-use serde::{Deserialize, Serialize};
-
 use super::codes::ErrorCode;
-use super::parts::{BlockPlace, Digest, EntityId, List, Secret, Stick, Text, Turn, Within};
+use super::parts::{
+    BlockPlace, ChatText, Digest, EntityId, List, Secret, Stick, Text, Turn, Within,
+};
 use super::values::{Face, GameVersion, HotbarSlot, PackId, SlotPlace, Username, WaypointName};
-use super::wire::{CLIENT_LIMIT, State, messages, record};
+use super::wire::{CLIENT_LIMIT, State, choice, messages, record};
 
 record! {
     /// The first message.
@@ -166,7 +166,7 @@ record! {
     /// Says something to everyone.
     Chat {
         sequence: u32,
-        text: Text<256>,
+        text: ChatText,
     }
 
     /// Asks for a command.
@@ -200,32 +200,34 @@ record! {
     }
 }
 
-/// What the player uses something on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum UseTarget {
-    Nothing,
-    Block { place: BlockPlace, face: Face },
-    Entity(EntityId),
-}
+choice! {
+    /// What the player uses something on.
+    #[derive(Copy)]
+    UseTarget {
+        Nothing,
+        Block { place: BlockPlace, face: Face, },
+        Entity(EntityId),
+    }
 
-/// The ways to click on a slot (`specification/ITEMS.md`, The inventory screen).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Click {
-    /// Takes or puts a whole stack.
-    Left,
-    /// Takes half a stack or puts one item.
-    Right,
-    /// Crafts as often as possible, or moves the stack to or from a chest.
-    Most,
-    /// Moves the stack between the backpack and the hotbar.
-    Across,
-}
+    /// The ways to click on a slot (`specification/ITEMS.md`, The inventory screen).
+    #[derive(Copy, Eq)]
+    Click {
+        /// Takes or puts a whole stack.
+        Left,
+        /// Takes half a stack or puts one item.
+        Right,
+        /// Crafts as often as possible, or moves the stack to or from a chest.
+        Most,
+        /// Moves the stack between the backpack and the hotbar.
+        Across,
+    }
 
-/// Where a player returns after death.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ReturnPlace {
-    SpawnPoint,
-    WorldStart,
+    /// Where a player returns after death.
+    #[derive(Copy, Eq)]
+    ReturnPlace {
+        SpawnPoint,
+        WorldStart,
+    }
 }
 
 messages! {
@@ -237,8 +239,8 @@ messages! {
     8 PacksReady Control &[State::Packs];
     12 Ready Control &[State::Joining];
     13 SignInStart Control &[State::Hello];
-    15 SignInFinish Control &[State::SignIn];
-    16 SignInCancel Control &[State::SignIn];
+    15 SignInFinish Control &[State::Hello, State::SignIn];
+    16 SignInCancel Control &[State::Hello, State::SignIn];
     32 Input Motion &[State::Playing];
     33 BreakStart Control &[State::Playing];
     34 BreakStop Control &[State::Playing];

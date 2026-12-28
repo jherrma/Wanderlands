@@ -6,6 +6,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::parts::Text;
 use super::values::{Methods, PackId, Versions};
+use super::wire::choice;
 
 /// Declares a set of codes, each with its text.
 macro_rules! codes {
@@ -36,6 +37,13 @@ macro_rules! codes {
                     $($text => Ok($name::$code),)*
                     _ => Err(D::Error::custom("an error code is unknown")),
                 }
+            }
+        }
+
+        #[cfg(test)]
+        impl super::sample::Sample for $name {
+            fn sample(dice: &mut super::sample::Dice) -> Self {
+                dice.one_of(Self::ALL)
             }
         }
     )*};
@@ -81,23 +89,24 @@ codes! {
     }
 }
 
-/// What a refusal says besides its code.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum Details {
-    Nothing,
-    /// The versions of the server.
-    Versions(Versions),
-    /// The ways to sign in.
-    Methods(Methods),
-    /// The reason, in the server's own words.
-    Reason(Text<1024>),
-    /// The pack it is about.
-    Pack(PackId),
+choice! {
+    /// What a refusal says besides its code.
+    Details {
+        Nothing,
+        /// The versions of the server.
+        Versions(Versions),
+        /// The ways to sign in.
+        Methods(Methods),
+        /// The reason, in the server's own words.
+        Reason(Text<1024>),
+        /// The pack it is about.
+        Pack(PackId),
+    }
 }
 
 /// The server does not take the player in. The details fit the code.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "(ErrorCode, Details)", into = "(ErrorCode, Details)")]
+#[serde(try_from = "(ErrorCode, Details)")]
 pub struct Refused {
     code: ErrorCode,
     details: Details,
@@ -143,24 +152,12 @@ impl TryFrom<(ErrorCode, Details)> for Refused {
     }
 }
 
-impl From<Refused> for (ErrorCode, Details) {
-    fn from(refused: Refused) -> Self {
-        (refused.code, refused.details)
-    }
-}
-
 #[cfg(test)]
 impl super::sample::Sample for Refused {
     fn sample(dice: &mut super::sample::Dice) -> Self {
+        use super::sample::Sample;
         loop {
-            let details = match dice.below(5) {
-                0 => Details::Nothing,
-                1 => Details::Versions(Versions::sample(dice)),
-                2 => Details::Methods(Methods::sample(dice)),
-                3 => Details::Reason(Text::sample(dice)),
-                _ => Details::Pack(Text::sample(dice)),
-            };
-            if let Some(refused) = Self::new(ErrorCode::sample(dice), details) {
+            if let Some(refused) = Self::new(Sample::sample(dice), Sample::sample(dice)) {
                 return refused;
             }
         }

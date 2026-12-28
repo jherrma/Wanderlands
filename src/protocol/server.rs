@@ -1,8 +1,6 @@
 //! What a server sends (`PROTOCOL.md`, Joining and Playing). A client checks
 //! it like the server checks a client: a bad server must not crash a game.
 
-use serde::{Deserialize, Serialize};
-
 use super::codes::{DenyCode, ErrorCode, Refused};
 use super::land::PackedLand;
 use super::parts::{
@@ -14,7 +12,7 @@ use super::values::{
     GameVersion, HotbarSlot, Identity, LogicalName, Look, Methods, Moved, Pack, Present,
     SlotContent, Stack, Username, WaypointList,
 };
-use super::wire::{SERVER_LIMIT, State, messages, record};
+use super::wire::{SERVER_LIMIT, State, choice, messages, record};
 use crate::blocks::times::BREAK_STAGES;
 use crate::difficulty::Difficulty;
 use crate::modes::GameMode;
@@ -142,7 +140,8 @@ record! {
     /// Where the things in sight are.
     Positions {
         tick: u64,
-        moved: List<Moved, 64>,
+        /// As many as fit into one datagram.
+        moved: List<Moved, 36>,
     }
 
     /// Where the player's own body is, after the last input handled.
@@ -242,36 +241,38 @@ record! {
     }
 }
 
-/// A player came or went.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum Players {
-    Joined(Present),
-    Left(Present),
+choice! {
+    /// A player came or went.
+    Players {
+        Joined(Present),
+        Left(Present),
+    }
 }
 
 /// The level of a fluid (`game-mechanics/FLUIDS.md`, Water).
 pub type FluidLevel = Within<0, 8>;
 
-/// The screens that have slots.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ScreenKind {
-    Inventory,
-    Workbench,
-    Furnace,
-    Chest,
-    LargeChest,
-}
+choice! {
+    /// The screens that have slots.
+    #[derive(Copy, Eq)]
+    ScreenKind {
+        Inventory,
+        Workbench,
+        Furnace,
+        Chest,
+        LargeChest,
+    }
 
-/// What a message to read says.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum Words {
-    /// The words as they are.
-    Plain(Text<1024>),
-    /// A translation key and the values that go into its text.
-    Key {
-        key: Text<256>,
-        values: List<Text<256>, 16>,
-    },
+    /// What a message to read says.
+    Words {
+        /// The words as they are.
+        Plain(Text<1024>),
+        /// A translation key and the values that go into its text.
+        Key {
+            key: Text<256>,
+            values: List<Text<256>, 16>,
+        },
+    }
 }
 
 /// Land and what is in it can come while the client still joins.
@@ -287,7 +288,7 @@ messages! {
     9 Content Control &[State::Joining];
     10 WorldState Control &[State::Joining];
     11 Chunk Bulk IN_WORLD;
-    14 SignInPage Control &[State::SignIn];
+    14 SignInPage Control &[State::Hello, State::SignIn];
     64 ChunkGone Control IN_WORLD;
     65 Blocks Control IN_WORLD;
     66 BreakProgress Control IN_WORLD;

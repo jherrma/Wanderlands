@@ -34,11 +34,6 @@ fn table<'a>(document: &'a str, heading: &str) -> Vec<Vec<&'a str>> {
         .collect()
 }
 
-/// A state in which the message may come.
-fn a_state(rule: Rule) -> State {
-    rule.states[0]
-}
-
 /// The bytes of `message` as its channel carries them.
 fn bytes_of<M: Wire>(message: &M) -> Vec<u8> {
     let bytes = match message.rule().channel {
@@ -52,9 +47,9 @@ fn bytes_of<M: Wire>(message: &M) -> Vec<u8> {
 /// if it is not whole yet.
 fn read_as<M: Wire>(bytes: &[u8], rule: Rule) -> Result<Option<M>, BadMessage> {
     match rule.channel {
-        Channel::Motion => read_motion(bytes, a_state(rule)),
+        Channel::Motion => read_motion(bytes, rule.states[0]),
         channel => Ok(
-            read_frame(bytes, channel, a_state(rule))?.map(|(message, used)| {
+            read_frame(bytes, channel, rule.states[0])?.map(|(message, used)| {
                 assert_eq!(used, bytes.len(), "{}: the whole frame is used", rule.name);
                 message
             }),
@@ -151,7 +146,7 @@ fn every_error_code_of_the_document_is_there() {
 /// hand from there.
 #[test]
 fn a_message_is_its_length_its_number_and_its_fields() {
-    let hello = ClientMessage::from(Hello {
+    let hello = ClientMessage::Hello(Hello {
         protocol: 300,
         game: Text::new("0.1.0").expect("it is short"),
     });
@@ -160,12 +155,61 @@ fn a_message_is_its_length_its_number_and_its_fields() {
     expected.extend(b"\x050.1.0"); // five bytes of text
     assert_eq!(frame(&hello), Ok(expected));
 
-    let gone = ServerMessage::from(ChunkGone {
+    let gone = ServerMessage::ChunkGone(ChunkGone {
         chunk: ChunkPlace::new(IVec2::new(-1, 2)).expect("it is in the world"),
         revision: 7,
     });
     // -1 and 2 are written as 1 and 4: the sign is the lowest bit.
     assert_eq!(frame(&gone), Ok(vec![5, 0, 0, 0, 64, 0, 1, 4, 7]));
+}
+
+fn number<const LOW: u32, const HIGH: u32>(number: u32) -> Within<LOW, HIGH> {
+    Within::new(number).expect("it is in the range")
+}
+
+/// PROTOCOL.md, Values: the number of each kind of slot and look, then what
+/// belongs to it. The bytes are worked out by hand from there.
+#[test]
+fn a_slot_and_a_look_are_the_number_of_their_kind_and_what_belongs_to_it() {
+    let slot = |slot: SlotPlace| postcard::to_allocvec(&slot);
+    let look = |look: EntityLook| postcard::to_allocvec(&look);
+    let block = || Look {
+        kind: Kind(5),
+        states: States::default(),
+    };
+    let stack = Stack {
+        kind: Kind(5),
+        count: number(64),
+        states: States::default(),
+        wear: 3,
+    };
+    let player = |holds| EntityLook::Player {
+        username: Text::new("mira").expect("it is short"),
+        holds,
+    };
+
+    assert_eq!(slot(SlotPlace::Hotbar(number(8))), Ok(vec![0, 8]));
+    assert_eq!(slot(SlotPlace::Backpack(number(26))), Ok(vec![1, 26]));
+    assert_eq!(slot(SlotPlace::Crafting(number(8))), Ok(vec![2, 8]));
+    assert_eq!(slot(SlotPlace::CraftingOutput), Ok(vec![3]));
+    assert_eq!(slot(SlotPlace::FurnaceInput), Ok(vec![4]));
+    assert_eq!(slot(SlotPlace::FurnaceFuel), Ok(vec![5]));
+    assert_eq!(slot(SlotPlace::FurnaceOutput), Ok(vec![6]));
+    assert_eq!(slot(SlotPlace::Chest(number(53))), Ok(vec![7, 53]));
+    assert_eq!(slot(SlotPlace::Pointer), Ok(vec![8]));
+    assert_eq!(slot(SlotPlace::ItemList(block())), Ok(vec![9, 5, 0]));
+
+    assert_eq!(look(player(None)), Ok(b"\x00\x04mira\x00".to_vec()));
+    let holding = b"\x00\x04mira\x01\x05\x00".to_vec();
+    assert_eq!(look(player(Some(block()))), Ok(holding));
+    let creature = EntityLook::Creature {
+        kind: Kind(300),
+        young: true,
+    };
+    assert_eq!(look(creature), Ok(vec![1, 0xac, 0x02, 1]));
+    assert_eq!(look(EntityLook::LyingItem(stack)), Ok(vec![2, 5, 64, 0, 3]));
+    assert_eq!(look(EntityLook::Arrow), Ok(vec![3]));
+    assert_eq!(look(EntityLook::FallingBlock(block())), Ok(vec![4, 5, 0]));
 }
 
 fn assert_round_trips<M: Wire + PartialEq + Debug>(message: &M) {
@@ -290,24 +334,42 @@ fn a_message_over_its_limit_is_refused_from_its_first_bytes() {
     assert_eq!(chunk(1024 * 1024), Ok(false));
     assert_eq!(chunk(1024 * 1024 + 1), Err(refused(11, 1024 * 1024 + 1)));
 
-    let datagram = [&70u16.to_le_bytes()[..], &[0; 1199]].concat();
+    let datagram = [&70u16.to_le_bytes()[..], &[0; 1099]].concat();
     let motion = read_motion::<ServerMessage>(&datagram, State::Playing);
     assert_eq!(
         motion,
-        Err(refused(70, 1201)),
+        Err(refused(70, 1101)),
         "more than one datagram takes"
     );
 }
 
 #[test]
 fn a_message_over_its_limit_is_not_sent() {
-    let command = ClientMessage::from(Command {
+    let command = ClientMessage::Command(Command {
         sequence: 1,
         name: Text::default(),
         arguments: List::new(vec![Text::new(&"語".repeat(256)).expect("it fits"); 16])
             .expect("it fits"),
     });
     assert_eq!(frame(&command), Err(TooLarge("Command")));
+}
+
+/// PROTOCOL.md, Limits: what may be in one list of positions fits into one
+/// datagram, however large its numbers are.
+#[test]
+fn the_longest_list_of_positions_fits_into_a_datagram() {
+    let moved = Moved {
+        entity: EntityId(u64::MAX),
+        position: Point::new(Vec3::ZERO).expect("it is in the world"),
+        turn: Turn::new(0.0, 0.0).expect("it is in range"),
+    };
+    let longest = (0..).map_while(|length| List::new(vec![moved.clone(); length]));
+    let positions = ServerMessage::Positions(Positions {
+        tick: u64::MAX,
+        moved: longest.last().expect("a list can be empty"),
+    });
+    let written = write_motion(&positions).map(|bytes| bytes.len() <= 1100);
+    assert_eq!(written, Ok(true));
 }
 
 /// PROTOCOL.md, States: a message is taken only in its states and on its
@@ -387,6 +449,19 @@ fn a_text_or_a_list_over_its_own_limit_is_refused() {
     assert_eq!(most, Err(BadMessage::Damaged), "far more than there are");
 }
 
+/// PROTOCOL.md, Playing: no control characters.
+#[test]
+fn a_chat_with_a_control_character_is_refused() {
+    let chat = |text: &str| {
+        let fields = [&[1, text.len() as u8], text.as_bytes()].concat();
+        from_client(&frame_of(46, &fields)).map(|read| read.is_some())
+    };
+    assert_eq!(chat("Grüße, 語 🐈!"), Ok(true));
+    for bad in ["a\nb", "a\0b", "\x1b[31m", "\x7f", "a\u{85}b"] {
+        assert_eq!(chat(bad), Err(BadMessage::Damaged), "{bad:?}");
+    }
+}
+
 /// game-mechanics/WAYPOINTS.md, Number of waypoints: at most 100.
 #[test]
 fn more_waypoints_than_a_player_can_have_are_refused() {
@@ -455,6 +530,43 @@ fn a_number_out_of_range_is_refused() {
     assert_eq!(ChunkPlace::new(IVec2::new(i32::MAX, 0)), None);
 }
 
+/// PROTOCOL.md, Values and Every message: the ranges of finite numbers.
+#[test]
+fn a_finite_number_just_out_of_its_range_is_refused() {
+    fn reads<'a, T: serde::Deserialize<'a>>(bytes: &'a [u8]) -> bool {
+        postcard::from_bytes::<T>(bytes).is_ok()
+    }
+    let two = |a: f32, b: f32| [a.to_le_bytes(), b.to_le_bytes()].concat();
+    let turn = |yaw, pitch| reads::<Turn>(&two(yaw, pitch));
+    assert!(turn(6.28, 1.57) && turn(-6.28, -1.57));
+    assert!(!turn(6.29, 0.0) && !turn(-6.29, 0.0), "beyond a full turn");
+    assert!(
+        !turn(0.0, 1.58) && !turn(0.0, -1.58),
+        "beyond straight up or down"
+    );
+    let stick = |x, y| reads::<Stick>(&two(x, y));
+    assert!(stick(1.0, -1.0));
+    assert!(!stick(1.01, 0.0) && !stick(-1.01, 0.0) && !stick(0.0, 1.01) && !stick(0.0, -1.01));
+    let health = |points: f32| reads::<HealthPoints>(&points.to_le_bytes());
+    assert!(health(0.0) && !health(-0.5));
+
+    let stack = |count: u8| reads::<Stack>(&[5, count, 0, 0]);
+    assert!(
+        stack(1) && !stack(0) && stack(64) && !stack(65),
+        "items in a stack"
+    );
+    let port = |port: u64| reads::<SignInStart>(&[&[0; 33][..], &varint(port)].concat());
+    assert!(
+        port(1) && !port(0) && port(65_535) && !port(65_536),
+        "ports"
+    );
+    let ticks = |ticks: u64| reads::<Admitted>(&[&[1, 0, 25][..], &varint(ticks)].concat());
+    assert!(
+        ticks(1) && !ticks(0) && ticks(1000) && !ticks(1001),
+        "ticks a second"
+    );
+}
+
 /// PROTOCOL.md, Error codes: each code has its own details.
 #[test]
 fn details_of_another_error_code_are_refused() {
@@ -497,7 +609,7 @@ fn land_unpacks_as_it_was_packed() {
     let mut dice = Dice::new(5);
     for _ in 0..3 {
         let land = Land::sample(&mut dice);
-        let packed = land.clone().pack().expect("it is not too large");
+        let packed = land.pack().expect("it is not too large");
         assert_eq!(packed.unpack(), Ok(land));
     }
 }
@@ -552,13 +664,6 @@ fn land_that_is_no_whole_chunk_is_refused() {
     };
     assert!(with_long_states(1).unpack().is_ok(), "less than 1 MiB");
     assert_eq!(with_long_states(60).unpack(), bad, "4 MiB");
-
-    let whole = Land::sample(&mut Dice::new(6))
-        .pack()
-        .expect("it is not too large");
-    let bytes = postcard::to_allocvec(&whole).expect("it can be written");
-    let packed: PackedLand = postcard::from_bytes(&bytes).expect("it reads back");
-    assert_eq!(packed, whole);
 }
 
 /// AGENTS.md, rule 33: secrets are not logged.

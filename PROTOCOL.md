@@ -48,6 +48,8 @@ connected -> hello -> [sign-in] -> [packs] -> joining -> playing -> closed
 
 What the server may send in each state is in section 13.
 
+After `SignInCancel`, or a `Refused` during the sign-in, the state is `hello` again. `SignInPage`, `SignInFinish` and `SignInCancel` may cross with it on their way: in `hello` they are allowed and ignored.
+
 Connections in every state before `joining` count towards the limit for connections not yet joined.
 
 ## 4. Joining
@@ -132,7 +134,7 @@ Connections in every state before `joining` count towards the limit for connecti
 | What | Limit |
 | --- | --- |
 | Control message from a client | 4 KiB |
-| Motion message | one datagram, about 1.2 KB |
+| Motion message | one datagram, at most 1,100 bytes; the headers of QUIC need the rest of the smallest packet |
 | Message from the server | 1 MiB |
 | Chunk after unpacking | the size of a chunk in the game spec; unpacking stops there |
 | Packs of one server | 64 |
@@ -276,9 +278,9 @@ The state is the one the connection is in when the message arrives. "Text 64" is
 | 11 | `Chunk` | server | bulk | joining, playing | chunk, revision `u32`, land |
 | 12 | `Ready` | client | control | joining | none |
 | 13 | `SignInStart` | client | control | hello | method text 64, hash of the verifier 32 bytes, port 1 to 65,535 |
-| 14 | `SignInPage` | server | control | sign-in | address text 2,048, time limit in seconds `u32` |
-| 15 | `SignInFinish` | client | control | sign-in | code text 256, verifier 32 bytes |
-| 16 | `SignInCancel` | client | control | sign-in | none |
+| 14 | `SignInPage` | server | control | hello, sign-in | address text 2,048, time limit in seconds `u32` |
+| 15 | `SignInFinish` | client | control | hello, sign-in | code text 256, verifier 32 bytes |
+| 16 | `SignInCancel` | client | control | hello, sign-in | none |
 | 32 | `Input` | client | motion | playing | tick `u64`, moves of that tick, list 7 of the moves of the ticks before it, the latest first |
 | 33 | `BreakStart` | client | control | playing | sequence, block, face |
 | 34 | `BreakStop` | client | control | playing | sequence, block, face |
@@ -293,7 +295,7 @@ The state is the one the connection is in when the message arrives. "Text 64" is
 | 43 | `WaypointAdd` | client | control | playing | sequence, name text 32 |
 | 44 | `WaypointTrack` | client | control | playing | sequence, optional id `u32`; without one, none is tracked |
 | 45 | `WaypointDelete` | client | control | playing | sequence, id `u32` |
-| 46 | `Chat` | client | control | playing | sequence, text 256 |
+| 46 | `Chat` | client | control | playing | sequence, text 256 without control characters |
 | 47 | `Command` | client | control | playing | sequence, name text 64, list 16 of text 256 |
 | 48 | `ViewDistance` | client | control | playing | sequence, chunks `u16` |
 | 49 | `Leave` | client | control | packs, joining, playing | optional reason: error code, optional pack id text 256 |
@@ -305,7 +307,7 @@ The state is the one the connection is in when the message arrives. "Text 64" is
 | 67 | `Appear` | server | control | joining, playing | entity, entity look, bearing, position, turn |
 | 68 | `Change` | server | control | joining, playing | entity, entity look, bearing |
 | 69 | `Vanish` | server | control | joining, playing | entity |
-| 70 | `Positions` | server | motion | playing | tick `u64`, list 64 of: entity, position, turn |
+| 70 | `Positions` | server | motion | playing | tick `u64`, list 36 of: entity, position, turn |
 | 71 | `OwnBody` | server | motion | playing | tick of the last input handled `u64`, body |
 | 72 | `Vitals` | server | control | joining, playing | health, hunger `u32`, saturation `u32`, air `u32`, list 16 of: effect (0 poisoned, 1 burning), ticks left `u32` |
 | 73 | `Screen` | server | control | joining, playing | screen `u32`, revision `u32`, kind (0 inventory, 1 workbench, 2 furnace, 3 chest, 4 large chest), slots, optional held stack, optional furnace state |
@@ -371,3 +373,4 @@ Land that is damaged or not one whole chunk counts as a message that does not de
 - Whether bevy_quinnet 0.24.0 can enforce these size limits before reserving memory. To be proven in a trial when connecting is built.
 - Measured size of a compressed chunk, which sets the limits for land.
 - Whether positions need compression for many creatures.
+- How large a datagram can really be. To be checked when connecting is built.

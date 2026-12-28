@@ -52,10 +52,6 @@ impl<T, const MAX: usize> List<T, MAX> {
     pub fn new(entries: Vec<T>) -> Option<Self> {
         (entries.len() <= MAX).then_some(Self(entries))
     }
-
-    pub fn into_vec(self) -> Vec<T> {
-        self.0
-    }
 }
 
 impl<T, const MAX: usize> std::ops::Deref for List<T, MAX> {
@@ -113,7 +109,7 @@ impl<'de, T: Deserialize<'de>, const MAX: usize> Deserialize<'de> for List<T, MA
 
 /// A whole number from `LOW` to `HIGH`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "u32", into = "u32")]
+#[serde(try_from = "u32")]
 pub struct Within<const LOW: u32, const HIGH: u32>(u32);
 
 impl<const LOW: u32, const HIGH: u32> Within<LOW, HIGH> {
@@ -132,12 +128,6 @@ impl<const LOW: u32, const HIGH: u32> TryFrom<u32> for Within<LOW, HIGH> {
 
     fn try_from(number: u32) -> Result<Self, Self::Error> {
         Self::new(number).ok_or("a number is out of range")
-    }
-}
-
-impl<const LOW: u32, const HIGH: u32> From<Within<LOW, HIGH>> for u32 {
-    fn from(number: Within<LOW, HIGH>) -> u32 {
-        number.0
     }
 }
 
@@ -171,7 +161,7 @@ pub const LONGEST_ID: usize = 256;
 
 /// A full id that follows the id rules (`game-mechanics/BLOCKS.md`, Ids).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "Text<LONGEST_ID>", into = "Text<LONGEST_ID>")]
+#[serde(try_from = "Text<LONGEST_ID>")]
 pub struct FullId(Text<LONGEST_ID>);
 
 impl FullId {
@@ -197,9 +187,32 @@ impl TryFrom<Text<LONGEST_ID>> for FullId {
     }
 }
 
-impl From<FullId> for Text<LONGEST_ID> {
-    fn from(id: FullId) -> Self {
-        id.0
+/// What a player writes to the others: at most 256 characters, none of them a
+/// control character.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "Text<256>")]
+pub struct ChatText(Text<256>);
+
+impl ChatText {
+    /// `text`, if it can be said in chat.
+    pub fn new(text: &str) -> Option<Self> {
+        Text::new(text)?.try_into().ok()
+    }
+
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+impl TryFrom<Text<256>> for ChatText {
+    type Error = &'static str;
+
+    fn try_from(text: Text<256>) -> Result<Self, Self::Error> {
+        if text.as_str().chars().any(char::is_control) {
+            Err("a chat has a control character")
+        } else {
+            Ok(Self(text))
+        }
     }
 }
 
@@ -241,111 +254,75 @@ impl From<States> for StateList {
     }
 }
 
-/// The place of a block, inside the height of the world.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "[i32; 3]", into = "[i32; 3]")]
-pub struct BlockPlace(IVec3);
+/// Declares values that are held to a range, each with the form it is written
+/// in and what is said of one that is out of range.
+macro_rules! in_range {
+    ($($(#[$about:meta])* $name:ident($inner:ty) as $form:ty, $wrong:literal, $fits:expr;)*) => {$(
+        $(#[$about])*
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        pub struct $name($inner);
 
-impl BlockPlace {
-    /// `place`, if it is inside the height of the world.
-    pub fn new(place: IVec3) -> Option<Self> {
-        let inside = (LOWEST_LEVEL..=HIGHEST_LEVEL).contains(&place.y);
-        inside.then_some(Self(place))
-    }
+        impl $name {
+            /// The value, if it is in range.
+            pub fn new(value: $inner) -> Option<Self> {
+                let fits: fn($inner) -> bool = $fits;
+                fits(value).then_some(Self(value))
+            }
 
-    pub fn get(self) -> IVec3 {
-        self.0
-    }
-}
+            pub fn get(self) -> $inner {
+                self.0
+            }
+        }
 
-impl TryFrom<[i32; 3]> for BlockPlace {
-    type Error = &'static str;
+        impl Serialize for $name {
+            fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+                <$form>::from(self.0).serialize(to)
+            }
+        }
 
-    fn try_from(place: [i32; 3]) -> Result<Self, Self::Error> {
-        Self::new(place.into()).ok_or("a block is outside the height of the world")
-    }
-}
-
-impl From<BlockPlace> for [i32; 3] {
-    fn from(place: BlockPlace) -> Self {
-        place.0.into()
-    }
-}
-
-/// The place of a chunk, counted in chunks, inside the range of blocks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "[i32; 2]", into = "[i32; 2]")]
-pub struct ChunkPlace(IVec2);
-
-impl ChunkPlace {
-    /// `chunk`, if its blocks have places.
-    pub fn new(chunk: IVec2) -> Option<Self> {
-        BlockWorld::chunk_corner(chunk).map(|_| Self(chunk))
-    }
-
-    pub fn get(self) -> IVec2 {
-        self.0
-    }
-}
-
-impl TryFrom<[i32; 2]> for ChunkPlace {
-    type Error = &'static str;
-
-    fn try_from(chunk: [i32; 2]) -> Result<Self, Self::Error> {
-        Self::new(chunk.into()).ok_or("a chunk is outside the world")
-    }
-}
-
-impl From<ChunkPlace> for [i32; 2] {
-    fn from(chunk: ChunkPlace) -> Self {
-        chunk.0.into()
-    }
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+                let value = <$form>::deserialize(from)?;
+                Self::new(value.into()).ok_or_else(|| D::Error::custom($wrong))
+            }
+        }
+    )*};
 }
 
 /// How far from the middle of the world anything can be, in blocks: the range
 /// of the places of blocks.
 const FARTHEST: f32 = 2_147_483_648.0;
 
-/// A point in the world, finite and in the range of the places of blocks.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "[f32; 3]", into = "[f32; 3]")]
-pub struct Point(Vec3);
+in_range! {
+    /// The place of a block, inside the height of the world.
+    BlockPlace(IVec3) as [i32; 3], "a block is outside the height of the world",
+        |place| (LOWEST_LEVEL..=HIGHEST_LEVEL).contains(&place.y);
 
-impl Point {
-    /// `point`, if it is in the world.
-    pub fn new(point: Vec3) -> Option<Self> {
-        // Not a number is in no range.
-        let near = |part: f32| (-FARTHEST..=FARTHEST).contains(&part);
-        point
-            .to_array()
-            .into_iter()
-            .all(near)
-            .then_some(Self(point))
-    }
+    /// The place of a chunk, counted in chunks, inside the range of blocks.
+    ChunkPlace(IVec2) as [i32; 2], "a chunk is outside the world",
+        |chunk| BlockWorld::chunk_corner(chunk).is_some();
 
-    pub fn get(self) -> Vec3 {
-        self.0
-    }
-}
+    /// A point in the world, finite and in the range of the places of blocks.
+    Point(Vec3) as [f32; 3], "a point is outside the world",
+        |point| point.abs().max_element() <= FARTHEST && !point.is_nan();
 
-impl TryFrom<[f32; 3]> for Point {
-    type Error = &'static str;
+    /// Where the left stick is pushed: x to the right and y ahead, each from
+    /// -1 to 1.
+    Stick(Vec2) as [f32; 2], "a stick is pushed out of range",
+        |stick| stick.abs().max_element() <= 1.0 && !stick.is_nan();
 
-    fn try_from(point: [f32; 3]) -> Result<Self, Self::Error> {
-        Self::new(point.into()).ok_or("a point is outside the world")
-    }
-}
+    /// A finite number.
+    Finite(f32) as f32, "a number is not finite", f32::is_finite;
 
-impl From<Point> for [f32; 3] {
-    fn from(point: Point) -> Self {
-        point.0.into()
-    }
+    /// Points of health, finite and never below none.
+    HealthPoints(f32) as f32, "a health is out of range",
+        |points| points.is_finite() && points >= 0.0;
 }
 
 /// Where somebody looks or something faces, in radians: about the vertical
 /// axis, at most one full turn either way, and up or down, at most straight.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "[f32; 2]", into = "[f32; 2]")]
+#[serde(try_from = "(f32, f32)")]
 pub struct Turn {
     yaw: f32,
     pitch: f32,
@@ -355,8 +332,8 @@ impl Turn {
     /// The turn by `yaw` and `pitch`, if both are in range.
     pub fn new(yaw: f32, pitch: f32) -> Option<Self> {
         use std::f32::consts::{FRAC_PI_2, TAU};
-        let in_range = (-TAU..=TAU).contains(&yaw) && (-FRAC_PI_2..=FRAC_PI_2).contains(&pitch);
-        in_range.then_some(Self { yaw, pitch })
+        // Not a number is in no range.
+        (yaw.abs() <= TAU && pitch.abs() <= FRAC_PI_2).then_some(Self { yaw, pitch })
     }
 
     pub fn yaw(self) -> f32 {
@@ -368,108 +345,10 @@ impl Turn {
     }
 }
 
-impl TryFrom<[f32; 2]> for Turn {
+impl TryFrom<(f32, f32)> for Turn {
     type Error = &'static str;
 
-    fn try_from([yaw, pitch]: [f32; 2]) -> Result<Self, Self::Error> {
+    fn try_from((yaw, pitch): (f32, f32)) -> Result<Self, Self::Error> {
         Self::new(yaw, pitch).ok_or("a turn is out of range")
-    }
-}
-
-impl From<Turn> for [f32; 2] {
-    fn from(turn: Turn) -> Self {
-        [turn.yaw, turn.pitch]
-    }
-}
-
-/// Where the left stick is pushed: x to the right and y ahead, each from -1 to
-/// 1.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
-#[serde(try_from = "[f32; 2]", into = "[f32; 2]")]
-pub struct Stick(Vec2);
-
-impl Stick {
-    /// `stick`, if it is in range.
-    pub fn new(stick: Vec2) -> Option<Self> {
-        let in_range = |part: f32| (-1.0..=1.0).contains(&part);
-        (in_range(stick.x) && in_range(stick.y)).then_some(Self(stick))
-    }
-
-    pub fn get(self) -> Vec2 {
-        self.0
-    }
-}
-
-impl TryFrom<[f32; 2]> for Stick {
-    type Error = &'static str;
-
-    fn try_from(stick: [f32; 2]) -> Result<Self, Self::Error> {
-        Self::new(stick.into()).ok_or("a stick is pushed out of range")
-    }
-}
-
-impl From<Stick> for [f32; 2] {
-    fn from(stick: Stick) -> Self {
-        stick.0.into()
-    }
-}
-
-/// A finite number.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "f32", into = "f32")]
-pub struct Finite(f32);
-
-impl Finite {
-    /// `number`, if it is finite.
-    pub fn new(number: f32) -> Option<Self> {
-        number.is_finite().then_some(Self(number))
-    }
-
-    pub fn get(self) -> f32 {
-        self.0
-    }
-}
-
-impl TryFrom<f32> for Finite {
-    type Error = &'static str;
-
-    fn try_from(number: f32) -> Result<Self, Self::Error> {
-        Self::new(number).ok_or("a number is not finite")
-    }
-}
-
-impl From<Finite> for f32 {
-    fn from(number: Finite) -> f32 {
-        number.0
-    }
-}
-
-/// Points of health, finite and never below none.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "f32", into = "f32")]
-pub struct HealthPoints(f32);
-
-impl HealthPoints {
-    /// `points`, if they can be a health.
-    pub fn new(points: f32) -> Option<Self> {
-        (points.is_finite() && points >= 0.0).then_some(Self(points))
-    }
-
-    pub fn get(self) -> f32 {
-        self.0
-    }
-}
-
-impl TryFrom<f32> for HealthPoints {
-    type Error = &'static str;
-
-    fn try_from(points: f32) -> Result<Self, Self::Error> {
-        Self::new(points).ok_or("a health is out of range")
-    }
-}
-
-impl From<HealthPoints> for f32 {
-    fn from(health: HealthPoints) -> f32 {
-        health.0
     }
 }

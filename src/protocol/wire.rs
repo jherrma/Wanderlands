@@ -11,8 +11,8 @@ pub const CLIENT_LIMIT: usize = 4 * 1024;
 /// The most bytes of a reliable message from the server, its number included.
 pub const SERVER_LIMIT: usize = 1024 * 1024;
 /// The most bytes of a motion message, its number included: what fits into one
-/// datagram.
-pub const MOTION_LIMIT: usize = 1200;
+/// datagram beside the headers of QUIC.
+pub const MOTION_LIMIT: usize = 1100;
 
 /// The bytes of the length a frame starts with.
 const LENGTH_BYTES: usize = 4;
@@ -240,6 +240,35 @@ macro_rules! record {
     )*};
 }
 
+/// Declares a choice: an enum written as the number of the variant, from 0 in
+/// their order, and what belongs to it. For tests it can also be made up at
+/// random.
+macro_rules! choice {
+    ($($(#[$about:meta])* $name:ident {
+        $($(#[$variant_about:meta])* $variant:ident
+            $(($inner:ty))? $({ $($field:ident: $type:ty,)* })?,)*
+    })*) => {$(
+        $(#[$about])*
+        #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+        pub enum $name {
+            $($(#[$variant_about])* $variant $(($inner))? $({ $($field: $type,)* })?,)*
+        }
+
+        #[cfg(test)]
+        impl $crate::protocol::sample::Sample for $name {
+            fn sample(dice: &mut $crate::protocol::sample::Dice) -> Self {
+                use $crate::protocol::sample::{self, Dice};
+                let variants: &[fn(&mut Dice) -> Self] = &[
+                    $(|_dice| Self::$variant
+                        $((<$inner as sample::Sample>::sample(_dice)))?
+                        $({ $($field: sample::Sample::sample(_dice),)* })?,)*
+                ];
+                dice.one_of(variants)(dice)
+            }
+        }
+    )*};
+}
+
 /// Declares the messages of one side: for each its number, which is also in
 /// the table of `PROTOCOL.md` (Every message), its channel and the states it
 /// may arrive in.
@@ -254,23 +283,13 @@ macro_rules! messages {
 
         impl $crate::protocol::wire::Wire for $side {
             const RULES: &'static [$crate::protocol::wire::Rule] = &[
-                $($crate::protocol::wire::Rule {
-                    number: $number,
-                    name: stringify!($name),
-                    channel: $crate::protocol::wire::Channel::$channel,
-                    states: $states,
-                },)*
+                $($name::RULE,)*
             ];
             const LIMIT: usize = $limit;
 
             fn rule(&self) -> $crate::protocol::wire::Rule {
                 match self {
-                    $(Self::$name(_) => $crate::protocol::wire::Rule {
-                        number: $number,
-                        name: stringify!($name),
-                        channel: $crate::protocol::wire::Channel::$channel,
-                        states: $states,
-                    },)*
+                    $(Self::$name(_) => $name::RULE,)*
                 }
             }
 
@@ -289,10 +308,13 @@ macro_rules! messages {
             }
         }
 
-        $(impl From<$name> for $side {
-            fn from(message: $name) -> Self {
-                Self::$name(message)
-            }
+        $(impl $name {
+            const RULE: $crate::protocol::wire::Rule = $crate::protocol::wire::Rule {
+                number: $number,
+                name: stringify!($name),
+                channel: $crate::protocol::wire::Channel::$channel,
+                states: $states,
+            };
         })*
 
         #[cfg(test)]
@@ -305,4 +327,4 @@ macro_rules! messages {
     };
 }
 
-pub(super) use {messages, record};
+pub(super) use {choice, messages, record};

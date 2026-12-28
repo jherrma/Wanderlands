@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::parts::{Digest, EntityId, Finite, Kind, List, Point, States, Text, Turn, Within};
-use super::wire::record;
+use super::wire::{choice, record};
 use crate::blocks::kinds::chest::CHEST_SLOTS;
 use crate::difficulty::Difficulty;
 use crate::inventory::{GRID_SLOTS, HOTBAR_SLOTS, STACK_LIMIT};
@@ -155,63 +155,63 @@ pub type WaypointName = Text<32>;
 /// waypoints).
 pub type WaypointList = List<Waypoint, 100>;
 
-/// One slot of a screen, or what stands for one.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum SlotPlace {
-    Hotbar(HotbarSlot),
-    Backpack(BackpackSlot),
-    /// Of the crafting grid.
-    Crafting(CraftingSlot),
-    /// What the crafting grid gives.
-    CraftingOutput,
-    FurnaceInput,
-    FurnaceFuel,
-    FurnaceOutput,
-    Chest(ChestSlot),
-    /// The stack on the pointer.
-    Pointer,
-    /// An item of the item list. Only this one names an item, and the server
-    /// checks that the player is in creative mode.
-    ItemList(Look),
-}
+choice! {
+    /// One slot of a screen, or what stands for one.
+    SlotPlace {
+        Hotbar(HotbarSlot),
+        Backpack(BackpackSlot),
+        /// Of the crafting grid.
+        Crafting(CraftingSlot),
+        /// What the crafting grid gives.
+        CraftingOutput,
+        FurnaceInput,
+        FurnaceFuel,
+        FurnaceOutput,
+        Chest(ChestSlot),
+        /// The stack on the pointer.
+        Pointer,
+        /// An item of the item list. Only this one names an item, and the server
+        /// checks that the player is in creative mode.
+        ItemList(Look),
+    }
 
-/// What goes on in a player's body.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum AilmentKind {
-    Poisoned,
-    Burning,
-}
+    /// What goes on in a player's body.
+    #[derive(Copy, Eq)]
+    AilmentKind {
+        Poisoned,
+        Burning,
+    }
 
-/// How a server knows its players.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Identity {
-    Username,
-    SignIn,
-}
+    /// How a server knows its players.
+    #[derive(Copy, Eq)]
+    Identity {
+        Username,
+        SignIn,
+    }
 
-/// One of the six faces of a block.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Face {
-    East,
-    West,
-    Up,
-    Down,
-    South,
-    North,
-}
+    /// One of the six faces of a block.
+    #[derive(Copy, Eq)]
+    Face {
+        East,
+        West,
+        Up,
+        Down,
+        South,
+        North,
+    }
 
-/// What is there to see.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum EntityLook {
-    Player {
-        username: Username,
-        holds: Option<Look>,
-    },
-    Creature {
-        kind: Kind,
-        young: bool,
-    },
-    LyingItem(Stack),
-    Arrow,
-    FallingBlock(Look),
+    /// What is there to see.
+    EntityLook {
+        Player {
+            username: Username,
+            holds: Option<Look>,
+        },
+        Creature {
+            kind: Kind,
+            young: bool,
+        },
+        LyingItem(Stack),
+        Arrow,
+        FallingBlock(Look),
+    }
 }

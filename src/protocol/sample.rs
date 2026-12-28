@@ -50,7 +50,7 @@ impl Dice {
         part * most
     }
 
-    fn one_of<T: Copy>(&mut self, all: &[T]) -> T {
+    pub fn one_of<T: Copy>(&mut self, all: &[T]) -> T {
         all[self.below(all.len() as u64) as usize]
     }
 }
@@ -208,107 +208,22 @@ impl Sample for HealthPoints {
     }
 }
 
-macro_rules! sample_one_of {
-    ($($kind:ident: $($value:ident)*;)*) => {$(
-        impl Sample for $kind {
-            fn sample(dice: &mut Dice) -> Self {
-                dice.one_of(&[$($kind::$value,)*])
-            }
-        }
-    )*};
-}
-sample_one_of! {
-    Difficulty: Peaceful Easy Medium Hard;
-    GameMode: Survival Creative;
-    AilmentKind: Poisoned Burning;
-    Identity: Username SignIn;
-    Face: East West Up Down South North;
-    Click: Left Right Most Across;
-    ReturnPlace: SpawnPoint WorldStart;
-    ScreenKind: Inventory Workbench Furnace Chest LargeChest;
-}
-
-impl Sample for ErrorCode {
+impl Sample for ChatText {
     fn sample(dice: &mut Dice) -> Self {
-        dice.one_of(ErrorCode::ALL)
+        let text = Text::<256>::sample(dice);
+        ChatText::new(text.as_str()).expect("the text has no control character")
     }
 }
 
-impl Sample for DenyCode {
+impl Sample for Difficulty {
     fn sample(dice: &mut Dice) -> Self {
-        dice.one_of(DenyCode::ALL)
+        dice.one_of(&Difficulty::ALL)
     }
 }
 
-impl Sample for SlotPlace {
+impl Sample for GameMode {
     fn sample(dice: &mut Dice) -> Self {
-        match dice.below(10) {
-            0 => SlotPlace::Hotbar(Within::sample(dice)),
-            1 => SlotPlace::Backpack(Within::sample(dice)),
-            2 => SlotPlace::Crafting(Within::sample(dice)),
-            3 => SlotPlace::CraftingOutput,
-            4 => SlotPlace::FurnaceInput,
-            5 => SlotPlace::FurnaceFuel,
-            6 => SlotPlace::FurnaceOutput,
-            7 => SlotPlace::Chest(Within::sample(dice)),
-            8 => SlotPlace::Pointer,
-            _ => SlotPlace::ItemList(Look::sample(dice)),
-        }
-    }
-}
-
-impl Sample for EntityLook {
-    fn sample(dice: &mut Dice) -> Self {
-        match dice.below(5) {
-            0 => EntityLook::Player {
-                username: Text::sample(dice),
-                holds: Option::sample(dice),
-            },
-            1 => EntityLook::Creature {
-                kind: Kind::sample(dice),
-                young: bool::sample(dice),
-            },
-            2 => EntityLook::LyingItem(Stack::sample(dice)),
-            3 => EntityLook::Arrow,
-            _ => EntityLook::FallingBlock(Look::sample(dice)),
-        }
-    }
-}
-
-impl Sample for UseTarget {
-    fn sample(dice: &mut Dice) -> Self {
-        match dice.below(3) {
-            0 => UseTarget::Nothing,
-            1 => UseTarget::Block {
-                place: BlockPlace::sample(dice),
-                face: Face::sample(dice),
-            },
-            _ => UseTarget::Entity(EntityId::sample(dice)),
-        }
-    }
-}
-
-impl Sample for Players {
-    fn sample(dice: &mut Dice) -> Self {
-        let player = Present::sample(dice);
-        if bool::sample(dice) {
-            Players::Joined(player)
-        } else {
-            Players::Left(player)
-        }
-    }
-}
-
-impl Sample for Words {
-    fn sample(dice: &mut Dice) -> Self {
-        if bool::sample(dice) {
-            Words::Plain(Text::sample(dice))
-        } else {
-            Words::Key {
-                key: Text::sample(dice),
-                values: List::sample(dice),
-            }
-        }
+        dice.one_of(&[GameMode::Survival, GameMode::Creative])
     }
 }
 
