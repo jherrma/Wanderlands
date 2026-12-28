@@ -357,9 +357,9 @@ fn land_that_comes_out_of_order_ends_as_it_was_sent() {
         control.push(None);
         for revision in 1..=20 {
             let (x, kind) = (dice.below(2) as i32, dice.below(3) as u16);
-            if !sent.contains_key(&x) {
+            let there = sent.insert(x, kind).is_some();
+            if !there {
                 bulk.push(chunk(x, revision, lands[usize::from(kind)].clone()));
-                sent.insert(x, kind);
             } else if dice.below(2) == 0 {
                 let chunk = chunk_at(x);
                 control.push(Some(ServerMessage::ChunkGone(ChunkGone {
@@ -369,7 +369,6 @@ fn land_that_comes_out_of_order_ends_as_it_was_sent() {
                 sent.remove(&x);
             } else {
                 control.push(Some(ServerMessage::Blocks(blocks(x, revision, kind, 1))));
-                sent.insert(x, kind);
             }
         }
 
@@ -379,13 +378,17 @@ fn land_that_comes_out_of_order_ends_as_it_was_sent() {
         arrivals.most = 100;
         let (mut bulk, mut control) = (bulk.into_iter(), control.into_iter());
         while bulk.len() + control.len() > 0 {
-            let came = if dice.below(2) == 0 {
+            // In each case the one or the other is behind.
+            let came = if dice.below(12) <= case {
                 (bulk.next()).map_or(Ok(()), |chunk| arrivals.chunk(chunk))
             } else {
                 match control.next() {
                     Some(Some(ServerMessage::Blocks(it))) => arrivals.blocks(&mut world, it),
                     Some(Some(ServerMessage::ChunkGone(it))) => arrivals.gone(&mut world, &it),
-                    Some(_) => Ok(arrivals.names.push(full_id(SAND))),
+                    Some(_) => {
+                        arrivals.names.push(full_id(SAND));
+                        Ok(())
+                    }
                     None => Ok(()),
                 }
             };
