@@ -16,8 +16,8 @@ use serde::{Deserialize, Serialize};
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::falling::hurt::Buried;
+use crate::inventory::Inventory;
 use crate::inventory::pointer::HeldStack;
-use crate::inventory::{Inventory, STACK_LIMIT};
 use crate::items::stack::ItemStack;
 use crate::player::Vitals;
 use crate::player::air::PlayerAir;
@@ -27,6 +27,8 @@ use crate::player::movement::Body;
 use crate::player::poisoning::Poisoning;
 use crate::player::spawn::BedSpawn;
 use crate::player::username::Username;
+
+use crate::world::streaming::MadeWorld;
 
 use super::metadata::{InventoryJson, PlayerJson, PlayerPlace, VitalsJson};
 use super::stack::StackJson;
@@ -39,10 +41,29 @@ pub struct SavedPlayer {
     pub place: Option<PlayerPlace>,
     pub inventory: Inventory,
     /// What was on the pointer and in the crafting grid and has no room in the
-    /// inventory. It is dropped at their feet when they come back, as when a
-    /// screen closes.
+    /// inventory: what [`Rest`] holds when they come back.
     pub rest: Vec<ItemStack>,
     pub vitals: Vitals,
+}
+
+/// What a player came back with that has no room in their inventory. It is
+/// dropped at their feet, as when a screen closes, once the world holds the land
+/// there: land put back from the save loses what lay in it.
+#[derive(Component, Debug, Clone, Default, PartialEq)]
+pub struct Rest(pub Vec<ItemStack>);
+
+/// Drops the [`Rest`] of each player who stands on land that is there.
+pub(super) fn drop_rest(world: Option<ResMut<MadeWorld>>, mut players: Query<(&Body, &mut Rest)>) {
+    let Some(mut world) = world else { return };
+    for (body, mut rest) in &mut players {
+        if !rest.0.is_empty() && world.holds(body.feet.floor().as_ivec3()) {
+            for stack in rest.0.drain(..) {
+                // The land is not marked changed: lying items are no blocks.
+                let world = world.bypass_change_detection();
+                world.put_item(body.feet, stack, false);
+            }
+        }
+    }
 }
 
 /// The players who have been in the open world, by [`Username::key`], as they
@@ -89,19 +110,25 @@ pub(super) fn place_and_vitals(
 }
 
 /// What a save reads of a player who is not at this computer.
-type Guest = (&'static Username, &'static HeldStack, Kept);
+type Guest = (
+    &'static Username,
+    &'static HeldStack,
+    Option<&'static Rest>,
+    Kept,
+);
 
 /// The players in the world who are not at this computer.
 pub(super) type Guests<'w, 's> = Query<'w, 's, Guest, Without<LocalPlayer>>;
 
 pub(super) fn saved_guest(
-    (name, held, kept): ROQueryItem<'_, '_, Guest>,
+    (name, held, rest, kept): ROQueryItem<'_, '_, Guest>,
 ) -> Option<(String, SavedPlayer)> {
     let (place, vitals) = place_and_vitals(kept);
     // A save has no crafting grid and no pointer: their items go back into the
     // inventory.
     let mut inventory = kept.1.clone();
-    let mut rest = inventory.close_crafting();
+    let mut rest = rest.map(|rest| rest.0.clone()).unwrap_or_default();
+    rest.extend(inventory.close_crafting());
     let mut held = held.0.clone();
     inventory.take_from(&mut held);
     rest.extend(held);
@@ -152,16 +179,11 @@ pub(super) fn encode(player: &SavedPlayer) -> serde_json::Result<Vec<u8>> {
 /// what play can reach, as in the metadata, and an impossible place is left out.
 pub(super) fn decode(bytes: &[u8]) -> Option<SavedPlayer> {
     let entry: PlayerEntry = serde_json::from_slice(bytes).ok()?;
-    let mut rest: Vec<_> = (entry.rest.into_iter().filter_map(StackJson::stack))
-        .filter(|stack| stack.count > 0)
-        .collect();
-    for stack in &mut rest {
-        stack.count = stack.count.min(STACK_LIMIT);
-    }
+    let rest = entry.rest.into_iter().filter_map(StackJson::stack);
     Some(SavedPlayer {
         place: entry.place.and_then(|place| place.place().ok().flatten()),
         inventory: entry.inventory.inventory(),
-        rest,
+        rest: rest.filter_map(ItemStack::fit).collect(),
         vitals: entry.vitals.vitals(),
     })
 }
@@ -169,6 +191,7 @@ pub(super) fn decode(bytes: &[u8]) -> Option<SavedPlayer> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::inventory::STACK_LIMIT;
 
     /// A player with nothing like a new player's.
     pub(crate) fn some_player(feet: Vec3, points: u32) -> SavedPlayer {
