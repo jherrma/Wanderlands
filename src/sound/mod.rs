@@ -12,7 +12,7 @@ use bevy::prelude::*;
 pub use blocks::BlockSoundsPlugin;
 pub use creatures::CreatureSoundsPlugin;
 
-use crate::app_state::playing;
+use crate::app_state::moves_on;
 use crate::creatures::events::CreatureDid;
 use crate::player::events::PlayerDid;
 
@@ -39,7 +39,7 @@ impl Plugin for SoundPlugin {
                     play::apply_volume,
                     play::add_ears,
                     // While the game is paused no new sound starts.
-                    play::play_sounds.run_if(playing),
+                    play::play_sounds.run_if(moves_on),
                 )
                     .chain(),
             );

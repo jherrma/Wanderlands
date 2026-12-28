@@ -9,7 +9,7 @@ use std::marker::PhantomData;
 use bevy::prelude::*;
 
 use super::play::{BlockEvent, BlockSound, UseSound, UseSoundAt};
-use crate::app_state::{InGameOverlay, playing};
+use crate::app_state::{InGameOverlay, moves_on, playing};
 use crate::blocks::access::BlockAccess;
 use crate::blocks::kinds::chest::UsedChest;
 use crate::blocks::material::{Material, material};
@@ -59,7 +59,7 @@ impl<G: BlockEditor> Plugin for BlockSoundsPlugin<G> {
                 FixedUpdate,
                 (
                     give_footing,
-                    steps_and_landings::<G>.run_if(playing),
+                    steps_and_landings::<G>.run_if(moves_on),
                     dig_taps::<G>.after(break_pointed::<G>).run_if(playing),
                 ),
             )
