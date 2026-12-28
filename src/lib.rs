@@ -29,6 +29,7 @@ pub mod menu;
 pub mod messages;
 pub mod modes;
 pub mod mods;
+pub mod multiplayer;
 pub mod player;
 pub mod protocol;
 pub mod render;

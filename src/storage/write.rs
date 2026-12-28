@@ -19,12 +19,29 @@ pub fn write_replacing<F>(path: &Path, write: F) -> io::Result<()>
 where
     F: FnOnce(&mut dyn Write) -> io::Result<()>,
 {
+    replace(path, false, write)
+}
+
+/// [`write_replacing`] for a file that only the player's own account may read,
+/// from its first byte on. Windows keeps the rights of the folder.
+pub fn write_replacing_secret<F>(path: &Path, write: F) -> io::Result<()>
+where
+    F: FnOnce(&mut dyn Write) -> io::Result<()>,
+{
+    replace(path, true, write)
+}
+
+fn replace<F>(path: &Path, secret: bool, write: F) -> io::Result<()>
+where
+    F: FnOnce(&mut dyn Write) -> io::Result<()>,
+{
     let folder = path
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the file has no folder"))?;
     fs::create_dir_all(folder)?;
     let temporary = temporary_path(path)?;
-    let result = write_temporary(&temporary, write).and_then(|()| fs::rename(&temporary, path));
+    let result =
+        write_temporary(&temporary, secret, write).and_then(|()| fs::rename(&temporary, path));
     if result.is_err() {
         // The temporary file is only ours; if it cannot be removed either,
         // the first error is the one to report.
@@ -44,15 +61,20 @@ fn temporary_path(path: &Path) -> io::Result<PathBuf> {
     Ok(path.with_file_name(temporary))
 }
 
-fn write_temporary<F>(temporary: &Path, write: F) -> io::Result<()>
+fn write_temporary<F>(temporary: &Path, secret: bool, write: F) -> io::Result<()>
 where
     F: FnOnce(&mut dyn Write) -> io::Result<()>,
 {
-    let file = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(temporary)?;
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    if secret {
+        // One left from before keeps its rights, so it must not be used.
+        let _ = fs::remove_file(temporary);
+        options.create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    }
+    let file = options.open(temporary)?;
     let mut writer = BufWriter::new(file);
     write(&mut writer)?;
     let file: File = writer.into_inner().map_err(|error| error.into_error())?;

@@ -20,6 +20,8 @@ How a game and a server talk. It serves `specification/MULTIPLAYER.md` and `spec
 | Bulk | reliable, any order | whole chunks |
 | Motion | unreliable | movement input; positions of players, creatures and moving things |
 
+The control channel is one stream in both directions, which the client opens with its first message. A motion message is one QUIC datagram. Either side closes the connection once its last messages have arrived, or after 5 s.
+
 Motion messages carry a tick number; older ones are dropped. A chunk carries a revision. The client holds back a block change for a chunk it does not have yet, up to a limit, and drops changes older than the chunk's revision.
 
 ## 2. Format
@@ -48,9 +50,11 @@ connected -> hello -> [sign-in] -> [packs] -> joining -> playing -> closed
 
 What the server may send in each state is in section 13.
 
+A connection from which nothing at all has come for 15 s is broken, in every state. The client shows every 5 s that it is still there, also when it has no message to send. It gives up when it is not in `playing` after 60 s.
+
 After `SignInCancel`, or a `Refused` during the sign-in, the state is `hello` again. `SignInPage`, `SignInFinish` and `SignInCancel` may cross with it on their way: in `hello` they are allowed and ignored.
 
-Connections in every state before `joining` count towards the limit for connections not yet joined.
+Connections in every state before `joining` count towards the limit for connections not yet joined, and so do those that have not brought a message yet, each until it has joined or closed. An address counts only once it has proven to be the sender's (QUIC's `Retry`); one over the limit is refused without a message.
 
 ## 4. Joining
 
@@ -134,7 +138,7 @@ Connections in every state before `joining` count towards the limit for connecti
 | What | Limit |
 | --- | --- |
 | Control message from a client | 4 KiB |
-| Motion message | one datagram, at most 1,100 bytes; the headers of QUIC need the rest of the smallest packet |
+| Motion message | one datagram, at most 1,100 bytes; the smallest packet of QUIC, 1,200 bytes, has room for 1,162 |
 | Message from the server | 1 MiB |
 | Chunk after unpacking | the size of a chunk in the game spec; unpacking stops there |
 | Packs of one server | 64 |
@@ -142,7 +146,7 @@ Connections in every state before `joining` count towards the limit for connecti
 | Client messages | 64 a second reliable, 32 a second input; short bursts of twice that |
 | Chat | 256 characters, 1 a second, bursts of 4 |
 | Connections not yet joined | 4 per address, 64 in all |
-| Failed passwords and joins | 8 a minute per address |
+| Failed passwords and joins, which is every end before `joining` but that of a query | 8 a minute per address |
 | Unsent data per client | 16 MiB, then the client is disconnected as too slow |
 
 A client over a rate is first ignored, then disconnected with `too_fast`. The client applies its own limits to the server's messages: a bad server must not crash a game.
@@ -370,7 +374,6 @@ Land that is damaged or not one whole chunk counts as a message that does not de
 
 ## Open points
 
-- Whether bevy_quinnet 0.24.0 can enforce these size limits before reserving memory. To be proven in a trial when connecting is built.
+- How the bulk channel uses streams. To be decided when the land is sent.
 - Measured size of a compressed chunk, which sets the limits for land.
 - Whether positions need compression for many creatures.
-- How large a datagram can really be. To be checked when connecting is built.

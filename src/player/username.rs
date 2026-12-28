@@ -14,6 +14,11 @@ impl Username {
         ((2..=64).contains(&name.len()) && name.bytes().all(allowed)).then(|| Self(name.to_owned()))
     }
 
+    /// The name as the player wrote it.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
     /// What the player is recognised by: names that differ only in upper and
     /// lower case are the same.
     pub fn key(&self) -> String {

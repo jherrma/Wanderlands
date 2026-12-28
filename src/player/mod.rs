@@ -354,7 +354,14 @@ pub fn add_player<'a>(
     vitals: Vitals,
     mode: GameMode,
 ) -> EntityCommands<'a> {
-    let mut player = commands.spawn((
+    let mut player = commands.spawn_empty();
+    enter_world(&mut player, body, vitals, mode);
+    player
+}
+
+/// Makes `player` a player of the world as [`add_player`] does.
+pub fn enter_world(player: &mut EntityCommands, body: Body, vitals: Vitals, mode: GameMode) {
+    player.insert((
         DespawnOnExit(AppState::InGame),
         body,
         mode,
@@ -375,7 +382,6 @@ pub fn add_player<'a>(
     if let Some(since_hit) = vitals.buried {
         player.insert(Buried::saved(&body, since_hit));
     }
-    player
 }
 
 /// Counts the presses that start running and flying as the frames report them,
