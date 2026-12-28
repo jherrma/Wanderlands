@@ -107,10 +107,10 @@ fn a_guest_who_turns_the_wheel_fast_stays_and_ends_with_the_right_slot() {
     *party.visitor.own_mut::<PlayerInput>() = input;
     party.each_frame_takes(Duration::from_millis(1));
     (0..400).for_each(|_| party.frame());
+    assert_eq!(party.visit_state(), Some(State::Playing), "they stay");
     party.visitor.own_mut::<PlayerInput>().end_frame();
     party.each_frame_takes(FRAME);
     (0..5).for_each(|_| party.frame());
-    assert_eq!(party.visit_state(), Some(State::Playing));
     let selected = party.visitor.own::<Inventory>().selected();
     assert_eq!(selected, 400 % 9);
     let at_host = party.app.world().get::<Inventory>(anna);
