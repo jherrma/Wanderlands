@@ -13,6 +13,7 @@ use crate::app_state::AppState;
 use crate::combat::damage::Health;
 use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
+use crate::player::KeepsFooting;
 use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
 use crate::player::username::Username;
@@ -29,7 +30,13 @@ pub(super) type Seen = (EntityLook, Bearing);
 /// one no message can tell of.
 pub(super) fn describe(
     name: &Username,
-    (player, body, inventory, health): (Entity, &Body, &Inventory, &Health),
+    (player, body, inventory, health, keeps_footing): (
+        Entity,
+        &Body,
+        &Inventory,
+        &Health,
+        &KeepsFooting,
+    ),
     kinds: &mut Kinds,
 ) -> Option<(Seen, Moved)> {
     let holds = inventory.item_in_hand();
@@ -43,6 +50,7 @@ pub(super) fn describe(
         dying: health.is_gone(),
         ducking: body.ducking,
         swimming: body.swimming_pose,
+        keeps_footing: keeps_footing.0,
     };
     let moved = Moved {
         entity: EntityId(player.to_bits()),
@@ -141,7 +149,11 @@ fn dress(
     }
     let (ducking, swimming) = (bearing.ducking, bearing.swimming);
     entity
-        .insert((name, Inventory::from_slots(hotbar, default(), 0)))
+        .insert((
+            name,
+            Inventory::from_slots(hotbar, default(), 0),
+            KeepsFooting(bearing.keeps_footing),
+        ))
         .entry::<Body>()
         .and_modify(move |mut body| {
             body.ducking = ducking;

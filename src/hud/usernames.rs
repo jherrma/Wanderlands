@@ -1,12 +1,14 @@
 //! The username above the figure of each other player
-//! (`specification/MULTIPLAYER.md`, Username). It is drawn over the picture, so it
-//! is always as large and can be read from afar and through blocks.
+//! (`specification/MULTIPLAYER.md`, Username and Playing together). It is drawn
+//! over the picture, so it is always as large and can be read from afar and through
+//! blocks, but not while that player ducks or keeps from walking off an edge.
 
 use bevy::prelude::*;
 
 use super::HudPart;
 use crate::app_state::AppState;
 use crate::glass::{GLASS_EDGE, Glass, GlassKind};
+use crate::player::KeepsFooting;
 use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
 use crate::player::username::Username;
@@ -36,16 +38,24 @@ struct NameOf(Entity);
 
 type OwnCamera<'w, 's> = Single<'w, 's, (&'static Camera, &'static Transform), With<LocalPlayer>>;
 
+type Named = (
+    Entity,
+    &'static Username,
+    &'static Body,
+    &'static KeepsFooting,
+    &'static Transform,
+);
+
 /// Keeps a name over each other player, where the picture has them.
 fn show_names(
     mut commands: Commands,
     camera: Option<OwnCamera>,
-    players: Query<(Entity, &Username, &Body, &Transform), Without<LocalPlayer>>,
+    players: Query<Named, Without<LocalPlayer>>,
     mut names: Query<(Entity, &NameOf, &mut Node, &mut Visibility)>,
 ) {
     let mut named = Vec::new();
     for (name, of, mut node, mut visibility) in &mut names {
-        let Ok((player, _, body, place)) = players.get(of.0) else {
+        let Ok((player, _, body, keeps_footing, place)) = players.get(of.0) else {
             commands.entity(name).despawn();
             continue;
         };
@@ -56,7 +66,8 @@ fn show_names(
             camera.world_to_ndc(&GlobalTransform::from(*eyes), above)
         });
         // What is behind the player lies beyond the picture's depth.
-        let seen = seen.filter(|at| (0.0..=1.0).contains(&at.z));
+        let hides = body.ducking || keeps_footing.0;
+        let seen = seen.filter(|at| !hides && (0.0..=1.0).contains(&at.z));
         visibility.set_if_neq(match seen {
             Some(_) => Visibility::Inherited,
             None => Visibility::Hidden,
@@ -150,6 +161,21 @@ mod tests {
         assert_eq!((name.as_str(), *left), ("Anna", percent(50)));
         // The eyes are 0.18 blocks below the top of the head.
         assert!((0.0..50.0).contains(top), "{top}");
+
+        // Playing together: two different keys hide it.
+        let ducks = Body {
+            ducking: true,
+            ..Body::at(feet, 0.0)
+        };
+        app.world_mut().entity_mut(player).insert(ducks);
+        assert_eq!(shown(&mut app), [], "ducking");
+        let stands = (Body::at(feet, 0.0), KeepsFooting(true));
+        app.world_mut().entity_mut(player).insert(stands);
+        assert_eq!(shown(&mut app), [], "keeping from walking off an edge");
+        app.world_mut()
+            .entity_mut(player)
+            .insert(KeepsFooting(false));
+        assert_eq!(shown(&mut app).len(), 1, "again");
 
         let behind = Transform::from_translation(-feet);
         app.world_mut().entity_mut(player).insert(behind);

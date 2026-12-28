@@ -6,6 +6,7 @@ use crate::blocks::state::tree_states;
 use crate::controls::Action;
 use crate::inventory::Slot;
 use crate::multiplayer::land::content_digest;
+use crate::player::KeepsFooting;
 use crate::player::input::PlayerInput;
 use crate::player::local::LocalPlayer;
 use crate::player::testing::OwnPlayer;
@@ -116,6 +117,28 @@ fn a_guest_who_turns_the_wheel_fast_stays_and_ends_with_the_right_slot() {
     assert_eq!(at_host.map(Inventory::selected), Some(selected));
 }
 
+// specification/MULTIPLAYER.md, Playing together: a username is hidden while its
+// player holds the key that keeps them from walking off an edge, so each game knows.
+#[test]
+fn each_player_knows_when_the_other_keeps_from_walking_off_an_edge() {
+    fn other_keeps(app: &mut App) -> bool {
+        let world = app.world_mut();
+        let mut others = world.query_filtered::<&KeepsFooting, Without<LocalPlayer>>();
+        others.single(world).is_ok_and(|keeps| keeps.0)
+    }
+    let (mut party, _) = Party::walking();
+    let mut each_knows = |by_host: &[Action], by_guest: &[Action]| {
+        hold(&mut party.app, by_host);
+        hold(&mut party.visitor, by_guest);
+        (0..5).for_each(|_| party.frame());
+        (other_keeps(&mut party.visitor), other_keeps(&mut party.app))
+    };
+    let shift = &[Action::KeepFooting][..];
+    assert_eq!(each_knows(shift, &[]), (true, false));
+    assert_eq!(each_knows(&[Action::Duck], shift), (false, true));
+    assert_eq!(each_knows(&[], &[]), (false, false));
+}
+
 // PROTOCOL.md, Playing: a client is not told of what lies outside its distance.
 #[test]
 fn a_player_far_away_is_not_seen() {
@@ -173,6 +196,7 @@ fn impossible_players_end_the_visit() {
         dying: true,
         ducking: true,
         swimming: true,
+        keeps_footing: true,
     };
     let looks = |name: &str, holds: Option<u16>| EntityLook::Player {
         username: text(name),

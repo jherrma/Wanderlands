@@ -34,7 +34,7 @@ use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
 use crate::player::poisoning::Poisoning;
 use crate::player::username::Username;
-use crate::player::{Moves, PlayerMoves, SentMoves, enter_world};
+use crate::player::{KeepsFooting, Moves, PlayerMoves, SentMoves, enter_world};
 use crate::protocol::{
     Admitted, Ailment, AilmentKind, Blocks, Channel, Chunk, ChunkGone, ChunkPlace, ClientMessage,
     Closing, Content, Details, Digest, Done, Enter, EntityId, ErrorCode, HealthPoints, Identity,
@@ -493,7 +493,13 @@ type Others<'w, 's> = Query<
     'w,
     's,
     (
-        (Entity, &'static Body, &'static Inventory, &'static Health),
+        (
+            Entity,
+            &'static Body,
+            &'static Inventory,
+            &'static Health,
+            &'static KeepsFooting,
+        ),
         Option<&'static Username>,
         Has<LocalPlayer>,
     ),
