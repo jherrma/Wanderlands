@@ -108,7 +108,7 @@ Rules 50 to 57 add to rules 39 to 41.
 54. Mock only at external boundaries: the network, the clock, the file system and third-party services. You MUST NOT mock the unit under test.
 55. Test strength is judged by whether a test fails when the behaviour it covers is broken, not by line coverage. Hardening tests SHOULD be checked with mutation testing once the project has a mutation tool set up in `## This repository`.
 56. Recurring test mistakes are recorded in `## This repository` with their fix, so that the same mistake is not repeated.
-57. Tests are deterministic: no sleeps, no wall-clock time, no state shared between tests, no network. A golden file changes only with a reviewed baseline.
+57. Tests are deterministic: no sleeps, no wall-clock time, no state shared between tests, no network beyond connections within the computer running the test. A golden file changes only with a reviewed baseline.
 
 ## Reviews and merging
 
