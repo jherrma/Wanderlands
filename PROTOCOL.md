@@ -88,7 +88,7 @@ Connections in every state before `joining` count towards the limit for connecti
 
 | Message | Fields | Checks on the server |
 | --- | --- | --- |
-| `Input` (motion) | tick, moves and jump, duck and run, view direction; repeats the last few ticks against loss | tick within a small window; one input per tick; the server moves the body itself |
+| `Input` (motion) | tick, moves and jump, duck and run, view direction; repeats the last few ticks against loss | newer than the last one handled; one input per tick; the server moves the body itself |
 | `BreakStart`, `BreakStop` | place, face | reach, sight, chunk loaded; the server counts the breaking time |
 | `Use` | place and face, or an entity, or nothing; hotbar slot | reach, sight, item in hand |
 | `UseStop` | none; the player let go of the use button, which ends eating | a use is going on |
@@ -106,6 +106,7 @@ Connections in every state before `joining` count towards the limit for connecti
 | `SignOut` | none; the server discards the resume token of this connection | identity is `sign_in` |
 
 - Each action carries a sequence number. The server answers with `Done` or `Denied` (sequence, error code). The client may show an expected result at once and takes it back on `Denied`.
+- The server keeps at most 8 inputs that wait for their tick, the newest. When none is there, the body waits for up to 8 ticks, as the next may only be late; for each tick it has waited it must have moved on time for 20 before it can wait so long again. A body that may not wait any more moves on without a wish of the player, so it falls.
 - The client never sends an item, a count, a damage or a position as a fact. The one exception is taking an item from the item list in creative mode: it names the item, and the server checks the mode.
 
 ### Server to client
@@ -353,7 +354,7 @@ The state is the one the connection is in when the message arrives. "Text 64" is
 | slot | 0 hotbar and 0 to 8; 1 backpack and 0 to 26; 2 crafting grid and 0 to 8; 3 crafting output; 4 furnace input; 5 furnace fuel; 6 furnace output; 7 chest and 0 to 53; 8 the stack on the pointer; 9 the item list and a look |
 | slots | list 128 of: slot, optional stack |
 | furnace state | work done on one item in thousandths 0 to 1000, fuel burning `bool` |
-| moves | forward, back, left, right as `bool`; stick x and y from -1 to 1 as `f32`; keep footing, jump, duck, start running as `bool`; turn |
+| moves | forward, back, left, right as `bool`; stick x and y from -1 to 1 as `f32`; keep footing, jump, duck, start running, start or stop flying as `bool`; turn |
 | body | position of the feet, vertical speed `f32` finite, turn; ducking, running, flying, jumped, swimming, swimming pose as `bool` |
 | waypoint | id `u32`, name text 32, position, tracked `bool` |
 | waypoints | list 100 of waypoints |

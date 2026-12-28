@@ -9,6 +9,7 @@ mod land;
 pub mod link;
 pub mod network;
 pub mod visit;
+mod walk;
 
 #[cfg(test)]
 mod tests;

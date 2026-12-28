@@ -1,6 +1,6 @@
 //! Creatures and the player do not walk through each other: where two bodies
 //! meet, they push each other aside (`specification/MOBS.md`, How creatures
-//! move).
+//! move). Two players do (`specification/MULTIPLAYER.md`, Playing together).
 //!
 //! After all of them moved in a tick, any two that reach into each other are
 //! moved apart along the ground until they only touch, each by half of the
@@ -142,13 +142,17 @@ pub(super) fn keep_apart<W: CreatureWorld>(
     let before: Vec<Vec3> = rooms.iter().map(|(_, room)| room.feet).collect();
     for first in 0..rooms.len() {
         let (done, rest) = rooms.split_at_mut(first + 1);
-        let Some((_, a)) = done.last_mut() else {
+        let Some((one, a)) = done.last_mut() else {
             continue;
         };
+        let is_player = players.contains(*one);
         let far = before[first].x + widest;
-        for ((_, b), before) in rest.iter_mut().zip(&before[first + 1..]) {
+        for ((other, b), before) in rest.iter_mut().zip(&before[first + 1..]) {
             if before.x > far {
                 break;
+            }
+            if is_player && players.contains(*other) {
+                continue;
             }
             part(a, b, |pos| world.collision(pos));
         }
@@ -176,6 +180,7 @@ mod tests {
     use crate::creatures::tests::{Meadow, app_in_the_meadow, app_with, put};
     use crate::creatures::ways::Goal;
     use crate::difficulty::Difficulty;
+    use crate::player::testing::OwnPlayer;
     use crate::player::{GroundPlugin, PlayerPlugin};
     use bevy::input::mouse::AccumulatedMouseMotion;
     use bevy::window::PrimaryWindow;
@@ -307,6 +312,18 @@ mod tests {
                 assert!(cow.x > at.x && player.x < START.x, "both went aside");
             }
         }
+    }
+
+    #[test]
+    fn players_pass_through_each_other() {
+        // specification/MULTIPLAYER.md, Playing together.
+        let mut app = app_with_a_walking_player();
+        let in_the_way = START - Vec3::Z;
+        let other = app.world_mut().spawn(Body::at(in_the_way, 0.0)).id();
+        wait(&mut app, 20);
+        let stands = app.world().get::<Body>(other).map(|body| body.feet);
+        assert_eq!(stands, Some(in_the_way));
+        assert!(app.own::<Body>().feet.z < in_the_way.z - 1.0, "walks on");
     }
 
     #[test]

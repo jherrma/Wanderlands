@@ -71,6 +71,8 @@ record! {
         duck: bool,
         /// Starts running in this tick.
         run: bool,
+        /// Starts or stops flying in this tick, in creative mode.
+        fly: bool,
         turn: Turn,
     }
 

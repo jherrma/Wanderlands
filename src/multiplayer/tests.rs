@@ -2,6 +2,7 @@
 //! done in memory between two frames, so nothing here waits.
 
 mod land;
+mod walking;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant};
@@ -547,6 +548,7 @@ fn input(tick: u64) -> ClientMessage {
         jump: false,
         duck: false,
         run: false,
+        fly: false,
         turn,
     };
     let before = default();
@@ -625,10 +627,11 @@ fn a_guest_whose_connection_takes_too_little_is_sent_away() {
             host.unsent.add(bytes);
         }
     };
-    waits(&party, 16 * 1024 * 1024);
+    // A little is left for what the host says in one frame.
+    waits(&party, 16 * 1024 * 1024 - 100_000);
     party.frame();
     assert_eq!(sent_away(&mut guest), None);
-    waits(&party, 1);
+    waits(&party, 100_001);
     party.frame();
     assert_eq!(sent_away(&mut guest), Some(ErrorCode::TooSlow));
 }

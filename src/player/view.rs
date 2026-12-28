@@ -52,7 +52,7 @@ pub struct TurnsView;
 
 /// Where the feet were before the last tick, to draw the camera between ticks.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
-pub(crate) struct PreviousFeet(pub(super) Vec3);
+pub(crate) struct PreviousFeet(pub(crate) Vec3);
 
 /// Whether the mouse pointer is held in the game right now, so that moving
 /// the mouse turns the view. The pointer is held all through play.

@@ -44,7 +44,7 @@ use std::marker::PhantomData;
 
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, OpensOverlay, playing};
+use crate::app_state::{AppState, OpensOverlay, moves_on, playing};
 use crate::combat::burning::{Burning, PlayerBurns};
 use crate::controls::Action;
 use crate::falling::hurt::Buried;
@@ -187,7 +187,7 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                 )
                     .run_if(in_state(AppState::InGame)),
             )
-            .add_systems(Update, note_presses.run_if(playing))
+            .add_systems(Update, note_presses.run_if(moves_on))
             .add_systems(
                 Update,
                 (
@@ -406,9 +406,92 @@ fn note_presses(mut players: Query<(&PlayerInput, &OpenScreen, &mut KeyPresses)>
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct KeepsFlying;
 
+/// How a player wants to move in one tick.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Moves {
+    pub input: movement::MoveInput,
+    /// Starts or stops flying, which only a player in creative mode does.
+    pub fly: bool,
+    pub yaw: f32,
+    pub pitch: f32,
+}
+
+impl Moves {
+    /// What a player with these `controls`, who looks where `body` does, wants in
+    /// this tick.
+    pub(crate) fn of(
+        body: &Body,
+        (own, open, mode, presses, keeps_flying): (
+            &PlayerInput,
+            &OpenScreen,
+            GameMode,
+            &mut KeyPresses,
+            bool,
+        ),
+    ) -> Self {
+        // While the player has a screen such as the inventory open, the body still
+        // falls and slows down, but their input does not move it.
+        let held = if open.acts() {
+            move_input(|action| own.pressed(action), own.move_stick())
+        } else {
+            movement::MoveInput::default()
+        };
+        // Space, or the bottom face button, pressed twice quickly starts and
+        // stops flying in creative mode (`specification/GAME-MODES.md`).
+        let jump_twice = presses.jump.double_pressed(FLY_DOUBLE_PRESS_TICKS);
+        let fly = jump_twice && mode.is_creative() && !keeps_flying;
+        if fly {
+            // A third press is the first of the next two.
+            presses.jump.forget_last();
+        }
+        let run_pressed = std::mem::take(&mut presses.run);
+        let start_running =
+            presses.forward.double_pressed(DOUBLE_PRESS_TICKS) || run_pressed || held.start_running;
+        Self {
+            input: movement::MoveInput {
+                start_running,
+                ..held
+            },
+            fly,
+            yaw: body.yaw,
+            pitch: body.pitch,
+        }
+    }
+
+    /// Moves `body`, of a player in `mode` with this `hunger`, by a tick in the
+    /// world `shown`. Gives where it landed, as [`tick_in_fluids`] does.
+    pub(crate) fn step<G: Ground>(
+        &self,
+        body: &mut Body,
+        mode: GameMode,
+        hunger: Option<&hunger::PlayerHunger>,
+        shown: &G,
+    ) -> Option<f32> {
+        (body.yaw, body.pitch) = (self.yaw, self.pitch);
+        body.flying ^= self.fly && mode.is_creative();
+        let input = movement::MoveInput {
+            too_hungry_to_run: hunger.is_some_and(|hunger| hunger.too_low_to_run(mode)),
+            ..self.input
+        };
+        tick_in_fluids(
+            body,
+            input,
+            |pos| shown.collision(pos),
+            |pos| shown.water_level(pos),
+            |eye| shown.eye_in_water(eye),
+            |pos| shown.lava_level(pos),
+        )
+    }
+}
+
+/// How a player whose game is on another computer wants to move in the next tick.
+/// Without it their body waits, as what they want may still be on its way.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Default)]
+pub struct SentMoves(pub Option<Moves>);
+
 /// What a tick of the body reads and changes on the player.
 type MovingPlayer<'a> = (
-    (&'a PlayerInput, &'a OpenScreen),
+    (&'a PlayerInput, &'a OpenScreen, Option<&'a mut SentMoves>),
     &'a GameMode,
     &'a mut Body,
     &'a mut PreviousFeet,
@@ -432,7 +515,7 @@ pub(crate) fn move_player<G: Ground>(
     mut messages: Option<ResMut<MessageLog>>,
 ) {
     for (
-        (own, open),
+        (own, open, sent),
         mode,
         mut body,
         mut previous,
@@ -443,40 +526,20 @@ pub(crate) fn move_player<G: Ground>(
         keeps_flying,
     ) in &mut players
     {
-        // While the player has a screen such as the inventory open, the body still
-        // falls and slows down, but their input does not move it.
-        let held = if open.acts() {
-            move_input(|action| own.pressed(action), own.move_stick())
-        } else {
-            movement::MoveInput::default()
-        };
-        // Space, or the bottom face button, pressed twice quickly starts and
-        // stops flying in creative mode (`specification/GAME-MODES.md`).
-        let jump_twice = presses.jump.double_pressed(FLY_DOUBLE_PRESS_TICKS);
-        if jump_twice && *mode == GameMode::Creative && !keeps_flying {
-            body.flying = !body.flying;
-            // A third press is the first of the next two.
-            presses.jump.forget_last();
-        }
-        let run_pressed = std::mem::take(&mut presses.run);
-        let input = movement::MoveInput {
-            start_running: presses.forward.double_pressed(DOUBLE_PRESS_TICKS)
-                || run_pressed
-                || held.start_running,
-            too_hungry_to_run: hunger
-                .as_deref()
-                .is_some_and(|hunger| hunger.too_low_to_run(*mode)),
-            ..held
-        };
         previous.0 = body.feet;
-        let landed = tick_in_fluids(
-            &mut body,
-            input,
-            |pos| shown.collision(pos),
-            |pos| shown.water_level(pos),
-            |eye| shown.eye_in_water(eye),
-            |pos| shown.lava_level(pos),
-        );
+        let moves = match sent {
+            None => Moves::of(&body, (own, open, *mode, &mut presses, keeps_flying)),
+            Some(mut sent) => match sent.0.take() {
+                Some(moves) if open.acts() => moves,
+                Some(Moves { yaw, pitch, .. }) => Moves {
+                    yaw,
+                    pitch,
+                    ..default()
+                },
+                None => continue,
+            },
+        };
+        let landed = moves.step(&mut body, *mode, hunger.as_deref(), &*shown);
         if let Some(hunger) = hunger.as_deref_mut() {
             hunger.note_movement(&body, previous.0, |deed| {
                 answer(hungry.work(deed), &mut messages).unwrap_or_default()

@@ -3,12 +3,20 @@
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
+use bevy::math::Vec2;
+
 use super::land::{Arrivals, Kinds};
+use crate::combat::damage::Health;
 use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
-use crate::player::movement::Body;
+use crate::player::Moves;
+use crate::player::air::PlayerAir;
+use crate::player::health::MAX_HEALTH;
+use crate::player::hunger::PlayerHunger;
+use crate::player::movement::{Body, MoveInput};
 use crate::protocol::{
-    BadMessage, BodyState, Finite, Point, SlotContent, SlotContents, SlotPlace, Stack, Turn, Within,
+    self, BadMessage, BodyState, Finite, HealthPoints, Point, SlotContent, SlotContents, SlotPlace,
+    Stack, Stick, Turn, Within,
 };
 
 /// `body` as a message says it; `None` for one no world can hold.
@@ -31,6 +39,44 @@ pub(super) fn turn(yaw: f32, pitch: f32) -> Option<Turn> {
     Turn::new(yaw % TAU, pitch.clamp(-FRAC_PI_2, FRAC_PI_2))
 }
 
+/// `moves` as a message says them; `None` for a stick no controller has.
+pub(super) fn sent_moves(moves: &Moves) -> Option<protocol::Moves> {
+    let input = moves.input;
+    Some(protocol::Moves {
+        forward: input.forward,
+        back: input.back,
+        left: input.left,
+        right: input.right,
+        stick: Stick::new(input.stick.clamp(Vec2::NEG_ONE, Vec2::ONE))?,
+        keep_footing: input.keep_footing,
+        jump: input.jump,
+        duck: input.duck,
+        run: input.start_running,
+        fly: moves.fly,
+        turn: turn(moves.yaw, moves.pitch)?,
+    })
+}
+
+pub(super) fn moves(sent: &protocol::Moves) -> Moves {
+    Moves {
+        input: MoveInput {
+            forward: sent.forward,
+            back: sent.back,
+            left: sent.left,
+            right: sent.right,
+            stick: sent.stick.get(),
+            keep_footing: sent.keep_footing,
+            jump: sent.jump,
+            duck: sent.duck,
+            start_running: sent.run,
+            too_hungry_to_run: false,
+        },
+        fly: sent.fly,
+        yaw: sent.turn.yaw(),
+        pitch: sent.turn.pitch(),
+    }
+}
+
 pub(super) fn body(state: &BodyState) -> Body {
     Body {
         feet: state.feet.get(),
@@ -44,6 +90,27 @@ pub(super) fn body(state: &BodyState) -> Body {
         swimming: state.swimming,
         swimming_pose: state.swimming_pose,
     }
+}
+
+/// The health, hunger and air a message tells of, brought within what play can
+/// reach.
+pub(super) fn vitals(
+    health: HealthPoints,
+    points: u32,
+    saturation: u32,
+    units: u32,
+) -> (Health, PlayerHunger, PlayerAir) {
+    let hunger = PlayerHunger {
+        points,
+        saturation,
+        ..Default::default()
+    };
+    let air = PlayerAir {
+        units,
+        ..Default::default()
+    };
+    let health = Health::of(health.get().min(MAX_HEALTH));
+    (health, hunger.within_limits(), air.within_limits())
 }
 
 /// The slots of `inventory` that hold something.
