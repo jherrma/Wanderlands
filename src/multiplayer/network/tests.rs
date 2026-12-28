@@ -1,12 +1,11 @@
 //! Connections within this computer. Each test waits for what comes, never for
 //! a time.
 
-use std::time::Instant;
-
 use bevy::tasks::futures_lite::future::poll_once;
 
 use super::*;
 use crate::multiplayer::link::{MOST_WAITING, Over};
+use crate::multiplayer::tests::wait_until;
 use crate::protocol::sample::Dice;
 use crate::protocol::{
     ClientMessage, Closing, ErrorCode, Leave, LeaveReason, ServerMessage, State, Text, Wire,
@@ -107,19 +106,6 @@ fn what_was_sent_arrives_although_the_guest_lets_go_at_once() {
 /// The next message for `link`, whatever its channel.
 fn wait_for_any<S: Wire, R: Wire>(link: &mut Link<S, R>) -> Option<R> {
     wait_until(|| link.receive(State::Playing)).ok()
-}
-
-/// Looks until there is something. What comes within one computer comes in
-/// milliseconds; the limit only ends a test for which nothing ever will.
-fn wait_until<T>(mut look: impl FnMut() -> Option<T>) -> T {
-    let began = Instant::now();
-    loop {
-        if let Some(found) = look() {
-            return found;
-        }
-        assert!(began.elapsed() < Duration::from_secs(60), "it never came");
-        std::thread::yield_now();
-    }
 }
 
 // PROTOCOL.md, Connection: the three channels. More chunks come than the game
