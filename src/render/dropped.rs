@@ -19,7 +19,6 @@ use bevy::prelude::*;
 use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
 use crate::inventory::drops::{ITEM_SIZE, ItemWorld, LyingItem};
-use crate::items::stack::ItemStack;
 use crate::worldgen::seed::SplitMix64;
 
 use super::falling::item_faces;
@@ -150,35 +149,21 @@ fn draw_dropped<W: ItemWorld>(
             drawn_transform(item, seconds),
             Visibility::default(),
         ));
-        if let Some(((stores, block_looks), lookup)) = looks.as_mut() {
-            put_item(&mut entity, &item.stack, stores, block_looks, lookup);
-        }
-    }
-}
-
-/// Gives `entity` the look of an item of `stack`, one block large, with the middle
-/// of its bottom at the entity's place.
-pub(super) fn put_item(
-    entity: &mut EntityCommands,
-    stack: &ItemStack,
-    stores: &mut DrawStores,
-    block_looks: &mut BlockLooks,
-    lookup: &AssetLookup,
-) {
-    for (look, faces) in item_faces(stack) {
-        match faces.mesh() {
-            Ok(mesh) => {
-                let material = block_looks.material(&look, stores, lookup);
-                let mesh = stores.meshes.add(mesh);
-                let parent = entity.id();
-                let mut child = entity.commands();
-                let mut child = child.spawn((Mesh3d(mesh), faces_offset(), ChildOf(parent)));
-                material.put_on(&mut child, false);
+        let Some(((stores, block_looks), lookup)) = looks.as_mut() else {
+            continue;
+        };
+        for (look, faces) in item_faces(&item.stack) {
+            match faces.mesh() {
+                Ok(mesh) => {
+                    let material = block_looks.material(&look, stores, lookup);
+                    let mesh = stores.meshes.add(mesh);
+                    let parent = entity.id();
+                    let mut child = entity.commands();
+                    let mut child = child.spawn((Mesh3d(mesh), faces_offset(), ChildOf(parent)));
+                    material.put_on(&mut child, false);
+                }
+                Err(error) => error!("the mesh of lying {} could not be built: {error}", look.id),
             }
-            Err(error) => error!(
-                "the mesh of the item {} could not be built: {error}",
-                look.id
-            ),
         }
     }
 }
@@ -186,6 +171,7 @@ pub(super) fn put_item(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::items::stack::ItemStack;
     use crate::player::ground::Ground;
     use bevy::state::app::StatesPlugin;
 

@@ -6,11 +6,12 @@ use bevy::prelude::*;
 
 use super::HudPart;
 use crate::app_state::AppState;
+use crate::glass::{GLASS_EDGE, Glass, GlassKind};
 use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
 use crate::player::username::Username;
 use crate::text::font::interface_text;
-use crate::theme::TextStyle;
+use crate::theme::{SHEET_CORNER, TextStyle};
 
 /// How far above the head the name is, in blocks. No spec gives it.
 const ABOVE: f32 = 0.3;
@@ -73,8 +74,14 @@ fn show_names(
                 DespawnOnExit(AppState::InGame),
                 Node {
                     position_type: PositionType::Absolute,
+                    padding: UiRect::axes(px(6), px(2)),
+                    border: UiRect::all(px(GLASS_EDGE)),
+                    border_radius: BorderRadius::all(px(SHEET_CORNER)),
                     ..default()
                 },
+                // The names are to be read before any land.
+                Glass::new(GlassKind::Sheet),
+                TextLayout::no_wrap(),
                 // The middle of its lower edge is at that place.
                 UiTransform::from_translation(Val2::new(percent(-50), percent(-100))),
                 Visibility::Hidden,

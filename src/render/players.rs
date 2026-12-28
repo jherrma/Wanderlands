@@ -1,17 +1,18 @@
 //! The look of the other players: each is drawn as the figure of the player,
 //! between the last two ticks, turned the way they look. Arms and legs swing as
-//! they walk, the head looks up and down, and the right hand has the item in hand.
-//! How far the limbs swing and how an item is held is in no spec yet.
+//! they walk, the head looks up and down, and the right hand holds the picture of
+//! the item in hand. How far the limbs swing and how an item is held is in no spec
+//! yet.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 use bevy::math::ops;
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
 use crate::assets::lookup::AssetLookup;
 use crate::inventory::Inventory;
-use crate::inventory::drops::ITEM_SIZE;
-use crate::items::stack::ItemStack;
+use crate::items::icons::icon_texture;
 use crate::player::local::LocalPlayer;
 use crate::player::movement::{Body, HEIGHT, WALK_SPEED};
 use crate::player::username::Username;
@@ -19,9 +20,7 @@ use crate::player::view::PreviousFeet;
 use crate::tick::TICKS_PER_SECOND;
 
 use super::block_light::CreatureMaterial;
-use super::creatures::{ReadyModel, put_on, ready};
-use super::dropped::put_item;
-use super::flat_world::{BlockLooks, DrawStores};
+use super::creatures::{ReadyModel, matte, put_on, ready};
 use super::loose_light::LooseBlock;
 
 const MODEL: &str = "wanderlands:model/creature/player";
@@ -29,8 +28,10 @@ const MODEL: &str = "wanderlands:model/creature/player";
 const SWING: f32 = 0.6;
 /// How far the player gets while each leg goes once forwards and once back.
 const STRIDE: f32 = 2.4;
-/// Where the item is, from the shoulder of the right arm, in blocks.
-const HAND: Vec3 = Vec3::new(0.0, -0.6, -0.15);
+/// Where the middle of the held picture is, from the shoulder of the right arm,
+/// and how large it is, in blocks.
+const HELD: Vec3 = Vec3::new(0.0, -0.45, -0.25);
+const HELD_SIZE: f32 = 0.5;
 
 /// A player who has their look.
 #[derive(Component)]
@@ -41,9 +42,9 @@ pub(super) struct Figure {
     walked: f32,
     /// How far the limbs swing now.
     swing: f32,
-    /// What holds the item, and the item that is drawn there.
-    hand: Entity,
-    holds: Option<ItemStack>,
+    /// What shows the item in hand, and the name of its picture there.
+    held: Entity,
+    shows: Option<String>,
 }
 
 /// A part of the figure of `player` that moves.
@@ -72,20 +73,21 @@ pub(super) fn dress_players(
             let found = lookup.model(MODEL);
             *model = found.map(|it| ready(it, &mut meshes, &mut materials, &mut images));
         }
-        let hand = commands
-            .spawn((Transform::from_translation(HAND), Visibility::default()))
-            .id();
+        // The picture is seen from the sides of the player, its right ahead.
+        let place =
+            Transform::from_translation(HELD).with_rotation(Quat::from_rotation_y(FRAC_PI_2));
+        let held = commands.spawn((place, Visibility::default())).id();
         commands.entity(player).insert((
             Figure {
                 feet: body.feet,
                 walked: 0.0,
                 swing: 0.0,
-                hand,
-                holds: None,
+                held,
+                shows: None,
             },
             stands(body, body.feet),
             Visibility::default(),
-            LooseBlock::with_middle(Vec3::Y * HEIGHT / 2.0),
+            lit(),
         ));
         for model in model.iter() {
             put_on(&mut commands, player, model, |part, name, _| {
@@ -97,7 +99,7 @@ pub(super) fn dress_players(
                 };
                 part.insert(Limb { player, swings });
                 if name == "arm_right" {
-                    part.add_child(hand);
+                    part.add_child(held);
                 }
             });
         }
@@ -148,35 +150,53 @@ pub(super) fn move_players(
     }
 }
 
-/// Puts what a player has in hand into the hand of their figure.
+type Picture = (Mesh3d, MeshMaterial3d<CreatureMaterial>);
+
+/// Shows what each player has in hand in the hand of their figure.
 pub(super) fn show_held(
     mut commands: Commands,
-    mut stores: DrawStores,
-    mut looks: ResMut<BlockLooks>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<CreatureMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+    mut pictures: Local<HashMap<String, Picture>>,
     lookup: Res<AssetLookup>,
     mut players: Query<(Entity, &Inventory, &mut Figure)>,
 ) {
     for (player, inventory, mut figure) in &mut players {
-        // How many there are and how worn it is does not show.
-        let holds = inventory.item_in_hand();
-        let holds = holds.map(|item| ItemStack::new(&item.id, 1).with_states(item.states.clone()));
-        if holds == figure.holds {
+        let item = inventory.item_in_hand();
+        let picture = item.and_then(|item| icon_texture(&item.id, &item.states));
+        if picture == figure.shows {
             continue;
         }
-        commands.entity(figure.hand).despawn_related::<Children>();
-        if let Some(item) = &holds {
-            let mut held = commands.spawn((
-                Transform::from_scale(Vec3::splat(ITEM_SIZE)),
-                Visibility::default(),
-                ChildOf(figure.hand),
-            ));
-            put_item(&mut held, item, &mut stores, &mut looks, &lookup);
+        let mut held = commands.entity(figure.held);
+        if let Some(name) = &picture {
+            let picture = pictures.entry(name.clone()).or_insert_with(|| {
+                let material = matte(StandardMaterial {
+                    base_color_texture: Some(images.add(lookup.icon(name))),
+                    alpha_mode: AlphaMode::Mask(0.5),
+                    double_sided: true,
+                    cull_mode: None,
+                    ..default()
+                });
+                let square = Rectangle::from_length(HELD_SIZE);
+                (
+                    Mesh3d(meshes.add(square)),
+                    MeshMaterial3d(materials.add(material)),
+                )
+            });
+            held.insert(picture.clone());
+        } else {
+            held.remove::<Picture>();
         }
-        figure.holds = holds;
-        // Its new parts are lit too.
-        let light = LooseBlock::with_middle(Vec3::Y * HEIGHT / 2.0);
-        commands.entity(player).insert(light);
+        figure.shows = picture;
+        // It gets the light of the place too.
+        commands.entity(player).insert(lit());
     }
+}
+
+/// The figure shows the light of the place of its middle.
+fn lit() -> LooseBlock {
+    LooseBlock::with_middle(Vec3::Y * HEIGHT / 2.0)
 }
 
 #[cfg(test)]
@@ -184,8 +204,7 @@ mod tests {
     use bevy::time::TimeUpdateStrategy;
 
     use super::*;
-    use crate::render::block_light::{BlockMaterial, WaterMaterial};
-    use crate::render::flat_world::OutOfDepthMaterial;
+    use crate::items::stack::ItemStack;
     use crate::tick::TICK;
 
     fn app() -> App {
@@ -193,12 +212,7 @@ mod tests {
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Mesh>()
             .init_asset::<Image>()
-            .init_asset::<StandardMaterial>()
             .init_asset::<CreatureMaterial>()
-            .init_asset::<BlockMaterial>()
-            .init_asset::<OutOfDepthMaterial>()
-            .init_asset::<WaterMaterial>()
-            .init_resource::<BlockLooks>()
             .init_resource::<AssetLookup>()
             .add_systems(Update, (dress_players, move_players, show_held).chain());
         app
@@ -221,13 +235,11 @@ mod tests {
         part.map_or(Quat::NAN, |(_, place)| place.rotation)
     }
 
-    /// The meshes in the hand of the figure of `player`.
-    fn in_hand(app: &App, player: Entity) -> usize {
-        let world = app.world();
-        let hand = world.get::<Figure>(player).map(|figure| figure.hand);
-        let children = |of| world.get::<Children>(of).map_or(&[][..], |it| it);
-        let items = hand.map_or(&[][..], children).iter();
-        items.map(|item| children(*item).len()).sum()
+    /// The material of the picture in the hand of the figure of `player`.
+    fn in_hand(app: &App, player: Entity) -> Option<AssetId<CreatureMaterial>> {
+        let held = app.world().get::<Figure>(player)?.held;
+        let picture = app.world().get::<MeshMaterial3d<CreatureMaterial>>(held)?;
+        Some(picture.id())
     }
 
     // specification/MULTIPLAYER.md, Playing together: players see each other's
@@ -275,16 +287,19 @@ mod tests {
         let mut app = app();
         let player = other(&mut app, Body::at(Vec3::ZERO, 0.0));
         app.update();
-        assert_eq!(in_hand(&app, player), 0);
-        let mut inventory = Inventory::default();
-        inventory.add(&ItemStack::new("wanderlands:item:sand", 5));
-        app.world_mut().entity_mut(player).insert(inventory);
-        app.update();
-        assert!(in_hand(&app, player) > 0);
-        app.world_mut()
-            .entity_mut(player)
-            .insert(Inventory::default());
-        app.update();
-        assert_eq!(in_hand(&app, player), 0);
+        assert_eq!(in_hand(&app, player), None);
+        let mut shows = |item: Option<&str>| {
+            let mut inventory = Inventory::default();
+            if let Some(item) = item {
+                inventory.add(&ItemStack::new(item, 1));
+            }
+            app.world_mut().entity_mut(player).insert(inventory);
+            app.update();
+            in_hand(&app, player)
+        };
+        let sand = shows(Some("wanderlands:item:sand"));
+        let stick = shows(Some("wanderlands:item:stick"));
+        assert!(sand.is_some() && stick.is_some() && sand != stick);
+        assert_eq!(shows(None), None);
     }
 }
