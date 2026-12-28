@@ -134,12 +134,7 @@ impl Inventory {
         grid: [Option<ItemStack>; GRID_SLOTS],
         selected: usize,
     ) -> Self {
-        let fit = |slot: Option<ItemStack>| {
-            slot.filter(|stack| stack.count > 0).map(|stack| ItemStack {
-                count: stack.count.min(STACK_LIMIT),
-                ..stack
-            })
-        };
+        let fit = |slot: Option<ItemStack>| slot.and_then(ItemStack::fit);
         let mut inventory = Self {
             hotbar: hotbar.map(fit),
             grid: grid.map(fit),

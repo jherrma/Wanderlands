@@ -56,7 +56,7 @@ Inside the data folder:
 | The key bindings, at the top level | The player's keys and controller buttons (`specification/CONTROLS.md`). | operator |
 | `worlds/` | One `.wlworld` file per saved world (Save file). | operator |
 | The server's identity, at the top level | The certificate and the secret key by which others know this game again when it hosts a world, readable by the player's own account only (`PROTOCOL.md`, Connection). | open |
-| The known servers, at the top level | The certificates of the servers the player has joined (`PROTOCOL.md`, Connection). | open |
+| The known servers, at the top level | The certificate fingerprints of the servers the player has joined (`PROTOCOL.md`, Connection). | open |
 | The last played world, at the top level | Which world was played last, and when (`specification/MENUS.md`, The main menu). | operator |
 
 Asset packs and feature packs (`specification/PACKS.md`) are kept in the data folder too, in its packs folder.

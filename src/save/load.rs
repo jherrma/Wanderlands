@@ -549,7 +549,7 @@ mod tests {
     use crate::save::file::{INDEX_ENTRY, METADATA_ENTRY, chunk_entry, write_land};
     use crate::save::metadata::WorldSettings;
     use crate::save::open_world::{SavePlugin, Saved, WorldSaver};
-    use crate::save::players::{SavedPlayer, tests::some_player};
+    use crate::save::players::{Rest, SavedPlayer, tests::some_player};
     use crate::save::tar;
     use crate::save::version::{SAVE_FORMAT, Version, game_version};
     use crate::world::block_world::BlockWorld;
@@ -1693,7 +1693,7 @@ mod tests {
             player.vitals,
             default(),
         )
-        .insert((name, player.inventory.clone()))
+        .insert((name, player.inventory.clone(), Rest(player.rest.clone())))
         .id();
         world.flush();
         guest
@@ -1799,6 +1799,52 @@ mod tests {
         leave_and_reopen(&mut app, &folder);
         anna.rest = vec![stack("stick", 3), stack("sand", 5)];
         assert_eq!(saved_players(&app), [("anna", &anna)]);
+    }
+
+    // specification/MULTIPLAYER.md, Joining: nothing they had in the world is lost.
+    // The player comes back to land that was changed and unloaded, so it is put
+    // back from what the save keeps of it.
+    #[test]
+    fn what_had_no_room_lies_at_the_feet_of_a_player_who_comes_back_once_the_land_is_there() {
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player(&folder);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let there = IVec2::new(7, -5);
+        let sand = ItemStack::new("wanderlands:item:sand", 5);
+        let anna = SavedPlayer {
+            rest: vec![sand.clone()],
+            ..some_player(middle_of(there), 7)
+        };
+        let lying = |app: &App| -> Vec<ItemStack> {
+            let world = app.world().resource::<MadeWorld>();
+            world
+                .items_in(there)
+                .map(|item| item.stack.clone())
+                .collect()
+        };
+        let is_made = |app: &App| app.world().resource::<MadeWorld>().is_made(there);
+
+        // Gone again before the land is there.
+        let guest = join(&mut app, "anna", &anna);
+        app.world_mut().despawn(guest);
+        assert_eq!(saved_players(&app), [("anna", &anna)], "it is still theirs");
+
+        // Land new to the world is made beside the frames.
+        walk_to(&mut app, there);
+        while !is_made(&app) {
+            app.update();
+        }
+        set_block(&mut app, middle_of(there).as_ivec3(), STONE);
+        walk_to(&mut app, IVec2::ZERO);
+        assert!(!is_made(&app), "the land is unloaded");
+        let guest = join(&mut app, "anna", &anna);
+        app.update();
+        app.update();
+        assert_eq!(lying(&app), [sand]);
+        app.world_mut().despawn(guest);
+        let saved = saved_players(&app);
+        assert!(saved[0].1.rest.is_empty(), "it is there only once");
     }
 
     #[test]

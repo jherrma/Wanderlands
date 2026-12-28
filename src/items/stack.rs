@@ -1,6 +1,7 @@
 //! A stack of items.
 
 use crate::blocks::state::BlockStates;
+use crate::inventory::STACK_LIMIT;
 use crate::items::tools::uses_of;
 
 /// A number of items of one kind, by the kind's full id, and the states of
@@ -52,6 +53,13 @@ impl ItemStack {
     pub fn uses_left(&self) -> Option<f32> {
         let uses = uses_of(&self.id)?;
         (self.wear > 0).then(|| uses.saturating_sub(self.wear) as f32 / uses as f32)
+    }
+
+    /// The stack as a slot may hold it, whatever a save says: `None` for one of
+    /// 0 items, and at most [`STACK_LIMIT`] items.
+    pub fn fit(self) -> Option<Self> {
+        let count = self.count.min(STACK_LIMIT);
+        (count > 0).then_some(ItemStack { count, ..self })
     }
 
     /// `count` items of the same kind in the same states as these.
