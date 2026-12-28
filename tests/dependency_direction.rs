@@ -10,8 +10,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The areas that show the game, make it heard, store it or put it together.
-const OUTER: [&str; 14] = [
+/// The areas that show the game, make it heard, store it, send it to other
+/// computers or put it together.
+const OUTER: [&str; 15] = [
     "app",
     "debug_worldgen",
     "frame_rate",
@@ -19,6 +20,7 @@ const OUTER: [&str; 14] = [
     "hud",
     "menu",
     "mods",
+    "protocol",
     "render",
     "save",
     "settings",

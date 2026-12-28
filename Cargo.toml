@@ -32,6 +32,8 @@ zstd = { version = "0.13", default-features = false }
 crc32fast = "1.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The wire format of the messages between a game and a server (src/protocol/, PROTOCOL.md, Format).
+postcard = { version = "1.1", default-features = false, features = ["alloc"] }
 
 # Scripts (src/scripting/, issue 777): Luau, which accepts Lua 5.1 syntax, built from its bundled
 # source with a C++17 compiler, so no system library is needed. "send" lets a script run on any

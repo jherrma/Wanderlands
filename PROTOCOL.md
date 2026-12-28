@@ -24,11 +24,11 @@ Motion messages carry a tick number; older ones are dropped. A chunk carries a r
 
 ## 2. Format
 
-- A message is a type number (`u16`), then its fields. A frame on a reliable channel starts with its length.
+- A message is a type number (`u16`, two bytes, the low byte first), then its fields in the order of section 13. A frame on a reliable channel starts with its length: four bytes, the low byte first, that count the type number and the fields. A datagram of the motion channel is one message without a length.
 - Fields use the postcard 1.x wire format. Text is UTF-8.
-- Type numbers are assigned by hand in this document and never reused.
+- Type numbers are assigned by hand in this document (section 13) and never reused.
 - The receiver checks the length against the limit for that type **before** it reserves memory. Every list, text and index has its own limit. Numbers must be finite and in range.
-- A message that does not decode, has bytes left over, has an unknown type or is not allowed in the present state ends the connection with `bad_message`.
+- A message that does not decode, has bytes left over, has an unknown type or is not allowed in the present state ends the connection with `bad_message`. One exception: a motion message that comes before its state is dropped, because a datagram can overtake the reliable message that starts the state.
 - Kinds travel as numbers. The table that gives each number its full id comes with the content, and `KindAdded` extends it. The numbers hold for one connection only.
 
 ## 3. States
@@ -43,8 +43,12 @@ connected -> hello -> [sign-in] -> [packs] -> joining -> playing -> closed
 | hello | `SignInStart`, `Resume`, `Enter`, or close (a query only) | 5 min, as the player may be typing a password |
 | sign-in | `SignInFinish`, `SignInCancel` | 5 min |
 | packs | `PacksReady`, or `Leave` | 30 s |
-| joining | `Ready` | 60 s |
+| joining | `Ready`, or `Leave` | 60 s |
 | playing | all of section 5 | 15 s without any message |
+
+What the server may send in each state is in section 13.
+
+After `SignInCancel`, or a `Refused` during the sign-in, the state is `hello` again. `SignInPage`, `SignInFinish` and `SignInCancel` may cross with it on their way: in `hello` they are allowed and ignored.
 
 Connections in every state before `joining` count towards the limit for connections not yet joined.
 
@@ -130,7 +134,7 @@ Connections in every state before `joining` count towards the limit for connecti
 | What | Limit |
 | --- | --- |
 | Control message from a client | 4 KiB |
-| Motion message | one datagram, about 1.2 KB |
+| Motion message | one datagram, at most 1,100 bytes; the headers of QUIC need the rest of the smallest packet |
 | Message from the server | 1 MiB |
 | Chunk after unpacking | the size of a chunk in the game spec; unpacking stops there |
 | Packs of one server | 64 |
@@ -253,8 +257,120 @@ Not part of the first version; it gets its own protocol version.
 - A client that cannot show an appearance shows the standard look.
 - Parts and colours come from a fixed list; no pictures are sent.
 
+## 13. Wire format
+
+### Every message
+
+The state is the one the connection is in when the message arrives. "Text 64" is a text of at most 64 characters, "list 64" a list of at most 64 entries. Optional means one byte, 0 for absent or 1 and then the value. A choice is the number given here. The numbers 17 to 31, 52 to 63 and from 86 on are free.
+
+| Type | Message | From | Channel | States | Fields, in this order |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `Hello` | client | control | connected | protocol version `u32`, game version text 64 |
+| 2 | `ServerInfo` | server | control | hello | protocol version `u32`, game version text 64, server id 16 bytes, server name text 64, world name text 64, players now `u16`, at most `u16`, password needed `bool`, identity (0 `username`, 1 `sign_in`), methods |
+| 3 | `Resume` | client | control | hello | token 32 bytes |
+| 4 | `Enter` | client | control | hello | username text 64, optional password text 128, wished view distance `u16` |
+| 5 | `Refused` | server | control | hello, sign-in | error code, details |
+| 6 | `Admitted` | server | control | hello | player entity, username text 64, view distance `u16`, ticks a second 1 to 1000 |
+| 7 | `PackList` | server | control | packs | list 64 of: id text 256, version text 64, name text 256, author text 256, licence text 256, has scripts `bool`, digest 32 bytes |
+| 8 | `PacksReady` | client | control | packs | none |
+| 9 | `Content` | server | control | joining | list 65,536 of full ids, digest 32 bytes; the place of an id in the list, from 0, is the number of its kind |
+| 10 | `WorldState` | server | control | joining | tick `u64`, time of day `u32`, difficulty, game mode, body, health, hunger `u32`, air `u32`, slots, hotbar slot in hand, waypoints, list 256 of players present |
+| 11 | `Chunk` | server | bulk | joining, playing | chunk, revision `u32`, land |
+| 12 | `Ready` | client | control | joining | none |
+| 13 | `SignInStart` | client | control | hello | method text 64, hash of the verifier 32 bytes, port 1 to 65,535 |
+| 14 | `SignInPage` | server | control | hello, sign-in | address text 2,048, time limit in seconds `u32` |
+| 15 | `SignInFinish` | client | control | hello, sign-in | code text 256, verifier 32 bytes |
+| 16 | `SignInCancel` | client | control | hello, sign-in | none |
+| 32 | `Input` | client | motion | playing | tick `u64`, moves of that tick, list 7 of the moves of the ticks before it, the latest first |
+| 33 | `BreakStart` | client | control | playing | sequence, block, face |
+| 34 | `BreakStop` | client | control | playing | sequence, block, face |
+| 35 | `Use` | client | control | playing | sequence, target (0 nothing; 1 block, face; 2 entity), hotbar slot |
+| 36 | `Hit` | client | control | playing | sequence, entity |
+| 37 | `SelectSlot` | client | control | playing | sequence, hotbar slot |
+| 38 | `ScreenOpen` | client | control | playing | sequence |
+| 39 | `ScreenClose` | client | control | playing | sequence |
+| 40 | `SlotClick` | client | control | playing | sequence, screen `u32`, revision `u32`, slot, click (0 left, 1 right, 2 as many as possible, 3 between backpack and hotbar) |
+| 41 | `Drop` | client | control | playing | sequence, slot, all `bool` |
+| 42 | `Return` | client | control | playing | sequence, where (0 spawn point, 1 world's start) |
+| 43 | `WaypointAdd` | client | control | playing | sequence, name text 32 |
+| 44 | `WaypointTrack` | client | control | playing | sequence, optional id `u32`; without one, none is tracked |
+| 45 | `WaypointDelete` | client | control | playing | sequence, id `u32` |
+| 46 | `Chat` | client | control | playing | sequence, text 256 without control characters |
+| 47 | `Command` | client | control | playing | sequence, name text 64, list 16 of text 256 |
+| 48 | `ViewDistance` | client | control | playing | sequence, chunks `u16` |
+| 49 | `Leave` | client | control | packs, joining, playing | optional reason: error code, optional pack id text 256 |
+| 50 | `UseStop` | client | control | playing | sequence |
+| 51 | `SignOut` | client | control | playing | sequence |
+| 64 | `ChunkGone` | server | control | joining, playing | chunk, revision `u32` |
+| 65 | `Blocks` | server | control | joining, playing | chunk, revision `u32`, list 4,096 of: place in the chunk `u16`, look, optional fluid level 0 to 8 |
+| 66 | `BreakProgress` | server | control | joining, playing | entity, block, stage 0 to 15; 0 when it stopped |
+| 67 | `Appear` | server | control | joining, playing | entity, entity look, bearing, position, turn |
+| 68 | `Change` | server | control | joining, playing | entity, entity look, bearing |
+| 69 | `Vanish` | server | control | joining, playing | entity |
+| 70 | `Positions` | server | motion | playing | tick `u64`, list 36 of: entity, position, turn |
+| 71 | `OwnBody` | server | motion | playing | tick of the last input handled `u64`, body |
+| 72 | `Vitals` | server | control | joining, playing | health, hunger `u32`, saturation `u32`, air `u32`, list 16 of: effect (0 poisoned, 1 burning), ticks left `u32` |
+| 73 | `Screen` | server | control | joining, playing | screen `u32`, revision `u32`, kind (0 inventory, 1 workbench, 2 furnace, 3 chest, 4 large chest), slots, optional held stack, optional furnace state |
+| 74 | `Slots` | server | control | joining, playing | screen `u32`, revision `u32`, the slots that changed, optional held stack, optional furnace state; screen 0 is the player's own inventory, open or not |
+| 75 | `World` | server | control | joining, playing | time of day `u32`, difficulty, game mode |
+| 76 | `Sound` | server | control | joining, playing | logical name text 256, position |
+| 77 | `Effect` | server | control | joining, playing | logical name text 256, position |
+| 78 | `Players` | server | control | joining, playing | 0 joined or 1 left, then entity, username text 64 |
+| 79 | `Message` | server | control | joining, playing | optional username of the player it is from, then 0 and a text 1,024, or 1, a translation key text 256 and a list 16 of values text 256 |
+| 80 | `KindAdded` | server | control | joining, playing | number of the kind, full id |
+| 81 | `Closing` | server | control | hello, sign-in, packs, joining, playing | error code, text 1,024 |
+| 82 | `Done` | server | control | playing | sequence |
+| 83 | `Denied` | server | control | playing | sequence, error code of a denial |
+| 84 | `Waypoints` | server | control | joining, playing | waypoints |
+| 85 | `ResumeToken` | server | control | joining, playing | token 32 bytes |
+
+### Values
+
+| Value | Form |
+| --- | --- |
+| sequence | `u32` |
+| entity | `u64`; a player's entity is the player id |
+| kind | `u16` |
+| full id | text 256 that follows the id rules (`game-mechanics/BLOCKS.md`, Ids) |
+| states | list 32 of name text 64 and value text 64, no name twice |
+| look | kind, states |
+| stack | kind, count 1 to 64, states, wear `u32` |
+| block | x, y, z as `i32`; y inside the height of the world |
+| chunk | x, z as `i32`, counted in chunks; its blocks inside the range of `i32` |
+| position | x, y, z as `f32`, each finite and at most 2^31 from 0 |
+| turn | about the vertical axis from -2π to 2π, up or down from -π/2 to π/2, as `f32` |
+| health | `f32`, finite, not below 0 |
+| face | 0 east, 1 west, 2 up, 3 down, 4 south, 5 north |
+| difficulty | 0 peaceful, 1 easy, 2 medium, 3 hard |
+| game mode | 0 survival, 1 creative |
+| hotbar slot | 0 to 8 |
+| slot | 0 hotbar and 0 to 8; 1 backpack and 0 to 26; 2 crafting grid and 0 to 8; 3 crafting output; 4 furnace input; 5 furnace fuel; 6 furnace output; 7 chest and 0 to 53; 8 the stack on the pointer; 9 the item list and a look |
+| slots | list 128 of: slot, optional stack |
+| furnace state | work done on one item in thousandths 0 to 1000, fuel burning `bool` |
+| moves | forward, back, left, right as `bool`; stick x and y from -1 to 1 as `f32`; keep footing, jump, duck, start running as `bool`; turn |
+| body | position of the feet, vertical speed `f32` finite, turn; ducking, running, flying, jumped, swimming, swimming pose as `bool` |
+| waypoint | id `u32`, name text 32, position, tracked `bool` |
+| waypoints | list 100 of waypoints |
+| player present | entity, username text 64 |
+| entity look | 0 player: username text 64, optional look of the held item; 1 creature: kind, young `bool`; 2 lying item: stack; 3 arrow; 4 falling block: look |
+| bearing | hurt, dying, ducking, swimming as `bool` |
+| methods | list 16 of: id text 64, label text 64 |
+| error code | its text of section 7 |
+| details | 0 nothing; 1 protocol version `u32` and game version text 64; 2 methods; 3 reason text 1,024; 4 pack id text 256. Only those section 7 gives for the code; where it says "if given" or "if known", also 0 |
+
+### Land
+
+The land of a chunk is bytes with their length, compressed with zstd. Unpacked, at most 1 MiB, it is
+
+1. the palette: list 65,536 of looks;
+2. for each of the 65,536 places of the chunk the number of its look in the palette, from 0, as a list of `u16`; x first, then z, then the level;
+3. the fluid levels: list 65,536 of place `u16` and level 0 to 8, in the order of the places, none twice.
+
+Land that is damaged or not one whole chunk counts as a message that does not decode.
+
 ## Open points
 
 - Whether bevy_quinnet 0.24.0 can enforce these size limits before reserving memory. To be proven in a trial when connecting is built.
 - Measured size of a compressed chunk, which sets the limits for land.
 - Whether positions need compression for many creatures.
+- How large a datagram can really be. To be checked when connecting is built.
