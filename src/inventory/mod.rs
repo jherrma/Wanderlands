@@ -30,6 +30,7 @@
 //! Moving items with the mouse on the inventory screen is in [`pointer`],
 //! dropping items and picking them up again in [`drops`].
 
+pub mod clicks;
 pub mod drops;
 pub(crate) mod floating;
 pub mod pointer;
@@ -410,6 +411,7 @@ pub struct InventoryPlugin;
 impl Plugin for InventoryPlugin {
     fn build(&self, app: &mut App) {
         add_screens(app);
+        clicks::add_clicks(app);
         app.add_message::<DropHeldStack>().add_systems(
             Update,
             (

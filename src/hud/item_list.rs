@@ -20,7 +20,7 @@ use bevy::ui::RelativeCursorPosition;
 use crate::app_state::InGameOverlay;
 use crate::assets::lookup::AssetLookup;
 use crate::controls::{InputInUse, ReadsControllers, wheel_scroll};
-use crate::inventory::pointer::{HeldStack, pick_item};
+use crate::inventory::clicks::{Click, ScreenSlot, SlotClicked};
 use crate::items::list::every_item;
 use crate::items::names::item_name;
 use crate::items::stack::ItemStack;
@@ -28,8 +28,7 @@ use crate::menu::on_screen_keyboard::OnScreenKeyboard;
 use crate::menu::scrollbar::{SCROLLBAR_ROOM, scrollbar};
 use crate::menu::submenu::{panel_head, panel_over};
 use crate::menu::text_field::{TextField, Typing, add_typing, text_field, type_key};
-use crate::modes::GameMode;
-use crate::player::local::{Own, OwnMut};
+use crate::player::local::LocalPlayer;
 use crate::scripting::content;
 use crate::theme::{PANEL_PADDING, Paint, display_if};
 
@@ -290,28 +289,29 @@ fn show_items(
     }
 }
 
-/// In creative mode, a left click on an item of the list, or the confirm button
-/// of a controller, puts it on the pointer; with shift held, or with the right
-/// stick pressed in, a full stack of it.
-/// In survival mode, and with any other button, nothing happens.
+/// A left click on an item of the list, or the confirm button of a controller, asks
+/// for one of it; with shift held, or with the right stick pressed in, for a full
+/// stack of it.
 pub(super) fn pick_items(
     presses: SlotPresses,
-    mode: Option<Own<GameMode>>,
-    held: Option<OwnMut<HeldStack>>,
+    own: Option<Single<Entity, With<LocalPlayer>>>,
     items: Query<(&ListedItem, &RelativeCursorPosition)>,
+    mut clicks: MessageWriter<SlotClicked>,
 ) {
     let most = presses.takes_most();
-    if !(most || presses.buttons().contains(&MouseButton::Left))
-        || !mode.is_some_and(|mode| mode.is_creative())
-    {
+    if !most && !presses.buttons().contains(&MouseButton::Left) {
         return;
     }
-    let Some((item, _)) = items.iter().find(|(_, cursor)| cursor.cursor_over()) else {
-        return;
-    };
-    if let Some(mut held) = held {
-        pick_item(&item.0, &mut held.0, most || presses.shift());
-    }
+    let listed = items.iter().find(|(_, cursor)| cursor.cursor_over());
+    clicks.write_batch(own.zip(listed).map(|(player, (item, _))| SlotClicked {
+        player: *player,
+        slot: ScreenSlot::Listed(item.0.clone()),
+        click: if most || presses.shift() {
+            Click::Most
+        } else {
+            Click::Left
+        },
+    }));
 }
 
 #[cfg(test)]
@@ -331,8 +331,10 @@ mod tests {
     use crate::hud::tooltip::Tooltip;
     use crate::inventory::drops::DROP_KEY;
     use crate::inventory::pointer::DropHeldStack;
+    use crate::inventory::pointer::HeldStack;
     use crate::inventory::{HOTBAR_KEYS, INVENTORY_KEY, Inventory, InventoryPlugin, Slot};
     use crate::menu::{ControlsPlugin, inside, laid_out_menu, place_of};
+    use crate::modes::GameMode;
     use crate::player::testing::OwnPlayer;
     use crate::storage::DataFolder;
     use bevy::input::mouse::MouseScrollUnit;

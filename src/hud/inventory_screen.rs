@@ -44,15 +44,15 @@ use bevy::window::PrimaryWindow;
 use crate::app_state::{InGameOverlay, UsedBlock, slots_open};
 use crate::assets::lookup::AssetLookup;
 use crate::blocks::contents::BlockContents;
-use crate::blocks::kinds::chest::{self, CHEST_SLOTS, UsedChest};
+use crate::blocks::kinds::chest::{CHEST_SLOTS, UsedChest};
 use crate::blocks::kinds::furnace::{Furnace, FurnaceSlot};
 use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
+use crate::inventory::clicks::{Click, ScreenSlot, SlotClicked, add_clicks, click_slots};
 use crate::inventory::pointer::{DropHeldStack, HeldStack};
-use crate::inventory::{CRAFTING_SIZE, GRID_COLUMNS, GRID_ROWS, HOTBAR_SLOTS, Inventory, Slot};
+use crate::inventory::{CRAFTING_SIZE, GRID_COLUMNS, GRID_ROWS, HOTBAR_SLOTS, Slot};
 use crate::menu::fit::WINDOW_ROOM;
 use crate::menu::on_screen_keyboard::PanelGroup;
 use crate::menu::submenu::{panel_head, panel_over};
-use crate::modes::GameMode;
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::player::local::{LocalPlayer, Own};
 use crate::text::font::painted_text;
@@ -255,6 +255,7 @@ pub struct InventoryScreenPlugin;
 
 impl Plugin for InventoryScreenPlugin {
     fn build(&self, app: &mut App) {
+        add_clicks(app);
         app.add_plugins((ItemListPlugin, SlotFocusPlugin))
             .add_message::<DropHeldStack>()
             .init_resource::<ItemIcons>()
@@ -283,14 +284,13 @@ impl Plugin for InventoryScreenPlugin {
                 (
                     fit_panel.run_if(slots_open),
                     show_focus_ring.run_if(slots_open),
-                    (
-                        click_slots,
-                        pick_items,
-                        follow_pointer,
-                        show_held_stack,
-                        show_tooltip,
-                    )
+                    (ask_for_clicks, pick_items)
                         .chain()
+                        .before(click_slots)
+                        .run_if(slots_open),
+                    (follow_pointer, show_held_stack, show_tooltip)
+                        .chain()
+                        .after(click_slots)
                         .run_if(slots_open),
                     show_furnace.after(click_slots).run_if(furnace_shown),
                     show_chest.after(click_slots).run_if(chest_shown),
@@ -775,114 +775,83 @@ fn furnace_flame(body: Handle<Image>, core: Handle<Image>) -> impl Bundle {
     )
 }
 
-/// The player, and what they carry in their slots and on the pointer.
-type Carrying = (Entity, &'static mut Inventory, &'static mut HeldStack);
-
 /// The panels of a screen with slots: its own and the item list.
 type IsPanel = Or<(With<InventoryPanel>, With<ItemListPanel>)>;
 
-/// A click on a slot of the screen: the left or the right mouse button moves
-/// items between that slot and the pointer, and any button takes what the
-/// output slot holds; a left click on the output slot with shift held
-/// crafts as often as the grid allows. A click on a slot of the furnace screen goes to the
-/// used furnace, which decides what its slots take, and one on a slot of the
-/// chest screen to the used chest. While that screen is open, a left click with
-/// shift held moves the slot's stack between the chest and the player's own
-/// slots. A right click outside the panels while the pointer carries a stack
+/// A click on a slot of the screen is asked for ([`SlotClicked`]): the left or the
+/// right mouse button on every slot, and any other button too on the output slot,
+/// where it does what the right one does. A left click with shift held asks for
+/// as much as possible on the output slot and, while a chest is open, on every
+/// slot. A right click outside the panels while the pointer carries a stack
 /// asks for the stack to be dropped. A controller presses the slot it has
-/// selected in the same way, and
-/// has buttons of its own that move the slot's stack between the backpack and
-/// the hotbar, do what a left click with shift held does on the output slot and
-/// at the chest, and drop the stack on the pointer.
+/// selected in the same way, and has buttons of its own that move the slot's stack
+/// between the backpack and the hotbar, ask for as much as possible, and drop the
+/// stack on the pointer.
 #[allow(
     clippy::too_many_arguments,
     reason = "a system: each argument is one thing it reads"
 )]
-fn click_slots(
+fn ask_for_clicks(
     presses: SlotPresses,
-    own: Option<Single<Carrying, With<LocalPlayer>>>,
+    own: Option<Single<(Entity, &HeldStack), With<LocalPlayer>>>,
     slots: Query<(&SlotView, &RelativeCursorPosition)>,
     furnace_slots: Query<(&FurnaceSlotView, &RelativeCursorPosition)>,
     chest_slots: Query<(&ChestSlotView, &RelativeCursorPosition)>,
-    mut contents: Option<ResMut<BlockContents>>,
-    used: Option<Own<UsedBlock>>,
-    used_chest: Option<Own<UsedChest>>,
-    mode: Option<Own<GameMode>>,
     panels: Query<&RelativeCursorPosition, IsPanel>,
+    mut clicks: MessageWriter<SlotClicked>,
     mut drops: MessageWriter<DropHeldStack>,
 ) {
-    let mode = mode.map_or_else(GameMode::default, |mode| **mode);
     let Some(own) = own else {
         return;
     };
-    let (player, mut inventory, mut held) = own.into_inner();
-    let slot = slots
-        .iter()
-        .find(|(_, cursor)| cursor.cursor_over())
-        .map(|(view, _)| view.0);
-    let chest_slot = chest_slots
-        .iter()
-        .find(|(_, cursor)| cursor.cursor_over())
-        .map(|(view, _)| view.0);
-    let chest_open = !chest_slots.is_empty();
-    let shift_left = |button| presses.shift() && button == MouseButton::Left;
-    if presses.moves_stack()
-        && let Some(slot) = slot
-    {
-        inventory.move_across(slot);
-    }
-    if chest_open
-        && (presses.takes_most() || presses.buttons().into_iter().any(shift_left))
-        && let Some((contents, used)) = contents.as_deref_mut().zip(used_chest.as_deref())
-    {
-        contents.change_chest(used.0, |slots| {
-            if let Some(slot) = chest_slot {
-                chest::give(slots, slot, &mut inventory);
-            } else if let Some(slot) = slot {
-                chest::take(slots, slot, &mut inventory);
-            }
+    let (player, held) = *own;
+    let own_slot = under_cursor(&slots).map(|view| ScreenSlot::Own(view.0));
+    let slot = own_slot
+        .or_else(|| under_cursor(&chest_slots).map(|view| ScreenSlot::Chest(view.0)))
+        .or_else(|| under_cursor(&furnace_slots).map(|view| ScreenSlot::Furnace(view.0)));
+    let is_output = slot == Some(ScreenSlot::Own(Slot::Output));
+    let takes_most = is_output || !chest_slots.is_empty();
+    let mut ask = |click| {
+        let asked = slot.clone().map(|slot| SlotClicked {
+            player,
+            slot,
+            click,
         });
+        clicks.write_batch(asked);
+    };
+    if presses.moves_stack() {
+        ask(Click::Across);
     }
-    if presses.takes_most() && slot == Some(Slot::Output) {
-        inventory.shift_click_output(&mut held.0, mode);
+    if presses.takes_most() && takes_most {
+        ask(Click::Most);
     }
     if presses.drops_taken() && held.0.is_some() {
         drops.write(DropHeldStack { player });
     }
     for button in presses.buttons() {
-        if chest_open && shift_left(button) {
-            // Moved the slot's stack above.
-        } else if let Some(slot) = slot {
-            if shift_left(button) && slot == Slot::Output {
-                inventory.shift_click_output(&mut held.0, mode);
-            } else {
-                inventory.click(slot, &mut held.0, button, mode);
-            }
-        } else if let Some(slot) = chest_slot {
-            if let Some((contents, used)) = contents.as_deref_mut().zip(used_chest.as_deref()) {
-                contents.change_chest(used.0, |slots| {
-                    chest::click(slots, slot, &mut held.0, button);
-                });
-            }
-        } else if let Some((view, _)) = furnace_slots
-            .iter()
-            .find(|(_, cursor)| cursor.cursor_over())
-        {
-            let furnace = contents
-                .as_deref_mut()
-                .zip(used.as_deref())
-                .and_then(|(contents, used)| contents.furnace_mut(used.0));
-            if let Some(furnace) = furnace {
-                furnace.click(view.0, &mut held.0, button);
-            }
-        } else if presses.clicked_with(MouseButton::Right)
-            && button == MouseButton::Right
-            && held.0.is_some()
-            && !panels.iter().any(RelativeCursorPosition::cursor_over)
-        {
-            drops.write(DropHeldStack { player });
+        match button {
+            MouseButton::Left if presses.shift() && takes_most => ask(Click::Most),
+            MouseButton::Left => ask(Click::Left),
+            _ if is_output => ask(Click::Right),
+            MouseButton::Right => ask(Click::Right),
+            _ => {}
         }
     }
+    if slot.is_none()
+        && presses.clicked_with(MouseButton::Right)
+        && held.0.is_some()
+        && !panels.iter().any(RelativeCursorPosition::cursor_over)
+    {
+        drops.write(DropHeldStack { player });
+    }
+}
+
+/// The one of `views` the pointer is over.
+fn under_cursor<T: Component + Copy>(views: &Query<(&T, &RelativeCursorPosition)>) -> Option<T> {
+    let mut views = views.iter();
+    views
+        .find(|(_, cursor)| cursor.cursor_over())
+        .map(|(view, _)| *view)
 }
 
 /// Puts the stack on the pointer where the pointer is, or at the slot that a
@@ -1049,12 +1018,14 @@ fn show_held_stack(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_state::{AppState, PauseState};
+    use crate::app_state::{AppState, PauseState, SharedWorld};
     use crate::blocks::kinds::chest::ChestPlaces;
     use crate::hud::character::CharacterPreview;
     use crate::hud::hotbar::HotbarPlugin;
     use crate::hud::slots::{SlotLabel, slot_label};
+    use crate::inventory::Inventory;
     use crate::items::stack::ItemStack;
+    use crate::modes::GameMode;
     use crate::player::movement::Body;
     use crate::player::testing::OwnPlayer;
     use bevy::state::app::StatesPlugin;
@@ -1260,6 +1231,22 @@ mod tests {
             app.own::<Inventory>().get(Slot::Grid(13)),
             Some(&ItemStack::new(DIRT, 1))
         );
+    }
+
+    // specification/MULTIPLAYER.md, Playing together: a player's game asks, and the
+    // server decides.
+    #[test]
+    fn a_click_in_the_world_of_another_game_is_only_asked_for() {
+        let mut app = screen_open(Inventory::default(), Some(ItemStack::new(DIRT, 7)));
+        app.insert_resource(SharedWorld::Visited);
+        point_at(&mut app, Some(Slot::Grid(13)), true);
+        click(&mut app, MouseButton::Right);
+        assert_eq!(held(&app), Some(ItemStack::new(DIRT, 7)));
+        let asked = app.world().resource::<Messages<SlotClicked>>();
+        let asked: Vec<_> = (asked.iter_current_update_messages())
+            .map(|asked| (&asked.slot, asked.click))
+            .collect();
+        assert_eq!(asked, [(&ScreenSlot::Own(Slot::Grid(13)), Click::Right)]);
     }
 
     #[test]
