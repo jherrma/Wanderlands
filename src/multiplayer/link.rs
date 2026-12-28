@@ -32,6 +32,22 @@ pub(super) struct Each<T> {
 }
 
 impl<T> Each<T> {
+    /// What `make` gives for each channel, the first of each pair and the second.
+    fn pairs<U>(make: impl Fn() -> (T, U)) -> (Self, Each<U>) {
+        let (control, bulk, motion) = (make(), make(), make());
+        let first = Self {
+            control: control.0,
+            bulk: bulk.0,
+            motion: motion.0,
+        };
+        let second = Each {
+            control: control.1,
+            bulk: bulk.1,
+            motion: motion.1,
+        };
+        (first, second)
+    }
+
     fn of(&self, channel: Channel) -> &T {
         match channel {
             Channel::Control => &self.control,
@@ -95,36 +111,20 @@ pub enum Over {
 impl<S: Wire, R: Wire> Link<S, R> {
     /// A link and what has to carry its frames.
     pub(super) fn new() -> (Self, Carrier) {
-        let [control, bulk, motion] = std::array::from_fn(|_| unbounded_channel());
-        let [control_in, bulk_in, motion_in] = std::array::from_fn(|_| channel(MOST_WAITING));
+        let (outgoing, sent) = Each::pairs(unbounded_channel);
+        let (arrived, incoming) = Each::pairs(|| channel(MOST_WAITING));
         let unsent = Unsent::default();
         let link = Self {
-            outgoing: Each {
-                control: control.0,
-                bulk: bulk.0,
-                motion: motion.0,
-            },
-            incoming: Each {
-                control: control_in.1,
-                bulk: bulk_in.1,
-                motion: motion_in.1,
-            },
+            outgoing,
+            incoming,
             unsent: unsent.clone(),
             address: None,
             place: None,
             messages: PhantomData,
         };
         let carrier = Carrier {
-            outgoing: Each {
-                control: control.1,
-                bulk: bulk.1,
-                motion: motion.1,
-            },
-            incoming: Each {
-                control: control_in.0,
-                bulk: bulk_in.0,
-                motion: motion_in.0,
-            },
+            outgoing: sent,
+            incoming: arrived,
             unsent,
         };
         (link, carrier)

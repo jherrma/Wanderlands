@@ -4,7 +4,7 @@
 mod land;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
@@ -47,6 +47,19 @@ fn username(name: &str) -> Username {
 
 fn text<const MAX: usize>(text: &str) -> Text<MAX> {
     Text::new(text).unwrap_or_default()
+}
+
+/// Looks until there is something. What comes within one computer comes in
+/// milliseconds; the limit only ends a test for which nothing ever will.
+pub(super) fn wait_until<T>(mut look: impl FnMut() -> Option<T>) -> T {
+    let began = Instant::now();
+    loop {
+        if let Some(found) = look() {
+            return found;
+        }
+        assert!(began.elapsed() < Duration::from_secs(60), "it never came");
+        std::thread::yield_now();
+    }
 }
 
 /// Two links joined in memory.
