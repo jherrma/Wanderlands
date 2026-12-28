@@ -4,6 +4,7 @@
 mod deeds;
 mod items;
 mod land;
+mod living;
 mod seeing;
 mod slots;
 mod walking;

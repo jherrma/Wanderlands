@@ -24,25 +24,27 @@ use super::items;
 use super::land::{Arrivals, content_digest};
 use super::link::{GuestLink, MOST_WAITING, Over};
 use super::network::{Met, connect};
-use super::others::Others;
+use super::others::{LEAP, Others};
 use super::slots::{Shown, block_screen, show};
 use super::walk::Walk;
 use crate::app_state::{AppState, InGameOverlay, SharedWorld, moves_on};
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
-use crate::day_night::StartsAt;
+use crate::day_night::{PlayTime, StartsAt};
 use crate::inventory::Inventory;
 use crate::modes::{GameMode, WorldMode};
 use crate::player::air::PlayerAir;
 use crate::player::breaking::seem_to_break;
+use crate::player::death::Returned;
 use crate::player::eating::Eating;
 use crate::player::hunger::PlayerHunger;
 use crate::player::input::{KeyPresses, PlayerInput};
-use crate::player::local::{LocalPlayer, Own};
+use crate::player::local::{LocalPlayer, Own, OwnMut};
 use crate::player::movement::Body;
 use crate::player::pointing::update_pointed;
 use crate::player::poisoning::Poisoning;
-use crate::player::screens::OpenScreen;
+use crate::player::screens::{OpenScreen, Screens};
+use crate::player::spawn::BedSpawn;
 use crate::player::username::Username;
 use crate::player::using::note_use;
 use crate::player::view::PreviousFeet;
@@ -267,6 +269,9 @@ impl Visit {
                 }
                 ServerMessage::OwnBody(body) => self.walk.hear(body),
                 ServerMessage::Vitals(vitals) => self.vitals = Some(vitals),
+                ServerMessage::World(world) => {
+                    commands.run_system_cached_with(hear_world, world);
+                }
                 ServerMessage::Appear(appear) => match appear.look {
                     EntityLook::Player { .. } => {
                         let appears = self.others.appear(commands, &appear, &self.land);
@@ -427,10 +432,27 @@ type Feeling = (
     (Entity, &'static Inventory, Option<&'static Eating>),
 );
 
-/// The player is as the server says.
+/// The time of day, the difficulty and the player's game mode are as the server says.
+fn hear_world(
+    In(world): In<protocol::World>,
+    mut commands: Commands,
+    mut time: ResMut<PlayTime>,
+    own: Option<OwnMut<GameMode>>,
+) {
+    commands.insert_resource(world.difficulty);
+    time.bypass_change_detection().put_right(world.time_of_day);
+    if let Some(mut own) = own {
+        own.set_if_neq(world.game_mode);
+    }
+}
+
+/// The player is as the server says. Who was dead and has health again is back in the
+/// world.
 fn feel(
     mut visit: ResMut<Visit>,
     mut commands: Commands,
+    mut screens: Screens,
+    mut returned: MessageWriter<Returned>,
     own: Option<Single<Feeling, With<LocalPlayer>>>,
 ) {
     let Some(own) = own else { return };
@@ -442,6 +464,7 @@ fn feel(
         hunger,
         saturation,
         air,
+        has_bed,
         effects,
     } = vitals;
     let left = |what| {
@@ -463,6 +486,16 @@ fn feel(
         }
     }
     (*own_health, *own_hunger, *own_air) = forms::vitals(health, hunger, saturation, air);
+    if !own_health.is_gone() && screens.screen(player) == InGameOverlay::Death {
+        screens.open(player, InGameOverlay::None);
+        returned.write(Returned(player));
+    }
+    // Where it is only the server knows.
+    commands.entity(player).insert(if has_bed {
+        BedSpawn::At(IVec3::ZERO)
+    } else {
+        BedSpawn::None
+    });
     *burning = Burning::saved(left(AilmentKind::Burning));
     poisoning.left = left(AilmentKind::Poisoned);
     *poisoning = poisoning.within_limits();
@@ -492,6 +525,9 @@ fn walk(
     previous.0 = body.feet;
     if let Some(input) = (visit.walk).step(&mut body, &wants, *mode, hunger, &*world) {
         visit.link.send(&ClientMessage::Input(input));
+    }
+    if previous.0.distance(body.feet) > LEAP {
+        previous.0 = body.feet;
     }
 }
 

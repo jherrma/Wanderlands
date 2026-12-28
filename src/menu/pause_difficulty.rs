@@ -19,6 +19,7 @@ use super::navigation::{
 use super::new_world::{DIFFICULTY_LABEL, difficulty_name};
 use super::pause_menu::PauseScreen;
 use super::submenu::{BACK_LABEL, panel_head, panel_over, world_screen};
+use crate::app_state::SharedWorld;
 use crate::controls::{Action, Controls};
 use crate::difficulty::Difficulty;
 use crate::player::hunger::Hungers;
@@ -305,6 +306,10 @@ fn navigate_with_keys(
     press_selected_on_confirm(&mut commands, &controls, &buttons, &selection.0);
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system: each argument is one thing it reads"
+)]
 fn on_difficulty_action(
     activate: On<Activate>,
     actions: Query<&DifficultyAction>,
@@ -312,6 +317,7 @@ fn on_difficulty_action(
     mut selection: ResMut<DifficultySelection>,
     mut next: ResMut<NextState<PauseScreen>>,
     world: Option<ResMut<Difficulty>>,
+    shared: Option<Res<SharedWorld>>,
     mut hungers: Hungers,
 ) {
     let Ok(action) = actions.get(activate.entity) else {
@@ -322,6 +328,8 @@ fn on_difficulty_action(
     }
     selection.0 = *action;
     match action {
+        // Only the host changes that of a shared world.
+        DifficultyAction::Level(_) if shared.as_deref() == Some(&SharedWorld::Visited) => {}
         DifficultyAction::Level(level) => {
             set_world_difficulty(world.map(|w| w.into_inner()), *level, &mut hungers)
         }

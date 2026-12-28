@@ -14,6 +14,7 @@ use crate::controls::Action;
 use crate::inventory::Inventory;
 use crate::inventory::clicks::{Click, ScreenSlot, SlotClicked};
 use crate::inventory::pointer::DropHeldStack;
+use crate::player::death::{ReturnTo, ReturnToWorld};
 use crate::player::input::PlayerInput;
 use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
@@ -21,8 +22,9 @@ use crate::player::pointing::{Pointed, PointedAt, entered_face, eye_and_view};
 use crate::player::screens::OpenScreen;
 use crate::player::using::Using;
 use crate::protocol::{
-    self, BlockPlace, BreakStart, BreakStop, ClientMessage, Drop, Face, Look, ScreenClose,
-    ScreenOpen, SelectSlot, SlotClick, SlotPlace, States, Use, UseStop, UseTarget, Within,
+    self, BlockPlace, BreakStart, BreakStop, ClientMessage, Drop, Face, Look, Return, ReturnPlace,
+    ScreenClose, ScreenOpen, SelectSlot, SlotClick, SlotPlace, States, Use, UseStop, UseTarget,
+    Within,
 };
 
 /// How many wishes are sent in a tick: 60 a second, and the server listens to 64.
@@ -89,12 +91,13 @@ fn block_and_face(pointed: &PointedAt, body: &Body) -> Option<(BlockPlace, Face)
     Some((BlockPlace::new(block)?, face.unwrap_or(Face::Up)))
 }
 
-/// Notes what the player clicks on, drops and uses.
+/// Notes what the player clicks on, drops and uses, and that they return after death.
 pub(super) fn note(
     mut visit: ResMut<Visit>,
     own: Option<Single<Asking, With<LocalPlayer>>>,
     mut clicks: MessageReader<SlotClicked>,
     mut drops: MessageReader<DropHeldStack>,
+    mut returns: MessageReader<ReturnToWorld>,
 ) {
     let Some(own) = own else { return };
     let (input, inventory, _, using, pointed, body) = *own;
@@ -150,6 +153,13 @@ pub(super) fn note(
                 },
             })
         });
+    }
+    for back in returns.read() {
+        let to = match back.to {
+            ReturnTo::AtSpawnPoint => ReturnPlace::SpawnPoint,
+            ReturnTo::AtWorldStart => ReturnPlace::WorldStart,
+        };
+        asks.ask(|sequence| ClientMessage::Return(Return { sequence, to }));
     }
     for _ in drops.read() {
         asks.drop(SlotPlace::Pointer, true);

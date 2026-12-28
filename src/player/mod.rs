@@ -44,7 +44,7 @@ use std::marker::PhantomData;
 
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, OpensOverlay, moves_on, playing};
+use crate::app_state::{AppState, OpensOverlay, moves_on, playing, rules_run_here};
 use crate::combat::burning::{Burning, PlayerBurns};
 use crate::controls::Action;
 use crate::falling::hurt::Buried;
@@ -177,8 +177,10 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
             .add_systems(
                 Update,
                 (
-                    death::die.run_if(playing),
-                    death::return_to_world::<G>.in_set(death::ReturnsToWorld),
+                    death::die.run_if(moves_on),
+                    death::return_to_world::<G>
+                        .in_set(death::ReturnsToWorld)
+                        .run_if(rules_run_here),
                     death::arrive::<G>
                         .in_set(death::Arrives)
                         .after(death::ReturnsToWorld)
@@ -250,7 +252,8 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
                 spawn::forget_broken_bed::<G>
                     .before(death::ReturnsToWorld)
                     .before(placing::place_pointed::<G>)
-                    .run_if(in_state(AppState::InGame)),
+                    .run_if(in_state(AppState::InGame))
+                    .run_if(rules_run_here),
             )
             // A right click that placing used, on a usable block or to
             // plant, starts no eating.
