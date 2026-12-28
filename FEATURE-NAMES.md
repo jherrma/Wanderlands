@@ -329,3 +329,4 @@ These names were invented in Meowlands. Each needs a new name of ours before it 
 ## Multiplayer (plain words; `specification/MULTIPLAYER.md`)
 
 - Multiplayer, Open to network, Players, Leave, username
+- Player (the section of the settings that holds the username), Username, None set

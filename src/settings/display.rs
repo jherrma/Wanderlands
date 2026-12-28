@@ -264,7 +264,7 @@ mod tests {
             vsync: true,
             ..default()
         };
-        let mut app = app_with(settings, None);
+        let mut app = app_with(settings.clone(), None);
         // Before the first frame, so that it does not open in the other mode.
         assert!(is_full(&mut app));
         assert_eq!(window(&mut app).present_mode, PresentMode::AutoVsync);

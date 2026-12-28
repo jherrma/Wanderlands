@@ -2,16 +2,22 @@
 //! `game-mechanics/MULTIPLAYER.md`).
 
 use bevy::prelude::*;
+use serde::Serialize;
 
 /// The name a player joined a world under.
-#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Username(String);
 
 impl Username {
     /// `name`, if it has the form of a username.
     pub fn new(name: &str) -> Option<Self> {
+        (name.len() >= 2 && Self::can_start(name)).then(|| Self(name.to_owned()))
+    }
+
+    /// Whether `typed` is a username or may still become one.
+    pub fn can_start(typed: &str) -> bool {
         let allowed = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'-';
-        ((2..=64).contains(&name.len()) && name.bytes().all(allowed)).then(|| Self(name.to_owned()))
+        typed.len() <= 64 && typed.bytes().all(allowed)
     }
 
     /// The name as the player wrote it.
