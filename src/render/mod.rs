@@ -75,6 +75,7 @@ impl Plugin for RenderPlugin {
                     players::dress_players,
                     players::move_players,
                     players::show_held,
+                    players::show_hurts,
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame)),

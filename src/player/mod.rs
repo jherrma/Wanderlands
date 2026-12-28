@@ -84,6 +84,10 @@ impl Plugin for PlayerPlugin {
             .add_message::<BlockBroken>()
             // The bites of eating are told, to be heard and shown.
             .add_message::<events::PlayerDid>()
+            .add_systems(
+                FixedUpdate,
+                health::show_hurts.after(PlayerSuffers).run_if(playing),
+            )
             // Poisoning hurts from the tick after the meal on. Eating fills
             // the bar, and time makes hunger fall, an empty bar
             // hurt and a fed player heal, in the ticks of the world, which the

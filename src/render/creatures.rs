@@ -308,6 +308,11 @@ const HURT_TINT: Vec3 = Vec3::new(1.0, 0.5, 0.12);
 const HURT_GLOW: LinearRgba = LinearRgba::rgb(0.5, 0.2, 0.02);
 
 impl State {
+    /// That of somebody who is `hurt`, or not.
+    pub(super) fn of_hurt(hurt: bool) -> Self {
+        Self { hurt, ..USUAL }
+    }
+
     /// `material` as it looks on a creature in this state.
     fn on(self, mut material: CreatureMaterial) -> CreatureMaterial {
         let base = &mut material.base;
@@ -348,10 +353,7 @@ pub(super) fn show_states(
     mut materials: ResMut<Assets<CreatureMaterial>>,
     creatures: Query<Shown, With<Dressed>>,
     children: Query<&Children>,
-    mut parts: Query<(
-        &mut MeshMaterial3d<CreatureMaterial>,
-        Option<&UsualMaterial>,
-    )>,
+    mut parts: Query<Painted>,
 ) {
     for (creature, vitals, fading, dying, drawn) in &creatures {
         let state = State {
@@ -360,26 +362,51 @@ pub(super) fn show_states(
                 .min(dying.map_or(1.0, Dying::shows)),
             hurt: vitals.is_hurt(),
         };
-        if state == *drawn.unwrap_or(&USUAL) {
+        let all = children.iter_descendants(creature);
+        let parts = (&mut parts, all);
+        show(
+            &mut commands,
+            &mut materials,
+            creature,
+            (state, drawn),
+            parts,
+        );
+    }
+}
+
+/// What is painted of a part.
+pub(super) type Painted = (
+    &'static mut MeshMaterial3d<CreatureMaterial>,
+    Option<&'static UsualMaterial>,
+);
+
+/// Draws `all` parts of `root` as they are in `state`, which were `drawn` in another.
+pub(super) fn show(
+    commands: &mut Commands,
+    materials: &mut Assets<CreatureMaterial>,
+    root: Entity,
+    (state, drawn): (State, Option<&State>),
+    (parts, all): (&mut Query<Painted>, impl Iterator<Item = Entity>),
+) {
+    if state == *drawn.unwrap_or(&USUAL) {
+        return;
+    }
+    if state == USUAL {
+        commands.entity(root).remove::<State>();
+    } else {
+        commands.entity(root).insert(state);
+    }
+    for part in all {
+        let Ok((mut look, usual)) = parts.get_mut(part) else {
             continue;
-        }
+        };
+        let shared = usual.map_or_else(|| look.0.clone(), |usual| usual.0.clone());
         if state == USUAL {
-            commands.entity(creature).remove::<State>();
-        } else {
-            commands.entity(creature).insert(state);
-        }
-        for part in children.iter_descendants(creature) {
-            let Ok((mut look, usual)) = parts.get_mut(part) else {
-                continue;
-            };
-            let shared = usual.map_or_else(|| look.0.clone(), |usual| usual.0.clone());
-            if state == USUAL {
-                look.0 = shared;
-                commands.entity(part).remove::<UsualMaterial>();
-            } else if let Some(material) = materials.get(&shared).cloned() {
-                look.0 = materials.add(state.on(material));
-                commands.entity(part).insert(UsualMaterial(shared));
-            }
+            look.0 = shared;
+            commands.entity(part).remove::<UsualMaterial>();
+        } else if let Some(material) = materials.get(&shared).cloned() {
+            look.0 = materials.add(state.on(material));
+            commands.entity(part).insert(UsualMaterial(shared));
         }
     }
 }

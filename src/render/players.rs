@@ -13,6 +13,7 @@ use bevy::prelude::*;
 use crate::assets::lookup::AssetLookup;
 use crate::inventory::Inventory;
 use crate::items::icons::icon_texture;
+use crate::player::health::ShowsHurt;
 use crate::player::local::LocalPlayer;
 use crate::player::movement::{Body, HEIGHT, WALK_SPEED};
 use crate::player::username::Username;
@@ -20,7 +21,7 @@ use crate::player::view::PreviousFeet;
 use crate::tick::TICKS_PER_SECOND;
 
 use super::block_light::CreatureMaterial;
-use super::creatures::{ReadyModel, matte, put_on, ready};
+use super::creatures::{Painted, ReadyModel, State, matte, put_on, ready, show};
 use super::loose_light::LooseBlock;
 
 const MODEL: &str = "wanderlands:model/creature/player";
@@ -152,6 +153,23 @@ pub(super) fn move_players(
     }
 }
 
+/// Tints the figure of each player who was hurt, as a creature is, but for what they
+/// hold.
+pub(super) fn show_hurts(
+    mut commands: Commands,
+    mut materials: ResMut<Assets<CreatureMaterial>>,
+    players: Query<(Entity, &Figure, &ShowsHurt, Option<&State>)>,
+    children: Query<&Children>,
+    mut parts: Query<Painted>,
+) {
+    for (player, figure, hurt, drawn) in &players {
+        let state = (State::of_hurt(hurt.is_hurt()), drawn);
+        let all = children.iter_descendants(player);
+        let parts = (&mut parts, all.filter(|part| *part != figure.held));
+        show(&mut commands, &mut materials, player, state, parts);
+    }
+}
+
 type Picture = (Mesh3d, MeshMaterial3d<CreatureMaterial>);
 
 /// Shows what each player has in hand in the hand of their figure.
@@ -220,7 +238,10 @@ mod tests {
             .init_asset::<Image>()
             .init_asset::<CreatureMaterial>()
             .init_resource::<AssetLookup>()
-            .add_systems(Update, (dress_players, move_players, show_held).chain());
+            .add_systems(
+                Update,
+                (dress_players, move_players, show_held, show_hurts).chain(),
+            );
         app
     }
 
@@ -286,6 +307,35 @@ mod tests {
             .get::<Transform>(player)
             .map(|place| *place.up());
         assert!(head.is_some_and(|head| head.y.abs() < 0.001), "it lies");
+    }
+
+    // specification/MULTIPLAYER.md, Playing together: players see signs of others
+    // being hurt.
+    #[test]
+    fn a_player_who_was_hurt_is_tinted_for_a_while() {
+        let mut app = app();
+        let player = other(&mut app, Body::at(Vec3::ZERO, 0.0));
+        let colours = |app: &mut App| {
+            app.update();
+            let world = app.world_mut();
+            let mut parts = world.query::<&MeshMaterial3d<CreatureMaterial>>();
+            let materials = world.resource::<Assets<CreatureMaterial>>();
+            let looks = parts.iter(world).filter_map(|part| materials.get(&part.0));
+            let colours = looks.map(|look| look.base.base_color.to_linear().to_f32_array());
+            let mut colours: Vec<_> = colours.collect();
+            colours.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            colours
+        };
+        let usual = colours(&mut app);
+        assert!(!usual.is_empty());
+        let mut told = |hurt| {
+            app.world_mut()
+                .entity_mut(player)
+                .insert(ShowsHurt::told(hurt));
+            colours(&mut app)
+        };
+        assert_ne!(told(true), usual);
+        assert_eq!(told(false), usual);
     }
 
     /// A source whose figure of the player has no arms.

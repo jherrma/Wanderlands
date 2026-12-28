@@ -35,6 +35,7 @@ use crate::modes::{GameMode, WorldMode};
 use crate::player::air::PlayerAir;
 use crate::player::breaking::break_pointed;
 use crate::player::eating::Eating;
+use crate::player::health::ShowsHurt;
 use crate::player::hunger::PlayerHunger;
 use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
@@ -523,6 +524,7 @@ type Others<'w, 's> = Query<
             &'static Inventory,
             &'static Health,
             &'static KeepsFooting,
+            &'static ShowsHurt,
         ),
         Option<&'static Username>,
         Has<LocalPlayer>,

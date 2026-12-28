@@ -10,7 +10,8 @@ use crate::day_night::day;
 use crate::difficulty::Difficulty;
 use crate::modes::GameMode;
 use crate::player::death::{ReturnTo, Returning};
-use crate::player::health::MAX_HEALTH;
+use crate::player::health::{MAX_HEALTH, ShowsHurt};
+use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
 use crate::player::spawn::BedSpawn;
 use crate::player::testing::OwnPlayer;
@@ -159,5 +160,35 @@ fn any_time_a_server_tells_is_a_time_of_day() {
         frames(&mut party, 2);
         let wanted = i64::from(time_of_day % day().lasts);
         assert!((time_of(&party.visitor) - wanted).abs() <= 20);
+    }
+}
+
+// specification/MULTIPLAYER.md, Playing together: players see signs of others being
+// hurt.
+#[test]
+fn each_player_sees_for_a_while_that_another_was_hurt() {
+    fn other_is_hurt(app: &mut App) -> bool {
+        let world = app.world_mut();
+        let mut others = world.query_filtered::<&ShowsHurt, Without<LocalPlayer>>();
+        others.single(world).is_ok_and(ShowsHurt::is_hurt)
+    }
+    let (mut party, anna) = Party::walking();
+    frames(&mut party, 3);
+    let host = party.app.own_entity();
+    for hurt in [host, anna] {
+        let mut entity = party.app.world_mut().entity_mut(hurt);
+        entity.insert(Health::of(9.0));
+        frames(&mut party, 4);
+        let seen = (
+            other_is_hurt(&mut party.visitor),
+            other_is_hurt(&mut party.app),
+        );
+        assert_eq!(seen, (hurt == host, hurt == anna));
+        frames(&mut party, 20);
+        let seen = (
+            other_is_hurt(&mut party.visitor),
+            other_is_hurt(&mut party.app),
+        );
+        assert_eq!(seen, (false, false));
     }
 }
