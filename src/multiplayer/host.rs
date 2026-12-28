@@ -2,10 +2,10 @@
 //! Joining): it answers each guest who comes, lets them in or says why not, and
 //! puts them into the world as they last left it.
 //!
-//! There is a host while the resource [`Host`] is there. What the world holds
-//! is not sent yet: a guest is in it, and does not see it.
+//! There is a host while the resource [`Host`] is there. It sends each guest the
+//! land around them.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
@@ -16,22 +16,31 @@ use bevy::ecs::world::DeferredWorld;
 use bevy::prelude::*;
 
 use super::certificate::Certificate;
+use super::forms::{body_state, slots};
+use super::land::{Kinds, changes, content_digest, pack};
 use super::link::{HostLink, MOST_WAITING, Over};
 use super::network::Door;
 use crate::app_state::AppState;
-use crate::modes::WorldMode;
+use crate::day_night::PlayTime;
+use crate::difficulty::Difficulty;
+use crate::modes::{GameMode, WorldMode};
 use crate::player::enter_world;
+use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
 use crate::player::username::Username;
 use crate::protocol::{
-    Admitted, Channel, ClientMessage, Closing, Details, Enter, EntityId, ErrorCode, Identity,
-    PROTOCOL_VERSION, PackList, Refused, ServerInfo, ServerMessage, State, Text, Versions, Wire,
-    Within,
+    Admitted, Blocks, Channel, Chunk, ChunkGone, ChunkPlace, ClientMessage, Closing, Content,
+    Details, Enter, EntityId, ErrorCode, HealthPoints, Identity, Kind, KindAdded, List,
+    PROTOCOL_VERSION, PackList, Present, Refused, ServerInfo, ServerMessage, State, Text, Versions,
+    Wire, Within, WorldState,
 };
-use crate::save::{OpenWorld, PlayerPlace, Rest, SavedPlayers, game_version};
+use crate::save::{OpenWorld, PlayerPlace, Rest, SavedPlayer, SavedPlayers, game_version};
 use crate::tick::TICKS_PER_SECOND;
+use crate::world::block_world::BlockWorld;
 use crate::world::simulation::DistanceSettings;
-use crate::world::streaming::MadeWorld;
+use crate::world::streaming::{
+    FollowsPlayers, MadeWorld, NeedsLand, chunk_of_feet, chunks_around, nearness,
+};
 
 /// The most players in a world opened to the local network, its host among them
 /// (`game-mechanics/MULTIPLAYER.md`).
@@ -46,6 +55,11 @@ const RELIABLE_RATE: f32 = 64.0;
 const INPUT_RATE: f32 = 32.0;
 /// The most bytes that may wait for a guest's connection to take them.
 const MOST_UNSENT: usize = 16 * 1024 * 1024;
+/// While as many bytes wait, no more chunks are sent, so that they do not pile up
+/// for a slow connection.
+const ENOUGH_UNSENT: usize = 256 * 1024;
+/// The most changes of blocks in one message, so that it is never too large.
+const MOST_CHANGES: usize = 1024;
 
 /// How long a guest may stay in `state`, or in [`State::Playing`] send nothing.
 fn time_limit(state: State) -> Duration {
@@ -105,6 +119,7 @@ pub struct Host {
     id: [u8; 16],
     door: Option<Door>,
     guests: VecDeque<Guest>,
+    kinds: Kinds,
     /// Which addresses failed to join, and when.
     failed: Vec<(IpAddr, Duration)>,
     /// What its guests are told when it is no more.
@@ -123,6 +138,22 @@ struct Guest {
     input: Pace,
     /// Who they are, once they are let in, and the entity that is theirs.
     player: Option<(Username, Entity)>,
+    /// The view distance they wish for, in chunks.
+    view_distance: u16,
+    /// How many of the host's kinds they know.
+    known_kinds: usize,
+    /// The chunks they were sent.
+    land: HashSet<IVec2>,
+    /// The revision of the land they were sent last.
+    revision: u32,
+}
+
+/// A player who is let in and not in the world yet, as they will enter it.
+#[derive(Component)]
+struct Newcomer {
+    body: Body,
+    mode: GameMode,
+    saved: SavedPlayer,
 }
 
 impl Host {
@@ -146,6 +177,7 @@ impl Host {
             id: [0; 16],
             door: None,
             guests: VecDeque::new(),
+            kinds: Kinds::of_content(),
             failed: Vec::new(),
             ends_by: ErrorCode::Closed,
         }
@@ -165,6 +197,10 @@ impl Host {
             reliable: default(),
             input: default(),
             player: None,
+            view_distance: 0,
+            known_kinds: 0,
+            land: default(),
+            revision: 0,
         };
         if self.fails_too_often(guest.link.address, now) {
             guest.tell_the_end(ErrorCode::TooFast);
@@ -225,6 +261,25 @@ impl Guest {
         self.since = now;
     }
 
+    /// Sends `message`, after the names of those of the `kinds` they do not know
+    /// yet.
+    fn tell(&mut self, kinds: &Kinds, message: &ServerMessage) {
+        for (number, id) in kinds.ids().iter().enumerate().skip(self.known_kinds) {
+            self.link.send(&ServerMessage::KindAdded(KindAdded {
+                kind: Kind(number as u16),
+                id: id.clone(),
+            }));
+        }
+        self.known_kinds = kinds.ids().len();
+        self.link.send(message);
+    }
+
+    /// The revision of the next land they are sent.
+    fn next_revision(&mut self) -> u32 {
+        self.revision += 1;
+        self.revision
+    }
+
     fn refuse(&self, code: ErrorCode, details: Details) {
         if let Some(refused) = Refused::new(code, details) {
             self.link.send(&ServerMessage::Refused(refused));
@@ -246,26 +301,180 @@ struct Game<'w, 's> {
     distances: Res<'w, DistanceSettings>,
 }
 
-/// Puts `player`, called `name`, into the world, as they last left it. It is a
-/// command, so that whoever left in the same frame has been kept by then.
-fn enter(world: &mut World, player: Entity, name: Username) {
-    // They may have left in the same frame, or the host ended.
+/// Whether `player` is still a guest: they may have left in the same frame, or
+/// the host ended. One who is not is taken away.
+fn is_guest(world: &mut World, player: Entity) -> bool {
     let has_them = |host: &Host| host.guests.iter().any(|guest| guest.is(player));
-    if !world.get_resource::<Host>().is_some_and(has_them) {
+    let is_guest = world.get_resource::<Host>().is_some_and(has_them);
+    if !is_guest {
         world.commands().entity(player).try_despawn();
+    }
+    is_guest
+}
+
+/// Tells `player`, called `name`, of the world and how they will be in it: as
+/// they last left it. It is a command, so that whoever left in the same frame has
+/// been kept by then.
+fn prepare(world: &mut World, player: Entity, name: &Username) {
+    if !is_guest(world, player) {
         return;
     }
-    let start = Body::at(world.resource::<MadeWorld>().start_feet(), 0.0);
+    let saved = world.resource::<SavedPlayers>().0.get(&name.key());
+    let saved = saved.cloned().unwrap_or_else(|| SavedPlayer {
+        place: None,
+        inventory: default(),
+        rest: default(),
+        vitals: default(),
+    });
+    let start = || Body::at(world.resource::<MadeWorld>().start_feet(), 0.0);
+    let body = saved.place.map_or_else(start, PlayerPlace::body);
     let mode = world.resource::<WorldMode>().0;
-    let saved = world.resource::<SavedPlayers>().0.get(&name.key()).cloned();
-    let place = saved.as_ref().and_then(|saved| saved.place);
-    let body = place.map_or(start, PlayerPlace::body);
-    let (inventory, vitals, rest) =
-        saved.map_or_else(default, |saved| (saved.inventory, saved.vitals, saved.rest));
+    let time = world
+        .get_resource::<PlayTime>()
+        .copied()
+        .unwrap_or_default();
+    let difficulty = world.get_resource::<Difficulty>().copied();
+    let mut own = world.query_filtered::<Entity, With<LocalPlayer>>();
+    let own = own.iter(world).next();
+
+    let mut host = world.resource_mut::<Host>();
+    let Host {
+        guests,
+        kinds,
+        username,
+        ..
+    } = &mut *host;
+    let entered = guests.iter().filter(|guest| guest.state == State::Playing);
+    let entered = entered.filter_map(|guest| guest.player.as_ref());
+    let own = own.map(|own| (&*username, own));
+    let present = |(name, player): (&Username, Entity)| Present {
+        player: EntityId(player.to_bits()),
+        username: short(name.as_str()),
+    };
+    let players = (entered.map(|(name, player)| (name, *player)).chain(own)).map(present);
+    let players = List::new(players.collect()).unwrap_or_default();
+    let vitals = saved.vitals;
+    let state = (|| {
+        Some(WorldState {
+            tick: time.now(),
+            time_of_day: time.time_of_day(),
+            difficulty: difficulty.unwrap_or_default(),
+            game_mode: mode,
+            body: body_state(&body)?,
+            health: HealthPoints::new(vitals.health.points)?,
+            hunger: vitals.hunger.points,
+            air: vitals.air.units,
+            slots: slots(&saved.inventory, kinds),
+            selected: Within::new(saved.inventory.selected() as u32)?,
+            waypoints: default(),
+            players,
+        })
+    })();
+    let Some(guest) = guests.iter_mut().find(|guest| guest.is(player)) else {
+        return;
+    };
+    let Some(state) = state else {
+        guest.tell_the_end(ErrorCode::Internal);
+        return;
+    };
+    let names = List::new(kinds.ids().to_vec()).unwrap_or_default();
+    guest.known_kinds = kinds.ids().len();
+    guest.link.send(&ServerMessage::Content(Content {
+        kinds: names,
+        digest: content_digest(),
+    }));
+    guest.link.send(&ServerMessage::WorldState(state));
+    let coming = (NeedsLand(body.feet), Newcomer { body, mode, saved });
+    world.commands().entity(player).insert(coming);
+}
+
+/// Puts `player`, called `name`, into the world. It comes after [`prepare`].
+fn enter(world: &mut World, player: Entity, name: Username) {
+    if !is_guest(world, player) {
+        return;
+    }
+    let Some(Newcomer { body, mode, saved }) = world.entity_mut(player).take() else {
+        return;
+    };
     let mut commands = world.commands();
     let mut entity = commands.entity(player);
-    enter_world(&mut entity, body, vitals, mode);
-    entity.insert((name, inventory, Rest(rest)));
+    enter_world(&mut entity, body, saved.vitals, mode);
+    entity.insert((name, saved.inventory, Rest(saved.rest)));
+    entity.remove::<NeedsLand>();
+}
+
+/// Sends each guest the land around them as it is made, and what changes in it.
+fn send_land(
+    mut host: ResMut<Host>,
+    world: Option<ResMut<MadeWorld>>,
+    distances: Res<DistanceSettings>,
+    places: Query<AnyOf<(&Body, &NeedsLand)>>,
+) {
+    let Some(mut world) = world else { return };
+    let mut changed: HashMap<IVec2, Vec<IVec3>> = HashMap::new();
+    // To note what changed changes nothing that is drawn.
+    for place in world.bypass_change_detection().take_changes() {
+        let place = place.into();
+        (changed.entry(BlockWorld::chunk_of(place)).or_default()).push(place);
+    }
+    let Host { guests, kinds, .. } = &mut *host;
+    for guest in guests {
+        // Land is made for them once they were told of the world.
+        let place = guest.player.as_ref().map(|(_, player)| places.get(*player));
+        let feet = match place {
+            Some(Ok((Some(body), _))) => body.feet,
+            Some(Ok((_, Some(coming)))) => coming.0,
+            _ => continue,
+        };
+        let centre = chunk_of_feet(feet);
+        let view = u32::from(guest.view_distance).min(distances.view.chunks() as u32);
+        let mut wanted = chunks_around(centre, DistanceSettings::of_view(view));
+
+        let around: HashSet<IVec2> = wanted.iter().copied().collect();
+        let gone: Vec<IVec2> = guest.land.difference(&around).copied().collect();
+        for chunk in gone {
+            guest.land.remove(&chunk);
+            if let Some(chunk) = ChunkPlace::new(chunk) {
+                let revision = guest.next_revision();
+                guest
+                    .link
+                    .send(&ServerMessage::ChunkGone(ChunkGone { chunk, revision }));
+            }
+        }
+        for (&at, places) in &changed {
+            let Some(chunk) = ChunkPlace::new(at).filter(|_| guest.land.contains(&at)) else {
+                continue;
+            };
+            for places in places.chunks(MOST_CHANGES) {
+                let changes = List::new(changes(&world, places, kinds)).unwrap_or_default();
+                let revision = guest.next_revision();
+                let blocks = Blocks {
+                    chunk,
+                    revision,
+                    changes,
+                };
+                guest.tell(kinds, &ServerMessage::Blocks(blocks));
+            }
+        }
+        // One in a frame, as packing it takes a while, and the nearest first.
+        wanted.retain(|chunk| world.is_made(*chunk) && !guest.land.contains(chunk));
+        let next = wanted
+            .into_iter()
+            .min_by_key(|chunk| nearness(*chunk, &[centre]));
+        if let Some(at) = next.filter(|_| guest.link.unsent() < ENOUGH_UNSENT)
+            && let Some(chunk) = ChunkPlace::new(at)
+            && let Some(land) = pack(&world, at, kinds)
+        {
+            guest.land.insert(at);
+            let revision = guest.next_revision();
+            let chunk = Chunk {
+                chunk,
+                revision,
+                land,
+            };
+            guest.tell(kinds, &ServerMessage::Chunk(chunk));
+        }
+    }
 }
 
 impl Host {
@@ -335,6 +544,7 @@ impl Host {
                                 .link
                                 .send(&ServerMessage::PackList(PackList { packs }));
                             guest.player = Some((name, player));
+                            guest.view_distance = enter.view_distance;
                             guest.go_on_to(State::Packs, now);
                         }
                         Err(code) => {
@@ -346,6 +556,10 @@ impl Host {
                 ClientMessage::PacksReady(_) => {
                     if let Some(place) = &guest.link.place {
                         place.free();
+                    }
+                    if let Some((name, player)) = guest.player.clone() {
+                        (game.commands)
+                            .queue(move |world: &mut World| prepare(world, player, &name));
                     }
                     guest.go_on_to(State::Joining, now);
                 }
@@ -416,7 +630,11 @@ fn send_everybody_away(mut world: DeferredWorld, at: HookContext) {
         return;
     };
     let ends_by = host.ends_by;
-    for guest in std::mem::take(&mut host.guests) {
+    let guests = std::mem::take(&mut host.guests);
+    if let Some(mut made) = world.get_resource_mut::<MadeWorld>() {
+        made.bypass_change_detection().ignore_changes();
+    }
+    for guest in guests {
         guest.tell_the_end(ends_by);
         if let Some((_, player)) = guest.player {
             world.commands().entity(player).try_despawn();
@@ -442,10 +660,17 @@ pub struct HostPlugin;
 
 impl Plugin for HostPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, serve.run_if(resource_exists::<Host>))
-            .add_systems(OnExit(AppState::InGame), |world: &mut World| {
-                leave(world);
-            })
-            .add_systems(Last, end.run_if(on_message::<AppExit>));
+        app.add_systems(
+            Update,
+            // A chunk is sent in the frame in which it is made.
+            (serve, send_land.after(FollowsPlayers))
+                .chain()
+                // The host may end between the two.
+                .distributive_run_if(resource_exists::<Host>),
+        )
+        .add_systems(OnExit(AppState::InGame), |world: &mut World| {
+            leave(world);
+        })
+        .add_systems(Last, end.run_if(on_message::<AppExit>));
     }
 }

@@ -33,7 +33,7 @@ pub enum PauseState {
 /// exists only while the player is in a world, and every world starts with
 /// none open.
 ///
-/// [`playing`] does not read this state, so an open overlay never pauses
+/// [`moves_on`] does not read this state, so an open overlay never pauses
 /// the world: only [`PauseState::Paused`] does, and only for a player who is
 /// alone. Escape is not handled by an
 /// overlay: the in-game menu's Escape handler closes whatever overlay is
@@ -79,26 +79,48 @@ pub enum InGameOverlay {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UsedBlock(pub IVec3);
 
+/// There while this game is a guest in the world of another game or of a server,
+/// which decides what happens in it (`specification/MULTIPLAYER.md`, Playing
+/// together): this one shows the world and leaves its rules alone.
+#[derive(Resource, Debug, Clone, Copy)]
+pub struct IsGuest;
+
 /// The players at other computers.
 pub type Others<'w, 's> = Query<'w, 's, (), (With<Body>, Without<LocalPlayer>)>;
+
+/// True while the rules of the world run here: while it moves on ([`moves_on`])
+/// and is not another's ([`IsGuest`]).
+pub fn playing(
+    app: Option<Res<State<AppState>>>,
+    pause: Option<Res<State<PauseState>>>,
+    others: Others,
+    guest: Option<Res<IsGuest>>,
+) -> bool {
+    guest.is_none() && moves_on(app, pause, others, guest)
+}
 
 /// True while the world moves on. The in-game menu pauses the world of a player
 /// who is alone in it, and stops nothing for other players
 /// (`specification/MULTIPLAYER.md`, Playing together). An app that has no
 /// [`PauseState`] never pauses. An open [`InGameOverlay`] does not pause the
 /// world.
-pub fn playing(
+pub fn moves_on(
     app: Option<Res<State<AppState>>>,
     pause: Option<Res<State<PauseState>>>,
     others: Others,
+    guest: Option<Res<IsGuest>>,
 ) -> bool {
-    in_game(app) && !stands_still(pause.as_deref(), &others)
+    in_game(app) && !stands_still(pause, others, guest)
 }
 
 /// True while the world stands still: the only player in it has the in-game menu
 /// open.
-pub fn stands_still(pause: Option<&State<PauseState>>, others: &Others) -> bool {
-    is_paused(pause) && others.is_empty()
+pub fn stands_still(
+    pause: Option<Res<State<PauseState>>>,
+    others: Others,
+    guest: Option<Res<IsGuest>>,
+) -> bool {
+    is_paused(pause.as_deref()) && others.is_empty() && guest.is_none()
 }
 
 /// True while the player at this computer is in a world and has the in-game menu

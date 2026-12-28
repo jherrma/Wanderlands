@@ -91,6 +91,9 @@ pub struct MadeWorld {
     fluid_touched: BTreeSet<(i32, i32, i32)>,
     /// The places changed since leaf decay last looked, as (x, y, z).
     leaf_touched: BTreeSet<(i32, i32, i32)>,
+    /// The places changed since [`MadeWorld::take_changes`] last looked; `None`
+    /// while nobody asks for them.
+    changes: Option<BTreeSet<(i32, i32, i32)>>,
     /// The leaves a save put back since leaf decay last looked, as
     /// (x, y, z): they may have lost their log before the save was made.
     loaded_leaves: BTreeSet<(i32, i32, i32)>,
@@ -242,6 +245,7 @@ impl MadeWorld {
             touched: BTreeSet::new(),
             fluid_touched: BTreeSet::new(),
             leaf_touched: BTreeSet::new(),
+            changes: None,
             loaded_leaves: BTreeSet::new(),
             crops: BTreeSet::new(),
             fires: BTreeSet::new(),
@@ -482,6 +486,9 @@ impl MadeWorld {
             made.fire.note(id, pos.y);
             made.changed = true;
         }
+        if let Some(changes) = &mut self.changes {
+            changes.insert(pos.into());
+        }
         self.restamp(chunk, Some(pos));
         Ok(())
     }
@@ -570,6 +577,12 @@ impl MadeWorld {
     pub fn fluid_level(&self, pos: IVec3) -> Option<u8> {
         let made = self.chunks.get(&BlockWorld::chunk_of(pos))?;
         made.levels.get(&pos).copied()
+    }
+
+    /// Each place of `chunk` that holds a fluid with a level, with its level.
+    pub fn fluid_levels_in(&self, chunk: IVec2) -> impl Iterator<Item = (IVec3, u8)> + '_ {
+        let made = self.chunks.get(&chunk).into_iter();
+        made.flat_map(|made| made.levels.iter().map(|(&pos, &level)| (pos, level)))
     }
 
     /// The blocks of a made chunk as stored, with the registry that names
@@ -824,6 +837,17 @@ impl MadeWorld {
             .collect()
     }
 
+    /// Takes the places changed since the last look. The first look begins to
+    /// note them, until [`MadeWorld::ignore_changes`].
+    pub fn take_changes(&mut self) -> BTreeSet<(i32, i32, i32)> {
+        std::mem::take(self.changes.get_or_insert_default())
+    }
+
+    /// Notes no changes any more.
+    pub fn ignore_changes(&mut self) {
+        self.changes = None;
+    }
+
     /// Every crop in the made chunks, in a fixed order.
     pub fn crop_places(&self) -> Vec<IVec3> {
         self.crops.iter().copied().map(IVec3::from).collect()
@@ -999,11 +1023,7 @@ impl MadeWorld {
             .filter(|chunk| !wanted.contains(chunk))
             .collect();
         for chunk in gone {
-            self.blocks.remove_chunk(chunk);
-            self.chunks.remove(&chunk);
-            self.forget_places_in(chunk);
-            self.items.retain(|item| item.chunk != chunk);
-            self.restamp(chunk, None);
+            self.unload_chunk(chunk);
         }
         let mut missing: Vec<IVec2> = wanted
             .iter()
@@ -1014,6 +1034,15 @@ impl MadeWorld {
         // same from run to run.
         missing.sort_by_key(|chunk| (chunk.y, chunk.x));
         self.make_all(&missing);
+    }
+
+    /// Unloads one chunk.
+    pub fn unload_chunk(&mut self, chunk: IVec2) {
+        self.blocks.remove_chunk(chunk);
+        self.chunks.remove(&chunk);
+        self.forget_places_in(chunk);
+        self.items.retain(|item| item.chunk != chunk);
+        self.restamp(chunk, None);
     }
 
     /// Forgets the places of `chunk` that falling, the fluids and leaf decay
@@ -1226,7 +1255,7 @@ impl SeedChunk {
 
 /// The place of the index `index` of a chunk whose corner is `corner`, the
 /// index as [`BlockWorld::chunk_blocks`] gives it: x fastest, then z, then y.
-fn place_in_chunk(corner: IVec2, index: usize) -> IVec3 {
+pub(crate) fn place_in_chunk(corner: IVec2, index: usize) -> IVec3 {
     let width = CHUNK_WIDTH as usize;
     let y = LOWEST_LEVEL + (index / CHUNK_AREA) as i32;
     let z = ((index / width) % width) as i32;
@@ -1495,6 +1524,11 @@ impl KeepsChunks for KeepsNothing {
     }
 }
 
+/// Land is made around this place as around a player's feet: somebody is about to
+/// enter the world there.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct NeedsLand(pub Vec3);
+
 /// The chunks of the made world follow the players and the distances.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FollowsPlayers;
@@ -1607,7 +1641,7 @@ fn forget_made_world(mut commands: Commands) {
     reason = "a system: each argument is one thing it reads or changes"
 )]
 fn follow_players<K: KeepsChunks>(
-    players: Query<&Body>,
+    players: Query<AnyOf<(&Body, &NeedsLand)>>,
     settings: Res<DistanceSettings>,
     budget: Res<MakeBudget>,
     mut under_way: ResMut<ChunksUnderWay>,
@@ -1623,7 +1657,8 @@ fn follow_players<K: KeepsChunks>(
     }
     let mut centres: Vec<IVec2> = players
         .iter()
-        .map(|body| chunk_of_feet(body.feet))
+        .filter_map(|(body, coming)| body.map(|body| body.feet).or(coming.map(|it| it.0)))
+        .map(chunk_of_feet)
         .collect();
     centres.sort_by_key(|chunk| (chunk.y, chunk.x));
     centres.dedup();
@@ -2136,6 +2171,21 @@ mod tests {
             .get_resource::<MadeWorld>()
             .map(|world| world.made_chunks().collect::<HashSet<IVec2>>())
             .unwrap_or_default()
+    }
+
+    // specification/MULTIPLAYER.md, Joining: the player enters once the land
+    // around them is there.
+    #[test]
+    fn land_is_made_where_somebody_is_about_to_enter() {
+        let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
+        let there = Vec3::new(1000.0, 70.0, 8.0);
+        assert!(!made(&app).contains(&chunk_of_feet(there)));
+        let coming = app.world_mut().spawn(NeedsLand(there)).id();
+        app.update();
+        assert!(made(&app).contains(&chunk_of_feet(there)));
+        app.world_mut().despawn(coming);
+        app.update();
+        assert!(!made(&app).contains(&chunk_of_feet(there)));
     }
 
     // Acceptance: in the running game the chunks follow the player.

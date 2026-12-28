@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, playing};
+use crate::app_state::{AppState, moves_on};
 use crate::scripting::content::active;
 use crate::scripting::daylight::Daylight;
 
@@ -23,7 +23,7 @@ impl Plugin for DayNightPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PlayTime>()
             .add_systems(OnEnter(AppState::InGame), start_play_time)
-            .add_systems(FixedUpdate, count_play_tick.run_if(playing));
+            .add_systems(FixedUpdate, count_play_tick.run_if(moves_on));
     }
 }
 
