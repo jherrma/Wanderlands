@@ -2,6 +2,7 @@
 //! done in memory between two frames, so nothing here waits.
 
 mod deeds;
+mod items;
 mod land;
 mod seeing;
 mod slots;

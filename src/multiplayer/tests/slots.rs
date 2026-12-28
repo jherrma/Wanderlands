@@ -187,7 +187,7 @@ fn a_guest_crafts_and_gets_back_what_is_left_in_the_grid() {
     assert_eq!(of_anna(&party), Some(InGameOverlay::None));
     assert_eq!(party.visitor.own::<HeldStack>().0, None, "dropped");
     let lying = party.visitor.world().resource::<MadeWorld>().items();
-    assert!(lying.is_empty(), "only the host drops something");
+    assert_eq!(lying.len(), 1, "only the host drops something");
     let own = party.visitor.own::<Inventory>();
     assert_eq!(Some(own), party.app.world().get::<Inventory>(anna));
     let logs = own.hotbar().iter().flatten().filter(|it| it.id == LOG);

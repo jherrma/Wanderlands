@@ -18,6 +18,7 @@ use bevy::prelude::*;
 use super::certificate::Certificate;
 use super::deeds;
 use super::forms::{self, body_state, slots};
+use super::items;
 use super::land::{Kinds, changes, content_digest, pack};
 use super::link::{HostLink, MOST_WAITING, Over};
 use super::network::Door;
@@ -179,6 +180,8 @@ pub(super) struct Guest {
     vitals: Option<Vitals>,
     /// The other players they were told of.
     others: HashMap<EntityId, Seen>,
+    /// The lying items they were told of.
+    items: HashMap<EntityId, items::Told>,
     /// What they were told of their slots.
     pub(super) slots: Told,
     /// The turn in which they were last sent chunks.
@@ -245,6 +248,7 @@ impl Host {
             patience: MOST_INPUTS * STEADY,
             vitals: None,
             others: default(),
+            items: default(),
             slots: default(),
             served: 0,
         };
@@ -518,8 +522,14 @@ type Others<'w, 's> = Query<
     ),
 >;
 
-/// Tells each guest of the other players on the land they have.
-fn tell_others(mut host: ResMut<Host>, time: Res<PlayTime>, players: Others) {
+/// Tells each guest of the other players and the lying items on the land they have.
+fn tell_others(
+    mut host: ResMut<Host>,
+    time: Res<PlayTime>,
+    players: Others,
+    world: Option<Res<MadeWorld>>,
+) {
+    let lying = world.as_ref().map_or(&[][..], |world| world.items());
     let Host {
         guests,
         kinds,
@@ -539,7 +549,11 @@ fn tell_others(mut host: ResMut<Host>, time: Res<PlayTime>, players: Others) {
             own != Some(moved.entity) && guest.land.contains(&chunk)
         });
         let near: Vec<_> = near.collect();
-        for message in others::tell(&mut guest.others, &near, time.now()) {
+        let mut says = others::tell(&mut guest.others, &near, time.now());
+        let sees = |chunk| guest.land.contains(&chunk);
+        let items = items::tell(&mut guest.items, lying, sees, kinds, time.now());
+        says.extend(items);
+        for message in says {
             guest.tell(kinds, &message);
         }
     }

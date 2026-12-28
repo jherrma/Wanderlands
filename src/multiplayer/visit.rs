@@ -20,6 +20,7 @@ use super::asks::{self, Asks};
 use super::certificate::KnownServers;
 use super::forms;
 use super::host::own_versions;
+use super::items;
 use super::land::{Arrivals, content_digest};
 use super::link::{GuestLink, MOST_WAITING, Over};
 use super::network::{Met, connect};
@@ -47,9 +48,9 @@ use crate::player::using::note_use;
 use crate::player::view::PreviousFeet;
 use crate::player::{EnterAt, EnterCarrying, EnterWith, Moves, PlayerMoves, Vitals};
 use crate::protocol::{
-    self, AilmentKind, BadMessage, ClientMessage, Details, Enter, ErrorCode, Hello, Identity,
-    Leave, LeaveReason, PacksReady, Ready, ScreenKind, ServerMessage, State, Text, Versions,
-    WorldState,
+    self, AilmentKind, BadMessage, ClientMessage, Details, Enter, EntityLook, ErrorCode, Hello,
+    Identity, Leave, LeaveReason, PacksReady, Ready, ScreenKind, ServerMessage, State, Text,
+    Versions, WorldState,
 };
 use crate::save::OpenWorld;
 use crate::save::open_world::UnsavedWorld;
@@ -266,16 +267,38 @@ impl Visit {
                 }
                 ServerMessage::OwnBody(body) => self.walk.hear(body),
                 ServerMessage::Vitals(vitals) => self.vitals = Some(vitals),
-                ServerMessage::Appear(appear) => {
-                    let appears = self.others.appear(commands, &appear, &self.land);
-                    appears.map_err(bad)?;
-                }
+                ServerMessage::Appear(appear) => match appear.look {
+                    EntityLook::Player { .. } => {
+                        let appears = self.others.appear(commands, &appear, &self.land);
+                        appears.map_err(bad)?;
+                    }
+                    EntityLook::LyingItem(_) => {
+                        let world = lying(&mut world).ok_or_else(bad_message)?;
+                        items::appear(world, &appear, &self.land).map_err(bad)?;
+                    }
+                    // Creatures and what else moves come later (#1237).
+                    _ => {}
+                },
                 ServerMessage::Change(change) => {
                     let changes = self.others.change(commands, &change, &self.land);
                     changes.map_err(bad)?;
+                    if let Some(world) = lying(&mut world) {
+                        items::change(world, &change, &self.land).map_err(bad)?;
+                    }
                 }
-                ServerMessage::Vanish(vanish) => self.others.vanish(commands, &vanish),
-                ServerMessage::Positions(positions) => self.others.moved(&positions),
+                ServerMessage::Vanish(vanish) => {
+                    self.others.vanish(commands, &vanish);
+                    if let Some(world) = lying(&mut world) {
+                        items::vanish(world, &vanish);
+                    }
+                }
+                ServerMessage::Positions(positions) => {
+                    if self.others.moved(&positions)
+                        && let Some(world) = lying(&mut world)
+                    {
+                        items::moved(world, &positions);
+                    }
+                }
                 ServerMessage::Screen(screen) => {
                     match (block_screen(screen.kind), screen.kind) {
                         (Some(of_block), _) => self.asks.open = of_block,
@@ -483,6 +506,12 @@ fn walk_others(
 fn leave(mut commands: Commands) {
     commands.remove_resource::<Visit>();
     commands.remove_resource::<SharedWorld>();
+}
+
+/// The world to change what lies in it. Lying items are no blocks, so the land is not
+/// marked changed.
+fn lying<'a>(world: &'a mut Option<ResMut<MadeWorld>>) -> Option<&'a mut MadeWorld> {
+    world.as_mut().map(ResMut::bypass_change_detection)
 }
 
 /// Why a visit ended that the player did not end.

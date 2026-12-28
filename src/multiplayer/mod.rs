@@ -7,6 +7,7 @@ pub mod certificate;
 mod deeds;
 mod forms;
 pub mod host;
+mod items;
 mod land;
 pub mod link;
 pub mod network;
