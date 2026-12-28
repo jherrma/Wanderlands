@@ -1,11 +1,15 @@
 //! What a guest asks for in the world (`PROTOCOL.md`, Playing). The host checks each
 //! wish, does it by the rules its own player has, and answers.
 
+use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 
+use super::forms::out_of;
 use super::host::Host;
 use super::slots::{self, screen_slot};
-use crate::app_state::InGameOverlay;
+use crate::app_state::{InGameOverlay, UsedBlock};
+use crate::blocks::kinds::chest::UsedChest;
+use crate::controls::Action;
 use crate::inventory::clicks::{AllSlots, Click, ScreenSlot, SlotClicked};
 use crate::inventory::drops::{drop_from_selected, drop_held};
 use crate::inventory::pointer::HeldStack;
@@ -13,11 +17,20 @@ use crate::inventory::{Inventory, Slot};
 use crate::items::list::every_item;
 use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
+use crate::player::SentMoves;
+use crate::player::eating::start_eating_for;
+use crate::player::input::PlayerInput;
 use crate::player::movement::Body;
+use crate::player::placing::place_for;
+use crate::player::pointing::{
+    Breaks, Pointed, PointedAt, block_reach, eye_and_view, sight_in, turned_to,
+};
 use crate::player::screens::{OpenScreen, Screens};
+use crate::player::using::Using;
 use crate::protocol::{
-    self, ClientMessage, Denied, DenyCode, Done, Drop, Look, ScreenClose, ScreenOpen, SelectSlot,
-    ServerMessage, SlotClick, SlotPlace,
+    self, BreakStart, BreakStop, ClientMessage, Denied, DenyCode, Done, Drop, HotbarSlot, Look,
+    ScreenClose, ScreenOpen, SelectSlot, ServerMessage, SlotClick, SlotPlace, Use, UseStop,
+    UseTarget,
 };
 use crate::scripting::content::active;
 use crate::world::streaming::MadeWorld;
@@ -30,9 +43,7 @@ type Answer = Result<(), DenyCode>;
 pub(super) fn answer(world: &mut World, player: Entity, message: ClientMessage) {
     let (sequence, done) = match message {
         ClientMessage::SelectSlot(SelectSlot { sequence, slot }) => {
-            let inventory = world.get_mut::<Inventory>(player);
-            let selected = inventory.map(|mut it| it.select(slot.get() as usize));
-            (sequence, selected.map(|_| ()).ok_or(DenyCode::NotNow))
+            (sequence, select(world, player, slot))
         }
         ClientMessage::ScreenOpen(ScreenOpen { sequence }) => {
             (sequence, open_inventory(world, player))
@@ -44,6 +55,27 @@ pub(super) fn answer(world: &mut World, player: Entity, message: ClientMessage) 
             slot,
             all,
         }) => (sequence, run(world, drop_from, (player, slot, all))),
+        ClientMessage::BreakStart(BreakStart {
+            sequence,
+            place,
+            face,
+        }) => {
+            let at = (place.get(), out_of(face));
+            (sequence, start_break(world, player, at))
+        }
+        ClientMessage::BreakStop(BreakStop { sequence }) => {
+            let stop = |breaks: &mut Breaks| breaks.lets_go = true;
+            (sequence, change(world, player, stop))
+        }
+        ClientMessage::Use(Use {
+            sequence,
+            target,
+            slot,
+        }) => (sequence, use_on(world, player, target, slot)),
+        ClientMessage::UseStop(UseStop { sequence }) => {
+            let stop = |input: &mut PlayerInput| input.release(Action::Use);
+            (sequence, change(world, player, stop))
+        }
         // The rest comes later (#1237, #1239).
         _ => return,
     };
@@ -68,6 +100,22 @@ fn run<T: 'static, M, S: IntoSystem<In<T>, Answer, M> + 'static>(
     done.unwrap_or(Err(DenyCode::NotNow))
 }
 
+/// Changes what `player` has of `T`.
+fn change<T: Component<Mutability = Mutable>, R>(
+    world: &mut World,
+    player: Entity,
+    change: impl FnOnce(&mut T) -> R,
+) -> Result<R, DenyCode> {
+    let its = world.get_mut::<T>(player);
+    its.map(|mut its| change(&mut its)).ok_or(DenyCode::NotNow)
+}
+
+fn select(world: &mut World, player: Entity, slot: HotbarSlot) -> Answer {
+    change(world, player, |inventory: &mut Inventory| {
+        inventory.select(slot.get() as usize);
+    })
+}
+
 /// The screen with slots that `player` has open.
 fn screen_with_slots(world: &World, player: Entity) -> Result<InGameOverlay, DenyCode> {
     let screen = world.get::<OpenScreen>(player).map(OpenScreen::screen);
@@ -81,10 +129,7 @@ fn turn(In((player, to)): In<(Entity, InGameOverlay)>, mut screens: Screens) -> 
 }
 
 fn open_inventory(world: &mut World, player: Entity) -> Answer {
-    let open = world.get::<OpenScreen>(player);
-    if !open.is_some_and(OpenScreen::will_act) {
-        return Err(DenyCode::NotNow);
-    }
+    acts(world, player)?;
     run(world, turn, (player, InGameOverlay::Inventory))
 }
 
@@ -143,6 +188,110 @@ fn listed(world: &World, player: Entity, look: &Look) -> Result<ItemStack, DenyC
     let item = ItemStack::new(id.as_str(), 1).with_states(look.states.0.clone());
     let is_listed = every_item(active()).contains(&item);
     is_listed.then_some(item).ok_or(DenyCode::Gone)
+}
+
+/// Whether what `player` does acts in the world.
+fn acts(world: &World, player: Entity) -> Answer {
+    let open = world.get::<OpenScreen>(player);
+    let acts = open.is_some_and(OpenScreen::will_act);
+    acts.then_some(()).ok_or(DenyCode::NotNow)
+}
+
+/// The body of `player` as it looks at the face of the block `at`, if they can.
+fn looks_at(world: &World, player: Entity, at: (IVec3, IVec3)) -> Result<Body, DenyCode> {
+    let guest = world
+        .entity(player)
+        .get_components::<(&Body, &GameMode, &Inventory)>();
+    let (body, mode, inventory) = guest.map_err(|_| DenyCode::NotNow)?;
+    let land = world.get_resource::<MadeWorld>().ok_or(DenyCode::NotNow)?;
+    turned_to(body, *mode, at, sight_in(land, inventory)).ok_or(DenyCode::Reach)
+}
+
+fn start_break(world: &mut World, player: Entity, at: (IVec3, IVec3)) -> Answer {
+    acts(world, player)?;
+    looks_at(world, player, at)?;
+    let breaks = Breaks {
+        block: Some(at),
+        lets_go: false,
+    };
+    let there = PointedAt(Pointed::Block(at.0));
+    world.entity_mut(player).insert((breaks, there));
+    change(world, player, |input: &mut PlayerInput| {
+        input.hold(Action::Break);
+    })
+}
+
+/// The guests who have let go of a block do not break it any more. They have broken
+/// it for a tick at least, which is all it takes in creative mode.
+pub(super) fn let_go(mut guests: Query<(&mut Breaks, &mut PlayerInput)>) {
+    for (mut breaks, mut input) in &mut guests {
+        if breaks.lets_go {
+            *breaks = Breaks::default();
+            input.release(Action::Break);
+        }
+    }
+}
+
+fn use_on(world: &mut World, player: Entity, target: UseTarget, slot: HotbarSlot) -> Answer {
+    acts(world, player)?;
+    select(world, player, slot)?;
+    let holds_on = change(world, player, |input: &mut PlayerInput| {
+        let held = input.pressed(Action::Use);
+        input.hold(Action::Use);
+        held
+    })?;
+    change(world, player, |using: &mut Using| using.once(holds_on))?;
+    let done = use_now(world, player, target);
+    change(world, player, Using::rest)?;
+    done
+}
+
+/// `player` uses what they have in hand, on a block or on nothing.
+fn use_now(world: &mut World, player: Entity, target: UseTarget) -> Answer {
+    if let UseTarget::Block { place, face } = target {
+        let place = place.get();
+        let looks = looks_at(world, player, (place, out_of(face)))?;
+        change(world, player, |pointed: &mut PointedAt| {
+            pointed.0 = Pointed::Block(place);
+        })?;
+        // The rule asks the body where the player looks.
+        let turn = |to: Body| move |body: &mut Body| std::mem::replace(body, to);
+        let before = change(world, player, turn(looks))?;
+        let used = world.run_system_cached_with(place_for::<MadeWorld>, player);
+        change(world, player, turn(before))?;
+        used.map_err(|_| DenyCode::NotNow)?;
+    }
+    let ate = world.run_system_cached_with(start_eating_for, player);
+    ate.map_err(|_| DenyCode::NotNow)
+}
+
+type LooksInto = (
+    Entity,
+    &'static Body,
+    &'static GameMode,
+    Option<&'static UsedBlock>,
+    Option<&'static UsedChest>,
+);
+
+/// Closes the screen of a block that a guest cannot reach any more.
+pub(super) fn close_out_of_reach(guests: Query<LooksInto, With<SentMoves>>, mut screens: Screens) {
+    for (player, body, mode, used, chest) in &guests {
+        let places: Vec<IVec3> = match screens.screen(player) {
+            InGameOverlay::Workbench | InGameOverlay::Furnace => {
+                used.iter().map(|used| used.0).collect()
+            }
+            InGameOverlay::Chest => chest.iter().flat_map(|chest| chest.0.iter()).collect(),
+            _ => continue,
+        };
+        let (eye, _) = eye_and_view(body);
+        let reaches = |place: &IVec3| {
+            let low = place.as_vec3();
+            eye.distance(eye.clamp(low, low + Vec3::ONE)) <= block_reach(*mode)
+        };
+        if !places.iter().any(reaches) {
+            screens.open(player, InGameOverlay::None);
+        }
+    }
 }
 
 fn drop_from(

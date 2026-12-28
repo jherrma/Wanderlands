@@ -89,7 +89,8 @@ Connections in every state before `joining` count towards the limit for connecti
 | Message | Fields | Checks on the server |
 | --- | --- | --- |
 | `Input` (motion) | tick, moves and jump, duck and run, view direction; repeats the last few ticks against loss | newer than the last one handled; one input per tick; the server moves the body itself |
-| `BreakStart`, `BreakStop` | place, face | reach, sight, chunk loaded; the server counts the breaking time |
+| `BreakStart` | place, face | reach, sight, chunk loaded; the server counts the breaking time |
+| `BreakStop` | none | |
 | `Use` | place and face, or an entity, or nothing; hotbar slot | reach, sight, item in hand |
 | `UseStop` | none; the player let go of the use button, which ends eating | a use is going on |
 | `Hit` | entity | reach, attack pause |
@@ -107,6 +108,9 @@ Connections in every state before `joining` count towards the limit for connecti
 
 - Each action carries a sequence number. The server answers with `Done` or `Denied` (sequence, error code). The client may show an expected result at once and takes it back on `Denied`.
 - The server keeps at most 8 inputs that wait for their tick, the newest. When none is there, the body waits for up to 8 ticks, as the next may only be late; for each tick it has waited it must have moved on time for 20 before it can wait so long again. A body that may not wait any more moves on without a wish of the player, so it falls.
+- A player breaks the block of the last `BreakStart` while they can reach and see it, until `BreakStop`, but for a tick at least.
+- A `Use` with no `UseStop` since the last one is the button held on, not pressed again: a door turns only at a press.
+- With a face, the player looks at it. Input travels apart from actions, so where the last input looks elsewhere, the middle of the face counts, if it is within reach and in sight.
 - The client shows the slots of its player as the server tells them and never changes them itself. A click may follow another before the answer to that has come: what only the client's own clicks have changed since the revision does not count as changed.
 - The client never sends an item, a count, a damage or a position as a fact. The one exception is taking an item from the item list in creative mode: it names the item, and the server checks the mode.
 
@@ -292,7 +296,7 @@ The state is the one the connection is in when the message arrives. "Text 64" is
 | 16 | `SignInCancel` | client | control | hello, sign-in | none |
 | 32 | `Input` | client | motion | playing | tick `u64`, moves of that tick, list 7 of the moves of the ticks before it, the latest first |
 | 33 | `BreakStart` | client | control | playing | sequence, block, face |
-| 34 | `BreakStop` | client | control | playing | sequence, block, face |
+| 34 | `BreakStop` | client | control | playing | sequence |
 | 35 | `Use` | client | control | playing | sequence, target (0 nothing; 1 block, face; 2 entity), hotbar slot |
 | 36 | `Hit` | client | control | playing | sequence, entity |
 | 37 | `SelectSlot` | client | control | playing | sequence, hotbar slot |
@@ -318,7 +322,7 @@ The state is the one the connection is in when the message arrives. "Text 64" is
 | 69 | `Vanish` | server | control | joining, playing | entity |
 | 70 | `Positions` | server | motion | playing | tick `u64`, list 36 of: entity, position, turn |
 | 71 | `OwnBody` | server | motion | playing | tick of the last input handled `u64`, body |
-| 72 | `Vitals` | server | control | joining, playing | health, hunger `u32`, saturation `u32`, air `u32`, list 16 of: effect (0 poisoned, 1 burning), ticks left `u32` |
+| 72 | `Vitals` | server | control | joining, playing | health, hunger `u32`, saturation `u32`, air `u32`, list 16 of: effect (0 poisoned, 1 burning, 2 eating what is in hand), ticks left `u32` |
 | 73 | `Screen` | server | control | joining, playing | screen `u32`, revision `u32`, kind (0 inventory, 1 workbench, 2 furnace, 3 chest, 4 large chest, 5 nothing open), optional block, which a kind from 1 to 4 has and no other, the slots that hold something, optional held stack, optional furnace state; the screen is 0 for the kinds 0 and 5 and counts from 1 for those of blocks |
 | 74 | `Slots` | server | control | joining, playing | screen `u32`, revision `u32`, the slots that changed, optional held stack, optional furnace state; the screen is that of the last `Screen` |
 | 75 | `World` | server | control | joining, playing | time of day `u32`, difficulty, game mode |

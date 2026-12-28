@@ -33,13 +33,17 @@ use crate::day_night::StartsAt;
 use crate::inventory::Inventory;
 use crate::modes::{GameMode, WorldMode};
 use crate::player::air::PlayerAir;
+use crate::player::breaking::seem_to_break;
+use crate::player::eating::Eating;
 use crate::player::hunger::PlayerHunger;
 use crate::player::input::{KeyPresses, PlayerInput};
 use crate::player::local::{LocalPlayer, Own};
 use crate::player::movement::Body;
+use crate::player::pointing::update_pointed;
 use crate::player::poisoning::Poisoning;
 use crate::player::screens::OpenScreen;
 use crate::player::username::Username;
+use crate::player::using::note_use;
 use crate::player::view::PreviousFeet;
 use crate::player::{EnterAt, EnterCarrying, EnterWith, Moves, PlayerMoves, Vitals};
 use crate::protocol::{
@@ -397,10 +401,15 @@ type Feeling = (
     &'static mut PlayerAir,
     &'static mut Burning,
     &'static mut Poisoning,
+    (Entity, &'static Inventory, Option<&'static Eating>),
 );
 
 /// The player is as the server says.
-fn feel(mut visit: ResMut<Visit>, own: Option<Single<Feeling, With<LocalPlayer>>>) {
+fn feel(
+    mut visit: ResMut<Visit>,
+    mut commands: Commands,
+    own: Option<Single<Feeling, With<LocalPlayer>>>,
+) {
     let Some(own) = own else { return };
     let Some(vitals) = visit.vitals.take() else {
         return;
@@ -418,8 +427,18 @@ fn feel(mut visit: ResMut<Visit>, own: Option<Single<Feeling, With<LocalPlayer>>
             .find(|it| it.what == what)
             .map_or(0, |it| it.ticks_left)
     };
-    let (mut own_health, mut own_hunger, mut own_air, mut burning, mut poisoning) =
+    let (mut own_health, mut own_hunger, mut own_air, mut burning, mut poisoning, eater) =
         own.into_inner();
+    let (player, inventory, eats) = eater;
+    match left(AilmentKind::Eating) {
+        0 => _ = commands.entity(player).remove::<Eating>(),
+        left => {
+            let eating = Eating::told(left, inventory, eats);
+            if let Some(eating) = eating {
+                commands.entity(player).insert(eating);
+            }
+        }
+    }
     (*own_health, *own_hunger, *own_air) = forms::vitals(health, hunger, saturation, air);
     *burning = Burning::saved(left(AilmentKind::Burning));
     poisoning.left = left(AilmentKind::Poisoned);
@@ -565,8 +584,12 @@ impl Plugin for VisitPlugin {
         app.add_message::<VisitEnd>()
             .add_systems(
                 Update,
-                (follow, feel, asks::note)
-                    .chain()
+                (
+                    (follow, feel).chain(),
+                    asks::note
+                        .after(note_use)
+                        .after(update_pointed::<MadeWorld>),
+                )
                     .distributive_run_if(resource_exists::<Visit>),
             )
             .add_systems(
@@ -575,6 +598,7 @@ impl Plugin for VisitPlugin {
                     walk.in_set(PlayerMoves),
                     walk_others,
                     asks::send.after(walk),
+                    seem_to_break::<MadeWorld>,
                 )
                     .run_if(resource_exists::<Visit>)
                     .run_if(moves_on),

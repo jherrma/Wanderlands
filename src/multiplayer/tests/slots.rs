@@ -24,7 +24,7 @@ use crate::protocol::{
 const SAND: &str = "wanderlands:item:sand";
 const LOG: &str = "wanderlands:item:log";
 
-fn sand(count: u32) -> ItemStack {
+pub(super) fn sand(count: u32) -> ItemStack {
     ItemStack::new(SAND, count)
 }
 
@@ -38,13 +38,13 @@ fn beside(app: &App) -> IVec3 {
     start.floor().as_ivec3() + IVec3::X * 2
 }
 
-fn set_block(app: &mut App, place: IVec3, id: &str) {
+pub(super) fn set_block(app: &mut App, place: IVec3, id: &str) {
     let mut world = app.world_mut().resource_mut::<MadeWorld>();
     assert_eq!(world.set_block(place, id), Ok(()));
 }
 
 /// A chest with `stack` in its first slot.
-fn put_chest(app: &mut App, stack: ItemStack) -> ChestPlaces {
+pub(super) fn put_chest(app: &mut App, stack: ItemStack) -> ChestPlaces {
     let place = beside(app);
     set_block(app, place, CHEST_ID);
     let places = ChestPlaces::single(place);
@@ -54,7 +54,7 @@ fn put_chest(app: &mut App, stack: ItemStack) -> ChestPlaces {
 }
 
 /// `player` uses a block with the screen `screen`.
-fn open(app: &mut App, player: Entity, screen: InGameOverlay, places: ChestPlaces) {
+pub(super) fn open(app: &mut App, player: Entity, screen: InGameOverlay, places: ChestPlaces) {
     let mut entity = app.world_mut().entity_mut(player);
     entity.insert((UsedChest(places), UsedBlock(places.upper)));
     let opened = app.world_mut().run_system_cached_with(
@@ -74,16 +74,16 @@ fn click(app: &mut App, slot: ScreenSlot, click: Click) {
     });
 }
 
-fn give(party: &mut Party, player: Entity, stack: ItemStack) {
+pub(super) fn give(party: &mut Party, player: Entity, stack: ItemStack) {
     let inventory = party.app.world_mut().get_mut::<Inventory>(player);
     assert_eq!(inventory.map(|mut it| it.add(&stack)), Some(stack.count));
 }
 
-fn frames(party: &mut Party, count: usize) {
+pub(super) fn frames(party: &mut Party, count: usize) {
     (0..count).for_each(|_| party.frame());
 }
 
-fn overlay(app: &App) -> InGameOverlay {
+pub(super) fn overlay(app: &App) -> InGameOverlay {
     *app.world()
         .resource::<bevy::prelude::State<InGameOverlay>>()
         .get()
@@ -97,7 +97,7 @@ fn in_chest(app: &App, slot: usize) -> Option<ItemStack> {
 }
 
 /// How much sand there is in the world, wherever it is.
-fn all_sand(app: &mut App) -> u32 {
+pub(super) fn all_sand(app: &mut App) -> u32 {
     let world = app.world_mut();
     let of = |stack: Option<&ItemStack>| stack.filter(|it| it.id == SAND).map_or(0, |it| it.count);
     let mut players = world.query::<(&Inventory, &HeldStack)>();
@@ -359,7 +359,7 @@ fn a_guest_who_drops_in_every_frame_stays() {
 }
 
 /// What the host answers to the wish `sequence` of `guest`.
-fn answer(guest: &mut GuestLink, wanted: u32) -> Option<Result<(), DenyCode>> {
+pub(super) fn answer(guest: &mut GuestLink, wanted: u32) -> Option<Result<(), DenyCode>> {
     let mut answer = None;
     while let Some(Ok(message)) = guest.receive(State::Playing) {
         match message {

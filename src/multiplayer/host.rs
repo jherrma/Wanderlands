@@ -32,6 +32,8 @@ use crate::difficulty::Difficulty;
 use crate::inventory::Inventory;
 use crate::modes::{GameMode, WorldMode};
 use crate::player::air::PlayerAir;
+use crate::player::breaking::break_pointed;
+use crate::player::eating::Eating;
 use crate::player::hunger::PlayerHunger;
 use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
@@ -550,6 +552,7 @@ type Feeling = (
     &'static PlayerAir,
     &'static Burning,
     &'static Poisoning,
+    Option<&'static Eating>,
 );
 
 /// Tells each guest where they are after the tick, and how they are when that has
@@ -557,7 +560,7 @@ type Feeling = (
 fn tell_own(mut host: ResMut<Host>, players: Query<Feeling>) {
     for guest in &mut host.guests {
         let player = guest.entity().map(|player| players.get(player));
-        let Some(Ok((body, health, hunger, air, burning, poisoning))) = player else {
+        let Some(Ok((body, health, hunger, air, burning, poisoning, eating))) = player else {
             continue;
         };
         if let Some(body) = body_state(body) {
@@ -568,6 +571,7 @@ fn tell_own(mut host: ResMut<Host>, players: Query<Feeling>) {
         let effects = [
             (AilmentKind::Burning, burning.left),
             (AilmentKind::Poisoned, poisoning.left),
+            (AilmentKind::Eating, eating.map_or(0, Eating::left)),
         ];
         let effects = effects.into_iter().filter(|(_, left)| *left > 0);
         let effects = effects.map(|(what, ticks_left)| Ailment { what, ticks_left });
@@ -895,6 +899,8 @@ impl Plugin for HostPlugin {
                 FixedUpdate,
                 (
                     steer.before(PlayerMoves),
+                    deeds::let_go.after(break_pointed::<MadeWorld>),
+                    deeds::close_out_of_reach.after(PlayerMoves),
                     (tell_own, tell_others, send_land).after(PlayerMoves),
                     (|| None)
                         .pipe(tell_slots)

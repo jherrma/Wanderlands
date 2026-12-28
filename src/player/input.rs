@@ -33,6 +33,11 @@ impl PlayerInput {
         self.held.insert(action);
     }
 
+    /// Notes that `action` is no longer held.
+    pub fn release(&mut self, action: Action) {
+        self.held.remove(&action);
+    }
+
     /// Notes that `action` was triggered `times` times in this frame.
     pub fn trigger(&mut self, action: Action, times: i32) {
         self.triggered.insert(action, times);

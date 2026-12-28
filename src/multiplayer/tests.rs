@@ -1,6 +1,7 @@
 //! Joining and leaving, with an app for each side. What the network would do is
 //! done in memory between two frames, so nothing here waits.
 
+mod deeds;
 mod land;
 mod seeing;
 mod slots;

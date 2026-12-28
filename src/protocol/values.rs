@@ -182,6 +182,8 @@ choice! {
     AilmentKind {
         Poisoned,
         Burning,
+        /// Eats what is in hand.
+        Eating,
     }
 
     /// How a server knows its players.

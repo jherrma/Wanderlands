@@ -16,6 +16,7 @@
 //! (`specification/TOOLS-AND-WEAPONS.md`, Fighting). A creature beyond the
 //! reach for hitting is not pointed at and does not stop the line.
 
+use bevy::math::ops;
 use bevy::prelude::*;
 
 use crate::creatures::body::{CreatureBody, CreatureBox, HitBox};
@@ -249,28 +250,88 @@ impl Default for PointedAt {
     }
 }
 
+/// The block that a player whose game is on another computer says they break, and
+/// the face of it they see, as the direction out of it. Without it they break what
+/// they look at.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Breaks {
+    pub block: Option<(IVec3, IVec3)>,
+    /// They let go of it after the next tick.
+    pub lets_go: bool,
+}
+
+/// `body` turned so that it looks at `face` of `block`, if a player in `mode` can
+/// do so from where they are: they reach it, and nothing `sight` stops at is in
+/// between. They look there as they are, or at the middle of the face: what a
+/// player on another computer does comes another way than where they look.
+pub(crate) fn turned_to(
+    body: &Body,
+    mode: GameMode,
+    (block, face): (IVec3, IVec3),
+    sight: impl Fn(IVec3) -> Sight,
+) -> Option<Body> {
+    let (eye, _) = eye_and_view(body);
+    let to = block.as_vec3() + (Vec3::ONE + face.as_vec3()) / 2.0 - eye;
+    let turned = Body {
+        yaw: ops::atan2(-to.x, -to.z),
+        pitch: ops::atan2(to.y, to.xz().length()),
+        ..*body
+    };
+    [*body, turned].into_iter().find(|body| {
+        let (eye, view) = eye_and_view(body);
+        let first = first_block(eye, view, block_reach(mode), &sight);
+        // From inside a block no face of it is seen.
+        first.is_some_and(|(found, _)| found == block)
+            && entered_face(eye, view, block).is_none_or(|seen| seen == face)
+    })
+}
+
+/// What stops the line of pointing in the world `shown` of a player with this
+/// `inventory`: still water and lava too while an empty bucket is in hand.
+pub(crate) fn sight_in<G: Ground>(shown: &G, inventory: &Inventory) -> impl Fn(IVec3) -> Sight {
+    let fills = points_at_fluid(inventory);
+    move |pos| {
+        if fills && shown.is_still_fluid(pos) {
+            Sight::Block
+        } else {
+            shown.sight(pos)
+        }
+    }
+}
+
+/// What pointing reads and changes of a player.
+type Pointing = (
+    &'static GameMode,
+    &'static Body,
+    &'static Inventory,
+    Option<&'static Breaks>,
+    &'static mut PointedAt,
+);
+
 /// Points from each player's eyes along their view, at the blocks of the
 /// world and at every creature that is not dying, with the reaches of the player's game mode. The line passes through water, but for
 /// still water while an empty bucket is in hand.
-pub(super) fn update_pointed<G: Ground>(
+pub(crate) fn update_pointed<G: Ground>(
     shown: Res<G>,
     creatures: Query<(Entity, &CreatureBody), Without<Dying>>,
-    mut players: Query<(&GameMode, &Body, &Inventory, &mut PointedAt)>,
+    mut players: Query<Pointing>,
 ) {
-    for (mode, body, inventory, mut pointed) in &mut players {
-        let fills = points_at_fluid(inventory);
-        let sight = |pos| {
-            if fills && shown.is_still_fluid(pos) {
-                Sight::Block
+    for (&mode, body, inventory, breaks, mut pointed) in &mut players {
+        let sight = sight_in(&*shown, inventory);
+        if let Some(at) = breaks.and_then(|breaks| breaks.block) {
+            let sees = turned_to(body, mode, at, sight).is_some();
+            pointed.0 = if sees {
+                Pointed::Block(at.0)
             } else {
-                shown.sight(pos)
-            }
-        };
+                Pointed::Nothing
+            };
+            continue;
+        }
         let (eye, direction) = eye_and_view(body);
         let creatures = creatures
             .iter()
             .map(|(creature, body)| (creature, body.hit_box()));
-        pointed.0 = point(eye, direction, *mode, sight, creatures);
+        pointed.0 = point(eye, direction, mode, sight, creatures);
     }
 }
 

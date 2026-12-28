@@ -86,8 +86,6 @@ record! {
     /// No longer breaks it.
     BreakStop {
         sequence: u32,
-        place: BlockPlace,
-        face: Face,
     }
 
     /// Uses the item in a hotbar slot, or what the player points at.

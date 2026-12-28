@@ -15,6 +15,7 @@
 //! sound (`specification/SOUND.md`, Goals). What the player sees while eating
 //! is in [`crate::hud::eating_view`].
 
+use bevy::ecs::query::ROQueryItem;
 use bevy::prelude::*;
 
 use super::hunger::PlayerHunger;
@@ -68,6 +69,24 @@ impl Eating {
         })
     }
 
+    /// The ticks left until it is eaten.
+    pub(crate) fn left(&self) -> u32 {
+        self.lasts.saturating_sub(self.ticks)
+    }
+
+    /// Eating what is in hand of `inventory` for `left` more ticks, as the game says
+    /// whose world it is. `before` is what the player ate a tick ago.
+    pub(crate) fn told(left: u32, inventory: &Inventory, before: Option<&Self>) -> Option<Self> {
+        let held = inventory.item_in_hand()?;
+        let lasts = before.map_or(left, |before| before.lasts.max(left));
+        Some(Self {
+            slot: inventory.selected(),
+            id: held.id.clone(),
+            ticks: lasts - left,
+            lasts,
+        })
+    }
+
     /// Whether the food being eaten is still in hand of `inventory`.
     fn still_in_hand(&self, inventory: &Inventory) -> bool {
         inventory.selected() == self.slot
@@ -99,22 +118,50 @@ fn hunger_points(id: &str) -> Option<u32> {
 /// which says when it used the pointed block, planted the food, or used
 /// bonemeal on a crop or a sapling.
 pub(super) fn start_eating(
-    players: Query<(Entity, &Using, &Inventory, &PlayerHunger, Has<Eating>)>,
+    players: Query<Starting>,
     mut script: NonSendMut<HungerScript>,
     mut messages: Option<ResMut<MessageLog>>,
     mut commands: Commands,
 ) {
-    for (player, using, inventory, hunger, eats) in &players {
-        if !using.now() || !using.may_eat() {
-            continue;
-        }
-        // Holding on does not start over what is being eaten.
-        if eats && using.repeated() {
-            continue;
-        }
-        if let Some(eating) = Eating::start(inventory, hunger, &mut script, &mut messages) {
-            commands.entity(player).insert(eating);
-        }
+    for player in &players {
+        start(player, &mut script, &mut messages, &mut commands);
+    }
+}
+
+/// [`start_eating`] for one player alone.
+pub(crate) fn start_eating_for(
+    In(player): In<Entity>,
+    players: Query<Starting>,
+    mut script: NonSendMut<HungerScript>,
+    mut messages: Option<ResMut<MessageLog>>,
+    mut commands: Commands,
+) {
+    if let Ok(player) = players.get(player) {
+        start(player, &mut script, &mut messages, &mut commands);
+    }
+}
+
+/// What starting to eat reads of a player.
+type Starting = (
+    Entity,
+    &'static Using,
+    &'static Inventory,
+    &'static PlayerHunger,
+    Has<Eating>,
+);
+
+fn start(
+    (player, using, inventory, hunger, eats): ROQueryItem<Starting>,
+    script: &mut HungerScript,
+    messages: &mut Option<ResMut<MessageLog>>,
+    commands: &mut Commands,
+) {
+    // Holding on does not start over what is being eaten.
+    if !using.now() || !using.may_eat() || (eats && using.repeated()) {
+        return;
+    }
+    if let Some(eating) = Eating::start(inventory, hunger, script, messages) {
+        commands.entity(player).insert(eating);
     }
 }
 

@@ -5,6 +5,7 @@
 
 use bevy::prelude::*;
 
+use super::SentMoves;
 use super::hold::Hold;
 use super::input::PlayerInput;
 use super::screens::OpenScreen;
@@ -57,6 +58,24 @@ impl Using {
         true
     }
 
+    /// A player whose game is on another computer uses once: they press the button,
+    /// or hold it on, as that game counts its time.
+    pub(crate) fn once(&mut self, holds_on: bool) {
+        if holds_on {
+            self.hold = self.hold.again();
+        } else {
+            *self = Self {
+                hold: Hold::pressed(),
+                used_block: false,
+            };
+        }
+    }
+
+    /// That use is over.
+    pub(crate) fn rest(&mut self) {
+        self.hold = self.hold.rests();
+    }
+
     /// Whether the button may still eat the food in hand.
     pub fn may_eat(&self) -> bool {
         !self.used_block
@@ -64,8 +83,11 @@ impl Using {
 }
 
 /// Decides whether each player uses or places in this frame. While a player has a screen
-/// or the in-game menu open they do not, and the hold ends.
-pub(super) fn note_use(mut players: Query<(&PlayerInput, &OpenScreen, &mut Using)>) {
+/// or the in-game menu open they do not, and the hold ends. A player whose game is on
+/// another computer uses when that game says so ([`Using::once`]).
+pub(crate) fn note_use(
+    mut players: Query<(&PlayerInput, &OpenScreen, &mut Using), Without<SentMoves>>,
+) {
     for (input, open, mut using) in &mut players {
         if !open.acts() {
             using.set_if_neq(Using::default());
