@@ -1763,6 +1763,44 @@ mod tests {
         assert_eq!(items, [ItemStack::new("wanderlands:item:dirt", 7)]);
     }
 
+    // specification/MULTIPLAYER.md, Joining: nothing they had in the world is lost.
+    #[test]
+    fn what_a_guest_holds_with_a_full_inventory_is_saved_beside_it() {
+        use crate::inventory::pointer::HeldStack;
+        use crate::inventory::{STACK_LIMIT, Slot};
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player(&folder);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let stack = |id: &str, count| ItemStack::new(&format!("wanderlands:item:{id}"), count);
+        let full = || Some(stack("dirt", STACK_LIMIT));
+        let slots = (
+            std::array::from_fn(|_| full()),
+            std::array::from_fn(|_| full()),
+        );
+        let mut anna = SavedPlayer {
+            inventory: Inventory::from_slots(slots.0, slots.1, 0),
+            ..some_player(middle_of(IVec2::ZERO), 7)
+        };
+        let guest = join(&mut app, "anna", &anna);
+        let mut carried = app.world_mut().entity_mut(guest);
+        let mode = GameMode::Survival;
+        if let Some(mut inventory) = carried.get_mut::<Inventory>() {
+            inventory.click(
+                Slot::Craft(0),
+                &mut Some(stack("stick", 3)),
+                MouseButton::Left,
+                mode,
+            );
+        }
+        carried.insert(HeldStack(Some(stack("sand", 5))));
+        save(&mut app);
+
+        leave_and_reopen(&mut app, &folder);
+        anna.rest = vec![stack("stick", 3), stack("sand", 5)];
+        assert_eq!(saved_players(&app), [("anna", &anna)]);
+    }
+
     #[test]
     fn a_new_world_knows_nobody_of_the_world_before() {
         let (folder, _scratch) = scratch();
