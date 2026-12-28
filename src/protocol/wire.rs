@@ -319,7 +319,7 @@ macro_rules! messages {
         #[cfg(test)]
         impl $side {
             /// One message of every kind, made up at random.
-            pub(super) fn samples(dice: &mut $crate::protocol::sample::Dice) -> Vec<Self> {
+            pub(crate) fn samples(dice: &mut $crate::protocol::sample::Dice) -> Vec<Self> {
                 vec![$(Self::$name($crate::protocol::sample::Sample::sample(dice)),)*]
             }
         }

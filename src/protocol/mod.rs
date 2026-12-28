@@ -16,7 +16,7 @@ mod values;
 mod wire;
 
 #[cfg(test)]
-mod sample;
+pub(crate) mod sample;
 #[cfg(test)]
 mod tests;
 

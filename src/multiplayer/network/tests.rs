@@ -4,9 +4,10 @@
 use bevy::tasks::futures_lite::future::poll_once;
 
 use super::*;
-use crate::multiplayer::link::Over;
+use crate::multiplayer::link::{MOST_WAITING, Over};
+use crate::protocol::sample::Dice;
 use crate::protocol::{
-    ClientMessage, Closing, ErrorCode, Leave, LeaveReason, ServerMessage, State, Text,
+    ClientMessage, Closing, ErrorCode, Leave, LeaveReason, ServerMessage, State, Text, Wire,
 };
 
 /// A server on this computer.
@@ -60,10 +61,10 @@ fn next_link(door: &mut Door) -> HostLink {
 /// What comes next to a server from a guest in the state `Packs`.
 fn next_message(link: &mut HostLink) -> Option<Result<ClientMessage, Over>> {
     // Waits for it, and puts it back for the link to read.
-    let frame = wait_for(link.incoming.recv());
+    let frame = wait_for(link.incoming.control.recv());
     let (mut again, carrier) = HostLink::new();
     if let Some(frame) = frame {
-        assert!(carrier.incoming.try_send(frame).is_ok());
+        assert!(carrier.incoming.control.try_send(frame).is_ok());
     } else {
         drop(carrier);
     }
@@ -99,6 +100,65 @@ fn what_was_sent_arrives_although_the_guest_lets_go_at_once() {
         assert_eq!(next_message(&mut host), Some(Ok(message.clone())), "{at}");
     }
     assert_eq!(next_message(&mut host), Some(Err(Over::Gone)));
+}
+
+/// The next message for `link`, whatever its channel.
+fn wait_for_any<S: Wire, R: Wire>(link: &mut Link<S, R>) -> Option<R> {
+    loop {
+        match link.receive(State::Playing) {
+            Some(message) => return message.ok(),
+            None => std::thread::yield_now(),
+        }
+    }
+}
+
+// PROTOCOL.md, Connection: the three channels. More chunks come than the game
+// has room for, and it reads none at first: the other two channels do not wait.
+#[test]
+fn each_channel_carries_its_messages_and_waits_for_no_other() {
+    let (mut door, address) = door();
+    let Ok((mut guest, _)) = connect(address, None) else {
+        unreachable!("the address is one to connect to");
+    };
+    let leave = ClientMessage::Leave(Leave { reason: None });
+    guest.send(&leave);
+    let mut host = next_link(&mut door);
+    assert_eq!(wait_for_any(&mut host), Some(leave));
+
+    let mut dice = Dice::new(1235);
+    let mut one = |number| {
+        let samples = ServerMessage::samples(&mut dice);
+        let mut kinds = samples.into_iter();
+        let kind = kinds.find(|message| message.rule().number == number);
+        kind.unwrap_or_else(|| unreachable!("there is a message {number}"))
+    };
+    let (chunk, positions, vanish) = (one(11), one(70), one(69));
+    const CHUNKS: usize = 2 * MOST_WAITING;
+    (0..CHUNKS).for_each(|_| host.send(&chunk));
+    while guest.incoming.bulk.len() < MOST_WAITING {
+        std::thread::yield_now();
+    }
+    host.send(&vanish);
+    while guest.incoming.control.is_empty() {
+        std::thread::yield_now();
+    }
+    assert_eq!(wait_for_any(&mut guest), Some(vanish));
+    // A datagram may be lost, even within one computer.
+    while guest.incoming.motion.is_empty() {
+        host.send(&positions);
+        std::thread::yield_now();
+    }
+    assert_eq!(wait_for_any(&mut guest), Some(positions.clone()));
+    let mut chunks = 0;
+    while chunks < CHUNKS {
+        match wait_for_any(&mut guest) {
+            Some(message) if message == chunk => chunks += 1,
+            other => assert_eq!(other, Some(positions.clone())),
+        }
+    }
+    while host.unsent() > 0 {
+        std::thread::yield_now();
+    }
 }
 
 // Whoever takes the connections holds the port.
