@@ -42,7 +42,7 @@ connected -> hello -> [sign-in] -> [packs] -> joining -> playing -> closed
 | connected | `Hello` | 5 s |
 | hello | `SignInStart`, `Resume`, `Enter`, or close (a query only) | 5 min, as the player may be typing a password |
 | sign-in | `SignInFinish`, `SignInCancel` | 5 min |
-| packs | `PacksReady`, or close | 30 s |
+| packs | `PacksReady`, or `Leave` | 30 s |
 | joining | `Ready` | 60 s |
 | playing | all of section 5 | 15 s without any message |
 
@@ -67,7 +67,7 @@ Connections in every state before `joining` count towards the limit for connecti
 
 - A server query, as the Multiplayer screen uses, is steps 1 and 2 and then a close. It shows no player names.
 - The pack list is sent only after `Admitted`, so a password or sign-in also protects them.
-- After loading the packs, the client compares its definitions with the digest in `Content`. If they differ, it leaves with `content_differs`. This catches a script that does not give the same result everywhere.
+- After loading the packs, the client compares its definitions with the digest in `Content`. If they differ, it sends `Leave` with `content_differs`. This catches a script that does not give the same result everywhere.
 - `Refused` is also sent in answer to `Hello` when the versions do not fit. `Hello` and `Refused` never change their format, so any two versions can tell each other why they cannot talk.
 - A player is in the world from `Ready` on. Until then nothing can hurt them.
 - If the same identity joins while its older connection is still open: with sign-in, the new one replaces the old one; without sign-in, the new one is refused with `name_in_use`. Otherwise anyone could throw a player out by using their name.
@@ -83,6 +83,7 @@ Connections in every state before `joining` count towards the limit for connecti
 | `Input` (motion) | tick, moves and jump, duck and run, view direction; repeats the last few ticks against loss | tick within a small window; one input per tick; the server moves the body itself |
 | `BreakStart`, `BreakStop` | place, face | reach, sight, chunk loaded; the server counts the breaking time |
 | `Use` | place and face, or an entity, or nothing; hotbar slot | reach, sight, item in hand |
+| `UseStop` | none; the player let go of the use button, which ends eating | a use is going on |
 | `Hit` | entity | reach, attack pause |
 | `SelectSlot` | slot | in range |
 | `ScreenOpen`, `ScreenClose` | own inventory; block screens open by `Use` | reach, for as long as it is open |
@@ -93,7 +94,8 @@ Connections in every state before `joining` count towards the limit for connecti
 | `Chat` | text | length, rate, no control characters |
 | `Command` | name, arguments | permission, checked on the server only |
 | `ViewDistance` | chunks | limited to the server's own |
-| `Leave` | none | |
+| `Leave` | reason: none, or an error code and the pack, if known | |
+| `SignOut` | none; the server discards the resume token of this connection | identity is `sign_in` |
 
 - Each action carries a sequence number. The server answers with `Done` or `Denied` (sequence, error code). The client may show an expected result at once and takes it back on `Denied`.
 - The client never sends an item, a count, a damage or a position as a fact. The one exception is taking an item from the item list in creative mode: it names the item, and the server checks the mode.
@@ -113,6 +115,8 @@ Connections in every state before `joining` count towards the limit for connecti
 | `World` | time, difficulty, game mode |
 | `Sound`, `Effect` | logical name, place |
 | `Players` | joined, left, username |
+| `Waypoints` | the player's whole list; sent after every change to it (`WorldState` has it at joining) |
+| `ResumeToken` | a new resume token; section 10 |
 | `Message` | from a player or the game, text or translation key with values |
 | `KindAdded` | number, full id |
 | `Closing` | error code, text |
@@ -208,8 +212,8 @@ This flow is our own combination of known parts. It needs a security review befo
 
 ### Staying signed in
 
-- After sign-in the server gives a random resume token, valid for 32 days and replaced at each use. The server stores only its hash (rule 33). The game stores it in its data folder, per server, readable by the player's own account only.
-- Signing out deletes it on both sides. A ban ends all tokens of the account.
+- After sign-in the server gives a random resume token in `ResumeToken`, valid for 32 days and replaced at each use. The server stores only its hash (rule 33). The game stores it in its data folder, per server, readable by the player's own account only.
+- Signing out sends `SignOut` and deletes it on both sides. A ban ends all tokens of the account.
 - Without sign-in there are no resume tokens.
 
 ### Data
@@ -230,7 +234,7 @@ Tests use a mock service, never a real one (rule 33).
 No pack files travel over the connection.
 
 1. The client compares `PackList` with the packs it has installed, by id, version and digest.
-2. If one is missing or differs, it closes the connection with `pack_missing` and shows the list, marking those.
+2. If one is missing or differs, it sends `Leave` with `pack_missing` and the pack, closes the connection and shows the list, marking those.
 3. Otherwise it loads the packs in the order of the list, without the player's other feature packs, and sends `PacksReady`.
 
 - Scripts run in the sandbox with no files, no network and no other programs, within the script memory of the player's settings and a time limit per call and per tick. They are unloaded when the player leaves the server.
