@@ -97,7 +97,7 @@ impl PackedLand {
 
     /// Any bytes in the place of packed land.
     #[cfg(test)]
-    pub(super) fn of(bytes: Vec<u8>) -> Self {
+    pub(crate) fn of(bytes: Vec<u8>) -> Self {
         Self(bytes)
     }
 }

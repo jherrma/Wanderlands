@@ -3,31 +3,55 @@
 //! and tells the player in plain words why it ended.
 //!
 //! The visit goes on while the resource [`Visit`] is there. Removing it cancels
-//! joining, or leaves. What the server's world holds is not asked for yet: the
-//! guest is in it, and does not see it.
+//! joining, or leaves: a player who is in the world then returns to the main menu.
+//! It starts there. Once the land around the player has come, the game enters the
+//! world, which is [`SharedWorld::Visited`] then.
 
 use std::io;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::time::Duration;
 
+use bevy::ecs::lifecycle::HookContext;
+use bevy::ecs::world::DeferredWorld;
 use bevy::prelude::*;
 
 use super::certificate::KnownServers;
+use super::forms;
 use super::host::own_versions;
+use super::land::{Arrivals, content_digest};
 use super::link::{GuestLink, MOST_WAITING, Over};
 use super::network::{Met, connect};
+use crate::app_state::{AppState, SharedWorld};
+use crate::combat::damage::Health;
+use crate::day_night::StartsAt;
+use crate::inventory::Inventory;
+use crate::modes::WorldMode;
+use crate::player::air::PlayerAir;
+use crate::player::health::MAX_HEALTH;
+use crate::player::hunger::PlayerHunger;
+use crate::player::local::Own;
+use crate::player::movement::Body;
 use crate::player::username::Username;
+use crate::player::{EnterAt, EnterCarrying, EnterWith, Vitals};
 use crate::protocol::{
-    ClientMessage, Details, Enter, ErrorCode, Hello, Identity, Leave, LeaveReason, PacksReady,
-    Ready, ServerMessage, State, Text, Versions,
+    BadMessage, ClientMessage, Details, Enter, ErrorCode, Hello, Identity, Leave, LeaveReason,
+    PacksReady, Ready, ServerMessage, State, Text, Versions, WorldState,
 };
+use crate::save::OpenWorld;
+use crate::save::open_world::UnsavedWorld;
+use crate::world::simulation::DistanceSettings;
+use crate::world::streaming::{MadeWorld, chunk_of_feet, chunks_around};
+use crate::worldgen::WorldSeed;
 
 /// How long joining may take.
 const JOIN_LIMIT: Duration = Duration::from_secs(60);
+/// The most chunks put into the world in a frame, as that takes a while.
+const CHUNKS_A_FRAME: usize = 4;
 
 /// A visit to a server, from the wish to join on.
 #[derive(Resource, Debug)]
+#[component(on_discard = go_back)]
 pub struct Visit {
     link: GuestLink,
     state: State,
@@ -38,6 +62,10 @@ pub struct Visit {
     /// How long joining has taken.
     waited: Duration,
     server: Option<Server>,
+    world_name: String,
+    /// The world as the player enters it, until they do.
+    entering: Option<(WorldState, Inventory)>,
+    land: Arrivals,
 }
 
 /// Which server it is, if it is on the network.
@@ -82,6 +110,9 @@ impl Visit {
             informed: false,
             waited: Duration::ZERO,
             server: None,
+            world_name: String::new(),
+            entering: None,
+            land: default(),
         }
     }
 
@@ -92,9 +123,16 @@ impl Visit {
     }
 
     /// Goes on with what the server has sent in the `time` since the last look, up
-    /// to the end of the visit.
-    fn go_on(&mut self, time: Duration) -> Result<(), VisitEnd> {
+    /// to the end of the visit. The land goes into `world`, which is there once the
+    /// server has told of the world.
+    fn go_on(
+        &mut self,
+        time: Duration,
+        mut world: Option<ResMut<MadeWorld>>,
+        commands: &mut Commands,
+    ) -> Result<(), VisitEnd> {
         let bad_message = || VisitEnd::Told(ErrorCode::BadMessage, String::new());
+        let bad = |_: BadMessage| bad_message();
         for _ in 0..MOST_WAITING {
             let Some(message) = self.link.receive(self.state) else {
                 break;
@@ -106,6 +144,7 @@ impl Visit {
                 ServerMessage::Admitted(_) if !self.informed => return Err(bad_message()),
                 ServerMessage::ServerInfo(info) => {
                     self.informed = true;
+                    self.world_name = info.world_name.as_str().to_owned();
                     if info.identity == Identity::SignIn {
                         return Err(VisitEnd::Told(ErrorCode::SignInRequired, String::new()));
                     }
@@ -138,7 +177,13 @@ impl Visit {
                         closing.text.as_str().to_owned(),
                     ));
                 }
-                ServerMessage::Admitted(_) => self.state = State::Packs,
+                ServerMessage::Admitted(admitted) => {
+                    let view = DistanceSettings::of_view(admitted.view_distance.into());
+                    // Where the player comes to somewhere else, the new land may be
+                    // there before the old land is gone.
+                    self.land.most = 2 * chunks_around(IVec2::ZERO, view).len();
+                    self.state = State::Packs;
+                }
                 ServerMessage::PackList(list) => {
                     // The game cannot compare packs yet (#1238), so it has none.
                     if let Some(pack) = list.packs.first() {
@@ -153,12 +198,64 @@ impl Visit {
                         return Err(VisitEnd::Told(ErrorCode::PackMissing, name));
                     }
                     self.link.send(&ClientMessage::PacksReady(PacksReady {}));
-                    // The land comes in between with #1235.
-                    self.link.send(&ClientMessage::Ready(Ready {}));
-                    self.state = State::Playing;
+                    self.state = State::Joining;
                 }
-                // What is in the world comes later (#1235).
+                ServerMessage::Content(content) if self.land.names.is_empty() => {
+                    if content.digest != content_digest() {
+                        let code = ErrorCode::ContentDiffers;
+                        let reason = Some(LeaveReason { code, pack: None });
+                        self.link.send(&ClientMessage::Leave(Leave { reason }));
+                        self.state = State::Hello;
+                        return Err(VisitEnd::Told(code, String::new()));
+                    }
+                    self.land.names = content.kinds.to_vec();
+                }
+                ServerMessage::WorldState(state) if self.entering.is_none() => {
+                    let selected = state.selected.get() as usize;
+                    let inventory = forms::inventory(&state.slots, selected, &self.land);
+                    self.entering = Some((state, inventory.map_err(bad)?));
+                    // No land is ever made from this seed.
+                    commands.insert_resource(MadeWorld::new(WorldSeed::chosen(0)));
+                    // The world is there from the next frame on.
+                    break;
+                }
+                ServerMessage::Content(_) | ServerMessage::WorldState(_) => {
+                    return Err(bad_message());
+                }
+                ServerMessage::KindAdded(added) => {
+                    // The numbers are given one after another.
+                    if usize::from(added.kind.0) != self.land.names.len() {
+                        return Err(bad_message());
+                    }
+                    self.land.names.push(added.id);
+                }
+                ServerMessage::Chunk(chunk) => self.land.chunk(chunk).map_err(bad)?,
+                ServerMessage::Blocks(blocks) => {
+                    let world = world.as_deref_mut().ok_or_else(bad_message)?;
+                    self.land.blocks(world, blocks).map_err(bad)?;
+                }
+                ServerMessage::ChunkGone(gone) => {
+                    let world = world.as_deref_mut().ok_or_else(bad_message)?;
+                    self.land.gone(world, &gone).map_err(bad)?;
+                }
+                // What else is in the world comes later (#1236, #1237).
                 _ => {}
+            }
+        }
+        if let Some(world) = world.as_mut().filter(|_| self.land.waits()) {
+            self.land.take(world, CHUNKS_A_FRAME).map_err(bad)?;
+        }
+        if self.state == State::Joining
+            && let Some((state, _)) = &self.entering
+        {
+            // The chunk of the player and those that are needed to draw the ones
+            // beside it.
+            let near = DistanceSettings::of_view(0);
+            let near = chunks_around(chunk_of_feet(state.body.feet.get()), near);
+            if near.into_iter().all(|chunk| self.land.has(chunk)) {
+                self.link.send(&ClientMessage::Ready(Ready {}));
+                self.state = State::Playing;
+                commands.set_state(AppState::InGame);
             }
         }
         self.waited += time;
@@ -190,6 +287,63 @@ impl Drop for Visit {
                 .send(&ClientMessage::Leave(Leave { reason: None }));
         }
     }
+}
+
+/// The visit is over: the game goes back to the main menu, or stays there.
+fn go_back(mut world: DeferredWorld, _: HookContext) {
+    let state = world.get_resource::<bevy::prelude::State<AppState>>();
+    let in_game = state.is_some_and(|state| *state.get() == AppState::InGame);
+    let next = if in_game {
+        NextState::Pending(AppState::MainMenu)
+    } else {
+        // The land that has come belongs to no world.
+        world.commands().remove_resource::<MadeWorld>();
+        NextState::Unchanged
+    };
+    if let Some(mut state) = world.get_resource_mut::<NextState<AppState>>() {
+        *state = next;
+    }
+}
+
+/// The game leaves the main menu for the world of the visit: whoever enters it is
+/// as the server says.
+fn enter(visit: Option<ResMut<Visit>>, mut commands: Commands) {
+    let Some(mut visit) = visit else { return };
+    let Some((state, inventory)) = visit.entering.take() else {
+        return;
+    };
+    let vitals = Vitals {
+        health: Health::of(state.health.get().min(MAX_HEALTH)),
+        hunger: PlayerHunger {
+            points: state.hunger,
+            ..default()
+        }
+        .within_limits(),
+        air: PlayerAir {
+            units: state.air,
+            ..default()
+        }
+        .within_limits(),
+        ..default()
+    };
+    commands.insert_resource(SharedWorld::Visited);
+    commands.insert_resource(EnterAt(forms::body(&state.body)));
+    commands.insert_resource(EnterWith(vitals));
+    commands.insert_resource(EnterCarrying(inventory));
+    commands.insert_resource(WorldMode(state.game_mode));
+    commands.insert_resource(state.difficulty);
+    commands.insert_resource(StartsAt(state.time_of_day));
+    // The server saves the world.
+    commands.insert_resource(UnsavedWorld);
+    commands.insert_resource(OpenWorld {
+        id: None,
+        name: visit.world_name.clone(),
+    });
+}
+
+fn leave(mut commands: Commands) {
+    commands.remove_resource::<Visit>();
+    commands.remove_resource::<SharedWorld>();
 }
 
 /// Why a visit ended that the player did not end.
@@ -267,9 +421,17 @@ fn follow(
     mut commands: Commands,
     mut visit: ResMut<Visit>,
     time: Res<Time<Real>>,
+    mut world: Option<ResMut<MadeWorld>>,
+    body: Option<Own<Body>>,
     mut ended: MessageWriter<VisitEnd>,
 ) {
-    if let Err(end) = visit.go_on(time.delta()) {
+    if let (Some(world), Some(body)) = (&mut world, body) {
+        let focus = [chunk_of_feet(body.feet)];
+        if world.focus() != focus {
+            world.set_focus(focus.to_vec());
+        }
+    }
+    if let Err(end) = visit.go_on(time.delta(), world, &mut commands) {
         commands.remove_resource::<Visit>();
         ended.write(end);
     }
@@ -281,6 +443,8 @@ pub struct VisitPlugin;
 impl Plugin for VisitPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<VisitEnd>()
-            .add_systems(Update, follow.run_if(resource_exists::<Visit>));
+            .add_systems(Update, follow.run_if(resource_exists::<Visit>))
+            .add_systems(OnExit(AppState::MainMenu), enter)
+            .add_systems(OnExit(AppState::InGame), leave);
     }
 }

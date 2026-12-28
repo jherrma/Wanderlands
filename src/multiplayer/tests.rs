@@ -1,9 +1,12 @@
-//! Joining and leaving, with both sides in one app. What the network would do
-//! is done in memory between two frames, so nothing here waits.
+//! Joining and leaving, with an app for each side. What the network would do is
+//! done in memory between two frames, so nothing here waits.
+
+mod land;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant};
 
+use bevy::app::Plugins;
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
@@ -16,6 +19,7 @@ use super::link::{Carrier, GuestLink, HostLink, Over};
 use super::network::{WAITING_PER_ADDRESS, connect};
 use super::visit::{Visit, VisitEnd};
 use crate::app_state::AppState;
+use crate::blocks::kinds::stone::STONE_ID;
 use crate::inventory::pointer::HeldStack;
 use crate::inventory::{Inventory, STACK_LIMIT};
 use crate::items::stack::ItemStack;
@@ -27,12 +31,16 @@ use crate::protocol::{
     Leave, LeaveReason, List, Moves, PROTOCOL_VERSION, Pack, PackList, PacksReady, Ready, Refused,
     SelectSlot, ServerInfo, ServerMessage, State, Stick, Text, Turn, Versions, Within,
 };
-use crate::save::{Rest, SavePlugin, SavedPlayers};
+use crate::rules::RulesPlugins;
+use crate::save::{ChunkStore, Rest, SavePlugin, SavedPlayers};
+use crate::tick::TICKS_PER_SECOND;
+use crate::world::block_world::{CHUNK_AREA, CHUNK_PLACES};
+use crate::world::registry::AIR;
 use crate::world::simulation::DistanceSettings;
-use crate::world::streaming::MadeWorld;
+use crate::world::streaming::{MadeWorld, chunk_of_feet, chunks_around};
 use crate::worldgen::WorldSeed;
 
-/// How much time passes in a frame.
+/// How much time passes in a frame: a tick.
 const FRAME: Duration = Duration::from_millis(50);
 
 fn username(name: &str) -> Username {
@@ -103,60 +111,112 @@ impl Wire {
     }
 }
 
-/// A world whose host is called Host, and which a [`Visit`] in the same app may
-/// come to.
+/// A world whose host is called Host, and the game of somebody who may visit it.
 struct Party {
     app: App,
+    visitor: App,
     wires: Vec<Wire>,
+}
+
+/// The game of a guest, on its main menu.
+fn visitor() -> App {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, StatesPlugin))
+        .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
+        .add_plugins((RulesPlugins::<ChunkStore>::default(), SavePlugin))
+        .add_plugins(MultiplayerPlugin);
+    app.update();
+    app
+}
+
+/// The states of the game alone.
+struct PlayStates;
+
+impl Plugin for PlayStates {
+    fn build(&self, app: &mut App) {
+        app.init_state::<AppState>()
+            .insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND));
+    }
+}
+
+/// Puts a floor of stone under `feet`, as far as a guest can see.
+fn lay_floor(world: &mut MadeWorld, feet: Vec3) {
+    let Ok(stone) = world.kind_of(STONE_ID) else {
+        unreachable!("stone is a block");
+    };
+    let floor = (feet.y as usize - 1) * CHUNK_AREA;
+    for chunk in chunks_around(chunk_of_feet(feet), DistanceSettings::of_view(9)) {
+        let mut kinds = vec![AIR; CHUNK_PLACES].into_boxed_slice();
+        kinds[floor..floor + CHUNK_AREA].fill(stone);
+        let laid = world.load_chunk(chunk, kinds, default(), &[]);
+        assert_eq!(laid, Ok(()), "{chunk}");
+    }
 }
 
 impl Party {
     fn start() -> Self {
+        // It has no rules, so nothing but the guests changes.
+        Self::start_with(PlayStates)
+    }
+
+    /// A world with the rules `rules`.
+    fn start_with<Marker>(rules: impl Plugins<Marker>) -> Self {
         let mut app = App::new();
+        let mut world = MadeWorld::new(WorldSeed::chosen(1234));
+        let start = world.start_feet();
+        lay_floor(&mut world, start);
         app.add_plugins((MinimalPlugins, StatesPlugin))
-            .init_state::<AppState>()
             .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
+            .add_plugins(rules)
             .add_plugins((SavePlugin, MultiplayerPlugin))
             .init_resource::<WorldMode>()
             .insert_resource(DistanceSettings::of_view(9))
-            .insert_resource(MadeWorld::new(WorldSeed::chosen(1234)))
+            .insert_resource(world)
             .insert_resource(Host::closed(username("Host")));
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
             .set(AppState::InGame);
         app.update();
-        let wires = Vec::new();
-        Self { app, wires }
+        Self {
+            app,
+            visitor: visitor(),
+            wires: Vec::new(),
+        }
     }
 
     /// Opens the host to this computer, and says where it is. However many frames
-    /// the network takes, no time limit passes.
+    /// the network takes, hardly any time passes for the limits.
     fn open(&mut self) -> SocketAddr {
         let any = (Ipv4Addr::LOCALHOST, 0).into();
         let host = Certificate::new().and_then(|own| Host::open(username("Host"), any, &own));
         let host = host.unwrap_or_else(|error| unreachable!("{error}"));
         let address = host.address();
         self.app.insert_resource(host);
-        let still = TimeUpdateStrategy::ManualDuration(Duration::ZERO);
-        self.app.insert_resource(still);
+        self.each_frame_takes(Duration::from_millis(1));
         address.unwrap_or_else(|| unreachable!("it is open"))
     }
 
     /// One frame, before and after which everything sent arrives.
     fn frame(&mut self) {
+        for app in [&mut self.visitor, &mut self.app] {
+            self.wires.iter_mut().for_each(Wire::carry);
+            app.update();
+        }
         self.wires.iter_mut().for_each(Wire::carry);
-        self.app.update();
-        self.wires.iter_mut().for_each(Wire::carry);
+    }
+
+    fn each_frame_takes(&mut self, long: Duration) {
+        for app in [&mut self.app, &mut self.visitor] {
+            app.insert_resource(TimeUpdateStrategy::ManualDuration(long));
+        }
     }
 
     /// One frame that takes this many `seconds`.
     fn pass(&mut self, seconds: f32) {
         let long = Duration::from_secs_f32(seconds);
-        self.app
-            .insert_resource(TimeUpdateStrategy::ManualDuration(long));
+        self.each_frame_takes(long);
         self.frame();
-        self.app
-            .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME));
+        self.each_frame_takes(FRAME);
     }
 
     /// The end of somebody who has just come from `address`.
@@ -186,30 +246,31 @@ impl Party {
         guest
     }
 
-    /// Lets the player of this app visit the host as `name`.
+    /// Lets the visitor join the host as `name`.
     fn visit(&mut self, name: &str) {
         let link = self.come_from(None);
-        self.app
+        self.visitor
             .insert_resource(Visit::over(link, username(name), 25));
-        // Each step of joining may take a frame.
-        for _ in 0..6 {
+        // Each step of joining may take a frame, and each chunk does.
+        for _ in 0..40 {
             self.frame();
         }
     }
 
     /// How far the visit has got.
     fn visit_state(&self) -> Option<State> {
-        self.app.world().get_resource::<Visit>().map(Visit::state)
+        let visit = self.visitor.world().get_resource::<Visit>();
+        visit.map(Visit::state)
     }
 
     fn end_visit(&mut self) {
-        self.app.world_mut().remove_resource::<Visit>();
+        self.visitor.world_mut().remove_resource::<Visit>();
         self.frame();
     }
 
     /// Why visits have ended since the last look.
     fn ends(&mut self) -> Vec<VisitEnd> {
-        let world = self.app.world_mut();
+        let world = self.visitor.world_mut();
         world.resource_mut::<Messages<VisitEnd>>().drain().collect()
     }
 
@@ -251,13 +312,16 @@ fn enter(name: &str) -> ClientMessage {
     })
 }
 
-/// Why the host sent `guest` away, if it said so and closed the connection.
+/// Why the host sent `guest` away, if it said so and closed the connection. What
+/// else it has said is passed over.
 fn sent_away(guest: &mut GuestLink) -> Option<ErrorCode> {
-    let told = guest.receive(State::Playing);
-    let gone = guest.receive(State::Playing);
-    match (told, gone) {
-        (Some(Ok(ServerMessage::Closing(closing))), Some(Err(Over::Gone))) => Some(closing.code),
-        _ => None,
+    let mut told = None;
+    loop {
+        match guest.receive(State::Playing)? {
+            Ok(ServerMessage::Closing(closing)) => told = Some(closing.code),
+            Err(Over::Gone) => return told,
+            _ => {}
+        }
     }
 }
 
@@ -293,14 +357,18 @@ fn a_player_who_comes_back_is_where_they_were_with_all_their_items() {
         HeldStack(Some(sand.clone())),
     ));
     party.end_visit();
+    lay_floor(&mut party.app.world_mut().resource_mut(), feet);
 
     party.visit("ANNA");
     let anna = party.players()[0].1;
     let world = party.app.world_mut();
     assert_eq!(world.get::<Body>(anna).map(|body| body.feet), Some(feet));
     assert_eq!(world.get::<Inventory>(anna), Some(&full));
-    // The land is not there yet, so it is still theirs (`crate::save::players`).
-    assert_eq!(world.get::<Rest>(anna), Some(&Rest(vec![sand])));
+    // It is dropped at their feet, as their land is there (`crate::save::players`).
+    assert_eq!(world.get::<Rest>(anna), Some(&Rest(vec![])));
+    let items = world.resource::<MadeWorld>().items();
+    let lying: Vec<_> = items.iter().map(|item| &item.stack).collect();
+    assert_eq!(lying, [&sand]);
 }
 
 // specification/MULTIPLAYER.md, Playing together: no item is ever doubled. The
@@ -331,7 +399,8 @@ fn a_player_who_joins_and_leaves_in_one_frame_keeps_what_had_no_room() {
     let anna = party.players()[0].1;
     let rest = vec![ItemStack::new("wanderlands:item:sand", 5)];
     let mut entity = party.app.world_mut().entity_mut(anna);
-    entity.insert(Rest(rest.clone()));
+    // Where no land is, so that nothing can be dropped there.
+    entity.insert((Body::at(Vec3::X * 500.0, 0.0), Rest(rest.clone())));
     drop(left);
     party.frame();
 
@@ -414,9 +483,9 @@ fn a_guest_who_takes_too_long_to_join_is_sent_away() {
     ] {
         let mut guest = party.guest_in(state, "Anna");
         party.pass(seconds as f32 - 1.0);
-        assert_eq!(
-            guest.receive(State::Playing),
-            None,
+        assert_eq!(sent_away(&mut guest), None, "still in time in {state:?}");
+        assert!(
+            !guest.incoming.control.is_closed(),
             "still in time in {state:?}"
         );
         party.pass(2.0);
@@ -454,7 +523,7 @@ fn a_guest_who_sends_what_they_may_not_is_sent_away_and_nobody_else() {
         assert_eq!(code, Some(ErrorCode::BadMessage), "{bytes:?} in {state:?}");
         assert_eq!(party.names(), ["Anna"]);
     }
-    assert_eq!(anna.receive(State::Playing), None, "Anna notices nothing");
+    assert_eq!(sent_away(&mut anna), None, "Anna notices nothing");
 }
 
 fn select(sequence: u32) -> ClientMessage {
@@ -764,7 +833,7 @@ fn a_visit_that_fails_says_why() {
         let (host, guest, wire) = Wire::new();
         party.wires.push(wire);
         party
-            .app
+            .visitor
             .insert_resource(Visit::over(guest, username("Anna"), 25));
         says.iter().for_each(|message| host.send(message));
         drop(host);
@@ -784,7 +853,7 @@ fn a_player_does_not_wait_for_ever_for_a_server() {
     for says in [vec![], vec![info(Identity::Username), admitted()]] {
         let (host, guest, wire) = Wire::new();
         party.wires.push(wire);
-        (party.app).insert_resource(Visit::over(guest, username("Anna"), 25));
+        (party.visitor).insert_resource(Visit::over(guest, username("Anna"), 25));
         says.iter().for_each(|message| host.send(message));
         party.pass(59.0);
         assert_eq!(party.ends(), []);
@@ -803,7 +872,7 @@ fn a_guest_without_a_pack_of_the_server_does_not_join() {
     let (mut host, guest, wire) = Wire::new();
     party.wires.push(wire);
     party
-        .app
+        .visitor
         .insert_resource(Visit::over(guest, username("Anna"), 25));
     let pack = Pack {
         id: text("birds"),
@@ -844,14 +913,14 @@ fn a_player_joins_over_the_network_and_is_warned_of_another_server() {
     let address = party.open();
     let mut visit = |name: &str| {
         match Visit::to(address, username(name), 25, Some(&folder)) {
-            Ok(visit) => party.app.insert_resource(visit),
+            Ok(visit) => party.visitor.insert_resource(visit),
             Err(error) => unreachable!("{error}"),
         };
         loop {
-            party.app.update();
+            party.frame();
             let end = party.ends().pop();
             if end.is_some() || party.visit_state() == Some(State::Playing) {
-                party.app.world_mut().remove_resource::<Visit>();
+                party.visitor.world_mut().remove_resource::<Visit>();
                 return end;
             }
             std::thread::yield_now();

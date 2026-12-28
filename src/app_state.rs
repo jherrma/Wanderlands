@@ -33,7 +33,7 @@ pub enum PauseState {
 /// exists only while the player is in a world, and every world starts with
 /// none open.
 ///
-/// [`playing`] does not read this state, so an open overlay never pauses
+/// [`moves_on`] does not read this state, so an open overlay never pauses
 /// the world: only [`PauseState::Paused`] does, and only for a player who is
 /// alone. Escape is not handled by an
 /// overlay: the in-game menu's Escape handler closes whatever overlay is
@@ -79,26 +79,54 @@ pub enum InGameOverlay {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UsedBlock(pub IVec3);
 
+/// There while the world is shared with other games, also while nobody else is in
+/// it (`specification/MULTIPLAYER.md`, Opening a world and Playing together).
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SharedWorld {
+    /// Others can come to the world of this game.
+    Hosted,
+    /// The world is that of another game or of a server, which decides what
+    /// happens in it: this one shows it and leaves its rules alone.
+    Visited,
+}
+
 /// The players at other computers.
 pub type Others<'w, 's> = Query<'w, 's, (), (With<Body>, Without<LocalPlayer>)>;
+
+/// True while the rules of the world run here: while it moves on ([`moves_on`])
+/// and is not another's ([`SharedWorld::Visited`]).
+pub fn playing(
+    app: Option<Res<State<AppState>>>,
+    pause: Option<Res<State<PauseState>>>,
+    others: Others,
+    shared: Option<Res<SharedWorld>>,
+) -> bool {
+    let visits = (shared.as_ref()).is_some_and(|shared| **shared == SharedWorld::Visited);
+    !visits && moves_on(app, pause, others, shared)
+}
 
 /// True while the world moves on. The in-game menu pauses the world of a player
 /// who is alone in it, and stops nothing for other players
 /// (`specification/MULTIPLAYER.md`, Playing together). An app that has no
 /// [`PauseState`] never pauses. An open [`InGameOverlay`] does not pause the
 /// world.
-pub fn playing(
+pub fn moves_on(
     app: Option<Res<State<AppState>>>,
     pause: Option<Res<State<PauseState>>>,
     others: Others,
+    shared: Option<Res<SharedWorld>>,
 ) -> bool {
-    in_game(app) && !stands_still(pause.as_deref(), &others)
+    in_game(app) && !stands_still(pause, others, shared)
 }
 
 /// True while the world stands still: the only player in it has the in-game menu
-/// open.
-pub fn stands_still(pause: Option<&State<PauseState>>, others: &Others) -> bool {
-    is_paused(pause) && others.is_empty()
+/// open, and nobody else can come.
+pub fn stands_still(
+    pause: Option<Res<State<PauseState>>>,
+    others: Others,
+    shared: Option<Res<SharedWorld>>,
+) -> bool {
+    is_paused(pause.as_deref()) && others.is_empty() && shared.is_none()
 }
 
 /// True while the player at this computer is in a world and has the in-game menu

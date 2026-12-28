@@ -1165,6 +1165,31 @@ impl Content {
             .collect()
     }
 
+    /// [`Content::known_ids`] in a fixed order.
+    pub fn ids(&self) -> Vec<&'static str> {
+        let mut ids: Vec<_> = self.known_ids().into_iter().collect();
+        ids.sort_unstable();
+        ids
+    }
+
+    /// All that is defined, as text: the same text for the same definitions, on
+    /// every computer.
+    pub fn listing(&self) -> String {
+        let of_blocks: Vec<_> = (self.ids().into_iter())
+            .map(|id| (id, self.block_data(id)))
+            .collect();
+        let kinds = (
+            &self.items,
+            &self.tool_materials,
+            &self.blocks,
+            &self.stones,
+        );
+        let recipes = (&self.recipes, &self.furnace, &self.smelting);
+        let creatures = (&self.creatures, &self.vanishing, &self.calling);
+        let rules = (&self.hits, self.strikes, self.daylight, self.carrying);
+        format!("{of_blocks:?}{kinds:?}{recipes:?}{creatures:?}{rules:?}")
+    }
+
     /// What the block or fluid `id` says that every block may say.
     pub fn block_data(&self, id: &str) -> Option<&BlockData> {
         self.block_data.get(id)
@@ -1511,6 +1536,29 @@ mod tests {
                 .block("wanderlands:block:sand")
                 .is_some_and(|sand| sand.falls)
         );
+    }
+
+    // PROTOCOL.md, Joining: two games compare what the digest of the listing says.
+    #[test]
+    fn a_listing_tells_every_difference_and_no_other() {
+        let scripts = BuiltIn::scripts().iter();
+        let scripts: Vec<_> = scripts.map(|(name, it)| script(name, it)).collect();
+        let (again, _) = Content::from_scripts(&scripts);
+        assert!(again.listing() == core().listing(), "the same scripts");
+        let gem = |picture: &str| {
+            let block = format!(
+                r#"block {{ id = "gem:block:gem", tool = "pickaxe", hardness = 3, texture = "{picture}" }}"#
+            );
+            let (content, errors) = with_mod(&block);
+            assert_eq!(errors, vec![]);
+            content.listing()
+        };
+        assert!(gem("gem:block/red") == gem("gem:block/red"));
+        assert!(
+            gem("gem:block/red") != gem("gem:block/blue"),
+            "another look"
+        );
+        assert!(gem("gem:block/red") != core().listing(), "one block more");
     }
 
     // game-mechanics/BLOCKS.md, Ids: every block, item, fluid and recipe id of the base game is

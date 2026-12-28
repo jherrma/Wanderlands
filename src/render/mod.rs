@@ -32,7 +32,7 @@ pub mod view_fog;
 
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, playing};
+use crate::app_state::{AppState, moves_on};
 
 /// Adds the light of the world, the colour of the sky and the sun and the
 /// moon, which follow the time of day, and the
@@ -84,7 +84,7 @@ impl Plugin for RenderPlugin {
                     arrows::draw_arrows,
                     // While the game is paused no tick comes, and the light
                     // stands still.
-                    sun::follow_the_sun.run_if(playing),
+                    sun::follow_the_sun.run_if(moves_on),
                     sky::follow_the_time_of_day,
                 )
                     .run_if(in_state(AppState::InGame)),
