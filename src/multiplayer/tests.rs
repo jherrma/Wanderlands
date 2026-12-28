@@ -476,12 +476,11 @@ fn input(tick: u64) -> ClientMessage {
 #[test]
 fn a_guest_who_sends_too_much_is_ignored_and_then_sent_away() {
     let mut party = Party::start();
-    let kinds: [(fn(u64) -> ClientMessage, u64); 2] = [(|at| select(at as u32), 64), (input, 32)];
-    for (message, rate) in kinds {
+    for (message, rate) in [(select(1), 64), (input(1), 32)] {
         let mut guest = party.guest_in(State::Playing, "Anna");
         let mut sends = |party: &mut Party, count| {
             for _ in 0..count {
-                guest.send(&message(1));
+                guest.send(&message);
                 party.pass(0.0);
             }
             sent_away(&mut guest)
@@ -491,7 +490,7 @@ fn a_guest_who_sends_too_much_is_ignored_and_then_sent_away() {
         party.pass(1.0);
         assert_eq!(sends(&mut party, rate), None, "after a second");
         let ended = sends(&mut party, 1);
-        assert_eq!(ended, Some(ErrorCode::TooFast), "{:?}", message(1));
+        assert_eq!(ended, Some(ErrorCode::TooFast), "{message:?}");
     }
 
     // Leaving is ignored too, once there were too many before.
