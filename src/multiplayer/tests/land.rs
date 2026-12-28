@@ -187,7 +187,7 @@ fn full_id(id: &str) -> FullId {
     FullId::new(id).unwrap_or_else(|| unreachable!("{id} is an id"))
 }
 
-fn content(digest: [u8; 32]) -> ServerMessage {
+pub(super) fn content(digest: [u8; 32]) -> ServerMessage {
     let kinds = List::new(vec![full_id(AIR_ID), full_id(STONE_ID)]).unwrap_or_default();
     ServerMessage::Content(Content { kinds, digest })
 }
@@ -200,7 +200,7 @@ fn look(kind: u16) -> Look {
 }
 
 /// A chunk of the block `kind` alone.
-fn land(kind: u16) -> PackedLand {
+pub(super) fn land(kind: u16) -> PackedLand {
     let land = Land::new(vec![look(kind)], vec![0; CHUNK_PLACES], vec![]);
     let packed = land.and_then(|land| land.pack().ok());
     packed.unwrap_or_else(|| unreachable!("the land is whole"))
@@ -234,13 +234,13 @@ fn blocks(x: i32, revision: u32, kind: u16, count: u16) -> Blocks {
     }
 }
 
-fn world_state(slots: Vec<SlotContent>) -> ServerMessage {
+pub(super) fn world_state(slots: Vec<SlotContent>) -> ServerMessage {
     let body = crate::multiplayer::forms::body_state(&Body::at(Vec3::Y, 0.0));
     let (Some(body), Some(selected)) = (body, Within::new(0)) else {
         unreachable!("both are in range");
     };
     ServerMessage::WorldState(WorldState {
-        tick: 0,
+        tick: u64::MAX,
         time_of_day: 0,
         difficulty: Difficulty::Easy,
         game_mode: GameMode::Survival,
@@ -256,15 +256,24 @@ fn world_state(slots: Vec<SlotContent>) -> ServerMessage {
     })
 }
 
+impl Party {
+    /// The visitor is let in by a server that then `says` this. Gives its end of the
+    /// connection.
+    pub(super) fn server_says(&mut self, says: Vec<ServerMessage>) -> HostLink {
+        let (host, guest, wire) = Wire::new();
+        self.wires.push(wire);
+        (self.visitor).insert_resource(Visit::over(guest, username("Anna"), 25));
+        let packs = ServerMessage::PackList(PackList { packs: default() });
+        let joining = [info(Identity::Username), admitted(), packs];
+        joining.iter().chain(&says).for_each(|it| host.send(it));
+        host
+    }
+}
+
 /// Why the visitor leaves a server that lets them in and then `says` this.
 fn end_after(says: Vec<ServerMessage>) -> Option<VisitEnd> {
     let mut party = Party::start();
-    let (host, guest, wire) = Wire::new();
-    party.wires.push(wire);
-    (party.visitor).insert_resource(Visit::over(guest, username("Anna"), 25));
-    let packs = ServerMessage::PackList(PackList { packs: default() });
-    let joining = [info(Identity::Username), admitted(), packs];
-    joining.iter().chain(&says).for_each(|it| host.send(it));
+    let _host = party.server_says(says);
     // Large land takes some frames.
     let mut ends = (0..30).map(|_| {
         party.frame();

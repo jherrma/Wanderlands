@@ -2,10 +2,12 @@
 //! done in memory between two frames, so nothing here waits.
 
 mod land;
+mod walking;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
+use bevy::app::Plugins;
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
@@ -114,6 +116,15 @@ fn visitor() -> App {
     app
 }
 
+/// The states of the game alone.
+struct PlayStates;
+
+impl Plugin for PlayStates {
+    fn build(&self, app: &mut App) {
+        app.init_state::<AppState>();
+    }
+}
+
 /// Puts a floor of stone under `feet`, as far as a guest can see.
 fn lay_floor(world: &mut MadeWorld, feet: Vec3) {
     let Ok(stone) = world.kind_of(STONE_ID) else {
@@ -130,13 +141,19 @@ fn lay_floor(world: &mut MadeWorld, feet: Vec3) {
 
 impl Party {
     fn start() -> Self {
+        // It has no rules, so nothing but the guests changes.
+        Self::start_with(PlayStates)
+    }
+
+    /// A world with the rules `rules`.
+    fn start_with<Marker>(rules: impl Plugins<Marker>) -> Self {
         let mut app = App::new();
         let mut world = MadeWorld::new(WorldSeed::chosen(1234));
         let start = world.start_feet();
         lay_floor(&mut world, start);
         app.add_plugins((MinimalPlugins, StatesPlugin))
-            .init_state::<AppState>()
             .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
+            .add_plugins(rules)
             .add_plugins((SavePlugin, MultiplayerPlugin))
             .init_resource::<WorldMode>()
             .insert_resource(DistanceSettings::of_view(9))
@@ -516,6 +533,7 @@ fn input(tick: u64) -> ClientMessage {
         jump: false,
         duck: false,
         run: false,
+        fly: false,
         turn,
     };
     let before = default();
@@ -594,10 +612,11 @@ fn a_guest_whose_connection_takes_too_little_is_sent_away() {
             host.unsent.add(bytes);
         }
     };
-    waits(&party, 16 * 1024 * 1024);
+    // A little is left for what the host says in one frame.
+    waits(&party, 16 * 1024 * 1024 - 100_000);
     party.frame();
     assert_eq!(sent_away(&mut guest), None);
-    waits(&party, 1);
+    waits(&party, 100_001);
     party.frame();
     assert_eq!(sent_away(&mut guest), Some(ErrorCode::TooSlow));
 }

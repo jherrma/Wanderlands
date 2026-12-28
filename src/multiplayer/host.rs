@@ -5,7 +5,7 @@
 //! There is a host while the resource [`Host`] is there. It sends each guest the
 //! land around them.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
@@ -16,23 +16,28 @@ use bevy::ecs::world::DeferredWorld;
 use bevy::prelude::*;
 
 use super::certificate::Certificate;
-use super::forms::{body_state, slots};
+use super::forms::{self, body_state, slots};
 use super::land::{Kinds, changes, content_digest, pack};
 use super::link::{HostLink, MOST_WAITING, Over};
 use super::network::Door;
-use crate::app_state::AppState;
+use crate::app_state::{AppState, playing};
+use crate::combat::burning::Burning;
+use crate::combat::damage::Health;
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
 use crate::modes::{GameMode, WorldMode};
-use crate::player::enter_world;
+use crate::player::air::PlayerAir;
+use crate::player::hunger::PlayerHunger;
 use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
+use crate::player::poisoning::Poisoning;
 use crate::player::username::Username;
+use crate::player::{Moves, PlayerMoves, SentMoves, enter_world};
 use crate::protocol::{
-    Admitted, Blocks, Channel, Chunk, ChunkGone, ChunkPlace, ClientMessage, Closing, Content,
-    Details, Enter, EntityId, ErrorCode, HealthPoints, Identity, Kind, KindAdded, List,
-    PROTOCOL_VERSION, PackList, Present, Refused, ServerInfo, ServerMessage, State, Text, Versions,
-    Wire, Within, WorldState,
+    Admitted, Ailment, AilmentKind, Blocks, Channel, Chunk, ChunkGone, ChunkPlace, ClientMessage,
+    Closing, Content, Details, Enter, EntityId, ErrorCode, HealthPoints, Identity, Input, Kind,
+    KindAdded, List, OwnBody, PROTOCOL_VERSION, PackList, Present, Refused, ServerInfo,
+    ServerMessage, State, Text, Versions, Vitals, Wire, Within, WorldState,
 };
 use crate::save::{OpenWorld, PlayerPlace, Rest, SavedPlayer, SavedPlayers, game_version};
 use crate::tick::TICKS_PER_SECOND;
@@ -60,6 +65,12 @@ const MOST_UNSENT: usize = 16 * 1024 * 1024;
 const ENOUGH_UNSENT: usize = 256 * 1024;
 /// The most changes of blocks in one message, so that it is never too large.
 const MOST_CHANGES: usize = 1024;
+
+/// How many inputs of a guest are kept for the ticks to come, and how many ticks
+/// their body waits for one that is late.
+const MOST_INPUTS: u32 = 8;
+/// For how many ticks with an input a body may wait one tick.
+const STEADY: u32 = 20;
 
 /// How long a guest may stay in `state`, or in [`State::Playing`] send nothing.
 fn time_limit(state: State) -> Duration {
@@ -146,6 +157,14 @@ struct Guest {
     land: HashSet<IVec2>,
     /// The revision of the land they were sent last.
     revision: u32,
+    /// The input for the ticks to come, by their numbers.
+    inputs: BTreeMap<u64, Moves>,
+    /// The tick of the last input their body was moved by.
+    handled: u64,
+    /// How long their body may wait for input, [`STEADY`] for each tick.
+    patience: u32,
+    /// How they were told they are.
+    vitals: Option<Vitals>,
 }
 
 /// A player who is let in and not in the world yet, as they will enter it.
@@ -201,6 +220,10 @@ impl Host {
             known_kinds: 0,
             land: default(),
             revision: 0,
+            inputs: default(),
+            handled: 0,
+            patience: MOST_INPUTS * STEADY,
+            vitals: None,
         };
         if self.fails_too_often(guest.link.address, now) {
             guest.tell_the_end(ErrorCode::TooFast);
@@ -278,6 +301,39 @@ impl Guest {
     fn next_revision(&mut self) -> u32 {
         self.revision += 1;
         self.revision
+    }
+
+    /// Keeps the input for the ticks to come.
+    fn note_input(&mut self, input: &Input) {
+        let before = (1..).zip(input.before.iter());
+        let before = before.filter_map(|(ago, moves)| Some((input.tick.checked_sub(ago)?, moves)));
+        for (tick, moves) in before.chain([(input.tick, &input.now)]) {
+            if tick > self.handled {
+                self.inputs.insert(tick, forms::moves(moves));
+            }
+        }
+        while self.inputs.len() > MOST_INPUTS as usize {
+            self.inputs.pop_first();
+        }
+    }
+
+    /// How `body`, which is theirs, moves in this tick. `None` while it waits for
+    /// input that may only be late. It never moves faster than the ticks pass.
+    fn next_moves(&mut self, body: &Body) -> Option<Moves> {
+        if let Some((tick, moves)) = self.inputs.pop_first() {
+            self.handled = tick;
+            self.patience = (self.patience + 1).min(MOST_INPUTS * STEADY);
+            return Some(moves);
+        }
+        if let Some(patience) = self.patience.checked_sub(STEADY) {
+            self.patience = patience;
+            return None;
+        }
+        Some(Moves {
+            yaw: body.yaw,
+            pitch: body.pitch,
+            ..default()
+        })
     }
 
     fn refuse(&self, code: ErrorCode, details: Details) {
@@ -399,8 +455,70 @@ fn enter(world: &mut World, player: Entity, name: Username) {
     let mut commands = world.commands();
     let mut entity = commands.entity(player);
     enter_world(&mut entity, body, saved.vitals, mode);
-    entity.insert((name, saved.inventory, Rest(saved.rest)));
+    entity.insert((
+        name,
+        saved.inventory,
+        Rest(saved.rest),
+        SentMoves::default(),
+    ));
     entity.remove::<NeedsLand>();
+}
+
+/// The bodies of the guests move as their games say.
+fn steer(mut host: ResMut<Host>, mut bodies: Query<(&Body, &mut SentMoves)>) {
+    for guest in &mut host.guests {
+        let player = guest.player.as_ref().map(|(_, player)| *player);
+        if let Some(Ok((body, mut moves))) = player.map(|player| bodies.get_mut(player)) {
+            moves.0 = guest.next_moves(body);
+        }
+    }
+}
+
+type Feeling = (
+    &'static Body,
+    &'static Health,
+    &'static PlayerHunger,
+    &'static PlayerAir,
+    &'static Burning,
+    &'static Poisoning,
+);
+
+/// Tells each guest where they are after the tick, and how they are when that has
+/// changed.
+fn tell_own(mut host: ResMut<Host>, players: Query<Feeling>) {
+    for guest in &mut host.guests {
+        let player = guest
+            .player
+            .as_ref()
+            .map(|(_, player)| players.get(*player));
+        let Some(Ok((body, health, hunger, air, burning, poisoning))) = player else {
+            continue;
+        };
+        if let Some(body) = body_state(body) {
+            let last_input = guest.handled;
+            let body = OwnBody { last_input, body };
+            guest.link.send(&ServerMessage::OwnBody(body));
+        }
+        let effects = [
+            (AilmentKind::Burning, burning.left),
+            (AilmentKind::Poisoned, poisoning.left),
+        ];
+        let effects = effects.into_iter().filter(|(_, left)| *left > 0);
+        let effects = effects.map(|(what, ticks_left)| Ailment { what, ticks_left });
+        let vitals = HealthPoints::new(health.points).map(|health| Vitals {
+            health,
+            hunger: hunger.points,
+            saturation: hunger.saturation,
+            air: air.units,
+            effects: List::new(effects.collect()).unwrap_or_default(),
+        });
+        if vitals != guest.vitals {
+            if let Some(vitals) = &vitals {
+                guest.link.send(&ServerMessage::Vitals(vitals.clone()));
+            }
+            guest.vitals = vitals;
+        }
+    }
 }
 
 /// Sends each guest the land around them as it is made, and what changes in it.
@@ -569,6 +687,7 @@ impl Host {
                     }
                     guest.go_on_to(State::Playing, now);
                 }
+                ClientMessage::Input(input) => guest.note_input(&input),
                 ClientMessage::Leave(_) => return Err(None),
                 // Nobody signs in here.
                 ClientMessage::Resume(_) | ClientMessage::SignInStart(_) => {
@@ -667,6 +786,12 @@ impl Plugin for HostPlugin {
                 .chain()
                 // The host may end between the two.
                 .distributive_run_if(resource_exists::<Host>),
+        )
+        .add_systems(
+            FixedUpdate,
+            (steer.before(PlayerMoves), tell_own.after(PlayerMoves))
+                .distributive_run_if(resource_exists::<Host>)
+                .distributive_run_if(playing),
         )
         .add_systems(OnExit(AppState::InGame), |world: &mut World| {
             leave(world);

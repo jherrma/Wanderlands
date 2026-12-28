@@ -22,21 +22,26 @@ use super::host::own_versions;
 use super::land::{Arrivals, content_digest};
 use super::link::{GuestLink, MOST_WAITING, Over};
 use super::network::{Met, connect};
-use crate::app_state::{AppState, IsGuest};
+use super::walk::Walk;
+use crate::app_state::{AppState, IsGuest, moves_on};
+use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::day_night::StartsAt;
 use crate::inventory::Inventory;
-use crate::modes::WorldMode;
+use crate::modes::{GameMode, WorldMode};
 use crate::player::air::PlayerAir;
-use crate::player::health::MAX_HEALTH;
 use crate::player::hunger::PlayerHunger;
-use crate::player::local::Own;
+use crate::player::input::{KeyPresses, PlayerInput};
+use crate::player::local::{LocalPlayer, Own};
 use crate::player::movement::Body;
+use crate::player::poisoning::Poisoning;
+use crate::player::screens::OpenScreen;
 use crate::player::username::Username;
-use crate::player::{EnterAt, EnterCarrying, EnterWith, Vitals};
+use crate::player::view::PreviousFeet;
+use crate::player::{EnterAt, EnterCarrying, EnterWith, KeepsFlying, Moves, PlayerMoves, Vitals};
 use crate::protocol::{
-    BadMessage, ClientMessage, Details, Enter, ErrorCode, Hello, Identity, Leave, LeaveReason,
-    PacksReady, Ready, ServerMessage, State, Text, Versions, WorldState,
+    self, AilmentKind, BadMessage, ClientMessage, Details, Enter, ErrorCode, Hello, Identity,
+    Leave, LeaveReason, PacksReady, Ready, ServerMessage, State, Text, Versions, WorldState,
 };
 use crate::save::OpenWorld;
 use crate::save::open_world::UnsavedWorld;
@@ -66,6 +71,9 @@ pub struct Visit {
     /// The world as the player enters it, until they do.
     entering: Option<(WorldState, Inventory)>,
     land: Arrivals,
+    walk: Walk,
+    /// How the player is now, until their game has noted it.
+    vitals: Option<protocol::Vitals>,
 }
 
 /// Which server it is, if it is on the network.
@@ -113,6 +121,8 @@ impl Visit {
             world_name: String::new(),
             entering: None,
             land: default(),
+            walk: default(),
+            vitals: None,
         }
     }
 
@@ -238,6 +248,8 @@ impl Visit {
                     let world = world.as_deref_mut().ok_or_else(bad_message)?;
                     self.land.gone(world, &gone).map_err(bad)?;
                 }
+                ServerMessage::OwnBody(body) => self.walk.hear(body),
+                ServerMessage::Vitals(vitals) => self.vitals = Some(vitals),
                 // What else is in the world comes later (#1236, #1237).
                 _ => {}
             }
@@ -312,20 +324,14 @@ fn enter(visit: Option<ResMut<Visit>>, mut commands: Commands) {
     let Some((state, inventory)) = visit.entering.take() else {
         return;
     };
+    let (health, hunger, air) = forms::vitals(state.health, state.hunger, 0, state.air);
     let vitals = Vitals {
-        health: Health::of(state.health.get().min(MAX_HEALTH)),
-        hunger: PlayerHunger {
-            points: state.hunger,
-            ..default()
-        }
-        .within_limits(),
-        air: PlayerAir {
-            units: state.air,
-            ..default()
-        }
-        .within_limits(),
+        health,
+        hunger,
+        air,
         ..default()
     };
+    visit.walk.tick = state.tick;
     commands.insert_resource(IsGuest);
     commands.insert_resource(EnterAt(forms::body(&state.body)));
     commands.insert_resource(EnterWith(vitals));
@@ -339,6 +345,70 @@ fn enter(visit: Option<ResMut<Visit>>, mut commands: Commands) {
         id: None,
         name: visit.world_name.clone(),
     });
+}
+
+type Feeling = (
+    &'static mut Health,
+    &'static mut PlayerHunger,
+    &'static mut PlayerAir,
+    &'static mut Burning,
+    &'static mut Poisoning,
+);
+
+/// The player is as the server says.
+fn feel(mut visit: ResMut<Visit>, own: Option<Single<Feeling, With<LocalPlayer>>>) {
+    let Some(own) = own else { return };
+    let Some(vitals) = visit.vitals.take() else {
+        return;
+    };
+    let protocol::Vitals {
+        health,
+        hunger,
+        saturation,
+        air,
+        effects,
+    } = vitals;
+    let left = |what| {
+        let mut effects = effects.iter();
+        effects
+            .find(|it| it.what == what)
+            .map_or(0, |it| it.ticks_left)
+    };
+    let (mut own_health, mut own_hunger, mut own_air, mut burning, mut poisoning) =
+        own.into_inner();
+    (*own_health, *own_hunger, *own_air) = forms::vitals(health, hunger, saturation, air);
+    *burning = Burning::saved(left(AilmentKind::Burning));
+    poisoning.left = left(AilmentKind::Poisoned);
+    *poisoning = poisoning.within_limits();
+}
+
+/// What a guest's game reads and changes as it moves them.
+type Walking = (
+    &'static PlayerInput,
+    &'static OpenScreen,
+    &'static GameMode,
+    Option<&'static PlayerHunger>,
+    Has<KeepsFlying>,
+    &'static mut KeyPresses,
+    &'static mut Body,
+    &'static mut PreviousFeet,
+);
+
+/// Moves the player by a tick and tells the server how they want to move.
+fn walk(
+    mut visit: ResMut<Visit>,
+    world: Res<MadeWorld>,
+    own: Option<Single<Walking, With<LocalPlayer>>>,
+) {
+    let Some(own) = own else { return };
+    let (input, open, mode, hunger, keeps_flying, mut presses, mut body, mut previous) =
+        own.into_inner();
+    let wants = Moves::of(&body, (input, open, *mode, &mut presses, keeps_flying));
+    // Where the server puts them right, they glide there within the tick.
+    previous.0 = body.feet;
+    if let Some(input) = (visit.walk).step(&mut body, &wants, *mode, hunger, &*world) {
+        visit.link.send(&ClientMessage::Input(input));
+    }
 }
 
 fn leave(mut commands: Commands) {
@@ -443,7 +513,18 @@ pub struct VisitPlugin;
 impl Plugin for VisitPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<VisitEnd>()
-            .add_systems(Update, follow.run_if(resource_exists::<Visit>))
+            .add_systems(
+                Update,
+                (follow, feel)
+                    .chain()
+                    .distributive_run_if(resource_exists::<Visit>),
+            )
+            .add_systems(
+                FixedUpdate,
+                walk.in_set(PlayerMoves)
+                    .run_if(resource_exists::<Visit>)
+                    .run_if(moves_on),
+            )
             .add_systems(OnExit(AppState::MainMenu), enter)
             .add_systems(OnExit(AppState::InGame), leave);
     }
