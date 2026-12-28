@@ -39,7 +39,7 @@ Values carry a status word, defined in [CONVENTIONS.md](CONVENTIONS.md) (Status 
 | [BIRDS.md](BIRDS.md) | How large are the birds, when do they appear and leave, how do they move and how often do they call? |
 | [CROPS.md](CROPS.md) | How do crops grow, and what do they give, with the reference game's crop numbers for comparison? |
 | [FISHING.md](FISHING.md) | When does a fish bite, and how long is there to catch it? |
-| [WAYPOINTS.md](WAYPOINTS.md) | How near must a waypoint be to show its marker, how faint is a marker, and how long may a waypoint name be? |
+| [WAYPOINTS.md](WAYPOINTS.md) | How near must a waypoint be to show its marker, how faint is a marker, how long may a waypoint name be, and how many waypoints may a player have? |
 | [GRAPHICS.md](GRAPHICS.md) | What steps do the graphics settings have, what do the presets set, and how fast must the game run? |
 | [CONTROLLER.md](CONTROLLER.md) | What numbers does the game controller use? |
 | [SAVING.md](SAVING.md) | How often does the game save, which versions does a save record, what is the save file, and where are saves, settings and key bindings kept on each platform? |
@@ -253,6 +253,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Wolf | [CREATURES.md](CREATURES.md) |
 | Waypoint markers (heading) | [WAYPOINTS.md](WAYPOINTS.md) |
 | Waypoint names (heading) | [WAYPOINTS.md](WAYPOINTS.md) |
+| Number of waypoints (heading) | [WAYPOINTS.md](WAYPOINTS.md) |
 | Waypoints (title) | [WAYPOINTS.md](WAYPOINTS.md) |
 | Compass (recipe) | [RECIPES.md](RECIPES.md) |
 | Workbench | [RECIPES.md](RECIPES.md) |
