@@ -5,7 +5,7 @@ mod land;
 mod walking;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bevy::app::Plugins;
 use bevy::prelude::*;
@@ -34,13 +34,14 @@ use crate::protocol::{
 };
 use crate::rules::RulesPlugins;
 use crate::save::{ChunkStore, Rest, SavePlugin, SavedPlayers};
+use crate::tick::TICKS_PER_SECOND;
 use crate::world::block_world::{CHUNK_AREA, CHUNK_PLACES};
 use crate::world::registry::AIR;
 use crate::world::simulation::DistanceSettings;
 use crate::world::streaming::{MadeWorld, chunk_of_feet, chunks_around};
 use crate::worldgen::WorldSeed;
 
-/// How much time passes in a frame.
+/// How much time passes in a frame: a tick.
 const FRAME: Duration = Duration::from_millis(50);
 
 fn username(name: &str) -> Username {
@@ -49,6 +50,19 @@ fn username(name: &str) -> Username {
 
 fn text<const MAX: usize>(text: &str) -> Text<MAX> {
     Text::new(text).unwrap_or_default()
+}
+
+/// Looks until there is something. What comes within one computer comes in
+/// milliseconds; the limit only ends a test for which nothing ever will.
+pub(super) fn wait_until<T>(mut look: impl FnMut() -> Option<T>) -> T {
+    let began = Instant::now();
+    loop {
+        if let Some(found) = look() {
+            return found;
+        }
+        assert!(began.elapsed() < Duration::from_secs(60), "it never came");
+        std::thread::yield_now();
+    }
 }
 
 /// Two links joined in memory.
@@ -121,7 +135,8 @@ struct PlayStates;
 
 impl Plugin for PlayStates {
     fn build(&self, app: &mut App) {
-        app.init_state::<AppState>();
+        app.init_state::<AppState>()
+            .insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND));
     }
 }
 
@@ -171,14 +186,14 @@ impl Party {
     }
 
     /// Opens the host to this computer, and says where it is. However many frames
-    /// the network takes, no time limit passes.
+    /// the network takes, hardly any time passes for the limits.
     fn open(&mut self) -> SocketAddr {
         let any = (Ipv4Addr::LOCALHOST, 0).into();
         let host = Certificate::new().and_then(|own| Host::open(username("Host"), any, &own));
         let host = host.unwrap_or_else(|error| unreachable!("{error}"));
         let address = host.address();
         self.app.insert_resource(host);
-        self.each_frame_takes(Duration::ZERO);
+        self.each_frame_takes(Duration::from_millis(1));
         address.unwrap_or_else(|| unreachable!("it is open"))
     }
 

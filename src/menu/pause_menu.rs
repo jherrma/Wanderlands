@@ -40,7 +40,8 @@ use super::pause_difficulty::{PauseDifficultyPlugin, current_level};
 use super::settings_page::SETTINGS_LABEL;
 use super::submenu::{NAME_HEIGHT, panel_over, world_screen};
 use crate::app_state::{
-    AppState, InGameOverlay, IsGuest, OpensOverlay, Others, PauseState, menu_closed, stands_still,
+    AppState, InGameOverlay, OpensOverlay, Others, PauseState, SharedWorld, menu_closed,
+    stands_still,
 };
 use crate::controls::bindings::{MENU, MESSAGES, SLOTS};
 use crate::controls::{Action, Controls};
@@ -283,10 +284,10 @@ fn open_on_escape(
 fn stop_and_run_game_time(
     pause: Option<Res<State<PauseState>>>,
     others: Others,
-    guest: Option<Res<IsGuest>>,
+    shared: Option<Res<SharedWorld>>,
     time: Option<ResMut<Time<Virtual>>>,
 ) {
-    let still = stands_still(pause, others, guest);
+    let still = stands_still(pause, others, shared);
     if let Some(mut time) = time.filter(|time| time.is_paused() != still) {
         if still {
             time.pause();

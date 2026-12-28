@@ -11,6 +11,7 @@
 //! present keeps every state it had (`specification/WORLD.md`, Saves).
 
 use std::fmt;
+use std::sync::Arc;
 
 /// The name of the tree-type state (`game-mechanics/BLOCKS.md`, Blocks: ids
 /// and states).
@@ -54,7 +55,7 @@ pub const MAX_PART_LEN: usize = 64;
 pub const MAX_STATES: usize = 32;
 
 /// The states of a block that has none.
-pub static NO_STATES: BlockStates = BlockStates(Vec::new());
+pub static NO_STATES: BlockStates = BlockStates::new();
 
 /// Whether `part` can be the name or the value of a state.
 pub fn is_valid_state_part(part: &str) -> bool {
@@ -86,14 +87,25 @@ impl fmt::Display for StateError {
     }
 }
 
-/// The states of one block, kept in the order of their names.
+/// The states of one block, kept in the order of their names. Copies share them
+/// until one is changed, so many blocks alike cost little.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct BlockStates(Vec<(String, String)>);
+pub struct BlockStates(Option<Arc<Vec<(String, String)>>>);
 
 impl BlockStates {
     /// No states.
     pub const fn new() -> Self {
-        BlockStates(Vec::new())
+        BlockStates(None)
+    }
+
+    fn states(&self) -> &[(String, String)] {
+        self.0.as_deref().map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether the two are the same in memory.
+    #[cfg(test)]
+    pub(crate) fn shares_with(&self, other: &Self) -> bool {
+        std::ptr::eq(self.states(), other.states())
     }
 
     /// These states with the state `name` set to `value`.
@@ -110,47 +122,41 @@ impl BlockStates {
         if !is_valid_state_part(value) {
             return Err(StateError::InvalidValue(value.to_owned()));
         }
-        match self
-            .0
-            .binary_search_by(|(known, _)| known.as_str().cmp(name))
-        {
-            Ok(at) => {
-                if let Some(state) = self.0.get_mut(at) {
-                    state.1 = value.to_owned();
-                }
-            }
-            Err(at) => {
-                if self.0.len() >= MAX_STATES {
-                    return Err(StateError::TooMany);
-                }
-                self.0.insert(at, (name.to_owned(), value.to_owned()));
-            }
+        let states = self.states();
+        let at = states.binary_search_by(|(known, _)| known.as_str().cmp(name));
+        if at.is_err() && states.len() >= MAX_STATES {
+            return Err(StateError::TooMany);
+        }
+        let states = Arc::make_mut(self.0.get_or_insert_default());
+        match at {
+            Ok(at) => states[at].1 = value.to_owned(),
+            Err(at) => states.insert(at, (name.to_owned(), value.to_owned())),
         }
         Ok(())
     }
 
     /// The value of the state `name`, if it is set.
     pub fn get(&self, name: &str) -> Option<&str> {
-        self.0
+        self.states()
             .binary_search_by(|(known, _)| known.as_str().cmp(name))
             .ok()
-            .and_then(|at| self.0.get(at))
+            .and_then(|at| self.states().get(at))
             .map(|(_, value)| value.as_str())
     }
 
     /// Whether no state is set.
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.states().is_empty()
     }
 
     /// How many states are set.
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.states().len()
     }
 
     /// Every state as name and value, in the order of the names.
     pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.0
+        self.states()
             .iter()
             .map(|(name, value)| (name.as_str(), value.as_str()))
     }
