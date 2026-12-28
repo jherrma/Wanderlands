@@ -17,12 +17,15 @@ use super::*;
 use crate::world::block_world::CHUNK_PLACES;
 
 /// The document the messages must follow.
-const DOCUMENT: &str = include_str!("../../PROTOCOL.md");
+fn document() -> String {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/PROTOCOL.md");
+    std::fs::read_to_string(path).expect("PROTOCOL.md is there")
+}
 
-/// The rows of the table under the heading `heading`, each split into its
+/// The rows of the table of `document` under the heading `heading`, each split into its
 /// cells, without the row of titles.
-fn table(heading: &str) -> Vec<Vec<&'static str>> {
-    let section = DOCUMENT.split_once(&format!("\n{heading}\n"));
+fn table<'a>(document: &'a str, heading: &str) -> Vec<Vec<&'a str>> {
+    let section = document.split_once(&format!("\n{heading}\n"));
     let (_, section) = section.unwrap_or_else(|| panic!("no heading {heading:?}"));
     let rows = section.lines().skip_while(|line| !line.starts_with('|'));
     rows.take_while(|line| line.starts_with('|'))
@@ -112,7 +115,7 @@ fn every_message_of_the_document_is_there_with_its_number_channel_and_states() {
         .chain(ServerMessage::RULES.iter().map(|rule| row(rule, "server")))
         .collect();
     coded.sort_by_key(|row| row[0].parse::<u16>().ok());
-    let written: Vec<_> = table("### Every message")
+    let written: Vec<_> = table(&document(), "### Every message")
         .into_iter()
         .map(|row| {
             row[..5]
@@ -127,8 +130,11 @@ fn every_message_of_the_document_is_there_with_its_number_channel_and_states() {
 /// PROTOCOL.md, Error codes.
 #[test]
 fn every_error_code_of_the_document_is_there() {
-    let codes_of = |cell: &'static str| cell.split('`').skip(1).step_by(2);
-    let (denials, errors): (Vec<_>, Vec<_>) = table("## 7. Error codes")
+    fn codes_of(cell: &str) -> impl Iterator<Item = &str> {
+        cell.split('`').skip(1).step_by(2)
+    }
+    let document = document();
+    let (denials, errors): (Vec<_>, Vec<_>) = table(&document, "## 7. Error codes")
         .into_iter()
         .map(|row| row[0])
         .partition(|cell| cell.starts_with("For `Denied`"));
