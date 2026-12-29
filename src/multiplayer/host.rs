@@ -34,7 +34,7 @@ use crate::combat::damage::Health;
 use crate::creatures::events::CreatureDid;
 use crate::day_night::{PlayTime, day};
 use crate::difficulty::Difficulty;
-use crate::messages::ToldAway;
+use crate::messages::{MessageLog, Said, ToldAway};
 use crate::modes::{GameMode, WorldMode};
 use crate::mods::PacksInUse;
 use crate::player::air::PlayerAir;
@@ -50,11 +50,11 @@ use crate::player::spawn::BedSpawn;
 use crate::player::username::Username;
 use crate::player::{Moves, PlayerMoves, SentMoves, enter_world};
 use crate::protocol::{
-    self, Admitted, Ailment, AilmentKind, Blocks, Channel, Chunk, ChunkGone, ChunkPlace,
-    ClientMessage, Closing, Content, Details, Digest, Enter, EntityId, ErrorCode, HealthPoints,
-    Identity, Input, Kind, KindAdded, List, OwnBody, PROTOCOL_VERSION, PackList, Password, Present,
-    Refused, ServerInfo, ServerMessage, State, Text, Versions, Vitals, Wire, Within, Words,
-    WorldState, digest_of,
+    self, Admitted, Ailment, AilmentKind, Blocks, Channel, Chat, ChatText, Chunk, ChunkGone,
+    ChunkPlace, ClientMessage, Closing, Content, Denied, DenyCode, Details, Digest, Done, Enter,
+    EntityId, ErrorCode, HealthPoints, Identity, Input, Kind, KindAdded, List, OwnBody,
+    PROTOCOL_VERSION, PackList, Password, Players, Present, Refused, ServerInfo, ServerMessage,
+    State, Text, Versions, Vitals, Wire, Within, Words, WorldState, digest_of,
 };
 use crate::save::{OpenWorld, PlayerPlace, Rest, SavedPlayer, SavedPlayers, game_version};
 use crate::sound::play::{BlockSound, UseSoundAt};
@@ -74,6 +74,9 @@ const MINUTE: Duration = Duration::from_secs(60);
 /// their input (`PROTOCOL.md`, Limits).
 const RELIABLE_RATE: f32 = 64.0;
 const INPUT_RATE: f32 = 32.0;
+/// How many messages of chat they may write in a second, and how many at once.
+const CHAT_RATE: f32 = 1.0;
+const CHAT_BURST: f32 = 4.0;
 /// The most bytes that may wait for a guest's connection to take them.
 const MOST_UNSENT: usize = 16 * 1024 * 1024;
 /// How many chunks are sent in a tick to all guests together, as packing one takes
@@ -115,17 +118,17 @@ struct Pace {
 }
 
 impl Pace {
-    /// Notes a message, of which `rate` may come in a second and twice as many at
-    /// once. Says whether to listen to it; the error is that it is far too many,
-    /// as many again beyond those.
-    fn note(&mut self, rate: f32, now: Duration) -> Result<bool, ErrorCode> {
+    /// Notes a message, of which `rate` may come in a second and `burst` at once. Says
+    /// whether to listen to it; the error is that it is far too many, as many again
+    /// beyond those.
+    fn note(&mut self, rate: f32, burst: f32, now: Duration) -> Result<bool, ErrorCode> {
         let passed = now.saturating_sub(self.last).as_secs_f32();
         self.count = (self.count - rate * passed).max(0.0) + 1.0;
         self.last = now;
-        if self.count > 4.0 * rate {
+        if self.count > 2.0 * burst {
             return Err(ErrorCode::TooFast);
         }
-        Ok(self.count <= 2.0 * rate)
+        Ok(self.count <= burst)
     }
 }
 
@@ -159,6 +162,8 @@ pub struct Host {
     digest: Digest,
     /// How often a guest was sent chunks.
     turn: u64,
+    /// The guests the others were told of, by name.
+    there: Vec<(Username, Entity)>,
     /// Which addresses failed to join, and when.
     failed: Vec<(IpAddr, Duration)>,
     /// What its guests are told when it is no more.
@@ -175,6 +180,7 @@ pub(super) struct Guest {
     since: Duration,
     reliable: Pace,
     input: Pace,
+    chat: Pace,
     /// Who they are, once they are let in, and the entity that is theirs.
     player: Option<(Username, Entity)>,
     /// The view distance they wish for, in chunks.
@@ -262,6 +268,7 @@ impl Host {
             kinds: Kinds::of_content(),
             digest: content_digest(),
             turn: 0,
+            there: Vec::new(),
             failed: Vec::new(),
             ends_by: ErrorCode::Closed,
         }
@@ -284,6 +291,7 @@ impl Host {
             since: now,
             reliable: default(),
             input: default(),
+            chat: default(),
             player: None,
             view_distance: 0,
             known_kinds: 0,
@@ -317,6 +325,11 @@ impl Host {
         let guests = self.guests.iter().filter_map(|guest| guest.player.as_ref());
         let guests = guests.map(|(name, player)| (name, Some(*player)));
         [(&self.username, None)].into_iter().chain(guests)
+    }
+
+    /// The guests who are in the world.
+    fn playing(&self) -> impl Iterator<Item = &Guest> {
+        (self.guests.iter()).filter(|guest| guest.state == State::Playing)
     }
 
     /// The names nobody else can have now.
@@ -464,6 +477,7 @@ struct Game<'w, 's> {
     open: Option<Res<'w, OpenWorld>>,
     distances: Res<'w, DistanceSettings>,
     packs: Option<Res<'w, PacksInUse>>,
+    log: Option<ResMut<'w, MessageLog>>,
 }
 
 /// Whether `player` is still a guest: they may have left in the same frame, or
@@ -524,8 +538,7 @@ fn world_state(
 
     let mut host = world.resource_mut::<Host>();
     let own = own.map(|own| (&host.username, own));
-    let entered = (host.guests.iter()).filter(|guest| guest.state == State::Playing);
-    let entered = entered.filter_map(|guest| guest.player.as_ref());
+    let entered = host.playing().filter_map(|guest| guest.player.as_ref());
     let players = entered.map(|(name, player)| (name, *player)).chain(own);
     let players = players.map(|(name, player)| Present {
         player: EntityId(player.to_bits()),
@@ -669,9 +682,79 @@ fn tell_own(mut host: ResMut<Host>, players: Query<Feeling>) {
     }
 }
 
+/// The message with what the player called `name` has written.
+fn said(name: &Username, text: &ChatText) -> ServerMessage {
+    ServerMessage::Message(protocol::Message {
+        from: Some(short(name.as_str())),
+        words: Words::Plain(short(text.as_str())),
+    })
+}
+
+/// The host writes to the guests, and reads it too.
+fn talk(host: Res<Host>, mut says: MessageReader<Said>, log: Option<ResMut<MessageLog>>) {
+    let Some(mut log) = log else { return };
+    for Said(text) in says.read() {
+        if let Some(text) = ChatText::new(text) {
+            let said = said(&host.username, &text);
+            host.playing().for_each(|guest| guest.link.send(&said));
+            log.post_from(host.username.as_str(), text.as_str());
+        }
+    }
+}
+
+/// Tells everybody who has come into the world and who has left it.
+fn tell_who_is_there(mut host: ResMut<Host>, log: Option<ResMut<MessageLog>>) {
+    let now = host.playing().filter_map(|guest| guest.player.clone());
+    let now: Vec<_> = now.collect();
+    if now == host.there {
+        return;
+    }
+    let before = std::mem::replace(&mut host.there, now.clone());
+    let left = before.iter().filter(|it| !now.contains(it));
+    let came = now.iter().filter(|it| !before.contains(it));
+    let left = left.map(|it| (it, Players::Left as fn(Present) -> Players));
+    let came = came.map(|it| (it, Players::Joined as fn(Present) -> Players));
+    let mut log = log;
+    for ((name, player), what) in left.chain(came) {
+        let players = what(Present {
+            player: EntityId(player.to_bits()),
+            username: short(name.as_str()),
+        });
+        if let Some(log) = &mut log {
+            log.post(news_of(&players));
+        }
+        let others = host.playing().filter(|guest| !guest.is(*player));
+        let message = ServerMessage::Players(players);
+        others.for_each(|guest| guest.link.send(&message));
+    }
+}
+
+/// What a player reads when another one comes or goes.
+pub(super) fn news_of(players: &Players) -> String {
+    match players {
+        Players::Joined(it) => format!("{} joined the world.", it.username.as_str()),
+        Players::Left(it) => format!("{} left the world.", it.username.as_str()),
+    }
+}
+
 /// Passes the messages of the game to the guests they are for.
-fn tell_messages(host: Option<ResMut<Host>>, mut told: MessageReader<ToldAway>) {
+fn tell_messages(
+    host: Option<ResMut<Host>>,
+    mut told: MessageReader<ToldAway>,
+    log: Option<Res<MessageLog>>,
+    mut passed: Local<u64>,
+) {
+    let from = *passed;
+    let messages = log.iter().flat_map(|log| log.messages());
+    let new = messages.filter(|message| message.id >= from);
+    let new: Vec<_> = new.collect();
+    *passed = new.last().map_or(from, |message| message.id + 1);
     let Some(mut host) = host else { return };
+    for message in new.iter().filter(|message| message.for_everyone) {
+        let words = Words::Plain(short(&message.text));
+        let message = ServerMessage::Message(protocol::Message { from: None, words });
+        host.playing().for_each(|guest| guest.link.send(&message));
+    }
     for ToldAway { player, text } in told.read() {
         if let Some(guest) = host.guest_mut(*player) {
             let words = Words::Plain(short(text));
@@ -855,8 +938,10 @@ impl Host {
                 guest.since = now;
             }
             let heard = match message.rule().channel {
-                Channel::Motion => guest.input.note(INPUT_RATE, now),
-                Channel::Control | Channel::Bulk => guest.reliable.note(RELIABLE_RATE, now),
+                Channel::Motion => guest.input.note(INPUT_RATE, 2.0 * INPUT_RATE, now),
+                Channel::Control | Channel::Bulk => {
+                    guest.reliable.note(RELIABLE_RATE, 2.0 * RELIABLE_RATE, now)
+                }
             };
             if !heard? {
                 continue;
@@ -925,6 +1010,25 @@ impl Host {
                     guest.go_on_to(State::Playing, now);
                 }
                 ClientMessage::Input(input) => guest.note_input(&input),
+                ClientMessage::Chat(Chat { sequence, text }) => {
+                    let heard = guest.chat.note(CHAT_RATE, CHAT_BURST, now)?;
+                    let from = guest.player.as_ref().filter(|_| heard);
+                    guest.link.send(&match from {
+                        Some((name, _)) => {
+                            let said = said(name, &text);
+                            self.playing().for_each(|other| other.link.send(&said));
+                            guest.link.send(&said);
+                            if let Some(log) = &mut game.log {
+                                log.post_from(name.as_str(), text.as_str());
+                            }
+                            ServerMessage::Done(Done { sequence })
+                        }
+                        None => {
+                            let code = DenyCode::NotNow;
+                            ServerMessage::Denied(Denied { sequence, code })
+                        }
+                    });
+                }
                 ClientMessage::Leave(_) => return Err(None),
                 // Nobody signs in here.
                 ClientMessage::Resume(_) | ClientMessage::SignInStart(_) => {
@@ -1041,6 +1145,7 @@ pub struct HostPlugin;
 impl Plugin for HostPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<ToldAway>()
+            .add_message::<Said>()
             .add_message::<BlockSound>()
             .add_message::<UseSoundAt>()
             .add_message::<CreatureDid>()
@@ -1048,7 +1153,8 @@ impl Plugin for HostPlugin {
             .add_systems(
                 Update,
                 (
-                    (serve, sounds::tell).run_if(resource_exists::<Host>),
+                    (serve, sounds::tell, talk, tell_who_is_there.after(serve))
+                        .distributive_run_if(resource_exists::<Host>),
                     tell_messages,
                 ),
             )

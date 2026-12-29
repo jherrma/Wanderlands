@@ -11,6 +11,7 @@ mod seeing;
 mod sleeping;
 mod slots;
 mod sounds;
+mod talking;
 mod walking;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};

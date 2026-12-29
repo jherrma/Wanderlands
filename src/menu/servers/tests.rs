@@ -339,3 +339,32 @@ fn a_world_on_the_network_is_listed_while_it_is_open() {
 fn servers_shown(game: &Game) -> usize {
     game.app.world().resource::<Servers>().shown().count()
 }
+
+// The player sees what they type, also in a text longer than its field.
+#[test]
+fn a_text_longer_than_its_field_shows_its_end() {
+    use crate::menu::text_field::FieldCaret;
+    let folder = std::env::temp_dir().join("wanderlands-no-servers");
+    let mut app = laid_out_menu(1.0, Vec2::new(1280.0, 720.0), DataFolder::Ready(folder));
+    app.add_plugins((crate::menu::ControlsPlugin, crate::theme::ThemePlugin));
+    app.insert_resource(NextState::Pending(MenuScreen::Multiplayer));
+    for length in [5, 250] {
+        (0..2).for_each(|_| app.update());
+        let mut servers = app.world_mut().resource_mut::<Servers>();
+        servers.selected = ServerAction::Address;
+        servers.address = "w".repeat(length);
+        (0..4).for_each(|_| app.update());
+        let field = place_of::<ServerAction>(&mut app, |it| *it == ServerAction::Address);
+        let mut carets = app.world_mut().query_filtered::<Entity, With<FieldCaret>>();
+        let carets: Vec<_> = carets.iter(app.world()).collect();
+        let shown = carets.into_iter().any(|caret| {
+            let caret = app.world().entity(caret);
+            let laid_out = caret.get_components::<(&ComputedNode, &UiGlobalTransform)>();
+            laid_out.is_ok_and(|(node, at)| {
+                let place = Rect::from_center_size(at.translation, node.size);
+                node.size.x > 0.0 && field.is_some_and(|(field, _)| inside(place, field))
+            })
+        });
+        assert!(shown, "{length} letters");
+    }
+}

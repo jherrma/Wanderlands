@@ -242,7 +242,7 @@ fn decide<W: CreatureWorld>(mut deciding: Deciding<W>, round: Round) {
     for error in answers.stopped {
         error!("{error}");
         if let Some(messages) = &mut deciding.messages {
-            messages.post(stopped_message(&error));
+            messages.post_for_everyone(stopped_message(&error));
         }
     }
 }

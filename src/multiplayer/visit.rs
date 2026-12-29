@@ -20,7 +20,7 @@ use super::address::ServerAddress;
 use super::asks::{self, Asks};
 use super::certificate::KnownServers;
 use super::forms;
-use super::host::own_versions;
+use super::host::{news_of, own_versions};
 use super::items;
 use super::land::{Arrivals, content_digest};
 use super::link::{GuestLink, MOST_WAITING, Over};
@@ -35,7 +35,7 @@ use crate::combat::damage::Health;
 use crate::creatures::ToldCreatures;
 use crate::day_night::{PlayTime, StartsAt};
 use crate::inventory::Inventory;
-use crate::messages::MessageLog;
+use crate::messages::{MessageLog, Said};
 use crate::modes::{GameMode, WorldMode};
 use crate::mods::{Here, Mods, ServerPack};
 use crate::player::air::PlayerAir;
@@ -292,7 +292,7 @@ impl Visit {
                     }
                     // They failed on the server as well.
                     for failed in &self.failed {
-                        commands.run_system_cached_with(post, stopped_message(failed));
+                        commands.run_system_cached_with(post, (None, stopped_message(failed)));
                     }
                     self.land.names = content.kinds.to_vec();
                 }
@@ -371,13 +371,17 @@ impl Visit {
                     let news = self.shown.slots(slots, &self.land).map_err(bad)?;
                     self.hear_slots(news, in_world, commands);
                 }
-                // The other messages come later (#1239).
                 ServerMessage::Message(protocol::Message {
-                    from: None,
+                    from,
                     words: Words::Plain(text),
                 }) => {
                     let text = text.as_str().replace(char::is_control, " ");
-                    commands.run_system_cached_with(post, text);
+                    let from = from.map(|name| name.as_str().replace(char::is_control, " "));
+                    commands.run_system_cached_with(post, (from, text));
+                }
+                ServerMessage::Players(players) => {
+                    let news = news_of(&players).replace(char::is_control, " ");
+                    commands.run_system_cached_with(post, (None, news));
                 }
                 ServerMessage::Denied(denied) => self.asks.denied(denied.sequence),
                 ServerMessage::Sound(sound) => {
@@ -525,9 +529,12 @@ type Feeling = (
     (Option<&'static Eating>, Option<&'static Sleeping>),
 );
 
-fn post(In(text): In<String>, log: Option<ResMut<MessageLog>>) {
-    if let Some(mut log) = log {
-        log.post(text);
+/// The player reads `text`, which the player called `from` or the game says.
+fn post(In((from, text)): In<(Option<String>, String)>, log: Option<ResMut<MessageLog>>) {
+    match (log, from) {
+        (Some(mut log), Some(from)) => log.post_from(from, text),
+        (Some(mut log), None) => log.post(text),
+        (None, _) => {}
     }
 }
 
@@ -790,6 +797,7 @@ impl Plugin for VisitPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<VisitEnd>()
             .add_message::<PlayerDid>()
+            .add_message::<Said>()
             .add_message::<ToldSound>()
             .add_systems(
                 Update,

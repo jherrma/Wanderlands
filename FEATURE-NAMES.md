@@ -183,7 +183,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - Messages: the title of the opened message area.
 - Spawn point set: the message when a bed becomes the player's spawn point (`specification/PLAYER.md`, Spawn point).
 - Your bed is gone: the message when the player returns after death and the bed that held their spawn point is gone (`specification/PLAYER.md`, Spawn point).
-- message area: the area at the lower left of the screen for game messages, and later chat (a description, not a label).
+- message area: the area at the lower left of the screen for game messages and chat (a description, not a label).
 
 ## Packs and ids (plain words)
 
@@ -336,4 +336,5 @@ These names were invented in Meowlands. Each needs a new name of ours before it 
 - Multiplayer, Open to network, Players, Leave, username
 - Player (the section of the settings that holds the username), Username, None set
 - Password, Open, Close to network, Remove (the buttons and the field of the screen that opens a world and lists its players)
+- Write to the others (the hint of the field in the message area)
 - Join, Join anyway, Address of a server, Packs of the server (the Multiplayer screen); Installed, Missing, Differs (whether the player has a pack of the server)

@@ -16,6 +16,7 @@ use crate::controls::Action;
 use crate::inventory::Inventory;
 use crate::inventory::clicks::{Click, ScreenSlot, SlotClicked};
 use crate::inventory::pointer::DropHeldStack;
+use crate::messages::Said;
 use crate::player::death::{ReturnTo, ReturnToWorld};
 use crate::player::hitting::Hitting;
 use crate::player::input::PlayerInput;
@@ -25,9 +26,9 @@ use crate::player::pointing::{Pointed, PointedAt, entered_face, eye_and_view};
 use crate::player::screens::OpenScreen;
 use crate::player::using::Using;
 use crate::protocol::{
-    self, BlockPlace, BreakStart, BreakStop, ClientMessage, Drop, Face, Hit, Look, Return,
-    ReturnPlace, ScreenClose, ScreenOpen, SelectSlot, SlotClick, SlotPlace, States, Use, UseStop,
-    UseTarget, ViewDistance, Within,
+    self, BlockPlace, BreakStart, BreakStop, Chat, ChatText, ClientMessage, Drop, Face, Hit, Look,
+    Return, ReturnPlace, ScreenClose, ScreenOpen, SelectSlot, SlotClick, SlotPlace, States, Use,
+    UseStop, UseTarget, ViewDistance, Within,
 };
 use crate::world::simulation::DistanceSettings;
 
@@ -179,14 +180,15 @@ fn block_and_face(pointed: &PointedAt, body: &Body) -> Option<(BlockPlace, Face)
     Some((BlockPlace::new(block)?, face.unwrap_or(Face::Up)))
 }
 
-/// Notes what the player clicks on, drops, uses and hits, and that they return after
-/// death.
+/// Notes what the player clicks on, drops, uses, hits and writes, and that they return
+/// after death.
 pub(super) fn note(
     mut visit: ResMut<Visit>,
     own: Option<Single<Asking, With<LocalPlayer>>>,
     mut clicks: MessageReader<SlotClicked>,
     mut drops: MessageReader<DropHeldStack>,
     mut returns: MessageReader<ReturnToWorld>,
+    mut says: MessageReader<Said>,
 ) {
     let Some(own) = own else { return };
     let (input, inventory, _, using, pointed, body, hitting) = *own;
@@ -261,6 +263,9 @@ pub(super) fn note(
             ReturnTo::AtWorldStart => ReturnPlace::WorldStart,
         };
         asks.ask(|sequence| ClientMessage::Return(Return { sequence, to }));
+    }
+    for text in says.read().filter_map(|Said(text)| ChatText::new(text)) {
+        asks.ask(|sequence| ClientMessage::Chat(Chat { sequence, text }));
     }
     for _ in drops.read() {
         asks.drop(SlotPlace::Pointer, true);

@@ -79,7 +79,7 @@ pub(super) fn answer(world: &mut World, player: Entity, message: ClientMessage) 
         ClientMessage::ViewDistance(ViewDistance { sequence, chunks }) => {
             (sequence, look_as_far_as(world, player, chunks))
         }
-        // The rest comes later (#1239).
+        // Waypoints and commands are not built yet.
         _ => return,
     };
     let Some(mut host) = world.get_resource_mut::<Host>() else {

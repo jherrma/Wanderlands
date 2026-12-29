@@ -1239,6 +1239,26 @@ mod tests {
         assert_eq!(lying_and_held(&app).0, vec![ItemStack::new(DIRT, 1)]);
     }
 
+    // specification/MULTIPLAYER.md, Playing together: players write in the message area.
+    #[test]
+    fn a_letter_typed_into_the_message_area_drops_nothing() {
+        let mut app = screen_open_with(None, |app| {
+            let mut inventory = Inventory::default();
+            inventory.add(&ItemStack::new(DIRT, 7));
+            app.give(inventory);
+        });
+        for (screen, dropped) in [(InGameOverlay::Messages, 0), (InGameOverlay::Inventory, 1)] {
+            set_overlay(&mut app, screen);
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.press(DROP_KEY);
+            app.update();
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            app.update();
+            assert_eq!(lying_and_held(&app).0.len(), dropped, "{screen:?}");
+        }
+    }
+
     #[test]
     fn a_mouse_button_that_drops_in_play_stays_a_click_on_a_screen() {
         // specification/CONTROLS.md, Changing the keys: the mouse buttons of the

@@ -43,7 +43,7 @@ impl Lighter<'_> {
             Err(error) => {
                 error!("{error}");
                 if let Some(messages) = &mut self.messages {
-                    messages.post(stopped_message(&error));
+                    messages.post_for_everyone(stopped_message(&error));
                 }
                 false
             }
