@@ -2,6 +2,19 @@
 
 How loud, how long, how far and how varied each group of sounds is, and which block sounds like which material. Origin: original (`specification/SOUND.md`). Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
 
+## Music
+
+`specification/SOUND.md` (Music).
+
+| Value | Amount | Status |
+|---|---|---|
+| Tracks for play in the world | 5 | operator |
+| Length of a track, the main menu theme included | 2 to 3 minutes | operator |
+| Silence between two tracks in the world | 1 to 5 minutes, picked by chance | operator |
+| Music loudness setting | 0% to 100% in steps of 5%; 50% for a new player | open, starting value |
+| Largest music file of the player | 256 MiB | open, starting value |
+| Most music files read from the music folder | 4,096 | open, starting value |
+
 ## Loudness and length
 
 Loudness is relative: 0 dB is the loudest sound of play, and every other group is that many decibels quieter. Length is the length of one variant, from its start until it can no longer be heard. Variants is the number of different recordings of the sound; each time it plays, one of them is picked.
