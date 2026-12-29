@@ -76,6 +76,35 @@ fn a_guest_who_dies_drops_their_items_and_returns() {
     assert_eq!(party.visitor.own::<Inventory>(), &Inventory::default());
 }
 
+// specification/PLAYER.md, Spawn point: also where nobody has been for a while, so that
+// the land there is not loaded.
+#[test]
+fn a_guest_returns_to_land_that_nobody_is_near() {
+    let (mut party, anna) = Party::walking();
+    let start = party.app.world().resource::<MadeWorld>().start_feet();
+    let away = start + Vec3::X * 600.0;
+    lay_floor(&mut party.app.world_mut().resource_mut(), away);
+    *party.app.own_mut::<Body>() = Body::at(away, 0.0);
+    let mut entity = party.app.world_mut().entity_mut(anna);
+    entity.insert(Body::at(away + Vec3::X * 3.0, 0.0));
+    frames(&mut party, 10);
+    let holds = |party: &Party| {
+        let world = party.app.world().resource::<MadeWorld>();
+        world.holds(start.floor().as_ivec3())
+    };
+    assert!(!holds(&party), "nobody is near");
+    kill(&mut party, anna);
+    frames(&mut party, 5);
+    party.visitor.ask_to_return(ReturnTo::AtWorldStart);
+    frames(&mut party, 40);
+    assert!(holds(&party));
+    assert_eq!(overlay(&party.visitor), InGameOverlay::None);
+    let body = *party.visitor.own::<Body>();
+    let apart = (body.feet - start).with_y(0.0).length();
+    assert!(apart < 40.0, "{} is not near {start}", body.feet);
+    assert_eq!(party.app.world().get::<Body>(anna), Some(&body));
+}
+
 // specification/MULTIPLAYER.md, Joining: a player who leaves can join again.
 #[test]
 fn a_guest_who_leaves_dead_comes_back_dead_and_can_return() {
