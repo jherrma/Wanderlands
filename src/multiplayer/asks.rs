@@ -15,6 +15,7 @@ use crate::inventory::Inventory;
 use crate::inventory::clicks::{Click, ScreenSlot, SlotClicked};
 use crate::inventory::pointer::DropHeldStack;
 use crate::player::death::{ReturnTo, ReturnToWorld};
+use crate::player::hitting::Hitting;
 use crate::player::input::PlayerInput;
 use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
@@ -22,9 +23,9 @@ use crate::player::pointing::{Pointed, PointedAt, entered_face, eye_and_view};
 use crate::player::screens::OpenScreen;
 use crate::player::using::Using;
 use crate::protocol::{
-    self, BlockPlace, BreakStart, BreakStop, ClientMessage, Drop, Face, Look, Return, ReturnPlace,
-    ScreenClose, ScreenOpen, SelectSlot, SlotClick, SlotPlace, States, Use, UseStop, UseTarget,
-    Within,
+    self, BlockPlace, BreakStart, BreakStop, ClientMessage, Drop, Face, Hit, Look, Return,
+    ReturnPlace, ScreenClose, ScreenOpen, SelectSlot, SlotClick, SlotPlace, States, Use, UseStop,
+    UseTarget, Within,
 };
 
 /// How many wishes are sent in a tick: 60 a second, and the server listens to 64.
@@ -78,6 +79,7 @@ type Asking = (
     &'static Using,
     &'static PointedAt,
     &'static Body,
+    &'static Hitting,
 );
 
 /// The block that a player with `body` points at, and the face of it they see. From
@@ -91,7 +93,8 @@ fn block_and_face(pointed: &PointedAt, body: &Body) -> Option<(BlockPlace, Face)
     Some((BlockPlace::new(block)?, face.unwrap_or(Face::Up)))
 }
 
-/// Notes what the player clicks on, drops and uses, and that they return after death.
+/// Notes what the player clicks on, drops, uses and hits, and that they return after
+/// death.
 pub(super) fn note(
     mut visit: ResMut<Visit>,
     own: Option<Single<Asking, With<LocalPlayer>>>,
@@ -100,10 +103,20 @@ pub(super) fn note(
     mut returns: MessageReader<ReturnToWorld>,
 ) {
     let Some(own) = own else { return };
-    let (input, inventory, _, using, pointed, body) = *own;
+    let (input, inventory, _, using, pointed, body, hitting) = *own;
     let Visit {
-        asks, shown, land, ..
+        asks,
+        shown,
+        land,
+        others,
+        ..
     } = &mut *visit;
+    if hitting.now()
+        && let Pointed::Creature(creature) = pointed.0
+        && let Some(entity) = others.number_of(creature)
+    {
+        asks.ask(|sequence| ClientMessage::Hit(Hit { sequence, entity }));
+    }
     if using.now()
         && let Some(slot) = Within::new(inventory.selected() as u32)
     {
@@ -170,7 +183,7 @@ pub(super) fn note(
 /// the player breaks, when that has changed, and what they have asked for.
 pub(super) fn send(mut visit: ResMut<Visit>, own: Option<Single<Asking, With<LocalPlayer>>>) {
     let Some(own) = own else { return };
-    let (input, inventory, open, _, pointed, body) = *own;
+    let (input, inventory, open, _, pointed, body, _) = *own;
     let asks = &mut visit.asks;
     let selected = inventory.selected();
     if selected != asks.selected

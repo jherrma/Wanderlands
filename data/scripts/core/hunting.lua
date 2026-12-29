@@ -5,7 +5,8 @@
 -- that is hit by a player it does not see turns towards the hit and looks there.
 --
 -- Every kind that says how it hunts does so. It remembers x, y and z, the place on
--- the ground where it last knew the player to be, for as long as it hunts; sees,
+-- the ground where it last knew the player to be, for as long as it hunts; by, the id
+-- of the player who hit it last; sees,
 -- whether it saw them in the last tick; and looked, the ticks it has looked around
 -- there.
 
@@ -25,13 +26,27 @@ local function are_all_ignored(players)
   return #players > 0
 end
 
--- The nearest player it sees. A dead one waits on the death screen.
+-- Whether it takes notice of the player with this id who hit it.
+local function heeds(players, id)
+  for _, player in players do
+    if player.id == id then
+      return not player.creative
+    end
+  end
+  return id ~= nil
+end
+
+-- The player it goes for: the one who hit it last, if it sees them, or else the
+-- nearest it sees. A dead one waits on the death screen.
 local function seen(me, players)
   local nearest, least
   for _, player in players do
     if not player.creative and not player.dead then
       local x, y, z = player.x - me.x, player.y - me.y, player.z - me.z
       local apart = x * x + y * y + z * z
+      if player.id == me.memory.by then
+        apart = -1 -- before all others
+      end
       if (not least or apart < least) and me:sees(player, me.kind.hunts.sees) then
         nearest, least = player, apart
       end
@@ -59,13 +74,15 @@ behaviour("hunting", {
       end
       return false
     end
+    local by = heeds(players, me.hit_by) and me.hit_by
+    memory.by = by or memory.by
     local player = seen(me, players)
-    if player then
+    if player and (not by or player.id == by) then
       memory.x, memory.y, memory.z = me:hunt(player, speed, me.kind.shoots)
       memory.sees, memory.looked = true, nil
       return true
     end
-    if me.hit_x then
+    if by then
       memory.x, memory.y, memory.z = me:ground_below(me.hit_x, me.hit_y, me.hit_z)
       memory.sees, memory.looked = false, nil
       me:go(memory.x, memory.y, memory.z, speed)

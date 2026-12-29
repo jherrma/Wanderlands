@@ -97,16 +97,12 @@ pub(super) fn leap<W: CreatureWorld>(
                 let foe = creatures.get(foe).ok();
                 foe.map(|(_, _, other, ..)| Room::of_creature(other))
             }
-            Some(Foe::Player) => None,
-            None if hunt.is_some_and(Hunt::sees) => players
-                .iter()
+            Some(Foe::Player(_)) => None,
+            None => hunt
+                .and_then(Hunt::player)
+                .and_then(|player| players.get(player).ok())
                 .filter(|(_, health)| !health.is_some_and(Health::is_gone))
-                .map(|(player, _)| Room::of_player(player))
-                .min_by(|a, b| {
-                    let apart = |room: &Room| room.feet.distance_squared(body.feet);
-                    apart(a).total_cmp(&apart(b))
-                }),
-            None => None,
+                .map(|(player, _)| Room::of_player(player)),
         };
         let Some(target) = target else { continue };
         let can_bite = can_bite(body, &target);

@@ -1,15 +1,15 @@
 -- Whom wolves fight (specification/MOBS.md, Neutral creatures, Taming, Attacking;
 -- game-mechanics/CREATURES.md, Friendly creatures and wolves, Wolves). A wild wolf
--- leaves the player alone until the player hits it; then it goes for them until
--- they are far enough away or it calms down. A tamed wolf that does not sit fights
+-- leaves players alone until one hits it; then it goes for that one until they are
+-- far enough away or it calms down. A tamed wolf that does not sit fights
 -- every creature that attacks its player or that its player hits, one after the
 -- other, but no other tamed wolf. It gives up on one that is far from its player or
 -- that it does not reach for long. Difficulty and game mode play no part.
 --
 -- Every kind that says how it defends itself does so. A wild one remembers since,
--- the ticks since it was last hit. A tamed one remembers foes, the numbers of the
--- creatures it is to fight, the first one now, and unreached, the ticks since it
--- last reached that one or turned to it.
+-- the ticks since it was last hit, and by, the id of the player who did. A tamed one
+-- remembers foes, the numbers of the creatures it is to fight, the first one now, and
+-- unreached, the ticks since it last reached that one or turned to it.
 
 local function distance(a, b)
   local x, y, z = a.x - b.x, a.y - b.y, a.z - b.z
@@ -20,25 +20,25 @@ end
 local function fights_player(me)
   local memory, defends = me.memory, me.kind.defends
   local since = memory.since and memory.since + 1
-  if me.hit_x then
-    since = 0
+  local by = memory.by
+  if me.hit_by then
+    since, by = 0, me.hit_by
   end
   if not since or since >= defends.angry then
     return false
   end
-  local nearest, least
+  local foe
   for _, player in me:players() do
-    -- A dead player waits on the death screen.
-    local apart = distance(player, me)
-    if not player.dead and apart <= defends.lets_go and (not least or apart < least) then
-      nearest, least = player, apart
+    if player.id == by then
+      foe = player
     end
   end
-  if not nearest then
+  -- A dead player waits on the death screen.
+  if not foe or foe.dead or distance(foe, me) > defends.lets_go then
     return false
   end
-  memory.since = since
-  me:fight(nearest, defends.speed)
+  memory.since, memory.by = since, by
+  me:fight(foe, defends.speed)
   return true
 end
 

@@ -10,6 +10,8 @@ use super::slots::{self, screen_slot};
 use crate::app_state::{InGameOverlay, UsedBlock};
 use crate::blocks::kinds::chest::UsedChest;
 use crate::controls::Action;
+use crate::creatures::body::CreatureBody;
+use crate::creatures::health::Dying;
 use crate::inventory::clicks::{AllSlots, Click, ScreenSlot, SlotClicked};
 use crate::inventory::drops::{drop_from_selected, drop_held};
 use crate::inventory::pointer::HeldStack;
@@ -20,18 +22,19 @@ use crate::modes::GameMode;
 use crate::player::SentMoves;
 use crate::player::death::{ReturnTo, ReturnToWorld};
 use crate::player::eating::start_eating_for;
+use crate::player::hitting::hit_by;
 use crate::player::input::PlayerInput;
 use crate::player::movement::Body;
 use crate::player::placing::place_for;
 use crate::player::pointing::{
-    Breaks, Pointed, PointedAt, block_reach, eye_and_view, sight_in, turned_to,
+    Breaks, Pointed, PointedAt, block_reach, eye_and_view, reaches_to_hit, sight_in, turned_to,
 };
 use crate::player::screens::{OpenScreen, Screens};
 use crate::player::using::Using;
 use crate::protocol::{
-    self, BreakStart, BreakStop, ClientMessage, Denied, DenyCode, Done, Drop, HotbarSlot, Look,
-    Return, ReturnPlace, ScreenClose, ScreenOpen, SelectSlot, ServerMessage, SlotClick, SlotPlace,
-    Use, UseStop, UseTarget,
+    self, BreakStart, BreakStop, ClientMessage, Denied, DenyCode, Done, Drop, EntityId, Hit,
+    HotbarSlot, Look, Return, ReturnPlace, ScreenClose, ScreenOpen, SelectSlot, ServerMessage,
+    SlotClick, SlotPlace, Use, UseStop, UseTarget,
 };
 use crate::scripting::content::active;
 use crate::world::streaming::MadeWorld;
@@ -73,6 +76,7 @@ pub(super) fn answer(world: &mut World, player: Entity, message: ClientMessage) 
             target,
             slot,
         }) => (sequence, use_on(world, player, target, slot)),
+        ClientMessage::Hit(Hit { sequence, entity }) => (sequence, hit(world, player, entity)),
         ClientMessage::UseStop(UseStop { sequence }) => {
             let stop = |input: &mut PlayerInput| input.release(Action::Use);
             (sequence, change(world, player, stop))
@@ -271,6 +275,30 @@ fn use_now(world: &mut World, player: Entity, target: UseTarget) -> Answer {
     }
     let ate = world.run_system_cached_with(start_eating_for, player);
     ate.map_err(|_| DenyCode::NotNow)
+}
+
+fn hit(world: &mut World, player: Entity, entity: EntityId) -> Answer {
+    acts(world, player)?;
+    let hit = Entity::try_from_bits(entity.0).ok_or(DenyCode::Gone)?;
+    // At first players cannot hurt each other (`specification/MULTIPLAYER.md`, Playing
+    // together). Nothing sets the rule of the world that lets them yet.
+    if world.get::<Body>(hit).is_some() {
+        return Err(DenyCode::Permission);
+    }
+    let area = world
+        .get::<CreatureBody>(hit)
+        .filter(|_| world.get::<Dying>(hit).is_none())
+        .ok_or(DenyCode::Gone)?;
+    let guest = world
+        .entity(player)
+        .get_components::<(&Body, &GameMode, &Inventory)>();
+    let (body, mode, inventory) = guest.map_err(|_| DenyCode::NotNow)?;
+    let land = world.get_resource::<MadeWorld>().ok_or(DenyCode::NotNow)?;
+    if !reaches_to_hit(body, *mode, area.hit_box(), sight_in(land, inventory)) {
+        return Err(DenyCode::Reach);
+    }
+    let done = world.run_system_cached_with(hit_by::<MadeWorld>, (player, hit));
+    done.map_err(|_| DenyCode::NotNow)
 }
 
 type LooksInto = (

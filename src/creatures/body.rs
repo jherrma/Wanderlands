@@ -84,6 +84,17 @@ impl HitBox {
         (self.seen(point - self.feet), self.seen(direction), area)
     }
 
+    /// The place in the box that is nearest to `point`.
+    pub fn nearest_to(self, point: Vec3) -> Vec3 {
+        let (seen, _, area) = self.from_inside(point, Vec3::ZERO);
+        self.to_world(seen.clamp(area.min, area.max))
+    }
+
+    /// The middle of the box.
+    pub fn middle(self) -> Vec3 {
+        self.feet + Vec3::Y * self.height / 2.0
+    }
+
     /// How far it is from `area`, in blocks; 0 where they reach into each other.
     pub fn distance_to(self, area: CreatureBox) -> f32 {
         let across = |x: f32, z: f32, half: Vec2| {

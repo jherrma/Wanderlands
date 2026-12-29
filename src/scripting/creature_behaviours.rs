@@ -95,9 +95,9 @@ function methods.players(me)
   if not players then
     players = {}
     for i = 1, host(IS.players) do
-      local x, y, z, dead, creative = host(IS.player, i)
+      local x, y, z, dead, creative, id = host(IS.player, i)
       players[i] = table.freeze({
-        player = i, x = x, y = y, z = z, dead = dead, creative = creative,
+        player = i, id = id, x = x, y = y, z = z, dead = dead, creative = creative,
       })
     end
     table.freeze(players)
@@ -234,7 +234,8 @@ return {
     rawset(me, "laughing", laughing)
   end,
   -- What happened to the creature `number`, or that nothing did after something had.
-  news = function(number, hurt_x, hurt_y, hurt_z, hit_x, hit_y, hit_z, attacker, foes)
+  news = function(number, hurt_x, hurt_y, hurt_z, hit_x, hit_y, hit_z, hit_by, attacker,
+      foes)
     local me = known[number]
     rawset(me, "hurt_x", hurt_x)
     rawset(me, "hurt_y", hurt_y)
@@ -242,6 +243,7 @@ return {
     rawset(me, "hit_x", hit_x)
     rawset(me, "hit_y", hit_y)
     rawset(me, "hit_z", hit_z)
+    rawset(me, "hit_by", hit_by)
     rawset(me, "attacker", attacker)
     rawset(me, "foes", foes)
   end,
@@ -302,6 +304,7 @@ pub struct News {
     pub hurt_from: Option<Vec3>,
     /// Where the player stood who hit it.
     pub hit_from: Option<Vec3>,
+    pub hit_by: Option<Entity>,
     /// The creature that attacked it last.
     pub attacker: Option<Number>,
 }
@@ -312,6 +315,7 @@ impl News {
         News {
             hurt_from: self.hurt_from.or(earlier.hurt_from),
             hit_from: self.hit_from.or(earlier.hit_from),
+            hit_by: self.hit_by.or(earlier.hit_by),
             attacker: self.attacker.or(earlier.attacker),
         }
     }
@@ -320,6 +324,7 @@ impl News {
 /// A player as the behaviours see them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PlayerNow {
+    pub id: Entity,
     pub feet: Vec3,
     /// Whether they are dead and wait to return.
     pub dead: bool,
@@ -794,7 +799,8 @@ impl Part {
                     let now = now.ok_or_else(|| mlua::Error::runtime("there is no such player"))?;
                     let (x, y, z, ..) = three(now.feet);
                     let is = |is| Some(Value::Boolean(is));
-                    Ok((x, y, z, is(now.dead), is(now.creative)))
+                    let id = Some(Value::Number(id_number(now.id)));
+                    Ok((x, y, z, is(now.dead), is(now.creative), id))
                 }
                 HostCall::Owner => {
                     let owner = asking.around.owner(who.get());
@@ -808,7 +814,7 @@ impl Part {
                         return nothing();
                     };
                     let (x, y, z, ..) = three(other.feet);
-                    Ok((x, y, z, Some(Value::Boolean(other.tamed)), None))
+                    Ok((x, y, z, Some(Value::Boolean(other.tamed)), None, None))
                 }
                 HostCall::Sees => {
                     work.spend(LOOK_STEPS)?;
@@ -986,6 +992,7 @@ impl Part {
                         news.hit_from.map(|from| from.x),
                         news.hit_from.map(|from| from.y),
                         news.hit_from.map(|from| from.z),
+                        news.hit_by.map(id_number),
                         news.attacker.map(Number::value),
                         its_foes,
                     ))?;
@@ -1099,8 +1106,9 @@ type HostArgs = (
     Option<f64>,
 );
 
-/// What a call gives: up to five values.
+/// What a call gives: up to six values.
 type Values = (
+    Option<Value>,
     Option<Value>,
     Option<Value>,
     Option<Value>,
@@ -1108,13 +1116,18 @@ type Values = (
     Option<Value>,
 );
 
+/// The number by which a script tells a player from the others and knows them again.
+fn id_number(player: Entity) -> f64 {
+    player.to_bits() as f64
+}
+
 fn one(value: Value) -> Values {
-    (Some(value), None, None, None, None)
+    (Some(value), None, None, None, None, None)
 }
 
 fn three(place: Vec3) -> Values {
     let [x, y, z] = place.to_array().map(|at| Some(Value::Number(at.into())));
-    (x, y, z, None, None)
+    (x, y, z, None, None, None)
 }
 
 fn given_number(number: Option<f64>) -> mlua::Result<f64> {
@@ -1308,11 +1321,13 @@ mod tests {
         }
         fn players(&self) -> &[PlayerNow] {
             const ALIVE: PlayerNow = PlayerNow {
+                id: Entity::PLACEHOLDER,
                 feet: Vec3::new(4.0, 0.0, 0.0),
                 dead: false,
                 creative: false,
             };
             const DEAD: PlayerNow = PlayerNow {
+                id: Entity::PLACEHOLDER,
                 feet: Vec3::new(2.0, 0.0, 0.0),
                 dead: true,
                 creative: false,
@@ -1336,7 +1351,10 @@ mod tests {
         }
         fn chase(&self, _who: usize, foe: Whom, _shoots: bool) -> Option<Chase> {
             let (foe, place) = match foe {
-                Whom::Player(at) => (Foe::Player, self.players().get(at)?.feet),
+                Whom::Player(at) => (
+                    Foe::Player(Entity::PLACEHOLDER),
+                    self.players().get(at)?.feet,
+                ),
                 Whom::Creature(number) => {
                     let foe = Foe::Creature(Entity::PLACEHOLDER);
                     (foe, self.creature(number)?.feet)
@@ -1544,7 +1562,8 @@ mod tests {
         };
         assert_eq!(sees(after("me:hunt(me:players()[1], 1)")), Some(true));
         assert_eq!(sees(after("me:search()")), Some(false));
-        assert_eq!(foe(after("me:fight(me:owner(), 1)")), Some(Foe::Player));
+        let player = foe(after("me:fight(me:owner(), 1)"));
+        assert!(matches!(player, Some(Foe::Player(_))), "{player:?}");
         let creature = foe(after("me:fight(me:creature(3), 1)"));
         assert!(matches!(creature, Some(Foe::Creature(_))), "{creature:?}");
         assert_eq!(after("me:hold()"), After::AsBefore);

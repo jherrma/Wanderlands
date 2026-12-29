@@ -6,6 +6,7 @@
 //! ([`crate::combat::push_back`]). Holding the button hits again and again
 //! (`specification/CONTROLS.md`, Controller).
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::combat::damage::{Damage, Health, Source, Target};
@@ -13,6 +14,7 @@ use crate::combat::hit_damage;
 use crate::combat::push_back::pushed_back;
 use crate::controls::Action;
 use crate::creatures::body::CreatureBody;
+use crate::creatures::health::Dying;
 use crate::creatures::hunting::HurtByPlayer;
 use crate::inventory::Inventory;
 use crate::messages::MessageLog;
@@ -34,11 +36,17 @@ const REPEAT_TICKS: u32 = 10;
 
 /// The hit of a player in this frame, and how long the button has been held since the last.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(super) struct Hitting(Hold);
+pub(crate) struct Hitting(Hold);
+
+impl Hitting {
+    pub(crate) fn now(&self) -> bool {
+        self.0.now()
+    }
+}
 
 /// Decides whether each player hits in this frame. While a player has a screen
 /// or the in-game menu open they do not, and the hold ends.
-pub(super) fn note_hit(mut players: Query<(&PlayerInput, &OpenScreen, &mut Hitting)>) {
+pub(crate) fn note_hit(mut players: Query<(&PlayerInput, &OpenScreen, &mut Hitting)>) {
     for (input, open, mut hitting) in &mut players {
         if !open.acts() {
             hitting.set_if_neq(Hitting::default());
@@ -56,33 +64,38 @@ pub(super) fn count_hit_ticks(mut players: Query<&mut Hitting>) {
     }
 }
 
-/// Hurts the creature a player points at when they hit in this frame
-/// ([`Hitting`]), by the damage of the item in hand, or of the bare hand, and
-/// pushes it back; the creature gets to know of it. The hit wears the tool or sword in hand by one use. A hit
-/// that the short protection of the creature ignores does none of this
-/// (`specification/TOOLS-AND-WEAPONS.md`, Short protection).
-#[allow(
-    clippy::too_many_arguments,
-    reason = "a system takes each resource it reads as its own argument"
-)]
-pub(super) fn hit_pointed<G: Ground>(
-    shown: Res<G>,
-    mut creatures: Query<(&mut Health, &mut CreatureBody)>,
-    mut players: Query<HittingPlayer>,
-    mut hurts: MessageWriter<HurtByPlayer>,
-    mut wear: ToolWear,
-    mut script: NonSendMut<HungerScript>,
-    mut messages: Option<ResMut<MessageLog>>,
-) {
-    for (id, mode, hitting, pointed, player, mut inventory, hunger) in &mut players {
-        if !hitting.0.now() {
-            continue;
-        }
-        let Pointed::Creature(creature) = pointed.0 else {
-            continue;
+/// What a hit reads and changes in the world `G`.
+#[derive(SystemParam)]
+pub(crate) struct Hits<'w, 's, G: Ground> {
+    shown: Res<'w, G>,
+    creatures: Query<'w, 's, (&'static mut Health, &'static mut CreatureBody), Without<Dying>>,
+    players: Query<'w, 's, HittingPlayer>,
+    hurts: MessageWriter<'w, HurtByPlayer>,
+    wear: ToolWear<'w>,
+    script: NonSendMut<'w, HungerScript>,
+    messages: Option<ResMut<'w, MessageLog>>,
+}
+
+/// What a hit reads and changes of the player who hits.
+type HittingPlayer = (
+    &'static GameMode,
+    &'static Body,
+    &'static mut Inventory,
+    Option<&'static mut PlayerHunger>,
+);
+
+impl<G: Ground> Hits<'_, '_, G> {
+    /// `player` hits `creature`. That hurts it by the damage of the item in hand, or of
+    /// the bare hand, and pushes it back; the creature gets to know of it. The hit wears
+    /// the tool or sword in hand by one use. A hit that the short protection of the
+    /// creature ignores does none of this
+    /// (`specification/TOOLS-AND-WEAPONS.md`, Short protection).
+    fn hit(&mut self, player: Entity, creature: Entity) {
+        let Ok((mode, body, mut inventory, hunger)) = self.players.get_mut(player) else {
+            return;
         };
-        let Ok((mut health, mut target)) = creatures.get_mut(creature) else {
-            continue;
+        let Ok((mut health, mut target)) = self.creatures.get_mut(creature) else {
+            return;
         };
         let held = inventory.item_in_hand();
         let does = health.hit(
@@ -92,40 +105,47 @@ pub(super) fn hit_pointed<G: Ground>(
                 amount: hit_damage(held.map(|stack| stack.id.as_str())),
             },
         );
-        if does.hurts {
-            hurts.write(HurtByPlayer {
-                creature,
-                from: player.feet,
-            });
-        }
         if does.pushes {
             target.feet = pushed_back(
                 target.feet,
                 (target.form.width, target.form.height),
-                player.feet,
-                player.yaw,
-                |pos| shown.collision(pos),
+                body.feet,
+                body.yaw,
+                |pos| self.shown.collision(pos),
             );
         }
         if does.hurts {
-            wear.wear(id, &mut inventory, *mode, 1);
+            self.hurts.write(HurtByPlayer {
+                creature,
+                by: player,
+                from: body.feet,
+            });
+            self.wear.wear(player, &mut inventory, *mode, 1);
         }
         // A hit is work for the player (`game-mechanics/FOOD.md`, Food:
         // exhaustion and falling hunger).
-        let units = answer(script.work(Deed::Hit), &mut messages).unwrap_or_default();
+        let units = answer(self.script.work(Deed::Hit), &mut self.messages).unwrap_or_default();
         if let Some(mut hunger) = hunger {
             hunger.tire(units);
         }
     }
 }
 
-/// What a hit reads and changes of the player who hits.
-type HittingPlayer = (
-    Entity,
-    &'static GameMode,
-    &'static Hitting,
-    &'static PointedAt,
-    &'static Body,
-    &'static mut Inventory,
-    Option<&'static mut PlayerHunger>,
-);
+/// Each player who hits in this frame ([`Hitting`]) hits the creature they point at.
+pub(super) fn hit_pointed<G: Ground>(
+    mut hits: Hits<G>,
+    players: Query<(Entity, &Hitting, &PointedAt)>,
+) {
+    for (player, hitting, pointed) in &players {
+        if let Pointed::Creature(creature) = pointed.0
+            && hitting.now()
+        {
+            hits.hit(player, creature);
+        }
+    }
+}
+
+/// One player hits a creature that they reach.
+pub(crate) fn hit_by<G: Ground>(In((player, creature)): In<(Entity, Entity)>, mut hits: Hits<G>) {
+    hits.hit(player, creature);
+}

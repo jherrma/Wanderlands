@@ -22,10 +22,9 @@ pub struct HurtBy {
 mod tests {
     use super::*;
     use crate::blocks::kinds::stone::STONE_ID;
-    use crate::creatures::hunting::HurtByPlayer;
     use crate::creatures::kinds::{COW, CreatureKind, GLOOMER, WOLF, all};
     use crate::creatures::minds::AtEase;
-    use crate::creatures::tests::Meadow;
+    use crate::creatures::tests::{Meadow, tell_of_a_hit};
     use crate::creatures::wandering::tests::{START, app_with, watch};
     use crate::creatures::ways::Goal;
     use crate::difficulty::Difficulty;
@@ -62,8 +61,7 @@ mod tests {
     }
 
     fn hit_by_player(app: &mut App, creature: Entity, from: Vec3) {
-        app.world_mut()
-            .write_message(HurtByPlayer { creature, from });
+        tell_of_a_hit(app, creature, from);
     }
 
     #[test]

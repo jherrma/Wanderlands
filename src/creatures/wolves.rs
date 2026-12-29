@@ -1,7 +1,7 @@
 //! Wolves fight (`specification/MOBS.md`, Neutral creatures, Taming,
 //! Attacking; `game-mechanics/CREATURES.md`, Friendly creatures and wolves,
-//! Wolves). A wild wolf leaves the player alone until the player hurts it; then
-//! it follows and bites them until they are far enough away or it calms down. A
+//! Wolves). A wild wolf leaves players alone until one hurts it; then
+//! it follows and bites that one until they are far enough away or it calms down. A
 //! tamed wolf that does not sit fights every creature that attacks its player
 //! or that its player attacks, one after the other, but no other tamed wolf. It
 //! gives up on one that is far from its player or that it does not reach for
@@ -12,8 +12,7 @@
 //! creature that fights, its [`Fight`], how a wolf is tamed, and the tests of the
 //! rules. How a wolf bites once it is near enough is in [`super::strikes`].
 //!
-//! The game has one player so far, so a tamed wolf belongs to that player and
-//! the wolf does not say to whom.
+//! A tamed wolf does not say to whom it belongs yet (issue #76).
 //!
 //! Not here yet: giving bones, sitting on command, following the player and the
 //! look of a tamed wolf (issue #251) and saving whether a wolf is tamed (issue
@@ -82,7 +81,7 @@ pub struct Fight {
 /// Whom a creature goes for now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Foe {
-    Player,
+    Player(Entity),
     Creature(Entity),
 }
 
@@ -129,7 +128,7 @@ mod tests {
     use crate::creatures::hunting::HurtByPlayer;
     use crate::creatures::kinds::{CACKLER, COW, CreatureKind, GLOOMER, HORSE, WOLF};
     use crate::creatures::strikes::Striking;
-    use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
+    use crate::creatures::tests::{Meadow, app_in_the_meadow, put, tell_of_a_hit};
     use crate::creatures::ways::Goal;
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
@@ -171,8 +170,44 @@ mod tests {
 
     fn player_hits(app: &mut App, creature: Entity) {
         let from = START;
-        app.world_mut()
-            .write_message(HurtByPlayer { creature, from });
+        tell_of_a_hit(app, creature, from);
+    }
+
+    // specification/MOBS.md, Neutral creatures: it follows and bites the player who hurt
+    // it, until that player is far enough away.
+    #[test]
+    fn a_wolf_fights_the_player_who_hurt_it_and_no_other() {
+        let (mut app, wolf, near) = app_on(Difficulty::Easy, 1.5);
+        let far = (Body::at(START + Vec3::X * 8.0, 0.0), Health::of(MUCH));
+        let far = app.world_mut().spawn(far).id();
+        let hit = HurtByPlayer {
+            creature: wolf,
+            by: far,
+            from: START + Vec3::X * 8.0,
+        };
+        app.world_mut().write_message(hit);
+        assert!(!losses(&mut app, far, 100).is_empty(), "it bites them");
+        assert_eq!(points(&app, near), MUCH);
+
+        // The other stands between the two as it bites.
+        let before = points(&app, far);
+        for _ in 0..60 {
+            let world = app.world_mut();
+            let its = world.get::<CreatureBody>(wolf).map(|body| body.feet);
+            let foe = world.get::<Body>(far).map(|body| body.feet);
+            if let (Some(its), Some(foe), Some(mut body)) = (its, foe, world.get_mut::<Body>(near))
+            {
+                body.feet = its.midpoint(foe);
+            }
+            app.update();
+        }
+        assert!(points(&app, far) < before);
+        assert_eq!(points(&app, near), MUCH);
+        if let Some(mut body) = app.world_mut().get_mut::<Body>(far) {
+            body.feet = START + Vec3::X * 80.0;
+        }
+        wait(&mut app, 60);
+        assert_eq!(points(&app, near), MUCH, "it is calm");
     }
 
     fn move_player(app: &mut App, player: Entity, away: f32) {

@@ -286,6 +286,24 @@ pub(crate) fn turned_to(
     })
 }
 
+/// Whether a player with `body` in `mode` can hit what has the hit box `area` from
+/// where they are: they reach it, and nothing `sight` stops at is in between. Where they
+/// look does not count, as for [`turned_to`].
+pub(crate) fn reaches_to_hit(
+    body: &Body,
+    mode: GameMode,
+    area: HitBox,
+    sight: impl Fn(IVec3) -> Sight,
+) -> bool {
+    let (eye, _) = eye_and_view(body);
+    let nearest = area.nearest_to(eye);
+    eye.distance(nearest) <= hit_reach(mode)
+        && [nearest, area.middle()].into_iter().any(|place| {
+            let (way, far) = ((place - eye).normalize_or_zero(), eye.distance(place));
+            first_block(eye, way, far, &sight).is_none()
+        })
+}
+
 /// What stops the line of pointing in the world `shown` of a player with this
 /// `inventory`: still water and lava too while an empty bucket is in hand.
 pub(crate) fn sight_in<G: Ground>(shown: &G, inventory: &Inventory) -> impl Fn(IVec3) -> Sight {

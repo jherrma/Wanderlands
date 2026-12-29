@@ -38,6 +38,7 @@ use crate::player::air::PlayerAir;
 use crate::player::breaking::seem_to_break;
 use crate::player::death::Returned;
 use crate::player::eating::Eating;
+use crate::player::hitting::note_hit;
 use crate::player::hunger::PlayerHunger;
 use crate::player::input::{KeyPresses, PlayerInput};
 use crate::player::local::{LocalPlayer, Own, OwnMut};
@@ -86,7 +87,7 @@ pub struct Visit {
     walk: Walk,
     /// How the player is now, until their game has noted it.
     vitals: Option<protocol::Vitals>,
-    others: Others,
+    pub(super) others: Others,
     pub(super) asks: Asks,
     /// The screen of the player.
     pub(super) shown: Shown,
@@ -649,6 +650,7 @@ impl Plugin for VisitPlugin {
                     (follow, feel).chain(),
                     asks::note
                         .after(note_use)
+                        .after(note_hit)
                         .after(update_pointed::<MadeWorld>),
                 )
                     .distributive_run_if(resource_exists::<Visit>),

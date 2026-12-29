@@ -3,11 +3,10 @@ use crate::app_state::AppState;
 use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::stone::STONE_ID;
 use crate::creatures::events::{CreatureDid, CreatureEvent};
-use crate::creatures::hunting::HurtByPlayer;
 use crate::creatures::kinds::{BLACKBIRD, BLUE_TIT, OWL, ROBIN, SPARROW};
 use crate::creatures::saved::CreaturesToSave;
 use crate::creatures::saved::{SavedCreature, SavedCreatures};
-use crate::creatures::tests::{Meadow, app_in_the_meadow};
+use crate::creatures::tests::{Meadow, app_in_the_meadow, tell_of_a_hit};
 use crate::inventory::drops::ItemWorld;
 use crate::worldgen::WorldSeed;
 
@@ -327,10 +326,7 @@ fn a_bird_flies_off_from_a_player_who_comes_near_or_hurts_it() {
             .insert(Body::at(seat - Vec3::X * near, 0.0));
         if hurt {
             app.world_mut().entity_mut(bird).insert(Health::of(1.0));
-            app.world_mut().write_message(HurtByPlayer {
-                creature: bird,
-                from: seat,
-            });
+            tell_of_a_hit(&mut app, bird, seat);
         }
         let places = watch(&mut app, bird, 10);
         let flew = places.last() != Some(&seat);

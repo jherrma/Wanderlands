@@ -135,7 +135,7 @@ pub(super) fn strike<W: CreatureWorld>(
     mut script: NonSendMut<StrikingScript>,
     mut messages: Option<ResMut<MessageLog>>,
     mut creatures: Query<Striker, Living>,
-    mut players: Query<(&GameMode, &mut Body, &mut Health), Without<Creature>>,
+    mut players: Query<(Entity, &GameMode, &mut Body, &mut Health), Without<Creature>>,
     foes: Query<&CreatureBody, (With<Creature>, Living)>,
     mut events: MessageWriter<CreatureDid>,
     mut attacks: MessageWriter<AttacksPlayer>,
@@ -169,10 +169,13 @@ pub(super) fn strike<W: CreatureWorld>(
             continue;
         }
         // One that fights strikes nobody but its foe, a tamed wolf its player
-        // least of all.
-        let foe = match fight {
-            Some(fight) => Some(fight.foe()),
-            None => is_hostile(creature).then_some(Foe::Player),
+        // least of all. A hostile one strikes any player, but first the one it
+        // goes for.
+        let foe = fight.map(Fight::foe);
+        let hunts = hunt.and_then(Hunt::player);
+        let strikes = |player: Entity| match foe {
+            Some(foe) => foe == Foe::Player(player),
+            None => is_hostile(creature),
         };
         let hit_box = body.hit_box();
         let prey = match foe {
@@ -182,23 +185,23 @@ pub(super) fn strike<W: CreatureWorld>(
                 .filter(|other| reaches(body, other, collision)),
             _ => None,
         };
-        // The nearest player alive in reach.
+        // The player alive in reach whom it goes for, or else the nearest.
         let in_reach = players
             .iter_mut()
-            .filter(|(.., health)| foe == Some(Foe::Player) && !health.is_gone())
-            .map(|(mode, player, health)| {
+            .filter(|(player, .., health)| strikes(*player) && !health.is_gone())
+            .map(|(entity, mode, player, health)| {
                 let apart = hit_box.distance_to(body_box(&player));
-                (apart, *mode, player, health)
+                ((hunts != Some(entity), apart), *mode, player, health)
             })
-            .filter(|(apart, _, player, _)| {
+            .filter(|((_, apart), _, player, _)| {
                 *apart <= rules.reach && !is_behind_a_block(body, player, collision)
             })
-            .min_by(|a, b| a.0.total_cmp(&b.0));
+            .min_by(|(a, ..), (b, ..)| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
         if ready {
             let sees = fight.is_some() || hunt.is_some_and(Hunt::sees);
             let is_in_reach = in_reach.is_some() || prey.is_some();
             if !script.is_off() && rules.begins(sees, is_in_reach, leaping) {
-                if foe == Some(Foe::Player) {
+                if !matches!(foe, Some(Foe::Creature(_))) {
                     attacks.write(AttacksPlayer { creature: entity });
                 }
                 commands.entity(entity).insert(Striking {

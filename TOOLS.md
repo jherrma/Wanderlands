@@ -566,14 +566,14 @@ they shoot and laugh, and then all others are asked, so that a tamed wolf joins 
   `sees`, `defends` with `speed`, `lets_go`, `angry` and `unreached`); `way` (`"going"`, `"arrived"`,
   `"none"` for no way there, or nil without a goal); `tamed`; `yaw`, the way it looks; `hurt_x`,
   `hurt_y`, `hurt_z`, where an attack came from that hurt it since the last tick, or nil; `hit_x`,
-  `hit_y`, `hit_z`, where the player stood who hit it; `attacker`, the number of the creature that
+  `hit_y`, `hit_z`, where the player stood who hit it, and `hit_by`, that player's `id`; `attacker`, the number of the creature that
   attacked it; `sits`; `laughing`, before its blast; and for a tamed one `foes`, the numbers of the
   creatures that its player hit or that attacked its player since the last tick, or nil.
 - `me.memory` is a table for whatever the behaviour remembers of this creature. It is not saved.
 - Draws: `me:whole(least, most)`, `me:number(least, most)`. They follow from the world's creature
   seed, the creature's number, the tick and the behaviour's name.
 - Questions: `me:place_to_stand(x, y, z)` gives a place near there, or nil. `me:players()` is a list
-  of tables with `x`, `y`, `z`, `dead` and `creative`; `me:owner()` the one a tamed creature belongs
+  of tables with `x`, `y`, `z`, `dead`, `creative` and `id`, a number by which to know that player again; `me:owner()` the one a tamed creature belongs
   to; `me:creature(number)` a table with `x`, `y`, `z` and `tamed`, or nil if that one is dead, gone
   or not loaded. These tables hold for this tick only. `me:sees(player, farthest)` says whether it
   sees them, `me:reaches(creature)` whether it can strike that one from where it stands, and
