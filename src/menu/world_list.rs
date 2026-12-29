@@ -1726,7 +1726,7 @@ mod tests {
                 player: None,
                 inventory: None,
                 vitals: None,
-                packs: Some(WorldPacks(mods.iter().map(used).collect())),
+                packs: Some(WorldPacks(mods.iter().map(|id| used(id)).collect())),
             };
             let mut bytes = Vec::new();
             write_land(&mut bytes, &settings, &[]).ok()?;
@@ -1737,9 +1737,9 @@ mod tests {
             Some(id)
         }
 
-        fn used(id: &String) -> UsedPack {
+        fn used(id: &str) -> UsedPack {
             UsedPack {
-                id: id.clone(),
+                id: id.to_owned(),
                 version: "0123456789".to_owned(),
             }
         }
