@@ -99,6 +99,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 - The panel is titled "Inventory". Its card is **Quick crafting**: the small crafting grid (`RECIPES.md`; its size: `game-mechanics/RECIPES.md`, Recipes: grids), an arrow pointing right and the result slot, centred in the card as one group.
 - No label stands under the result slot.
+- At the right of the panel's title stands the button **Show waypoints**, which switches the waypoint markers on and off (`WAYPOINTS.md`, Waypoints in the HUD) and shows which of the two it is. A controller reaches it like a slot.
 - The item list (`ITEMS.md`, The item list) is a second glass panel titled "Items", to the right of the inventory panel, as high as it; the two are centred together. From the top: the search field, its hint "Search", then the list as a grid of slots, four to a row, one entry to a slot, showing its item picture only. A name shows only in the item tooltip. The list scrolls, with a scrollbar. In creative mode the slot under the pointer is highlighted. No other screen shows the list.
 
 ## Chest screens
