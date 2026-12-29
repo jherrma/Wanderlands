@@ -27,7 +27,7 @@ use crate::scripting::creature_life::CreatureLifeScript;
 use crate::scripting::stopped::answer;
 
 /// How long a creature shows that it was hurt: 0.5 seconds.
-const HURT_TICKS: u32 = 10;
+pub const HURT_TICKS: u32 = 10;
 /// How long a dying creature takes to fall over: 1 second.
 const FALL_OVER_TICKS: u32 = 20;
 /// How long it then takes to fade away: 1 second.
