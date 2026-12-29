@@ -11,6 +11,21 @@ use crate::protocol::{
     Appear, Bearing, Change, EntityLook, Moved, Point, Positions, Stack, Vanish,
 };
 
+impl Party {
+    /// A frame; if it `loses` them, the messages that tell where things are do not
+    /// arrive.
+    fn frame_that_loses_places(&mut self, loses: bool) {
+        self.visitor.update();
+        self.app.update();
+        if loses && let Some(Wire(Some(host), _)) = self.wires.last_mut() {
+            while let Ok(lost) = host.outgoing.motion.try_recv() {
+                host.unsent.sent(&lost);
+            }
+        }
+        self.wires.iter_mut().for_each(Wire::carry);
+    }
+}
+
 /// The stacks that lie in the world of `app`, and where.
 fn lying(app: &App) -> Vec<(u32, Vec3)> {
     let items = app.world().resource::<MadeWorld>().items();
@@ -45,16 +60,7 @@ fn everyone_sees_what_a_guest_drops_and_what_is_left_of_it() {
     }
     // The messages that tell where it falls are lost now and then.
     for tick in 0..40 {
-        party.visitor.update();
-        party.app.update();
-        if tick % 3 == 0
-            && let Some(Wire(Some(host), _)) = party.wires.last_mut()
-        {
-            while let Ok(lost) = host.outgoing.motion.try_recv() {
-                host.unsent.sent(&lost);
-            }
-        }
-        party.wires.iter_mut().for_each(Wire::carry);
+        party.frame_that_loses_places(tick % 3 == 0);
     }
     let there = lying(&party.app);
     assert_eq!(there.iter().map(|it| it.0).collect::<Vec<_>>(), [5]);
@@ -76,6 +82,63 @@ fn everyone_sees_what_a_guest_drops_and_what_is_left_of_it() {
     *party.app.own_mut::<Inventory>() = Inventory::default();
     frames(&mut party, 4);
     assert_eq!(lying(&party.visitor), []);
+}
+
+/// Puts the item that lies in the world of `app` somewhere else.
+fn shift(app: &mut App) -> Vec3 {
+    let mut world = app.world_mut().resource_mut::<MadeWorld>();
+    let item = &mut world.items_mut()[0];
+    item.position.y -= 1.5;
+    item.position
+}
+
+// PROTOCOL.md, Playing: also after a connection that has brought nothing for a while.
+#[test]
+fn a_guest_who_missed_where_an_item_went_sees_it_there_later() {
+    let (mut party, _) = Party::walking();
+    let mut world = party.app.world_mut().resource_mut::<MadeWorld>();
+    // Where nobody picks it up.
+    let above = world.start_feet() + Vec3::new(6.0, 6.0, 4.0);
+    world.put_item(above, sand(1), true);
+    (0..60).for_each(|_| party.frame_that_loses_places(true));
+    let there = lying(&party.app);
+    assert_eq!(there.len(), 1);
+    assert_ne!(lying(&party.visitor), there, "it is not told of yet");
+    frames(&mut party, 110);
+    assert_eq!(lying(&party.visitor), there);
+}
+
+// PROTOCOL.md, Messages: `Positions` say nothing to somebody who still joins.
+#[test]
+fn an_item_that_moves_while_a_guest_joins_is_where_it_went() {
+    let mut party = Party::start();
+    let mut guest = party.guest_in(State::Joining, "Ben");
+    let mut world = party.app.world_mut().resource_mut::<MadeWorld>();
+    let start = world.start_feet();
+    world.put_item(start, sand(1), true);
+    frames(&mut party, 10);
+    let place = shift(&mut party.app);
+    frames(&mut party, 30);
+    let mut told = None;
+    let mut hear = |state| {
+        while let Some(Ok(message)) = guest.receive(state) {
+            match message {
+                ServerMessage::Appear(appear) => told = Some(appear.position.get()),
+                ServerMessage::Positions(positions) => {
+                    let mut moved = positions.moved.iter();
+                    // Nobody else is near them but the host.
+                    let item = moved.find(|it| it.entity.0 > u64::MAX / 2);
+                    told = item.map(|it| it.position.get()).or(told);
+                }
+                _ => {}
+            }
+        }
+        guest.send(&ClientMessage::Ready(Ready {}));
+        told
+    };
+    hear(State::Joining);
+    frames(&mut party, 5);
+    assert_eq!(hear(State::Playing), Some(place));
 }
 
 // PROTOCOL.md, Playing: not of what lies outside, and of no more than 1,024.
