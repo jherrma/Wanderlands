@@ -33,7 +33,7 @@ const ADDRESS_HINT: &str = "192.168.1.20";
 const NO_USERNAME: &str = "None set. Other players see it";
 const JOIN_LABEL: &str = "Join";
 const JOIN_ANYWAY_LABEL: &str = "Join anyway";
-const NO_SERVERS: &str = "No open worlds are found on your network.";
+pub(super) const NO_SERVERS: &str = "No open worlds are found on your network.";
 const ON_YOUR_NETWORK: &str = "On your network";
 const ASKING: &str = "Asking the server...";
 
@@ -66,6 +66,7 @@ struct Row {
     name: String,
     about: String,
     place: String,
+    near: bool,
     /// Whether the player can remove it.
     joined: bool,
 }
@@ -86,6 +87,7 @@ impl Row {
             } else {
                 listed.address.to_string()
             },
+            near: listed.near,
             joined: listed.joined,
         }
     }
@@ -178,9 +180,6 @@ pub(super) fn show_list(
         let mut list = commands.entity(list);
         list.despawn_related::<Children>();
         list.with_children(|list| {
-            if wanted.is_empty() {
-                list.spawn(no_servers());
-            }
             for row in &wanted {
                 let mut spawned = list.spawn(server_row(row));
                 if row.joined {
@@ -190,6 +189,9 @@ pub(super) fn show_list(
                         ButtonKind::DangerText,
                     ));
                 }
+            }
+            if !wanted.iter().any(|row| row.near) {
+                list.spawn(no_servers());
             }
         });
         rows.0 = servers.shown().map(Row::of).collect();

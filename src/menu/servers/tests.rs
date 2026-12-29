@@ -7,7 +7,7 @@ use std::time::Instant;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 
-use super::look::ServersScreen;
+use super::look::{NO_SERVERS, ServersScreen};
 use super::*;
 use crate::glass::{Glass, GlassKind};
 use crate::menu::main_menu::MainMenuPlugin;
@@ -372,13 +372,20 @@ fn a_world_on_the_network_is_listed_while_it_is_open() {
         game.app.update();
         servers_shown(game)
     };
-    // Nobody listens at the second.
-    let worlds = [found(address.port()), found(1)];
+    // Somebody may tell of a world more than once, and nobody listens at the last.
+    let worlds = [found(address.port()), found(address.port()), found(1)];
     assert_eq!(meet(&mut game, &worlds), 0, "it has not answered yet");
     game.wait(&mut host, |game| game.shows("World of Host"));
     assert_eq!(meet(&mut game, &worlds), 1);
-    assert!(game.shows("On your network"));
-    assert_eq!(meet(&mut game, &[]), 0, "it was closed");
+    assert!(game.shows("On your network") && !game.shows(NO_SERVERS));
+    let mut servers = game.app.world_mut().resource_mut::<Servers>();
+    servers.add(
+        SocketAddr::from((Ipv4Addr::LOCALHOST, 2)).into(),
+        "Joined".to_owned(),
+        true,
+    );
+    assert_eq!(meet(&mut game, &[]), 1, "it was closed");
+    assert!(game.shows("Joined") && game.shows(NO_SERVERS));
 }
 
 fn servers_shown(game: &Game) -> usize {

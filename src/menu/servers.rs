@@ -1,7 +1,7 @@
 //! The Multiplayer screen (`specification/MENUS.md`, Multiplayer), a submenu that
 //! **Multiplayer** opens from the main menu's column: the open worlds of the local
-//! network and the servers the player has joined, each with what it says of its world, a field for the address of another one, and the
-//! player's username.
+//! network and the servers the player has joined, each with what it says of its world, a
+//! field for the address of another one, and the player's username.
 //!
 //! Before the player joins they see what the world is, and give its password if it has
 //! one. A dialog then says how far joining has got, and why it ended if it did
@@ -9,6 +9,7 @@
 
 mod look;
 
+use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -191,13 +192,12 @@ impl Servers {
     }
 
     /// Brings the list in line with the worlds found on the local network, which come
-    /// first.
+    /// first. However many entries name an address, it is one server, which is asked once.
     fn meet<'a>(&mut self, found: impl Iterator<Item = &'a Found>) {
-        let mut found: Vec<_> = found.collect();
+        let found = found.map(|it| (ServerAddress::from(it.address), &it.name));
+        let mut found: BTreeMap<_, _> = found.collect();
         for listed in &mut self.list {
-            let at =
-                (found.iter()).position(|it| ServerAddress::from(it.address) == listed.address);
-            let is_near = at.map(|at| found.swap_remove(at)).is_some();
+            let is_near = found.remove(&listed.address).is_some();
             if is_near && !listed.near {
                 // It has just been opened.
                 listed.waited = ASK_AGAIN;
@@ -205,8 +205,8 @@ impl Servers {
             listed.near = is_near;
         }
         self.list.retain(|listed| listed.near || listed.joined);
-        for new in found {
-            self.add(new.address.into(), shown(&new.name, 64), false);
+        for (address, name) in found {
+            self.add(address, shown(name, 64), false);
         }
         self.list
             .sort_by_key(|listed| (!listed.near, listed.number));
