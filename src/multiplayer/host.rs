@@ -968,7 +968,6 @@ impl Plugin for HostPlugin {
                 (
                     steer.before(PlayerMoves),
                     deeds::let_go.after(break_pointed::<MadeWorld>),
-                    deeds::close_out_of_reach.after(PlayerMoves),
                     (tell_own, tell_world, tell_others, send_land).after(PlayerMoves),
                     (|| None)
                         .pipe(tell_slots)

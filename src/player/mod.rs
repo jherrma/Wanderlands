@@ -45,6 +45,7 @@ use std::marker::PhantomData;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, OpensOverlay, moves_on, playing, rules_run_here};
+use crate::blocks::open_screen::close_out_of_reach;
 use crate::combat::burning::{Burning, PlayerBurns};
 use crate::controls::Action;
 use crate::falling::hurt::Buried;
@@ -246,7 +247,9 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
             )
             .add_systems(
                 FixedUpdate,
-                treading::tread::<G>.after(move_player::<G>).run_if(playing),
+                (treading::tread::<G>, close_out_of_reach)
+                    .after(move_player::<G>)
+                    .run_if(playing),
             )
             .add_systems(
                 Update,
@@ -608,6 +611,7 @@ pub(crate) fn move_player<G: Ground>(
 #[cfg(test)]
 pub(crate) mod tests {
     mod controller;
+    mod out_of_reach;
     mod treading;
 
     use bevy::app::Plugins;

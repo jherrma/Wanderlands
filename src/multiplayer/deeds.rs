@@ -7,8 +7,7 @@ use bevy::prelude::*;
 use super::forms::out_of;
 use super::host::Host;
 use super::slots::{self, screen_slot};
-use crate::app_state::{InGameOverlay, UsedBlock};
-use crate::blocks::kinds::chest::UsedChest;
+use crate::app_state::InGameOverlay;
 use crate::controls::Action;
 use crate::creatures::body::CreatureBody;
 use crate::creatures::health::Dying;
@@ -19,16 +18,13 @@ use crate::inventory::{Inventory, Slot};
 use crate::items::list::every_item;
 use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
-use crate::player::SentMoves;
 use crate::player::death::{ReturnTo, ReturnToWorld};
 use crate::player::eating::start_eating_for;
 use crate::player::hitting::hit_by;
 use crate::player::input::PlayerInput;
 use crate::player::movement::Body;
 use crate::player::placing::place_for;
-use crate::player::pointing::{
-    Breaks, Pointed, PointedAt, block_reach, eye_and_view, reaches_to_hit, sight_in, turned_to,
-};
+use crate::player::pointing::{Breaks, Pointed, PointedAt, reaches_to_hit, sight_in, turned_to};
 use crate::player::screens::{OpenScreen, Screens};
 use crate::player::using::Using;
 use crate::protocol::{
@@ -305,35 +301,6 @@ fn hit(world: &mut World, player: Entity, entity: EntityId) -> Answer {
     }
     let done = world.run_system_cached_with(hit_by::<MadeWorld>, (player, hit));
     done.map_err(|_| DenyCode::NotNow)
-}
-
-type LooksInto = (
-    Entity,
-    &'static Body,
-    &'static GameMode,
-    Option<&'static UsedBlock>,
-    Option<&'static UsedChest>,
-);
-
-/// Closes the screen of a block that a guest cannot reach any more.
-pub(super) fn close_out_of_reach(guests: Query<LooksInto, With<SentMoves>>, mut screens: Screens) {
-    for (player, body, mode, used, chest) in &guests {
-        let places: Vec<IVec3> = match screens.screen(player) {
-            InGameOverlay::Workbench | InGameOverlay::Furnace => {
-                used.iter().map(|used| used.0).collect()
-            }
-            InGameOverlay::Chest => chest.iter().flat_map(|chest| chest.0.iter()).collect(),
-            _ => continue,
-        };
-        let (eye, _) = eye_and_view(body);
-        let reaches = |place: &IVec3| {
-            let low = place.as_vec3();
-            eye.distance(eye.clamp(low, low + Vec3::ONE)) <= block_reach(*mode)
-        };
-        if !places.iter().any(reaches) {
-            screens.open(player, InGameOverlay::None);
-        }
-    }
 }
 
 fn come_back(world: &mut World, player: Entity, to: ReturnPlace) -> Answer {
