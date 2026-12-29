@@ -55,6 +55,9 @@ const LAMP_FROM_STRING: &str = r#"item { id = "lamps:item:lamp" }
 const LARGE: &str = r#"local much = string.rep("wide", 5 * 1024 * 1024)
     item { id = "large:item:thing" }"#;
 
+/// A test waits for the other game for no more frames than this: a minute of its time.
+const MOST_FRAMES: u32 = 60_000;
+
 type Files<'a> = &'a [(&'a str, &'a str)];
 
 /// A game without a window, with a data folder of its own that is removed at
@@ -303,7 +306,10 @@ fn a_recipe_of_a_script_works_alone_and_for_a_guest_and_the_server_decides_what_
     let (changed, errors) = core().extended(&[("mods/lamps.lua".to_owned(), script)]);
     assert_eq!(errors, []);
     let changed = Box::leak(Box::new(changed));
-    let frame = |host: &mut Game, guest: &mut Game| {
+    let mut left = MOST_FRAMES;
+    let mut frame = |host: &mut Game, guest: &mut Game| {
+        left -= 1;
+        assert!(left > 0, "what the test waits for never comes");
         install(of_server);
         host.app.update();
         install(changed);
