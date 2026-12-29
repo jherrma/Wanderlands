@@ -175,6 +175,9 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - Keep it, Delete: the two buttons of the dialog that confirms deleting a world.
 - Cancel, Open anyway: the two buttons of the dialog that asks before a world opens whose mods are missing or changed.
 - Mods: the label before the names of a world's mods in its row of the world list.
+- Game music, My music: the switches of the two sources of music in the Sound settings.
+- Music loudness: the setting for how loud music is.
+- Refresh music: the button that reads the music folder again.
 - Last played: the label of the last played world under Continue in the main menu.
 - Name, Seed, Game mode, Difficulty: the labels of the fields of the new world screen.
 - Messages: the title of the opened message area.

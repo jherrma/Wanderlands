@@ -43,7 +43,7 @@ Values carry a status word, defined in [CONVENTIONS.md](CONVENTIONS.md) (Status 
 | [GRAPHICS.md](GRAPHICS.md) | What steps do the graphics settings have, what do the presets set, and how fast must the game run? |
 | [CONTROLLER.md](CONTROLLER.md) | What numbers does the game controller use? |
 | [SAVING.md](SAVING.md) | How often does the game save, which versions does a save record, what is the save file, and where are saves, settings and key bindings kept on each platform? |
-| [SOUND.md](SOUND.md) | How loud, how long, how far and how varied is each group of sounds, how often do repeating sounds play, what range does the loudness setting have, and which material does each block sound like? |
+| [SOUND.md](SOUND.md) | How loud, how long, how far and how varied is each group of sounds, how often do repeating sounds play, what range does the loudness setting have, how much music is there, and which material does each block sound like? |
 | [MISC.md](MISC.md) | Small definitions: stacking, the hotbar, picking up, items on the ground, trees, world names, the new world's starting choices, sleeping, the script memory. |
 
 ## Dictionary
@@ -223,6 +223,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Snow line | [BIOMES.md](BIOMES.md) |
 | Stacking and inventory (heading) | [MISC.md](MISC.md) |
 | Sound (title) | [SOUND.md](SOUND.md) |
+| Sound: music (heading) | [SOUND.md](SOUND.md) |
 | Sound: block materials (heading) | [SOUND.md](SOUND.md) |
 | Sound: loudness and length (heading) | [SOUND.md](SOUND.md) |
 | Sound: reach and timing (heading) | [SOUND.md](SOUND.md) |

@@ -37,7 +37,7 @@ The specification is limited to a Minecraft-like MVP. The MVP contains exactly:
 - Crops: potatoes, carrots and wheat, planted on tilled dirt made with the hoe.
 - Travel: a boat to cross water, and the horse, tamed with wheat, saddled and ridden (`MOBS.md`, Horses; `ITEMS.md`, Boat).
 - Multiplayer: playing alone, opening a world to the local network, joining a dedicated server, and signing in through the browser (`MULTIPLAYER.md`, `SERVER.md`).
-- Sound: our own sounds for blocks, items, hits, water, fire and lava, fishing, creatures and the interface, heard from where they happen, and a loudness setting; no music (`SOUND.md`).
+- Sound: our own sounds for blocks, items, hits, water, fire and lava, fishing, creatures and the interface, heard from where they happen, music of our own and the player's own music files, and loudness settings (`SOUND.md`).
 
 Everything else is an additional feature. Each one has its own file in `proposals/`, where it is refined first. A feature moves into `specification/` only after the operator approves it. The list of those files is in `proposals/README.md`.
 
