@@ -281,6 +281,10 @@ pub(super) fn tell_slots(
         let Some(Ok(player)) = player.map(|player| players.get(player)) else {
             continue;
         };
+        // They may just have closed the screen that is still open in this frame.
+        if player.0.coming() != player.0.screen() {
+            continue;
+        }
         if let Some(news) = guest.slots.tell(player, &contents, by_guest, kinds) {
             guest.tell(kinds, &news);
         }

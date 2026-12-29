@@ -65,7 +65,7 @@ pub(super) fn open(app: &mut App, player: Entity, screen: InGameOverlay, places:
 }
 
 /// The player at `app`'s computer clicks.
-fn click(app: &mut App, slot: ScreenSlot, click: Click) {
+pub(super) fn click(app: &mut App, slot: ScreenSlot, click: Click) {
     let player = app.own_entity();
     app.world_mut().write_message(SlotClicked {
         player,

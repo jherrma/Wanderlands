@@ -652,13 +652,8 @@ fn tell_world(
     }
 }
 
-/// Sends the guests the land around them as it is made, and what changes in it.
-fn send_land(
-    mut host: ResMut<Host>,
-    world: Option<ResMut<MadeWorld>>,
-    distances: Res<DistanceSettings>,
-    places: Query<AnyOf<(&Body, &NeedsLand)>>,
-) {
+/// Sends the guests what has changed in the land they have.
+fn send_changes(mut host: ResMut<Host>, world: Option<ResMut<MadeWorld>>) {
     let Some(mut world) = world else { return };
     let mut changed: HashMap<IVec2, Vec<IVec3>> = HashMap::new();
     // To note what changed changes nothing that is drawn.
@@ -666,6 +661,20 @@ fn send_land(
         let place = place.into();
         (changed.entry(BlockWorld::chunk_of(place)).or_default()).push(place);
     }
+    let Host { guests, kinds, .. } = &mut *host;
+    for guest in guests {
+        guest.send_changes(&world, &changed, kinds);
+    }
+}
+
+/// Sends the guests the land around them as it is made.
+fn send_land(
+    mut host: ResMut<Host>,
+    world: Option<Res<MadeWorld>>,
+    distances: Res<DistanceSettings>,
+    places: Query<AnyOf<(&Body, &NeedsLand)>>,
+) {
+    let Some(world) = world else { return };
     let Host {
         guests,
         kinds,
@@ -685,13 +694,7 @@ fn send_land(
         let Some(feet) = feet else { continue };
         let view = u32::from(guest.view_distance).min(distances.view.chunks() as u32);
         let before = left;
-        guest.send_land(
-            &world,
-            (chunk_of_feet(feet), view),
-            &changed,
-            kinds,
-            &mut left,
-        );
+        guest.send_land(&world, (chunk_of_feet(feet), view), kinds, &mut left);
         if left < before {
             *turn += 1;
             guest.served = *turn;
@@ -700,28 +703,13 @@ fn send_land(
 }
 
 impl Guest {
-    /// Sends them the land within `view` chunks around the chunk `centre`: which of
-    /// it is out of reach, the places that `changed`, by their chunk, and at most
-    /// as many new chunks as are `left`, the nearest first.
-    fn send_land(
+    /// Sends them the places that `changed`, by their chunk, in the land they have.
+    fn send_changes(
         &mut self,
         world: &MadeWorld,
-        (centre, view): (IVec2, u32),
         changed: &HashMap<IVec2, Vec<IVec3>>,
         kinds: &mut Kinds,
-        left: &mut usize,
     ) {
-        let mut wanted = chunks_around(centre, DistanceSettings::of_view(view));
-        let around: HashSet<IVec2> = wanted.iter().copied().collect();
-        let gone: Vec<IVec2> = self.land.difference(&around).copied().collect();
-        for chunk in gone {
-            self.land.remove(&chunk);
-            if let Some(chunk) = ChunkPlace::new(chunk) {
-                let revision = self.next_revision();
-                let gone = ChunkGone { chunk, revision };
-                self.link.send(&ServerMessage::ChunkGone(gone));
-            }
-        }
         for (&at, places) in changed {
             let Some(chunk) = ChunkPlace::new(at).filter(|_| self.land.contains(&at)) else {
                 continue;
@@ -735,6 +723,29 @@ impl Guest {
                     changes,
                 };
                 self.tell(kinds, &ServerMessage::Blocks(blocks));
+            }
+        }
+    }
+
+    /// Sends them the land within `view` chunks around the chunk `centre`: which of
+    /// it is out of reach, and at most as many new chunks as are `left`, the nearest
+    /// first.
+    fn send_land(
+        &mut self,
+        world: &MadeWorld,
+        (centre, view): (IVec2, u32),
+        kinds: &mut Kinds,
+        left: &mut usize,
+    ) {
+        let mut wanted = chunks_around(centre, DistanceSettings::of_view(view));
+        let around: HashSet<IVec2> = wanted.iter().copied().collect();
+        let gone: Vec<IVec2> = self.land.difference(&around).copied().collect();
+        for chunk in gone {
+            self.land.remove(&chunk);
+            if let Some(chunk) = ChunkPlace::new(chunk) {
+                let revision = self.next_revision();
+                let gone = ChunkGone { chunk, revision };
+                self.link.send(&ServerMessage::ChunkGone(gone));
             }
         }
         wanted.retain(|chunk| world.is_made(*chunk) && !self.land.contains(chunk));
@@ -973,9 +984,17 @@ impl Plugin for HostPlugin {
                     steer.before(PlayerMoves),
                     deeds::let_go.after(break_pointed::<MadeWorld>),
                     (tell_own, tell_world, tell_others, send_land).after(PlayerMoves),
+                )
+                    .distributive_run_if(resource_exists::<Host>)
+                    .distributive_run_if(playing),
+            )
+            // In every frame, so that guests do not wait for a tick to see what they did.
+            .add_systems(
+                PostUpdate,
+                (
+                    send_changes,
                     (|| None)
                         .pipe(tell_slots)
-                        .after(PlayerMoves)
                         .run_if(resource_exists::<BlockContents>),
                 )
                     .distributive_run_if(resource_exists::<Host>)

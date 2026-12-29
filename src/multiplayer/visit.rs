@@ -713,10 +713,14 @@ impl Plugin for VisitPlugin {
                 Update,
                 (
                     (follow, feel).chain(),
-                    asks::note
+                    (asks::note, asks::send)
+                        .chain()
                         .after(note_use)
                         .after(note_hit)
-                        .after(update_pointed::<MadeWorld>),
+                        .after(update_pointed::<MadeWorld>)
+                        // A screen that the server opens turns in the next frame. Asked
+                        // in between, it would seem closed by the player.
+                        .before(follow),
                 )
                     .distributive_run_if(resource_exists::<Visit>),
             )
@@ -725,7 +729,6 @@ impl Plugin for VisitPlugin {
                 (
                     walk.in_set(PlayerMoves),
                     walk_others.before(ToldCreatures),
-                    asks::send.after(walk),
                     seem_to_break::<MadeWorld>,
                 )
                     .run_if(resource_exists::<Visit>)
