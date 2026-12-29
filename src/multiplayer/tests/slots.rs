@@ -452,6 +452,49 @@ fn a_guest_who_asks_for_what_is_not_theirs_gets_nothing() {
     }
 }
 
+// PROTOCOL.md, Playing: `Screen` says what is open. Actions sent one after another can
+// arrive together.
+#[test]
+fn a_screen_opened_and_closed_at_once_is_closed() {
+    let (mut party, guest, ben) = Party::with_guest_by_hand();
+    guest.send(&ClientMessage::ScreenOpen(ScreenOpen { sequence: 1 }));
+    guest.send(&ClientMessage::ScreenClose(ScreenClose { sequence: 2 }));
+    frames(&mut party, 3);
+    let open = party.app.world().get::<OpenScreen>(ben);
+    assert!(open.is_some_and(OpenScreen::acts), "{open:?}");
+}
+
+// As above: a chest that its guest has closed is not told of again, which would open
+// it in their game.
+#[test]
+fn a_click_right_after_closing_a_chest_does_not_open_it_again() {
+    let (mut party, mut guest, ben) = Party::with_guest_by_hand();
+    let places = put_chest(&mut party.app, sand(10));
+    open(&mut party.app, ben, InGameOverlay::Chest, places);
+    frames(&mut party, 3);
+    let screens = |guest: &mut GuestLink| {
+        let mut kinds = vec![];
+        while let Some(Ok(message)) = guest.receive(State::Playing) {
+            if let ServerMessage::Screen(screen) = message {
+                kinds.push(screen.kind);
+            }
+        }
+        kinds
+    };
+    assert_eq!(screens(&mut guest).last(), Some(&ScreenKind::Chest));
+    guest.send(&ClientMessage::ScreenClose(ScreenClose { sequence: 1 }));
+    guest.send(&ClientMessage::ScreenOpen(ScreenOpen { sequence: 2 }));
+    guest.send(&ClientMessage::SlotClick(SlotClick {
+        sequence: 3,
+        screen: 0,
+        revision: u32::MAX,
+        slot: SlotPlace::CraftingOutput,
+        click: protocol::Click::Left,
+    }));
+    frames(&mut party, 3);
+    assert_eq!(screens(&mut guest), [ScreenKind::Inventory]);
+}
+
 // specification/ITEMS.md, The item list. A guest in creative mode names an item, and
 // only one of the list.
 #[test]
