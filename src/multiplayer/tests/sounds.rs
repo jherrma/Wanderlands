@@ -1,6 +1,7 @@
 //! Everyone hears what happens near them, once.
 
 use super::deeds::{hold_for, look_at, start};
+use super::living::kill;
 use super::moving::with;
 use super::slots::{frames, give, sand, set_block};
 use super::*;
@@ -11,6 +12,7 @@ use crate::creatures::body::CreatureBody;
 use crate::creatures::events::{CreatureDid, CreatureEvent};
 use crate::creatures::kinds::COW;
 use crate::multiplayer::others::STILL;
+use crate::player::death::ReturnTo;
 use crate::player::events::{PlayerDid, PlayerEvent};
 use crate::player::input::PlayerInput;
 use crate::player::testing::OwnPlayer;
@@ -206,6 +208,25 @@ fn a_guest_hears_a_creature_that_is_hurt() {
     entity.insert(Health::of(2.0));
     let (told, _) = listen(&mut party, 4);
     assert_eq!(told, [Sound::Creature(COW.id, CreatureEvent::Hurt)]);
+}
+
+// specification/SOUND.md, Which events make a sound, Water: who returns after death has
+// not come out of the water.
+#[test]
+fn a_guest_who_dies_in_water_does_not_hear_themselves_leave_it() {
+    let (mut party, anna) = party();
+    let in_water = start(&party.app).as_vec3() + Vec3::new(0.5, -4.0, -12.5);
+    let mut entity = party.app.world_mut().entity_mut(anna);
+    entity.insert(Body::at(in_water, 0.0));
+    let (_, own) = listen(&mut party, 10);
+    assert_eq!(own, [PlayerEvent::EyesUnder], "they are in the water");
+    kill(&mut party, anna);
+    frames(&mut party, 5);
+    party.visitor.ask_to_return(ReturnTo::AtSpawnPoint);
+    let (_, own) = listen(&mut party, 40);
+    let health = party.visitor.own::<Health>();
+    assert!(!health.is_gone(), "they are back");
+    assert_eq!(own, []);
 }
 
 // PROTOCOL.md, Playing: one the client does not have is silent. AGENTS.md rules 28 and 35.
