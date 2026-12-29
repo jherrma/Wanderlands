@@ -15,7 +15,7 @@ use crate::protocol::{
 impl Party {
     /// A frame; if it `loses` them, the messages that tell where things are do not
     /// arrive.
-    fn frame_that_loses_places(&mut self, loses: bool) {
+    pub(super) fn frame_that_loses_places(&mut self, loses: bool) {
         self.visitor.update();
         self.app.update();
         if loses && let Some(Wire(Some(host), _)) = self.wires.last_mut() {

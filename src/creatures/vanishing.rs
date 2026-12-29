@@ -49,6 +49,19 @@ impl Fading {
         }
     }
 
+    /// One that begins to fade now.
+    pub(super) fn begins() -> Self {
+        Self {
+            wait: 0,
+            faded: 0,
+            fades_for: active().vanishing().fades_for,
+        }
+    }
+
+    pub(super) fn fade(&mut self) {
+        self.faded += 1;
+    }
+
     /// How much of it still shows: 1 before it fades, 0 when it is gone.
     pub fn shows(&self) -> f32 {
         1.0 - self.faded.min(self.fades_for) as f32 / self.fades_for as f32
@@ -175,7 +188,7 @@ pub(super) fn vanish<W: CreatureWorld>(
             }
             Some(mut fading) if fading.wait > 0 => fading.wait -= 1,
             Some(mut fading) => {
-                fading.faded += 1;
+                fading.fade();
                 if fading.faded >= fading.fades_for {
                     commands.entity(entity).despawn();
                 }

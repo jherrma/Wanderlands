@@ -177,7 +177,7 @@ fn stays_after(says: Vec<ServerMessage>) -> bool {
     let own = [content(content_digest()), world_state(vec![])];
     let _host = party.server_says(own.into_iter().chain(says).collect());
     // A frame takes only so many messages.
-    (0..10).for_each(|_| party.frame());
+    (0..20).for_each(|_| party.frame());
     let stays = party.visit_state().is_some();
     if !stays {
         let world = party.visitor.world_mut();
@@ -234,8 +234,8 @@ fn impossible_players_end_the_visit() {
             vec![change(looks("Ben", None)), vanish],
             true,
         ),
-        ("as many as there may be", many(256).collect(), true),
-        ("too many", many(257).collect(), false),
+        ("as many as there may be", many(1024).collect(), true),
+        ("too many", many(1025).collect(), false),
         ("twice", vec![appear(7, looks("Ben", None)); 2], false),
         ("no username", vec![appear(7, looks("../ben", None))], false),
         (

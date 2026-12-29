@@ -24,7 +24,7 @@ use std::marker::PhantomData;
 use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, playing};
+use crate::app_state::{AppState, playing, rules_run_here};
 use crate::blocks::access::BlockAccess;
 use crate::blocks::breaking::{drop_roll, drop_stacks};
 use crate::blocks::def::falls;
@@ -370,7 +370,7 @@ impl<W: FallingWorld + Resource<Mutability = Mutable>> Plugin for FallingPlugin<
                     .chain()
                     .run_if(playing),
             )
-            .add_systems(OnExit(AppState::InGame), settle::<W>);
+            .add_systems(OnExit(AppState::InGame), settle::<W>.run_if(rules_run_here));
     }
 }
 

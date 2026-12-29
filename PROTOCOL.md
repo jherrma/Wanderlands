@@ -138,7 +138,8 @@ Connections in every state before `joining` count towards the limit for connecti
 
 - A client receives chunks and entities only within its granted distance, and the ring of chunks around it, without which it cannot draw the outermost ones. It is not told of what lies outside.
 - The revisions of the land a client is sent grow with each `Chunk`, `Blocks` and `ChunkGone`, whichever chunk it is about. So the client can tell what belongs together when the bulk channel is behind the control channel.
-- A client is told of at most 1,024 lying items, the newest; a server that lets more appear ends the connection with `bad_message`. It is told of them once it plays, as `Positions` say nothing to it before. Lying items are in `Positions` only while they move and for 20 ticks after, and once every 100 ticks, against loss. `ChunkGone` does not end them: `Vanish` does.
+- A client is told of at most 1,024 lying items, the newest, and of at most 1,024 of all others together, the nearest; a server that lets more appear ends the connection with `bad_message`. It is told of them once it plays, as `Positions` say nothing to it before. They are in `Positions` only while they move and for 20 ticks after, and once every 100 ticks, against loss. `ChunkGone` does not end them: `Vanish` does.
+- A game that has no rules running shows by itself how a creature falls over, fades, strikes or draws its bow, from when it is told that this began. `attacking` is false for a tick between two attacks.
 - A client may hold twice as many chunks as its granted distance needs. The different blocks of one chunk have at most 16,384 states together. It holds back up to 65,536 changed places. A server that sends more ends the connection with `bad_message`.
 - The seed is not sent. World generation gives the same land on both sides, so sending only changed chunks is a possible later saving, at the price of revealing the seed.
 - Sounds and textures are named by logical name, so each player's asset packs apply.
@@ -366,7 +367,7 @@ The state is the one the connection is in when the message arrives. "Text 64" is
 | waypoint | id `u32`, name text 32, position, tracked `bool` |
 | waypoints | list 100 of waypoints |
 | player present | entity, username text 64 |
-| entity look | 0 player: username text 64, optional look of the held item; 1 creature: kind, young `bool`; 2 lying item: stack; 3 arrow; 4 falling block: look |
+| entity look | 0 player: username text 64, optional look of the held item; 1 creature: kind, then as `bool` whether it is young, fades away in daylight, strikes or shoots, is upright against a wall, is a bird in the air, stands about at ease; 2 lying item: stack; 3 arrow; 4 falling block: look |
 | bearing | hurt, dying, ducking, swimming, holding the key that keeps from walking off an edge as `bool`; the last is for players and hides their username, as ducking does |
 | methods | list 16 of: id text 64, label text 64 |
 | error code | its text of section 7 |

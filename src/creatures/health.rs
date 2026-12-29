@@ -81,6 +81,11 @@ impl Vitals {
         self.hurt > 0
     }
 
+    /// It shows a hurt or not, as the game says whose world it is.
+    pub(super) fn tell(&mut self, hurt: bool) {
+        self.hurt = hurt.into();
+    }
+
     /// One tick of showing a hurt, with `points` of health left. Gives
     /// whether it lost health since the last tick.
     fn notice(&mut self, points: f32) -> bool {
@@ -127,6 +132,10 @@ pub struct Dying {
 }
 
 impl Dying {
+    pub(super) fn tick(&mut self) {
+        self.ticks += 1;
+    }
+
     /// How far it has fallen over, `fraction` of the way from the last tick to
     /// this one: 0 standing, 1 lying.
     pub fn fallen(&self, fraction: f32) -> f32 {
@@ -203,7 +212,7 @@ pub(super) fn live(
     mut events: MessageWriter<CreatureDid>,
 ) {
     for (mut dying, mut vitals) in &mut dying {
-        dying.ticks += 1;
+        dying.tick();
         vitals.hurt = vitals.hurt.saturating_sub(1);
     }
     for (entity, creature, body, mut vitals, mut health) in &mut creatures {

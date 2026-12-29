@@ -46,7 +46,7 @@ use crate::scripting::stopped::stopped_message;
 /// Marks a creature that stands with nothing on its mind: it may feed and look about
 /// ([`super::idle`]).
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct AtEase;
+pub struct AtEase;
 
 /// What the scripts are told of a creature.
 type Mind = (

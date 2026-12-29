@@ -8,11 +8,11 @@ use bevy::prelude::*;
 
 use super::forms::{item, stack};
 use super::land::{Arrivals, Kinds};
-use super::others::positions;
+use super::others::{AGAIN, REPEATS, STILL, positions};
 use crate::inventory::drops::LyingItem;
 use crate::protocol::{
-    Appear, BadMessage, Bearing, Change, EntityId, EntityLook, Moved, Point, Positions,
-    ServerMessage, Turn, Vanish,
+    Appear, BadMessage, Change, EntityId, EntityLook, Moved, Point, Positions, ServerMessage, Turn,
+    Vanish,
 };
 use crate::world::streaming::{MadeWorld, chunk_of_feet};
 
@@ -20,20 +20,6 @@ use crate::world::streaming::{MadeWorld, chunk_of_feet};
 const MOST: usize = 1024;
 /// How many of them may appear in a tick.
 const A_TICK: usize = 64;
-/// For how many ticks after an item has moved its place is told, as a message that
-/// tells it can be lost.
-const REPEATS: u32 = 20;
-/// After how many ticks the place of any item is told again, for a guest whose game
-/// got none of the messages for a while.
-const AGAIN: u64 = 100;
-
-const LIES: Bearing = Bearing {
-    hurt: false,
-    dying: false,
-    ducking: false,
-    swimming: false,
-    keeps_footing: false,
-};
 
 /// What a guest was told of a lying item.
 #[derive(Debug)]
@@ -86,7 +72,7 @@ pub(super) fn tell(
                 says.push(ServerMessage::Appear(Appear {
                     entity,
                     look,
-                    bearing: LIES,
+                    bearing: STILL,
                     position,
                     turn,
                 }));
@@ -106,7 +92,7 @@ pub(super) fn tell(
             says.push(ServerMessage::Change(Change {
                 entity,
                 look,
-                bearing: LIES,
+                bearing: STILL,
             }));
         }
         if told.position != lies.position {

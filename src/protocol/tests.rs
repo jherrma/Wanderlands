@@ -206,8 +206,13 @@ fn a_slot_and_a_look_are_the_number_of_their_kind_and_what_belongs_to_it() {
     let creature = EntityLook::Creature {
         kind: Kind(300),
         young: true,
+        fading: false,
+        attacking: true,
+        upright: false,
+        flying: false,
+        at_ease: true,
     };
-    assert_eq!(look(creature), Ok(vec![1, 0xac, 0x02, 1]));
+    assert_eq!(look(creature), Ok(vec![1, 0xac, 0x02, 1, 0, 1, 0, 0, 1]));
     assert_eq!(look(EntityLook::LyingItem(stack)), Ok(vec![2, 5, 64, 0, 3]));
     assert_eq!(look(EntityLook::Arrow), Ok(vec![3]));
     assert_eq!(look(EntityLook::FallingBlock(block())), Ok(vec![4, 5, 0]));

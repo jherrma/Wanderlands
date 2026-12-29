@@ -213,6 +213,16 @@ choice! {
         Creature {
             kind: Kind,
             young: bool,
+            /// Fades away in daylight.
+            fading: bool,
+            /// A strike or a shot goes on.
+            attacking: bool,
+            /// Is upright against a wall.
+            upright: bool,
+            /// Is a bird in the air.
+            flying: bool,
+            /// Stands about, and may feed and look around.
+            at_ease: bool,
         },
         LyingItem(Stack),
         Arrow,
