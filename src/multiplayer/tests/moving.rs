@@ -103,6 +103,24 @@ fn a_guest_sees_a_creature_walk_get_hurt_and_die() {
     assert_eq!(seen(&mut party, |_| ()), None, "it is gone");
 }
 
+// PROTOCOL.md, Playing: also after a connection that has brought nothing for a while.
+#[test]
+fn a_guest_who_missed_where_a_creature_went_sees_it_there_later() {
+    let (mut party, cow) = with(&COW, Vec3::new(3.0, 0.0, 3.0));
+    if let Some(mut body) = party.app.world_mut().get_mut::<CreatureBody>(cow) {
+        body.feet.x += 2.0;
+    }
+    (0..40).for_each(|_| party.frame_that_loses_places(true));
+    let is = party.app.world().get::<CreatureBody>(cow).map(|it| it.feet);
+    let sees = |party: &mut Party| {
+        let feet = seen(party, |(_, body, ..)| body.feet);
+        feet.zip(is).map(|(sees, is)| sees.distance(is))
+    };
+    assert!(sees(&mut party) > Some(1.5), "it is not told of yet");
+    frames(&mut party, 110);
+    assert!(sees(&mut party).is_some_and(|apart| apart < 0.1));
+}
+
 // specification/MOBS.md, Attacking, Kinds of creature: the player can see the archer
 // draw; a strike is seen.
 #[test]

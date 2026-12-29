@@ -44,6 +44,8 @@ pub(super) struct Asks {
     pub open: InGameOverlay,
     /// The block they break.
     breaks: Option<IVec3>,
+    /// The number of the wish that said so.
+    break_wish: u32,
     /// Whether they hold the use button.
     uses: bool,
 }
@@ -58,6 +60,14 @@ impl Asks {
         self.sequence = self.sequence.wrapping_add(1);
         self.waiting.push_back(wish(self.sequence));
         true
+    }
+
+    /// The server has denied the wish `sequence`. A block it did not let the player
+    /// break yet, as it has them a little behind, is asked for again.
+    pub fn denied(&mut self, sequence: u32) {
+        if self.breaks.is_some() && sequence == self.break_wish {
+            self.breaks = None;
+        }
     }
 
     fn drop(&mut self, slot: SlotPlace, all: bool) {
@@ -210,6 +220,7 @@ pub(super) fn send(mut visit: ResMut<Visit>, own: Option<Single<Asking, With<Loc
         })
     {
         asks.breaks = breaks;
+        asks.break_wish = asks.sequence;
     }
     for _ in 0..A_TICK {
         let Some(wish) = visit.asks.waiting.pop_front() else {

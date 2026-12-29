@@ -332,6 +332,44 @@ fn a_guest_who_begins_again_and_again_breaks_no_faster() {
     assert_eq!(block(&party.app, place).as_deref(), None);
 }
 
+// PROTOCOL.md, Playing: a denied `BreakStart` ends the break before it, as its player
+// has turned away from that block.
+#[test]
+fn a_guest_who_turns_to_a_block_they_cannot_break_leaves_the_one_before() {
+    let (mut party, mut guest, _) = Party::with_guest_by_hand();
+    let place = start(&party.app) + IVec3::new(0, 0, -2);
+    set_block(&mut party.app, place, SAND_BLOCK);
+    guest.send(&start_break(place));
+    frames(&mut party, 3);
+    guest.send(&start_break(place + IVec3::Z * -9));
+    frames(&mut party, 1);
+    assert_eq!(answer(&mut guest, 1), Some(Err(DenyCode::Reach)));
+    // game-mechanics/BREAKING-TIMES.md: sand takes less than a second by hand.
+    frames(&mut party, 40);
+    assert_eq!(block(&party.app, place).as_deref(), Some(SAND_BLOCK));
+}
+
+// PROTOCOL.md, Playing: where a player is comes to the host apart from what they do, so
+// it can deny at first what it would do a moment later. The host has a screen open for
+// them here, which their game does not show.
+#[test]
+fn a_guest_who_holds_the_button_on_breaks_a_block_that_was_denied_at_first() {
+    let (mut party, anna) = Party::walking();
+    let place = start(&party.app) + IVec3::new(0, 0, -2);
+    set_block(&mut party.app, place, SAND_BLOCK);
+    let nowhere = ChestPlaces::single(place);
+    open(&mut party.app, anna, InGameOverlay::Inventory, nowhere);
+    frames(&mut party, 3);
+    look_at(&mut party.visitor, place.as_vec3() + Vec3::splat(0.5));
+    let mut input = PlayerInput::default();
+    input.hold(Action::Break);
+    *party.visitor.own_mut::<PlayerInput>() = input;
+    frames(&mut party, 5);
+    open(&mut party.app, anna, InGameOverlay::None, nowhere);
+    frames(&mut party, 40);
+    assert_eq!(block(&party.app, place).as_deref(), None);
+}
+
 // PROTOCOL.md, Playing: a block is broken only while it is in reach.
 #[test]
 fn a_guest_who_walks_away_from_a_block_does_not_break_it() {

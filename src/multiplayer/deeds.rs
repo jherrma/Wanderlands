@@ -64,10 +64,7 @@ pub(super) fn answer(world: &mut World, player: Entity, message: ClientMessage) 
             let at = (place.get(), out_of(face));
             (sequence, start_break(world, player, at))
         }
-        ClientMessage::BreakStop(BreakStop { sequence }) => {
-            let stop = |breaks: &mut Breaks| breaks.lets_go = true;
-            (sequence, change(world, player, stop))
-        }
+        ClientMessage::BreakStop(BreakStop { sequence }) => (sequence, stop_break(world, player)),
         ClientMessage::Use(Use {
             sequence,
             target,
@@ -215,9 +212,18 @@ fn looks_at(world: &World, player: Entity, at: (IVec3, IVec3)) -> Result<Body, D
     turned_to(body, *mode, at, sight_in(land, inventory)).ok_or(DenyCode::Reach)
 }
 
+fn stop_break(world: &mut World, player: Entity) -> Answer {
+    let stop = |breaks: &mut Breaks| breaks.lets_go = true;
+    change(world, player, stop)
+}
+
 fn start_break(world: &mut World, player: Entity, at: (IVec3, IVec3)) -> Answer {
-    acts(world, player)?;
-    looks_at(world, player, at)?;
+    let can = acts(world, player).and_then(|()| looks_at(world, player, at));
+    if let Err(code) = can {
+        // They have turned away from what they broke before, if anything.
+        _ = stop_break(world, player);
+        return Err(code);
+    }
     let breaks = Breaks {
         block: Some(at),
         lets_go: false,
