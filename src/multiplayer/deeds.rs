@@ -18,6 +18,7 @@ use crate::items::list::every_item;
 use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
 use crate::player::SentMoves;
+use crate::player::death::{ReturnTo, ReturnToWorld};
 use crate::player::eating::start_eating_for;
 use crate::player::input::PlayerInput;
 use crate::player::movement::Body;
@@ -29,8 +30,8 @@ use crate::player::screens::{OpenScreen, Screens};
 use crate::player::using::Using;
 use crate::protocol::{
     self, BreakStart, BreakStop, ClientMessage, Denied, DenyCode, Done, Drop, HotbarSlot, Look,
-    ScreenClose, ScreenOpen, SelectSlot, ServerMessage, SlotClick, SlotPlace, Use, UseStop,
-    UseTarget,
+    Return, ReturnPlace, ScreenClose, ScreenOpen, SelectSlot, ServerMessage, SlotClick, SlotPlace,
+    Use, UseStop, UseTarget,
 };
 use crate::scripting::content::active;
 use crate::world::streaming::MadeWorld;
@@ -73,6 +74,7 @@ pub(super) fn answer(world: &mut World, player: Entity, message: ClientMessage) 
             let stop = |input: &mut PlayerInput| input.release(Action::Use);
             (sequence, change(world, player, stop))
         }
+        ClientMessage::Return(Return { sequence, to }) => (sequence, come_back(world, player, to)),
         // The rest comes later (#1237, #1239).
         _ => return,
     };
@@ -304,6 +306,19 @@ pub(super) fn close_out_of_reach(guests: Query<LooksInto, With<SentMoves>>, mut 
             screens.open(player, InGameOverlay::None);
         }
     }
+}
+
+fn come_back(world: &mut World, player: Entity, to: ReturnPlace) -> Answer {
+    let screen = world.get::<OpenScreen>(player).map(OpenScreen::screen);
+    if screen != Some(InGameOverlay::Death) {
+        return Err(DenyCode::NotNow);
+    }
+    let to = match to {
+        ReturnPlace::SpawnPoint => ReturnTo::AtSpawnPoint,
+        ReturnPlace::WorldStart => ReturnTo::AtWorldStart,
+    };
+    world.write_message(ReturnToWorld { player, to });
+    Ok(())
 }
 
 fn drop_from(

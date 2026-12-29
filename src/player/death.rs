@@ -26,7 +26,7 @@ use crate::app_state::InGameOverlay;
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::falling::hurt::Buried;
-use crate::messages::MessageLog;
+use crate::messages::{MessageLog, ToldAway};
 use crate::scripting::returning::ReturningScript;
 use crate::scripting::stopped::answer;
 
@@ -156,7 +156,7 @@ type PlayerToReturn = (
 /// is over (`specification/PLAYER.md`, Death and return, Spawn point).
 pub(super) fn arrive<G: Ground>(
     mut commands: Commands,
-    mut returned: MessageWriter<Returned>,
+    (mut returned, mut told_away): (MessageWriter<Returned>, MessageWriter<ToldAway>),
     shown: Res<G>,
     mut players: Query<ReturningPlayer>,
     mut screens: Screens,
@@ -213,9 +213,12 @@ pub(super) fn arrive<G: Ground>(
             && *spawn == BedSpawn::Gone
         {
             *spawn = BedSpawn::None;
-            // The messages are those of the player at this computer.
-            if let Some(messages) = messages.as_mut().filter(|_| own) {
-                messages.post(BED_GONE);
+            let text = BED_GONE;
+            // The log is that of the player at this computer.
+            if !own {
+                told_away.write(ToldAway { player, text });
+            } else if let Some(messages) = &mut messages {
+                messages.post(text);
             }
         }
         let safe = answer(script.safe(), &mut messages).unwrap_or_default();

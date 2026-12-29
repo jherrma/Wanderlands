@@ -119,7 +119,7 @@ const MOST_MOVED: usize = 36;
 const MOST_OTHERS: usize = 256;
 /// A player who is farther than this from where they are said to be, in blocks,
 /// did not walk there.
-const LEAP: f32 = 4.0;
+pub(super) const LEAP: f32 = 4.0;
 
 /// Another player as a guest's game keeps them.
 #[derive(Debug)]

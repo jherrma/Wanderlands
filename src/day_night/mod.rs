@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use crate::app_state::{AppState, moves_on};
 use crate::scripting::content::active;
 use crate::scripting::daylight::Daylight;
+use crate::tick::TICKS_PER_SECOND;
 
 /// How long a day of a world is, when it is dark and at what time a new world
 /// starts, as the script `data/scripts/core/daylight.lua` says
@@ -47,6 +48,18 @@ impl PlayTime {
         let now = (u64::from(self.start) + self.ticks % day) % day;
         // Below a day, so it fits.
         now as u32
+    }
+
+    /// Puts the time of day right to `told`, the one of the game whose world it is.
+    /// Less than a second is left as it is, so that the light does not jump with
+    /// every message that comes a little early or late.
+    pub fn put_right(&mut self, told: u32) {
+        let day = u64::from(day().lasts);
+        let ahead = (u64::from(told) % day + day - u64::from(self.time_of_day())) % day;
+        if ahead.min(day - ahead) > TICKS_PER_SECOND as u64 {
+            // Below a day, so it fits.
+            self.start = ((u64::from(self.start) + ahead) % day) as u32;
+        }
     }
 
     /// The game ticks since the first tick of the day at which play started.

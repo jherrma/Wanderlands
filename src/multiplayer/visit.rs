@@ -24,25 +24,28 @@ use super::items;
 use super::land::{Arrivals, content_digest};
 use super::link::{GuestLink, MOST_WAITING, Over};
 use super::network::{Met, connect};
-use super::others::Others;
-use super::slots::{Shown, block_screen, show};
+use super::others::{LEAP, Others};
+use super::slots::{News, Shown, block_screen, show};
 use super::walk::Walk;
 use crate::app_state::{AppState, InGameOverlay, SharedWorld, moves_on};
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
-use crate::day_night::StartsAt;
+use crate::day_night::{PlayTime, StartsAt};
 use crate::inventory::Inventory;
+use crate::messages::MessageLog;
 use crate::modes::{GameMode, WorldMode};
 use crate::player::air::PlayerAir;
 use crate::player::breaking::seem_to_break;
+use crate::player::death::Returned;
 use crate::player::eating::Eating;
 use crate::player::hunger::PlayerHunger;
 use crate::player::input::{KeyPresses, PlayerInput};
-use crate::player::local::{LocalPlayer, Own};
+use crate::player::local::{LocalPlayer, Own, OwnMut};
 use crate::player::movement::Body;
 use crate::player::pointing::update_pointed;
 use crate::player::poisoning::Poisoning;
-use crate::player::screens::OpenScreen;
+use crate::player::screens::{OpenScreen, Screens};
+use crate::player::spawn::BedSpawn;
 use crate::player::username::Username;
 use crate::player::using::note_use;
 use crate::player::view::PreviousFeet;
@@ -50,7 +53,7 @@ use crate::player::{EnterAt, EnterCarrying, EnterWith, Moves, PlayerMoves, Vital
 use crate::protocol::{
     self, AilmentKind, BadMessage, ClientMessage, Details, Enter, EntityLook, ErrorCode, Hello,
     Identity, Leave, LeaveReason, PacksReady, Ready, ScreenKind, ServerMessage, State, Text,
-    Versions, WorldState,
+    Versions, Words, WorldState,
 };
 use crate::save::OpenWorld;
 use crate::save::open_world::UnsavedWorld;
@@ -83,6 +86,8 @@ pub struct Visit {
     walk: Walk,
     /// How the player is now, until their game has noted it.
     vitals: Option<protocol::Vitals>,
+    /// The time and what holds in the world, until the player is in it.
+    world: Option<protocol::World>,
     others: Others,
     pub(super) asks: Asks,
     /// The screen of the player.
@@ -136,6 +141,7 @@ impl Visit {
             land: default(),
             walk: default(),
             vitals: None,
+            world: None,
             others: default(),
             asks: default(),
             shown: default(),
@@ -150,13 +156,18 @@ impl Visit {
 
     /// Goes on with what the server has sent in the `time` since the last look, up
     /// to the end of the visit. The land goes into `world`, which is there once the
-    /// server has told of the world.
+    /// server has told of the world; what is about the player waits until they are
+    /// `in_world`.
     fn go_on(
         &mut self,
         time: Duration,
         mut world: Option<ResMut<MadeWorld>>,
+        in_world: bool,
         commands: &mut Commands,
     ) -> Result<(), VisitEnd> {
+        if in_world && let Some(early) = self.shown.take_early() {
+            self.hear_slots(early, true, commands);
+        }
         let bad_message = || VisitEnd::Told(ErrorCode::BadMessage, String::new());
         let bad = |_: BadMessage| bad_message();
         for _ in 0..MOST_WAITING {
@@ -263,10 +274,16 @@ impl Visit {
                 }
                 ServerMessage::ChunkGone(gone) => {
                     let world = world.as_deref_mut().ok_or_else(bad_message)?;
-                    self.land.gone(world, &gone).map_err(bad)?;
+                    // What lies there is gone only when the server says so: it may have
+                    // moved on to land that stays.
+                    let lie = std::mem::take(world.items_mut());
+                    let gone = self.land.gone(world, &gone);
+                    *world.items_mut() = lie;
+                    gone.map_err(bad)?;
                 }
                 ServerMessage::OwnBody(body) => self.walk.hear(body),
                 ServerMessage::Vitals(vitals) => self.vitals = Some(vitals),
+                ServerMessage::World(world) => self.world = Some(world),
                 ServerMessage::Appear(appear) => match appear.look {
                     EntityLook::Player { .. } => {
                         let appears = self.others.appear(commands, &appear, &self.land);
@@ -300,26 +317,28 @@ impl Visit {
                     }
                 }
                 ServerMessage::Screen(screen) => {
-                    match (block_screen(screen.kind), screen.kind) {
-                        (Some(of_block), _) => self.asks.open = of_block,
-                        (None, ScreenKind::Nothing)
-                            if self.asks.open != InGameOverlay::Inventory =>
-                        {
-                            self.asks.open = InGameOverlay::None;
-                        }
-                        _ => {}
-                    }
                     let news = self.shown.screen(screen, &self.land).map_err(bad)?;
-                    commands.run_system_cached_with(show, news);
+                    self.hear_slots(news, in_world, commands);
                 }
                 ServerMessage::Slots(slots) => {
                     let news = self.shown.slots(slots, &self.land).map_err(bad)?;
-                    commands.run_system_cached_with(show, news);
+                    self.hear_slots(news, in_world, commands);
+                }
+                // The other messages come later (#1239).
+                ServerMessage::Message(protocol::Message {
+                    from: None,
+                    words: Words::Plain(text),
+                }) => {
+                    let text = text.as_str().replace(char::is_control, " ");
+                    commands.run_system_cached_with(post, text);
                 }
                 ServerMessage::Denied(denied) => self.asks.denied(denied.sequence),
                 // What else is in the world comes later (#1237).
                 _ => {}
             }
+        }
+        if in_world && let Some(told) = self.world.take() {
+            commands.run_system_cached_with(hear_world, told);
         }
         if let Some(world) = world.as_mut().filter(|_| self.land.waits()) {
             self.land.take(world, CHUNKS_A_FRAME).map_err(bad)?;
@@ -342,6 +361,23 @@ impl Visit {
             return Err(VisitEnd::TooSlow);
         }
         Ok(())
+    }
+
+    /// Shows the player what is new in their slots, once they are `in_world`.
+    fn hear_slots(&mut self, news: News, in_world: bool, commands: &mut Commands) {
+        if !in_world {
+            self.shown.keep(news);
+            return;
+        }
+        match (block_screen(news.kind), news.kind) {
+            _ if !news.turned => {}
+            (Some(of_block), _) => self.asks.open = of_block,
+            (None, ScreenKind::Nothing) if self.asks.open != InGameOverlay::Inventory => {
+                self.asks.open = InGameOverlay::None;
+            }
+            _ => {}
+        }
+        commands.run_system_cached_with(show, news);
     }
 
     /// Why nothing more comes, when the connection says only `over`.
@@ -428,10 +464,33 @@ type Feeling = (
     (Entity, &'static Inventory, Option<&'static Eating>),
 );
 
-/// The player is as the server says.
+fn post(In(text): In<String>, log: Option<ResMut<MessageLog>>) {
+    if let Some(mut log) = log {
+        log.post(text);
+    }
+}
+
+/// The time of day, the difficulty and the player's game mode are as the server says.
+fn hear_world(
+    In(world): In<protocol::World>,
+    mut commands: Commands,
+    mut time: ResMut<PlayTime>,
+    own: Option<OwnMut<GameMode>>,
+) {
+    commands.insert_resource(world.difficulty);
+    time.bypass_change_detection().put_right(world.time_of_day);
+    if let Some(mut own) = own {
+        own.set_if_neq(world.game_mode);
+    }
+}
+
+/// The player is as the server says. Who was dead and has health again is back in the
+/// world.
 fn feel(
     mut visit: ResMut<Visit>,
     mut commands: Commands,
+    mut screens: Screens,
+    mut returned: MessageWriter<Returned>,
     own: Option<Single<Feeling, With<LocalPlayer>>>,
 ) {
     let Some(own) = own else { return };
@@ -443,6 +502,7 @@ fn feel(
         hunger,
         saturation,
         air,
+        has_bed,
         effects,
     } = vitals;
     let left = |what| {
@@ -464,6 +524,16 @@ fn feel(
         }
     }
     (*own_health, *own_hunger, *own_air) = forms::vitals(health, hunger, saturation, air);
+    if !own_health.is_gone() && screens.screen(player) == InGameOverlay::Death {
+        screens.open(player, InGameOverlay::None);
+        returned.write(Returned(player));
+    }
+    // Where it is only the server knows.
+    commands.entity(player).insert(if has_bed {
+        BedSpawn::At(IVec3::ZERO)
+    } else {
+        BedSpawn::None
+    });
     *burning = Burning::saved(left(AilmentKind::Burning));
     poisoning.left = left(AilmentKind::Poisoned);
     *poisoning = poisoning.within_limits();
@@ -493,6 +563,9 @@ fn walk(
     previous.0 = body.feet;
     if let Some(input) = (visit.walk).step(&mut body, &wants, *mode, hunger, &*world) {
         visit.link.send(&ClientMessage::Input(input));
+    }
+    if previous.0.distance(body.feet) > LEAP {
+        previous.0 = body.feet;
     }
 }
 
@@ -594,13 +667,14 @@ fn follow(
     body: Option<Own<Body>>,
     mut ended: MessageWriter<VisitEnd>,
 ) {
+    let in_world = body.is_some();
     if let (Some(world), Some(body)) = (&mut world, body) {
         let focus = [chunk_of_feet(body.feet)];
         if world.focus() != focus {
             world.set_focus(focus.to_vec());
         }
     }
-    if let Err(end) = visit.go_on(time.delta(), world, &mut commands) {
+    if let Err(end) = visit.go_on(time.delta(), world, in_world, &mut commands) {
         commands.remove_resource::<Visit>();
         ended.write(end);
     }

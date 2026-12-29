@@ -156,6 +156,8 @@ record! {
         hunger: u32,
         saturation: u32,
         air: u32,
+        /// A bed holds their spawn point.
+        has_bed: bool,
         effects: List<Ailment, 16>,
     }
 

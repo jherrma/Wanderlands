@@ -1551,6 +1551,19 @@ mod tests {
         assert_eq!(levels_and_marked(&mut app).1, vec![wanted], "the dot moved");
     }
 
+    // specification/MULTIPLAYER.md, Playing together: only the host or an admin can
+    // change the difficulty.
+    #[test]
+    fn a_guest_does_not_change_the_difficulty() {
+        let mut app = app_with_the_menu_open();
+        app.insert_resource(SharedWorld::Visited);
+        activate(&mut app, PauseAction::Difficulty);
+        let before = difficulty(&app);
+        let wanted = another_level(&app);
+        choose_level(&mut app, wanted);
+        assert_eq!(difficulty(&app), before);
+    }
+
     #[test]
     fn the_difficulty_button_names_the_worlds_level_also_after_a_change() {
         // specification/INTERFACE.md, Pause menu: the label of Difficulty

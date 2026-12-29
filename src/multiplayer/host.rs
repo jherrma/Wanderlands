@@ -31,6 +31,7 @@ use crate::combat::damage::Health;
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
 use crate::inventory::Inventory;
+use crate::messages::ToldAway;
 use crate::modes::{GameMode, WorldMode};
 use crate::player::air::PlayerAir;
 use crate::player::breaking::break_pointed;
@@ -39,13 +40,14 @@ use crate::player::hunger::PlayerHunger;
 use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
 use crate::player::poisoning::Poisoning;
+use crate::player::spawn::BedSpawn;
 use crate::player::username::Username;
 use crate::player::{KeepsFooting, Moves, PlayerMoves, SentMoves, enter_world};
 use crate::protocol::{
-    Admitted, Ailment, AilmentKind, Blocks, Channel, Chunk, ChunkGone, ChunkPlace, ClientMessage,
-    Closing, Content, Details, Digest, Enter, EntityId, ErrorCode, HealthPoints, Identity, Input,
-    Kind, KindAdded, List, OwnBody, PROTOCOL_VERSION, PackList, Present, Refused, ServerInfo,
-    ServerMessage, State, Text, Versions, Vitals, Wire, Within, WorldState,
+    self, Admitted, Ailment, AilmentKind, Blocks, Channel, Chunk, ChunkGone, ChunkPlace,
+    ClientMessage, Closing, Content, Details, Digest, Enter, EntityId, ErrorCode, HealthPoints,
+    Identity, Input, Kind, KindAdded, List, OwnBody, PROTOCOL_VERSION, PackList, Present, Refused,
+    ServerInfo, ServerMessage, State, Text, Versions, Vitals, Wire, Within, Words, WorldState,
 };
 use crate::save::{OpenWorld, PlayerPlace, Rest, SavedPlayer, SavedPlayers, game_version};
 use crate::tick::TICKS_PER_SECOND;
@@ -78,6 +80,9 @@ const MOST_CHANGES: usize = 1024;
 /// How many inputs of a guest are kept for the ticks to come, and how many ticks
 /// their body waits for one that is late.
 const MOST_INPUTS: u32 = 8;
+/// How many ticks there are at most from one time a guest is told the time of day to
+/// the next.
+const WORLD_EVERY: u64 = 100;
 /// For how many ticks with an input a body may wait one tick.
 const STEADY: u32 = 20;
 
@@ -178,6 +183,8 @@ pub(super) struct Guest {
     patience: u32,
     /// How they were told they are.
     vitals: Option<Vitals>,
+    /// What they were told holds for the world and for them in it.
+    world: Option<(Difficulty, GameMode)>,
     /// The other players they were told of.
     others: HashMap<EntityId, Seen>,
     /// The lying items they were told of.
@@ -247,6 +254,7 @@ impl Host {
             handled: 0,
             patience: MOST_INPUTS * STEADY,
             vitals: None,
+            world: None,
             others: default(),
             items: default(),
             slots: default(),
@@ -569,6 +577,7 @@ type Feeling = (
     &'static Burning,
     &'static Poisoning,
     Option<&'static Eating>,
+    Option<&'static BedSpawn>,
 );
 
 /// Tells each guest where they are after the tick, and how they are when that has
@@ -576,7 +585,7 @@ type Feeling = (
 fn tell_own(mut host: ResMut<Host>, players: Query<Feeling>) {
     for guest in &mut host.guests {
         let player = guest.entity().map(|player| players.get(player));
-        let Some(Ok((body, health, hunger, air, burning, poisoning, eating))) = player else {
+        let Some(Ok((body, health, hunger, air, burning, poisoning, eating, bed))) = player else {
             continue;
         };
         if let Some(body) = body_state(body) {
@@ -596,6 +605,7 @@ fn tell_own(mut host: ResMut<Host>, players: Query<Feeling>) {
             hunger: hunger.points,
             saturation: hunger.saturation,
             air: air.units,
+            has_bed: bed.is_some_and(|bed| bed.bed().is_some()),
             effects: List::new(effects.collect()).unwrap_or_default(),
         });
         if vitals != guest.vitals {
@@ -603,6 +613,49 @@ fn tell_own(mut host: ResMut<Host>, players: Query<Feeling>) {
                 guest.link.send(&ServerMessage::Vitals(vitals.clone()));
             }
             guest.vitals = vitals;
+        }
+    }
+}
+
+/// Passes the messages of the game to the guests they are for.
+fn tell_messages(host: Option<ResMut<Host>>, mut told: MessageReader<ToldAway>) {
+    let Some(mut host) = host else { return };
+    for ToldAway { player, text } in told.read() {
+        if let Some(guest) = host.guest_mut(*player) {
+            let words = Words::Plain(short(text));
+            let message = protocol::Message { from: None, words };
+            guest.link.send(&ServerMessage::Message(message));
+        }
+    }
+}
+
+/// Tells the guests the time of day, the difficulty and their game mode when they
+/// change, and now and then in any case, as a guest's game may lose ticks.
+fn tell_world(
+    mut host: ResMut<Host>,
+    time: Res<PlayTime>,
+    difficulty: Option<Res<Difficulty>>,
+    modes: Query<&GameMode>,
+    mut before: Local<u64>,
+) {
+    let now = time.now();
+    let jumped = now != before.wrapping_add(1);
+    *before = now;
+    let due = jumped || now.is_multiple_of(WORLD_EVERY);
+    let difficulty = difficulty.map_or_else(default, |difficulty| *difficulty);
+    for guest in &mut host.guests {
+        let mode = guest.entity().and_then(|player| modes.get(player).ok());
+        let Some(&game_mode) = mode.filter(|_| guest.state == State::Playing) else {
+            continue;
+        };
+        let world = Some((difficulty, game_mode));
+        if due || guest.world != world {
+            guest.world = world;
+            guest.link.send(&ServerMessage::World(protocol::World {
+                time_of_day: time.time_of_day(),
+                difficulty,
+                game_mode,
+            }));
         }
     }
 }
@@ -910,14 +963,18 @@ pub struct HostPlugin;
 
 impl Plugin for HostPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, serve.run_if(resource_exists::<Host>))
+        app.add_message::<ToldAway>()
+            .add_systems(
+                Update,
+                (serve.run_if(resource_exists::<Host>), tell_messages),
+            )
             .add_systems(
                 FixedUpdate,
                 (
                     steer.before(PlayerMoves),
                     deeds::let_go.after(break_pointed::<MadeWorld>),
                     deeds::close_out_of_reach.after(PlayerMoves),
-                    (tell_own, tell_others, send_land).after(PlayerMoves),
+                    (tell_own, tell_world, tell_others, send_land).after(PlayerMoves),
                     (|| None)
                         .pipe(tell_slots)
                         .after(PlayerMoves)

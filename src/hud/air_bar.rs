@@ -19,7 +19,7 @@
 
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, playing};
+use crate::app_state::{AppState, moves_on};
 use crate::assets::lookup::AssetLookup;
 use crate::player::air::{FULL_AIR, PlayerAir};
 use crate::player::local::LocalPlayer;
@@ -123,7 +123,7 @@ impl Plugin for AirBarPlugin {
         app.add_systems(OnEnter(AppState::InGame), spawn_row)
             // After `FixedUpdate`, where the air runs down and refills
             // (`player::air::breathe`): the bar shows this tick's air.
-            .add_systems(FixedPostUpdate, step_segments.run_if(playing))
+            .add_systems(FixedPostUpdate, step_segments.run_if(moves_on))
             .add_systems(
                 Update,
                 (show_segments, show_row).run_if(in_state(AppState::InGame)),
@@ -262,7 +262,7 @@ fn show_row(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_state::PauseState;
+    use crate::app_state::{PauseState, SharedWorld};
     use crate::player::movement::Body;
     use bevy::app::FixedMain;
     use bevy::state::app::StatesPlugin;
@@ -345,6 +345,17 @@ mod tests {
         (0..SEGMENTS)
             .map(|index| Some(if index < full { Share::Full } else { rest }))
             .collect()
+    }
+
+    // specification/MULTIPLAYER.md, Playing together: each player has their own air,
+    // also in the world of another.
+    #[test]
+    fn the_bar_follows_the_air_of_a_guest() {
+        let mut app = app_with_air(FULL_AIR);
+        app.insert_resource(SharedWorld::Visited);
+        set_air(&mut app, FULL_AIR - 2 * TENTH);
+        (0..40).for_each(|_| tick(&mut app));
+        assert_eq!(states(&mut app), row(SEGMENTS - 2, Share::Gone));
     }
 
     #[test]
