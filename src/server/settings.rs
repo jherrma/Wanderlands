@@ -204,6 +204,7 @@ impl ServerSettings {
                     lock: lock?,
                     most_players: most_players? as usize,
                     listed: listed?.into_iter().collect(),
+                    banned: default(),
                 },
                 distances: DistanceSettings {
                     simulation: simulation?,

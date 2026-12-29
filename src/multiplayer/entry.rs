@@ -20,6 +20,8 @@ pub struct Entry {
     pub most_players: usize,
     /// The only ones who may come, by [`Username::key`]; everybody may if it is empty.
     pub listed: BTreeSet<String>,
+    /// Those who may not, in the same way.
+    pub banned: BTreeSet<String>,
 }
 
 /// The password of a world.
@@ -41,7 +43,9 @@ impl Entry {
 
     /// Whether the player `name`, who knows the password, may come.
     pub(super) fn admits(&self, name: &Username) -> Result<(), ErrorCode> {
-        if self.listed.is_empty() || self.listed.contains(&name.key()) {
+        if self.banned.contains(&name.key()) {
+            Err(ErrorCode::Banned)
+        } else if self.listed.is_empty() || self.listed.contains(&name.key()) {
             Ok(())
         } else {
             Err(ErrorCode::NotAllowed)

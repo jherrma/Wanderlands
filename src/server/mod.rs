@@ -1,7 +1,8 @@
 //! The dedicated server (`specification/SERVER.md`): a world that others join and nobody
 //! plays at this computer. It is the host of `crate::multiplayer` with settings from a file
-//! in place of the menus, and saves by itself.
+//! in place of the menus and a console, and saves by itself.
 
+pub mod console;
 mod saving;
 pub mod settings;
 mod starting;
@@ -18,8 +19,12 @@ use crate::multiplayer::certificate::Certificate;
 use crate::multiplayer::discovery::DiscoveryPlugin;
 use crate::multiplayer::host::{self, Host};
 use crate::storage::DataFolder;
+use console::{BansFile, Typed};
 use saving::Saving;
 use settings::{SETTINGS_FILE, ServerSettings};
+
+/// The file of the banned names at the top of the data folder.
+const BANS_FILE: &str = "banned_players.json";
 
 /// Set when the computer wants the server to stop.
 #[derive(Resource, Clone, Default)]
@@ -32,13 +37,16 @@ pub fn start(app: &mut App) -> Result<(), String> {
         DataFolder::Ready(folder) => folder.clone(),
         DataFolder::Unusable { reason, .. } => return Err(reason.clone()),
     };
-    let settings = ServerSettings::read_from(&folder.join(SETTINGS_FILE))?;
+    let mut settings = ServerSettings::read_from(&folder.join(SETTINGS_FILE))?;
+    let bans = BansFile(folder.join(BANS_FILE));
+    settings.entry.banned = bans.read()?;
     let is_new = world::open(app.world_mut(), &settings)?;
     if settings.on_local_network {
         app.add_plugins(DiscoveryPlugin);
     }
     app.insert_resource(Saving::new(settings.save_interval, is_new))
         .insert_resource(settings)
+        .insert_resource(bans)
         .init_resource::<Stop>()
         .add_systems(OnEnter(AppState::InGame), open_door)
         .add_systems(
@@ -46,6 +54,7 @@ pub fn start(app: &mut App) -> Result<(), String> {
             (
                 saving::save.run_if(resource_exists::<Host>),
                 show_news,
+                console::listen,
                 stop,
             ),
         )
@@ -59,8 +68,13 @@ pub fn start(app: &mut App) -> Result<(), String> {
     Ok(())
 }
 
-/// Stops the server in order when the terminal or the system asks its program to end.
-pub fn stop_when_asked(app: &App) {
+/// Obeys what is typed, and stops the server in order when the terminal or the system asks
+/// its program to end.
+pub fn listen(app: &mut App) {
+    match Typed::listen() {
+        Ok(typed) => _ = app.insert_resource(typed),
+        Err(error) => warn!("the server takes no orders: {error}"),
+    }
     let Some(Stop(stop)) = app.world().get_resource().cloned() else {
         return;
     };
@@ -88,7 +102,7 @@ fn open_door(
     let entry = std::mem::take(&mut settings.entry);
     match certificate.and_then(|own| Host::serve(name, port, entry, &own)) {
         Ok(host) => {
-            info!("players can join at port {port}");
+            info!("players can join at port {port}; \"help\" lists the orders");
             commands.insert_resource(host);
         }
         Err(error) => {
