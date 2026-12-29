@@ -728,7 +728,11 @@ mod tests {
         let grow = world.register_system(grow::<MadeWorld>);
         // Midnight, and then noon.
         for (start, stage) in [(18_000, 0), (6_000, 1)] {
-            world.insert_resource(PlayTime { start, ticks: 0 });
+            world.insert_resource(PlayTime {
+                start,
+                ticks: 0,
+                ..default()
+            });
             for _ in 0..=wait {
                 assert!(world.run_system(grow).is_ok());
             }
@@ -765,6 +769,7 @@ mod tests {
         world.insert_resource(PlayTime {
             start: 18_000,
             ticks: 0,
+            ..default()
         });
         world.init_resource::<CropGrowth>();
         world.init_resource::<CropScript>();

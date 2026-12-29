@@ -84,6 +84,7 @@ use crate::player::local::LocalPlayer;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::pointing::{Pointed, PointedAt, entered_face, entry_point, eye_and_view};
 use crate::player::screens::Screens;
+use crate::player::sleeping::UsedBed;
 use crate::player::spawn::{BedSpawn, SPAWN_POINT_SET};
 use crate::player::using::Using;
 use crate::player::wear::ToolWear;
@@ -328,6 +329,7 @@ pub(crate) struct Uses<'w, 's, G: BlockEditor> {
     world: ResMut<'w, G>,
     placed: MessageWriter<'w, BlockPlaced>,
     doors: MessageWriter<'w, DoorUsed>,
+    beds: MessageWriter<'w, UsedBed>,
     wear: ToolWear<'w>,
     script: NonSendMut<'w, UseScript>,
     lighter: Lighter<'w>,
@@ -345,6 +347,7 @@ impl<G: BlockEditor> Uses<'_, '_, G> {
             world,
             placed,
             doors,
+            beds,
             wear,
             script,
             lighter,
@@ -375,11 +378,13 @@ impl<G: BlockEditor> Uses<'_, '_, G> {
                     return;
                 }
                 // By day and by night (`specification/PLAYER.md`, Spawn point and
-                // Sleeping). Sleeping in the bed is issue #190.
+                // Sleeping). Whether they sleep is up to [`super::sleeping`].
                 BlockUse::SetSpawnPoint => {
-                    if using.uses_usable_block()
-                        && let Some(mut spawn) = spawn
-                    {
+                    if !using.uses_usable_block() {
+                        return;
+                    }
+                    beds.write(UsedBed { player, bed: block });
+                    if let Some(mut spawn) = spawn {
                         let bed = spawn.bed();
                         let same = bed == Some(block)
                             || bed.is_some() && bed == bed::other_half(&**world, block);

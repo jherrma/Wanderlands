@@ -237,7 +237,7 @@ impl WorldSaver<'_, '_> {
             // The time of day now, not the one play started at. Placeholder:
             // no spec gives a new world's time of day; it starts at the first
             // tick of the day until the world's clock exists.
-            time_of_day: self.time.as_deref().map_or(0, PlayTime::time_of_day),
+            time_of_day: self.time.as_deref().map_or(0, PlayTime::awake),
             difficulty: self.difficulty.as_deref().copied().unwrap_or_default(),
             game_mode: self.mode.as_deref().copied().unwrap_or_default().0,
             // A world with no player in it keeps the chunk at the origin as

@@ -219,7 +219,11 @@ mod tests {
         let mut app = App::new();
         app.init_resource::<Meadow>()
             .init_resource::<crate::creatures::NextNumber>()
-            .insert_resource(PlayTime { start, ticks: 0 })
+            .insert_resource(PlayTime {
+                start,
+                ticks: 0,
+                ..default()
+            })
             .insert_resource(CreatureDraws::of(WorldSeed::chosen(5)))
             .add_systems(
                 Update,

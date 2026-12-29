@@ -38,7 +38,8 @@ pub enum PauseState {
 /// alone. Escape is not handled by an
 /// overlay: the in-game menu's Escape handler closes whatever overlay is
 /// open and opens the in-game menu in its place, except for the message
-/// area, which it only closes, and the death screen, which stays open.
+/// area, which it only closes, the death screen, which stays open, and sleep,
+/// which goes on under the menu.
 #[derive(SubStates, Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[source(AppState = AppState::InGame)]
 pub enum InGameOverlay {
@@ -68,6 +69,9 @@ pub enum InGameOverlay {
     /// `crate::player::death`, `crate::menu::death_screen`). Only returning
     /// closes it: Escape, the inventory key and the panel key leave it open.
     Death,
+    /// The player sleeps (`specification/PLAYER.md`, Sleeping; `crate::player::sleeping`,
+    /// `crate::hud::sleep_view`). Only waking closes it.
+    Sleep,
     /// The message area, opened to read the older messages
     /// (`specification/MENUS.md`, Messages; `crate::hud::messages`).
     Messages,

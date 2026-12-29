@@ -1740,6 +1740,12 @@ impl BuiltIn {
         include_str!("../../data/scripts/core/blast.lua"),
     );
 
+    /// The script of sleeping in beds, as (name, source).
+    pub const SLEEPING_SCRIPT: (&'static str, &'static str) = (
+        "wanderlands:core/sleeping",
+        include_str!("../../data/scripts/core/sleeping.lua"),
+    );
+
     /// The script of air and drowning, as (name, source).
     pub const AIR_SCRIPT: (&'static str, &'static str) = (
         "wanderlands:core/air",

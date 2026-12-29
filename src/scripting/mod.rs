@@ -44,6 +44,7 @@ pub mod place_defs;
 pub mod poisoning;
 mod power_sign;
 pub mod returning;
+pub mod sleeping;
 pub mod smelting;
 mod steady;
 pub mod stopped;

@@ -271,6 +271,7 @@ mod tests {
             app.insert_resource(crate::day_night::PlayTime {
                 start: time,
                 ticks: 0,
+                ..default()
             });
             app.world_mut()
                 .spawn(Body::at(Vec3::new(0.5, 65.0, 0.5), 0.0));

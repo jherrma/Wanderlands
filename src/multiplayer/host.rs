@@ -30,7 +30,7 @@ use crate::blocks::contents::BlockContents;
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::creatures::events::CreatureDid;
-use crate::day_night::PlayTime;
+use crate::day_night::{PlayTime, day};
 use crate::difficulty::Difficulty;
 use crate::modes::{GameMode, WorldMode};
 use crate::player::air::PlayerAir;
@@ -41,6 +41,7 @@ use crate::player::hunger::PlayerHunger;
 use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
 use crate::player::poisoning::Poisoning;
+use crate::player::sleeping::Sleeping;
 use crate::player::spawn::BedSpawn;
 use crate::player::username::Username;
 use crate::player::{Moves, PlayerMoves, SentMoves, enter_world};
@@ -84,7 +85,7 @@ const MOST_CHANGES: usize = 1024;
 const MOST_INPUTS: u32 = 8;
 /// How many ticks there are at most from one time a guest is told the time of day to
 /// the next.
-const WORLD_EVERY: u64 = 100;
+const WORLD_EVERY: u32 = 100;
 /// For how many ticks with an input a body may wait one tick.
 const STEADY: u32 = 20;
 
@@ -563,7 +564,7 @@ type Feeling = (
     &'static PlayerAir,
     &'static Burning,
     &'static Poisoning,
-    Option<&'static Eating>,
+    (Option<&'static Eating>, Option<&'static Sleeping>),
     Option<&'static BedSpawn>,
 );
 
@@ -572,7 +573,9 @@ type Feeling = (
 fn tell_own(mut host: ResMut<Host>, players: Query<Feeling>) {
     for guest in &mut host.guests {
         let player = guest.entity().map(|player| players.get(player));
-        let Some(Ok((body, health, hunger, air, burning, poisoning, eating, bed))) = player else {
+        let Some(Ok((body, health, hunger, air, burning, poisoning, (eating, sleeping), bed))) =
+            player
+        else {
             continue;
         };
         if let Some(body) = body_state(body) {
@@ -584,6 +587,7 @@ fn tell_own(mut host: ResMut<Host>, players: Query<Feeling>) {
             (AilmentKind::Burning, burning.left),
             (AilmentKind::Poisoned, poisoning.left),
             (AilmentKind::Eating, eating.map_or(0, Eating::left)),
+            (AilmentKind::Sleeping, sleeping.map_or(0, Sleeping::left)),
         ];
         let effects = effects.into_iter().filter(|(_, left)| *left > 0);
         let effects = effects.map(|(what, ticks_left)| Ailment { what, ticks_left });
@@ -611,10 +615,10 @@ fn tell_world(
     time: Res<PlayTime>,
     difficulty: Option<Res<Difficulty>>,
     modes: Query<&GameMode>,
-    mut before: Local<u64>,
+    mut before: Local<u32>,
 ) {
-    let now = time.now();
-    let jumped = now != before.wrapping_add(1);
+    let now = time.time_of_day();
+    let jumped = now != (*before + 1) % day().lasts;
     *before = now;
     let due = jumped || now.is_multiple_of(WORLD_EVERY);
     let difficulty = difficulty.map_or_else(default, |difficulty| *difficulty);
@@ -627,7 +631,7 @@ fn tell_world(
         if due || guest.world != world {
             guest.world = world;
             guest.link.send(&ServerMessage::World(protocol::World {
-                time_of_day: time.time_of_day(),
+                time_of_day: now,
                 difficulty,
                 game_mode,
             }));

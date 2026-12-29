@@ -8,7 +8,7 @@
 //! way stays the spawn point. A short message tells when a bed becomes the
 //! spawn point, and at the first return after death that the bed is gone.
 //!
-//! Sleeping in the bed is issue #190.
+//! Sleeping in the bed is in [`super::sleeping`].
 
 use bevy::prelude::*;
 

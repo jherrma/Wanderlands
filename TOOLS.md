@@ -472,7 +472,9 @@ says how much fire, lava and burning hurt someone in a tick and how long they bu
 asks it only for the player and creatures who touch fire or lava or burn, and takes the health by
 the damage rule. In `air.lua`, `breathe` says how much air a tick under water or out of it leaves the
 player or a creature of the land and how much drowning hurts, and `dies_out_of_water` whether a
-creature of the water dies out of it. In `creature_life.lua`, `heal` says how many health points a
+creature of the water dies out of it. In `sleeping.lua`, `can_sleep` says who can sleep in a bed,
+`passes` when the night passes and `night` how long that takes and when the players wake; the engine
+finds the hostile creature nearest to the bed and moves the time of day (`src/player/sleeping.rs`). In `creature_life.lua`, `heal` says how many health points a
 hurt creature gets back, and `leaves` which items a dead one leaves; the engine gives it the drops
 of the creature's kind and a function for random numbers. In `hunger.lua`, `work` says how much
 exhaustion each thing a player does costs, `exhaust` what a tick leaves of the bar, saturation and

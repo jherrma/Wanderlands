@@ -27,6 +27,7 @@ pub mod pointing;
 pub mod poisoning;
 mod return_place;
 pub mod screens;
+pub mod sleeping;
 pub mod spawn;
 pub(crate) mod start_place;
 #[cfg(test)]
@@ -47,6 +48,7 @@ use bevy::prelude::*;
 use crate::app_state::{AppState, OpensOverlay, moves_on, playing, rules_run_here};
 use crate::combat::burning::{Burning, PlayerBurns};
 use crate::controls::Action;
+use crate::day_night::{PlayTime, count_play_tick};
 use crate::falling::hurt::Buried;
 use crate::inventory::Inventory;
 use crate::messages::MessageLog;
@@ -58,6 +60,7 @@ use crate::scripting::falls::FallsScript;
 use crate::scripting::hunger::HungerScript;
 use crate::scripting::poisoning::PoisoningScript;
 use crate::scripting::returning::ReturningScript;
+use crate::scripting::sleeping::SleepingScript;
 use crate::scripting::stopped::answer;
 use crate::scripting::using::UseScript;
 use crate::tick::TICKS_PER_SECOND;
@@ -233,6 +236,21 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
             .init_script::<UseScript>()
             .add_message::<placing::BlockPlaced>()
             .add_message::<placing::DoorUsed>()
+            .add_message::<sleeping::UsedBed>()
+            .init_script::<SleepingScript>()
+            .add_systems(
+                FixedUpdate,
+                (
+                    sleeping::sleep,
+                    sleeping::go_to_bed::<G>,
+                    sleeping::fall_asleep,
+                )
+                    .chain()
+                    .after(count_play_tick)
+                    .after(PlayerMoves)
+                    .run_if(playing)
+                    .run_if(resource_exists::<PlayTime>),
+            )
             .add_message::<treading::Trodden>()
             .add_systems(
                 FixedUpdate,
@@ -2761,6 +2779,7 @@ pub(crate) mod tests {
                 app.insert_resource(crate::day_night::PlayTime {
                     start: time,
                     ticks: 0,
+                    ..default()
                 });
                 let item = format!("wanderlands:item:{item}");
                 holding(&mut app, &[(0, ItemStack::new(&item, 3))], 0);
@@ -2887,7 +2906,11 @@ pub(crate) mod tests {
         look_east(&mut app);
         let mut stages = std::collections::BTreeSet::new();
         for ticks in 0..32 {
-            app.insert_resource(crate::day_night::PlayTime { start: 0, ticks });
+            app.insert_resource(crate::day_night::PlayTime {
+                start: 0,
+                ticks,
+                ..default()
+            });
             app.world_mut()
                 .resource_mut::<Yard>()
                 .states
@@ -2905,7 +2928,11 @@ pub(crate) mod tests {
         let mut app = app_in_the_yard(GameMode::Creative, Yard::default());
         look_east(&mut app);
         for ticks in 0..64 {
-            app.insert_resource(crate::day_night::PlayTime { start: 0, ticks });
+            app.insert_resource(crate::day_night::PlayTime {
+                start: 0,
+                ticks,
+                ..default()
+            });
             app.world_mut()
                 .resource_mut::<Yard>()
                 .set(AHEAD, Some("wanderlands:block:gravel"));

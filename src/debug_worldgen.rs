@@ -156,6 +156,7 @@ fn toggle_panel(
         | InGameOverlay::Furnace
         | InGameOverlay::Chest
         | InGameOverlay::Death
+        | InGameOverlay::Sleep
         | InGameOverlay::Messages => {}
     }
 }

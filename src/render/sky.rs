@@ -89,6 +89,7 @@ mod tests {
             .insert_resource(PlayTime {
                 start: tick,
                 ticks: 0,
+                ..default()
             })
             .add_systems(Update, follow_the_time_of_day);
         app.world_mut()

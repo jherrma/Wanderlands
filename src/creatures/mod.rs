@@ -146,7 +146,7 @@ pub struct Creature {
 }
 
 /// Whether `creature` is of a hostile kind.
-fn is_hostile(creature: &Creature) -> bool {
+pub(crate) fn is_hostile(creature: &Creature) -> bool {
     kind(creature.kind).is_some_and(|kind| kind.nature == Nature::Hostile)
 }
 
@@ -713,6 +713,7 @@ pub(crate) mod tests {
             .insert_resource(PlayTime {
                 start: 6_000,
                 ticks: 0,
+                ..default()
             })
             .insert_resource(difficulty)
             .add_plugins((CreaturesPlugin, CreatureLifePlugin::<Meadow>::default()));

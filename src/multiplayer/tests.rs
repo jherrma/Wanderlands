@@ -8,6 +8,7 @@ mod land;
 mod living;
 mod moving;
 mod seeing;
+mod sleeping;
 mod slots;
 mod sounds;
 mod walking;

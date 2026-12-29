@@ -184,6 +184,8 @@ choice! {
         Burning,
         /// Eats what is in hand.
         Eating,
+        /// Sleeps in a bed.
+        Sleeping,
     }
 
     /// How a server knows its players.

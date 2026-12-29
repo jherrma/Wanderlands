@@ -14,8 +14,8 @@
 //! Every value comes from the game spec: `specification/BLOCKS.md` (Shape and
 //! collision, Crafted blocks: Bed, Space over a bed), `game-mechanics/BLOCKS.md` (Ids,
 //! properties, drops and tools, shapes) and `game-mechanics/BREAKING-TIMES.md`.
-//! Using it sets the player's spawn point (`crate::player::spawn`). Sleeping
-//! (#190) is a separate issue.
+//! Using it sets the player's spawn point (`crate::player::spawn`), and at night they
+//! sleep in it (`crate::player::sleeping`).
 
 use bevy::math::{IVec3, Vec3};
 

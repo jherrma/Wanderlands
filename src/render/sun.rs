@@ -373,6 +373,7 @@ mod tests {
             .insert_resource(PlayTime {
                 start: tick,
                 ticks: 0,
+                ..default()
             })
             .insert_resource(settings)
             .add_systems(OnEnter(AppState::InGame), spawn_world_light)

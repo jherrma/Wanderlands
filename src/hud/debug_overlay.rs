@@ -670,7 +670,11 @@ mod tests {
         }
         let mut app = app_in(world, feet.as_vec3() + Vec3::new(0.5, 0.0, 0.5));
         let at_tick = |app: &mut App, start: u32| {
-            app.insert_resource(PlayTime { start, ticks: 0 });
+            app.insert_resource(PlayTime {
+                start,
+                ticks: 0,
+                ..default()
+            });
             app.update();
             value(app, "Light")
         };
@@ -727,7 +731,11 @@ mod tests {
             (0, 18_000, "14"),
         ] {
             app.own_mut::<Inventory>().select(slot);
-            app.insert_resource(PlayTime { start, ticks: 0 });
+            app.insert_resource(PlayTime {
+                start,
+                ticks: 0,
+                ..default()
+            });
             app.update();
             assert_eq!(value(&mut app, "Light"), level, "slot {slot} at {start}");
         }
