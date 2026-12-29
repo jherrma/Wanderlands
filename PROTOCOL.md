@@ -108,7 +108,7 @@ Connections in every state before `joining` count towards the limit for connecti
 
 - Each action carries a sequence number. The server answers with `Done` or `Denied` (sequence, error code). The client may show an expected result at once and takes it back on `Denied`.
 - The server keeps at most 8 inputs that wait for their tick, the newest. When none is there, the body waits for up to 8 ticks, as the next may only be late; for each tick it has waited it must have moved on time for 20 before it can wait so long again. A body that may not wait any more moves on without a wish of the player, so it falls.
-- A player breaks the block of the last `BreakStart` while they can reach and see it, until `BreakStop`, but for a tick at least.
+- A player breaks the block of the last `BreakStart` while they can reach and see it, until `BreakStop`, but for a tick at least. A `BreakStart` that is denied ends the break before it like a `BreakStop`; the client asks again for as long as the player goes on, as the server may have them a little behind.
 - A `Use` with no `UseStop` since the last one is the button held on, not pressed again: a door turns only at a press.
 - With a face, the player looks at it. Input travels apart from actions, so where the last input looks elsewhere, the middle of the face counts, if it is within reach and in sight.
 - The client shows the slots of its player as the server tells them and never changes them itself. A click may follow another before the answer to that has come: what only the client's own clicks have changed since the revision does not count as changed.
@@ -138,7 +138,7 @@ Connections in every state before `joining` count towards the limit for connecti
 
 - A client receives chunks and entities only within its granted distance, and the ring of chunks around it, without which it cannot draw the outermost ones. It is not told of what lies outside.
 - The revisions of the land a client is sent grow with each `Chunk`, `Blocks` and `ChunkGone`, whichever chunk it is about. So the client can tell what belongs together when the bulk channel is behind the control channel.
-- A client is told of at most 1,024 lying items, the newest, and of at most 1,024 of all others together, the nearest; a server that lets more appear ends the connection with `bad_message`. They are in `Positions` only while they move and for 20 ticks after, against loss.
+- A client is told of at most 1,024 lying items, the newest, and of at most 1,024 of all others together, the nearest; a server that lets more appear ends the connection with `bad_message`. It is told of them once it plays, as `Positions` say nothing to it before. They are in `Positions` only while they move and for 20 ticks after, and once every 100 ticks, against loss.
 - A game that has no rules running shows by itself how a creature falls over, fades, strikes or draws its bow, from when it is told that this began. `attacking` is false for a tick between two attacks.
 - A client may hold twice as many chunks as its granted distance needs. The different blocks of one chunk have at most 16,384 states together. It holds back up to 65,536 changed places. A server that sends more ends the connection with `bad_message`.
 - The seed is not sent. World generation gives the same land on both sides, so sending only changed chunks is a possible later saving, at the price of revealing the seed.
