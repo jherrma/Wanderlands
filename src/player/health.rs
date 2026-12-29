@@ -4,7 +4,10 @@
 //! [`crate::hud::vitals`]; healing is [`super::hunger::heal`], as it costs
 //! food.
 
+use bevy::prelude::*;
+
 use crate::combat::damage::Health;
+use crate::creatures::health::HURT_TICKS;
 use crate::tick::TICKS_PER_SECOND;
 
 /// The player's maximum health, in points (`game-mechanics/PLAYER.md`,
@@ -19,4 +22,43 @@ pub const LONGEST_SAFE: u32 = 5 * TICKS_PER_SECOND as u32;
 /// returning from the death screen, whom nothing hurts for a while besides.
 pub fn full_health() -> Health {
     Health::of(MAX_HEALTH)
+}
+
+/// Whether others see that a player was hurt just now
+/// (`specification/MULTIPLAYER.md`, Playing together).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Default)]
+pub struct ShowsHurt {
+    /// The health before.
+    before: f32,
+    left: u32,
+}
+
+impl ShowsHurt {
+    /// One who is hurt or not, as the game says whose world it is.
+    pub fn told(hurt: bool) -> Self {
+        Self {
+            before: 0.0,
+            left: hurt.into(),
+        }
+    }
+
+    pub fn is_hurt(&self) -> bool {
+        self.left > 0
+    }
+}
+
+/// Notes in each tick who has lost health. No spec says for how long a player shows
+/// it; it is as long as for a creature.
+pub(super) fn show_hurts(mut players: Query<(&Health, &mut ShowsHurt)>) {
+    for (health, mut shows) in &mut players {
+        let left = if health.points < shows.before {
+            HURT_TICKS
+        } else {
+            shows.left.saturating_sub(1)
+        };
+        shows.set_if_neq(ShowsHurt {
+            before: health.points,
+            left,
+        });
+    }
 }

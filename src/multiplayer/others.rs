@@ -14,6 +14,7 @@ use crate::combat::damage::Health;
 use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
 use crate::player::KeepsFooting;
+use crate::player::health::ShowsHurt;
 use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
 use crate::player::username::Username;
@@ -30,12 +31,13 @@ pub(super) type Seen = (EntityLook, Bearing);
 /// one no message can tell of.
 pub(super) fn describe(
     name: &Username,
-    (player, body, inventory, health, keeps_footing): (
+    (player, body, inventory, health, keeps_footing, hurt): (
         Entity,
         &Body,
         &Inventory,
         &Health,
         &KeepsFooting,
+        &ShowsHurt,
     ),
     kinds: &mut Kinds,
 ) -> Option<(Seen, Moved)> {
@@ -45,8 +47,7 @@ pub(super) fn describe(
         holds: holds.map(|holds| kinds.look(&holds.id, &holds.states)),
     };
     let bearing = Bearing {
-        // Fights come later (#1237).
-        hurt: false,
+        hurt: hurt.is_hurt(),
         dying: health.is_gone(),
         ducking: body.ducking,
         swimming: body.swimming_pose,
@@ -158,6 +159,7 @@ fn dress(
             name,
             Inventory::from_slots(hotbar, default(), 0),
             KeepsFooting(bearing.keeps_footing),
+            ShowsHurt::told(bearing.hurt),
         ))
         .entry::<Body>()
         .and_modify(move |mut body| {
