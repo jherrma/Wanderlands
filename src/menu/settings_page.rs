@@ -1931,7 +1931,7 @@ fn on_settings_action(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::menu::{inside, place_of};
+    use crate::menu::{inside, place_of, tap_in_window};
     use bevy::input::mouse::MouseScrollUnit;
     use bevy::state::app::StatesPlugin;
 
@@ -2061,23 +2061,6 @@ mod tests {
             app.update();
         }
         app
-    }
-
-    /// Taps a key as the window sends it, for the engine's own input plugin.
-    fn tap_in_window(app: &mut App, key_code: KeyCode, logical_key: bevy::input::keyboard::Key) {
-        use bevy::input::{ButtonState, keyboard::KeyboardInput};
-        for state in [ButtonState::Pressed, ButtonState::Released] {
-            app.world_mut().write_message(KeyboardInput {
-                key_code,
-                logical_key: logical_key.clone(),
-                state,
-                text: None,
-                repeat: false,
-                window: Entity::PLACEHOLDER,
-            });
-            app.update();
-        }
-        app.update();
     }
 
     #[test]

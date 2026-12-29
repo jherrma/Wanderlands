@@ -170,7 +170,8 @@ impl ServerCertVerifier for Recognise {
         _: &[u8],
         _: UnixTime,
     ) -> Result<ServerCertVerified, Error> {
-        let met = *self.met.get_or_init(|| digest_of(certificate));
+        let met = digest_of(certificate);
+        self.met.note(met);
         if self.known.is_some_and(|known| known != met) {
             return Err(Error::General("this is another server".to_owned()));
         }
@@ -270,5 +271,28 @@ mod tests {
         assert!(std::fs::write(folder.join(KNOWN_FILE), damaged).is_ok());
         assert_eq!(known().fingerprint("[::1]:7"), None);
         _ = std::fs::remove_dir_all(folder);
+    }
+
+    // PROTOCOL.md, Connection, Server certificate. Anybody can show the certificate
+    // of a server first, but not answer with it.
+    #[test]
+    fn a_server_is_not_taken_for_one_that_was_met_before() {
+        let (known, other) = match (Certificate::new(), Certificate::new()) {
+            (Ok(known), Ok(other)) => (known, other),
+            _ => unreachable!("certificates can be made"),
+        };
+        let recognise = Recognise {
+            known: Some(known.fingerprint()),
+            met: Met::default(),
+            #[expect(deprecated, reason = "the one of the game")]
+            provider: Arc::new(rustls::crypto::ring::default_provider()),
+        };
+        let name = ServerName::IpAddress(std::net::Ipv4Addr::LOCALHOST.into());
+        for (shown, accepted) in [(&known, true), (&other, false)] {
+            let time = UnixTime::since_unix_epoch(std::time::Duration::ZERO);
+            let verified = recognise.verify_server_cert(&shown.certificate, &[], &name, &[], time);
+            assert_eq!(verified.is_ok(), accepted);
+            assert_eq!(recognise.met.get(), Some(shown.fingerprint()));
+        }
     }
 }
