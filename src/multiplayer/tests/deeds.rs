@@ -2,13 +2,16 @@
 
 use bevy::math::ops;
 
-use super::slots::{all_sand, answer, frames, give, open, overlay, put_chest, sand, set_block};
+use super::slots::{
+    all_sand, answer, click, frames, give, open, overlay, put_chest, sand, set_block,
+};
 use super::*;
 use crate::app_state::InGameOverlay;
 use crate::blocks::kinds::chest::{CHEST_ID, ChestPlaces};
 use crate::blocks::kinds::workbench::WORKBENCH_ID;
 use crate::controls::Action;
 use crate::inventory::Slot;
+use crate::inventory::clicks::{Click, ScreenSlot};
 use crate::modes::GameMode;
 use crate::player::eating::{EATING_TICKS, Eating};
 use crate::player::hunger::PlayerHunger;
@@ -102,6 +105,37 @@ fn a_tap_breaks_a_block_in_creative_mode_also_when_it_arrives_as_one() {
     guest.send(&ClientMessage::BreakStop(BreakStop { sequence: 2 }));
     frames(&mut party, 3);
     assert_eq!(block(&party.app, place).as_deref(), None);
+}
+
+// Issue #1383: placing, opening a chest and clicking in it show without a wait for the
+// next tick. No time passes here, so there is none.
+#[test]
+fn a_guest_sees_what_they_do_before_the_next_tick() {
+    let (mut party, anna) = Party::walking();
+    give(&mut party, anna, sand(3));
+    let places = put_chest(&mut party.app, sand(5));
+    let ground = start(&party.app) + IVec3::new(0, -1, -4);
+    frames(&mut party, 3);
+    party.each_frame_takes(Duration::ZERO);
+    look_at(
+        &mut party.visitor,
+        ground.as_vec3() + Vec3::new(0.5, 1.0, 0.5),
+    );
+    hold_for(&mut party, Action::Use, 1);
+    let placed = block(&party.visitor, ground + IVec3::Y);
+    assert_eq!(placed.as_deref(), Some(SAND_BLOCK));
+    let left = party.visitor.own::<Inventory>().item_in_hand().cloned();
+    assert_eq!(left, Some(sand(2)));
+
+    look_at(
+        &mut party.visitor,
+        places.upper.as_vec3() + Vec3::splat(0.5),
+    );
+    hold_for(&mut party, Action::Use, 1);
+    assert_eq!(overlay(&party.visitor), InGameOverlay::Chest);
+    click(&mut party.visitor, ScreenSlot::Chest(0), Click::Left);
+    frames(&mut party, 2);
+    assert_eq!(party.visitor.own::<HeldStack>().0, Some(sand(5)));
 }
 
 // specification/CONTROLS.md, Controller: holding the button on places again.
@@ -267,12 +301,13 @@ fn two_players_who_place_at_one_place_use_up_one_item() {
     look_at(&mut party.visitor, point);
     let mut press = PlayerInput::default();
     press.trigger(Action::Use, 1);
-    *party.visitor.own_mut::<PlayerInput>() = press.clone();
+    for app in [&mut party.visitor, &mut party.app] {
+        *app.own_mut::<PlayerInput>() = press.clone();
+    }
     party.frame();
-    party.visitor.own_mut::<PlayerInput>().end_frame();
-    *party.app.own_mut::<PlayerInput>() = press;
-    party.frame();
-    party.app.own_mut::<PlayerInput>().end_frame();
+    for app in [&mut party.visitor, &mut party.app] {
+        app.own_mut::<PlayerInput>().end_frame();
+    }
     frames(&mut party, 4);
     let placed = |y| block(&party.app, ground + IVec3::Y * y).as_deref() == Some(SAND_BLOCK);
     let placed = (1..4).filter(|y| placed(*y)).count() as u32;

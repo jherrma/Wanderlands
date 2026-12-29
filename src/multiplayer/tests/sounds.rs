@@ -1,6 +1,6 @@
 //! Everyone hears what happens near them, once.
 
-use super::deeds::{hold_for, look_at, start};
+use super::deeds::{look_at, start};
 use super::living::kill;
 use super::moving::with;
 use super::slots::{frames, give, sand, set_block};
@@ -165,8 +165,12 @@ fn a_guest_hears_themselves_and_the_host_dig_break_and_place() {
         &mut party.visitor,
         ground.as_vec3() + Vec3::new(0.5, 1.0, 0.5),
     );
-    hold_for(&mut party, Action::Use, 1);
-    let (told, _) = listen(&mut party, 3);
+    let mut press = PlayerInput::default();
+    press.trigger(Action::Use, 1);
+    *party.visitor.own_mut::<PlayerInput>() = press;
+    let (mut told, _) = listen(&mut party, 1);
+    *party.visitor.own_mut::<PlayerInput>() = default();
+    told.extend(listen(&mut party, 4).0);
     assert_eq!(count(&told, BlockEvent::Place), 1, "{told:?}");
 
     set_block(&mut party.app, block, STONE_ID);

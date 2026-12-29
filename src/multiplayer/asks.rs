@@ -1,9 +1,10 @@
 //! What a guest's game asks the server for (`PROTOCOL.md`, Playing). It looks in
-//! every frame at what the player does and asks in every tick, so that no player is
-//! ever too fast for the server, however fast their hands or their wheel are.
+//! every frame at what the player does and asks at once, but never faster than the
+//! server listens, however fast their hands or their wheel are.
 
 use std::collections::VecDeque;
 
+use bevy::ecs::query::ROQueryItem;
 use bevy::prelude::*;
 
 use super::forms::face;
@@ -28,8 +29,10 @@ use crate::protocol::{
     UseTarget, Within,
 };
 
-/// How many wishes are sent in a tick: 60 a second, and the server listens to 64.
-const A_TICK: usize = 3;
+/// How many wishes are sent in a second, as the server listens to 64.
+const RATE: f32 = 60.0;
+/// The most that are sent at once.
+const BURST: f32 = 8.0;
 /// The most wishes that wait. What the player does beyond them is lost.
 const MOST: usize = 32;
 
@@ -37,6 +40,8 @@ const MOST: usize = 32;
 #[derive(Debug, Default)]
 pub(super) struct Asks {
     waiting: VecDeque<ClientMessage>,
+    /// How many may be sent now.
+    allowed: f32,
     /// The number of the last wish.
     sequence: u32,
     /// The hotbar slot in hand.
@@ -79,6 +84,56 @@ impl Asks {
                 all,
             })
         });
+    }
+
+    /// Tells which hotbar slot is in hand, if the server does not know it yet.
+    fn note_slot(&mut self, inventory: &Inventory) {
+        let selected = inventory.selected();
+        if selected != self.selected
+            && let Some(slot) = Within::new(selected as u32)
+            && self.ask(|sequence| ClientMessage::SelectSlot(SelectSlot { sequence, slot }))
+        {
+            self.selected = selected;
+        }
+    }
+
+    /// Asks for what the server does not know yet of the slot in hand, the open screen
+    /// and what the player breaks and uses.
+    fn note_state(&mut self, (input, inventory, open, _, pointed, body, _): ROQueryItem<Asking>) {
+        self.note_slot(inventory);
+        let screen = open.screen();
+        if self.open != InGameOverlay::None
+            && self.open != screen
+            && self.ask(|sequence| ClientMessage::ScreenClose(ScreenClose { sequence }))
+        {
+            self.open = InGameOverlay::None;
+        }
+        // The screens of blocks open when the server says so.
+        if self.open == InGameOverlay::None
+            && screen == InGameOverlay::Inventory
+            && self.ask(|sequence| ClientMessage::ScreenOpen(ScreenOpen { sequence }))
+        {
+            self.open = screen;
+        }
+        let holds = |action| input.pressed(action) && open.acts();
+        if self.uses && !holds(Action::Use) {
+            self.uses = !self.ask(|sequence| ClientMessage::UseStop(UseStop { sequence }));
+        }
+        let at = block_and_face(pointed, body).filter(|_| holds(Action::Break));
+        let breaks = at.map(|(place, _)| place.get());
+        if breaks != self.breaks
+            && self.ask(|sequence| match at {
+                Some((place, face)) => ClientMessage::BreakStart(BreakStart {
+                    sequence,
+                    place,
+                    face,
+                }),
+                None => ClientMessage::BreakStop(BreakStop { sequence }),
+            })
+        {
+            self.breaks = breaks;
+            self.break_wish = self.sequence;
+        }
     }
 }
 
@@ -125,13 +180,15 @@ pub(super) fn note(
         && let Pointed::Creature(creature) = pointed.0
         && let Some(entity) = others.number_of(creature)
     {
+        // They hit with what they have in hand by now.
+        asks.note_slot(inventory);
         asks.ask(|sequence| ClientMessage::Hit(Hit { sequence, entity }));
     }
     if using.now()
         && let Some(slot) = Within::new(inventory.selected() as u32)
     {
         if asks.uses && !using.repeated() {
-            // They let go and pressed again within a tick.
+            // They let go and pressed again before the server was told.
             asks.ask(|sequence| ClientMessage::UseStop(UseStop { sequence }));
         }
         let target = block_and_face(pointed, body);
@@ -191,54 +248,22 @@ pub(super) fn note(
 
 /// Tells the server which hotbar slot is in hand, whether a screen is open and what
 /// the player breaks, when that has changed, and what they have asked for.
-pub(super) fn send(mut visit: ResMut<Visit>, own: Option<Single<Asking, With<LocalPlayer>>>) {
+pub(super) fn send(
+    mut visit: ResMut<Visit>,
+    time: Res<Time<Real>>,
+    own: Option<Single<Asking, With<LocalPlayer>>>,
+) {
     let Some(own) = own else { return };
-    let (input, inventory, open, _, pointed, body, _) = *own;
-    let asks = &mut visit.asks;
-    let selected = inventory.selected();
-    if selected != asks.selected
-        && let Some(slot) = Within::new(selected as u32)
-        && asks.ask(|sequence| ClientMessage::SelectSlot(SelectSlot { sequence, slot }))
+    let Visit { asks, link, .. } = &mut *visit;
+    asks.allowed = (asks.allowed + RATE * time.delta_secs()).min(BURST);
+    // What passes while the server cannot be told, as on a fast wheel, is left out.
+    if (asks.waiting.len() as f32) < asks.allowed.floor() {
+        asks.note_state(*own);
+    }
+    while asks.allowed >= 1.0
+        && let Some(wish) = asks.waiting.pop_front()
     {
-        asks.selected = selected;
-    }
-    let screen = open.screen();
-    if asks.open != InGameOverlay::None
-        && asks.open != screen
-        && asks.ask(|sequence| ClientMessage::ScreenClose(ScreenClose { sequence }))
-    {
-        asks.open = InGameOverlay::None;
-    }
-    // The screens of blocks open when the server says so.
-    if asks.open == InGameOverlay::None
-        && screen == InGameOverlay::Inventory
-        && asks.ask(|sequence| ClientMessage::ScreenOpen(ScreenOpen { sequence }))
-    {
-        asks.open = screen;
-    }
-    let holds = |action| input.pressed(action) && open.acts();
-    if asks.uses && !holds(Action::Use) {
-        asks.uses = !asks.ask(|sequence| ClientMessage::UseStop(UseStop { sequence }));
-    }
-    let at = block_and_face(pointed, body).filter(|_| holds(Action::Break));
-    let breaks = at.map(|(place, _)| place.get());
-    if breaks != asks.breaks
-        && asks.ask(|sequence| match at {
-            Some((place, face)) => ClientMessage::BreakStart(BreakStart {
-                sequence,
-                place,
-                face,
-            }),
-            None => ClientMessage::BreakStop(BreakStop { sequence }),
-        })
-    {
-        asks.breaks = breaks;
-        asks.break_wish = asks.sequence;
-    }
-    for _ in 0..A_TICK {
-        let Some(wish) = visit.asks.waiting.pop_front() else {
-            break;
-        };
-        visit.link.send(&wish);
+        asks.allowed -= 1.0;
+        link.send(&wish);
     }
 }

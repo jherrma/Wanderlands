@@ -54,7 +54,6 @@ fn everyone_sees_what_a_guest_drops_and_what_is_left_of_it() {
     *party.visitor.own_mut::<PlayerInput>() = input;
     party.frame();
     *party.visitor.own_mut::<PlayerInput>() = PlayerInput::default();
-    party.frame();
     // They would pick it up again as they fall beside it.
     if let Some(mut body) = party.app.world_mut().get_mut::<Body>(anna) {
         body.feet.x += 4.0;
