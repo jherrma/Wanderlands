@@ -5,8 +5,8 @@
 //! `BuiltIn` one of its sources.
 
 /// The textures built into the program. This table, `BUILT_IN_ICONS`,
-/// `BUILT_IN_PICTURES`, `BUILT_IN_FONTS`, `BUILT_IN_MODELS` and `BUILT_IN_SOUNDS` are the only
-/// places that name a built-in asset file.
+/// `BUILT_IN_PICTURES`, `BUILT_IN_FONTS`, `BUILT_IN_MODELS`, `BUILT_IN_SOUNDS` and
+/// `BUILT_IN_MUSIC` are the only places that name a built-in asset file.
 pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
     (
         "wanderlands:block/dirt",
@@ -1293,6 +1293,31 @@ pub(super) const BUILT_IN_MODELS: &[(&str, &[u8])] = &[
 pub(super) const PIXEL_FONT: &[u8] =
     include_bytes!("../../assets/fonts/ark-pixel-12px/ark-pixel-12px-proportional-latin.otf");
 
+/// Names each music file in `assets/music/` as `wanderlands:music/<track>`.
+macro_rules! music {
+    ($($track:literal,)*) => {
+        &[$((
+            concat!("wanderlands:music/", $track),
+            include_bytes!(concat!("../../assets/music/", $track, ".ogg")),
+        ),)*]
+    };
+}
+
+/// The game's music (`game-mechanics/SOUND.md`, Music), as Ogg Vorbis: `menu`
+/// is the main menu theme, the others are the tracks for play in the world.
+pub(super) const BUILT_IN_MUSIC: &[(&str, &[u8])] = music!(
+    "menu",
+    "breeze",
+    "stillness",
+    "meadow",
+    "lagoon",
+    "hills",
+    "tinker",
+    "footpath",
+    "mist",
+    "hearth",
+);
+
 /// The sounds built into the program: the block sounds (`game-mechanics/SOUND.md`,
 /// Block materials), named `wanderlands:sound/block/<material>_<event>_<variant>`,
 /// the sounds of using a block, named `wanderlands:sound/block/<sound>_<variant>`,
@@ -1916,6 +1941,7 @@ impl BuiltIn {
             .chain(BUILT_IN_FONTS)
             .chain(BUILT_IN_MODELS)
             .chain(BUILT_IN_SOUNDS)
+            .chain(BUILT_IN_MUSIC)
             .find(|(entry, _)| *entry == name)
             .map(|(_, bytes)| *bytes)
     }
