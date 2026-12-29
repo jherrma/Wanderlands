@@ -33,7 +33,7 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 ### The in-game menu with other players
 
-- In single player: **Open to network** is added below **Difficulty**. It opens a small screen with the optional password.
+- In single player: **Open to network** is added below **Difficulty**. It opens a small screen with the optional password. A password shows as dots while it is typed, here and when joining.
 - For a host: it becomes **Players**, which lists the players and offers to close the world to the network.
 - For a guest: **Save** and **Difficulty** are not shown, and **Save and Quit** is **Leave**.
 

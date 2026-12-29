@@ -48,7 +48,7 @@ origin: reference (playing alone, opening a world, servers); original (sign-in p
 - The host's settings are the server's: the host's view distance is the largest view distance a guest gets, the simulation distance follows it for everyone, and the world saves as the host's game saves. A change by the host takes effect for everyone at once. The same holds when playing alone.
 - The world then no longer stops while the host has the in-game menu open.
 - The host sees that the world is open and who is in it, and can remove a player or close the world to the network again. Closing it sends the guests away with a message and leaves the host playing.
-- When the host leaves, the world is saved and closes for everyone. Guests are told why and return to the main menu.
+- When the host leaves, the world is saved and closes for everyone. When a visit ends, the guest sees the Multiplayer screen, which says why it ended.
 - What guests did is saved with the world. A guest who returns to it finds their character as they left it.
 - A world is never open to the network unless the host chose it in that session.
 
