@@ -8,7 +8,7 @@ How loud, how long, how far and how varied each group of sounds is, and which bl
 
 | Value | Amount | Status |
 |---|---|---|
-| Tracks for play in the world | 5 | operator |
+| Tracks for play in the world | 9 | operator |
 | Length of a track, the main menu theme included | 2 to 3 minutes | operator |
 | Silence between two tracks in the world | 1 to 5 minutes, picked by chance | operator |
 | Music loudness setting | 0% to 100% in steps of 5%; 50% for a new player | open, starting value |
