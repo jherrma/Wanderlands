@@ -7,13 +7,15 @@ use super::*;
 use crate::blocks::material::Material;
 use crate::combat::damage::Health;
 use crate::controls::Action;
+use crate::creatures::body::CreatureBody;
 use crate::creatures::events::{CreatureDid, CreatureEvent};
 use crate::creatures::kinds::COW;
 use crate::multiplayer::others::STILL;
 use crate::player::events::{PlayerDid, PlayerEvent};
+use crate::player::input::PlayerInput;
 use crate::player::testing::OwnPlayer;
 use crate::protocol::{Appear, EntityLook, Point};
-use crate::sound::play::{BlockEvent, BlockSound, Sound, ToldSound, UseSoundAt};
+use crate::sound::play::{BlockEvent, BlockSound, Sound, ToldSound, UseSound, UseSoundAt};
 use crate::sound::{BlockSoundsPlugin, CreatureSoundsPlugin};
 
 const GLASS: &str = "wanderlands:block:glass";
@@ -34,24 +36,28 @@ pub(super) fn make_heard(party: &mut Party) {
     }
 }
 
+/// The messages since the last look.
+fn all<M: Message>(world: &mut World) -> Vec<M> {
+    world.resource_mut::<Messages<M>>().drain().collect()
+}
+
 /// Every sound of the world the visitor's game would play since the last look, those of
 /// feet left out, and what the player at it hears as their own.
 fn heard(party: &mut Party) -> (Vec<Sound>, Vec<PlayerEvent>) {
     let own = party.visitor.own_entity();
     let world = party.visitor.world_mut();
-    let mut told: Vec<Sound> = (world.resource_mut::<Messages<ToldSound>>().drain())
-        .map(|it| it.sound)
-        .collect();
+    let sounds = all::<ToldSound>(world);
+    let mut told: Vec<Sound> = sounds.iter().map(|it| it.sound).collect();
     let feet = [BlockEvent::Step, BlockEvent::Land];
-    let blocks = world.resource_mut::<Messages<BlockSound>>().drain();
+    let blocks = all::<BlockSound>(world).into_iter();
     told.extend(
         blocks
             .filter(|it| !feet.contains(&it.event))
             .map(|it| Sound::Block(it.material, it.event)),
     );
-    let uses = world.resource_mut::<Messages<UseSoundAt>>().drain();
+    let uses = all::<UseSoundAt>(world).into_iter();
     told.extend(uses.map(|it| Sound::Use(it.sound)));
-    let did = world.resource_mut::<Messages<PlayerDid>>().drain();
+    let did = all::<PlayerDid>(world).into_iter();
     let own = did.filter(|did| did.player == own).map(|did| did.event);
     (told, own.collect())
 }
@@ -97,7 +103,10 @@ fn a_guest_hears_what_happens_near_them_and_nothing_far_away() {
         let (kind, event) = (COW.id, CreatureEvent::Call);
         tell(&mut party, CreatureDid { kind, event, at });
     }
-    for player in [host, anna] {
+    for (player, sound) in [(host, UseSound::ChestOpens), (anna, UseSound::ChestCloses)] {
+        // The guest's own game makes that of the chest its player uses.
+        let (by, at) = (Some(player), near);
+        tell(&mut party, UseSoundAt { sound, by, at });
         for event in PlayerEvent::ALL {
             tell(&mut party, PlayerDid { player, event });
         }
@@ -106,6 +115,7 @@ fn a_guest_hears_what_happens_near_them_and_nothing_far_away() {
     let mut expected = vec![
         Sound::Block(Material::Glass, BlockEvent::Break),
         Sound::Creature(COW.id, CreatureEvent::Call),
+        Sound::Use(UseSound::ChestOpens),
         Sound::Player(PlayerEvent::Bite),
         Sound::Player(PlayerEvent::ToolBreaks),
     ];
@@ -137,11 +147,11 @@ fn a_guest_hears_themselves_and_the_host_dig_break_and_place() {
     heard(&mut party);
     look_at(&mut party.visitor, at);
     let mut told = Vec::new();
-    let mut input = crate::player::input::PlayerInput::default();
+    let mut input = PlayerInput::default();
     input.hold(Action::Break);
-    *party.visitor.own_mut::<crate::player::input::PlayerInput>() = input.clone();
+    *party.visitor.own_mut::<PlayerInput>() = input.clone();
     told.extend(listen(&mut party, 14).0);
-    *party.visitor.own_mut::<crate::player::input::PlayerInput>() = default();
+    *party.visitor.own_mut::<PlayerInput>() = default();
     told.extend(listen(&mut party, 4).0);
     assert_eq!(count(&told, BlockEvent::Break), 1, "{told:?}");
     // game-mechanics/SOUND.md: every 4 ticks; glass takes 9 ticks by hand.
@@ -159,7 +169,7 @@ fn a_guest_hears_themselves_and_the_host_dig_break_and_place() {
 
     set_block(&mut party.app, block, STONE_ID);
     look_at(&mut party.app, at);
-    *party.app.own_mut::<crate::player::input::PlayerInput>() = input;
+    *party.app.own_mut::<PlayerInput>() = input;
     let (told, _) = listen(&mut party, 20);
     assert!((4..=6).contains(&count(&told, BlockEvent::Dig)), "{told:?}");
 }
@@ -171,18 +181,12 @@ fn a_guest_hears_a_creature_walk() {
     make_heard(&mut party);
     frames(&mut party, 3);
     let steps = |app: &mut App| {
-        let sounds = app.world_mut().resource_mut::<Messages<BlockSound>>();
-        let mut sounds = sounds;
-        let steps = sounds.drain().filter(|it| it.event == BlockEvent::Step);
-        steps.count()
+        let sounds = all::<BlockSound>(app.world_mut()).into_iter();
+        sounds.filter(|it| it.event == BlockEvent::Step).count()
     };
     let mut heard = 0;
     for _ in 0..60 {
-        if let Some(mut body) = party
-            .app
-            .world_mut()
-            .get_mut::<crate::creatures::body::CreatureBody>(cow)
-        {
+        if let Some(mut body) = party.app.world_mut().get_mut::<CreatureBody>(cow) {
             body.feet.x += 0.1;
         }
         party.frame();
