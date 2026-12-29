@@ -338,6 +338,25 @@ mod tests {
         assert_eq!(told(false), usual);
     }
 
+    // It is the player who was hurt, not what they hold.
+    #[test]
+    fn what_a_hurt_player_holds_keeps_its_colours() {
+        let mut app = app();
+        let player = other(&mut app, Body::at(Vec3::ZERO, 0.0));
+        let mut inventory = Inventory::default();
+        inventory.add(&ItemStack::new("wanderlands:item:dirt", 1));
+        app.world_mut().entity_mut(player).insert(inventory);
+        app.update();
+        let before = in_hand(&app, player);
+        assert!(before.is_some());
+        let hurt = ShowsHurt::told(true);
+        app.world_mut().entity_mut(player).insert(hurt);
+        app.update();
+        app.update();
+        assert!(app.world().get::<State>(player).is_some(), "it is tinted");
+        assert_eq!(in_hand(&app, player), before);
+    }
+
     /// A source whose figure of the player has no arms.
     struct NoArms;
 
