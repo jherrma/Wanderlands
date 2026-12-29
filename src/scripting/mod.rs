@@ -40,6 +40,7 @@ pub mod fluids;
 pub mod hits;
 pub mod hunger;
 pub mod leaf_decay;
+mod measured;
 pub mod place_defs;
 pub mod poisoning;
 mod power_sign;
@@ -56,6 +57,7 @@ pub mod world_rules;
 use std::fmt;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
 use bevy::prelude::Resource;
 use mlua::chunk::ChunkMode;
@@ -66,7 +68,15 @@ use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, LuaOptions, StdLib, VmStat
 /// specification for this number yet; it is a first guess for the spike.
 pub const WORK_BUDGET: u32 = 100_000;
 
-/// Why a script was stopped or left out.
+/// How long the top level of a script may run, whatever its steps: those of a script made to be
+/// slow can take seconds each. An honest script needs some milliseconds. Calls during play have no
+/// such limit, as what comes of them must not depend on how fast the computer is.
+const LOAD_TIME: Duration = Duration::from_secs(2);
+
+/// The longest text of an error that is kept, in characters: a script writes its own.
+const LONGEST_ERROR: usize = 1000;
+
+/// Why a script was stopped or left out, first what depends most on the computer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stop {
     /// The scripts together would have used more than the script memory.
@@ -89,7 +99,7 @@ impl ScriptError {
     pub(crate) fn new(script: &str, message: impl fmt::Display) -> ScriptError {
         ScriptError {
             script: script.to_owned(),
-            message: message.to_string(),
+            message: message.to_string().chars().take(LONGEST_ERROR).collect(),
             stop: Stop::Error,
         }
     }
@@ -240,6 +250,11 @@ impl Work {
         self.steps() > self.0.most.load(Ordering::Relaxed)
     }
 
+    /// Nothing more may be done.
+    fn run_out(&self) {
+        self.0.steps.store(u32::MAX, Ordering::Relaxed);
+    }
+
     /// Does `steps` more; an error once that is more than it may do.
     fn spend(&self, steps: u32) -> mlua::Result<()> {
         // Only the thread that runs the script writes it.
@@ -345,9 +360,8 @@ impl Script {
         lua.set_memory_limit(memory.available().max(1))
             .map_err(fail)?;
         steady::make_steady(&lua).map_err(fail)?;
+        measured::measure(&lua, &work).map_err(fail)?;
         setup(&lua).map_err(fail)?;
-        let counted = work.clone();
-        lua.set_interrupt(move |_| counted.spend(1).map(|()| VmState::Continue));
         lua.sandbox(true).map_err(fail)?;
         run(&lua, &work, name, source)?;
         let held = lua.used_memory();
@@ -362,8 +376,21 @@ impl Script {
     }
 }
 
-/// Runs the top level of `source`, the script `name`, in the state `lua`, within the work budget.
+/// Runs the top level of `source`, the script `name`, in the state `lua`, within the work budget
+/// and [`LOAD_TIME`].
 fn run(lua: &Lua, work: &Work, name: &str, source: &str) -> Result<(), ScriptError> {
+    let began = Instant::now();
+    run_until(move || began.elapsed() > LOAD_TIME, lua, work, name, source)
+}
+
+/// Like [`run`], until `over`.
+fn run_until(
+    over: impl Fn() -> bool + Send + 'static,
+    lua: &Lua,
+    work: &Work,
+    name: &str,
+    source: &str,
+) -> Result<(), ScriptError> {
     let fail = |error: mlua::Error| ScriptError::from_lua(name, &error, work);
     work.begin(WORK_BUDGET);
     // Only text: what is already compiled could not be looked through.
@@ -372,7 +399,19 @@ fn run(lua: &Lua, work: &Work, name: &str, source: &str) -> Result<(), ScriptErr
     if let Some(refusal) = power_sign::refusal(source) {
         return Err(ScriptError::new(name, refusal));
     }
-    run.call::<()>(()).map_err(fail)
+    let counted = work.clone();
+    lua.set_interrupt(move |_| {
+        // Looked at every time: one step can take long, and a script chooses how far a search
+        // moves the count.
+        if over() {
+            counted.run_out();
+        }
+        counted.spend(1).map(|()| VmState::Continue)
+    });
+    let done = run.call::<()>(()).map_err(fail);
+    let counted = work.clone();
+    lua.set_interrupt(move |_| counted.spend(1).map(|()| VmState::Continue));
+    done
 }
 
 #[cfg(test)]
@@ -425,6 +464,45 @@ pub(crate) mod tests {
         let error = Script::load("loop_on_load", &fixture("loop_on_load")).err();
         assert!(error.is_some(), "the load must fail, not hang");
         assert_eq!(error.map(|error| error.stop), Some(Stop::OutOfTime));
+    }
+
+    #[test]
+    fn a_script_whose_time_is_over_is_stopped_whatever_it_has_done() {
+        // PROTOCOL.md, Packs and scripts: a time limit per call.
+        let lua = Lua::new();
+        let work = Work::default();
+        let few_steps = "for i = 1, 100 do end";
+        let error = run_until(|| true, &lua, &work, "slow", few_steps).err();
+        assert_eq!(error.map(|error| error.stop), Some(Stop::OutOfTime));
+        assert_eq!(run(&lua, &work, "quick", few_steps), Ok(()));
+    }
+
+    #[test]
+    fn a_script_cannot_step_past_the_look_at_its_time() {
+        // The same rule. A search counts as many steps as the script likes, so it can choose
+        // which counts the loop comes by.
+        for steps in 0..16 {
+            let lua = Lua::new();
+            let work = Work::default();
+            assert!(measured::measure(&lua, &work).is_ok());
+            let source = format!(
+                "local long, part = string.rep('a', 10000), string.rep('b', {steps})
+                for i = 1, 100 do string.find(long, part, 1, true) end"
+            );
+            // Time is left at the first look and over at the next.
+            let looked = AtomicU32::new(0);
+            let over = move || looked.fetch_add(1, Ordering::Relaxed) > 0;
+            let error = run_until(over, &lua, &work, "sly", &source).err();
+            let stop = error.map(|error| error.stop);
+            assert_eq!(stop, Some(Stop::OutOfTime), "{steps} steps at once");
+        }
+    }
+
+    #[test]
+    fn what_a_script_says_as_it_fails_is_kept_only_in_part() {
+        let error = Script::load("loud", "error(string.rep('a', 1000000))").err();
+        let length = error.map(|error| error.message.len());
+        assert!(length.is_some_and(|length| length < 10_000), "{length:?}");
     }
 
     /// A script memory of `mib` MiB of its own, so that a test shares nothing with another.
