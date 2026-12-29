@@ -35,6 +35,7 @@ use crate::inventory::pointer::HeldStack;
 use crate::inventory::{Inventory, STACK_LIMIT};
 use crate::items::stack::ItemStack;
 use crate::modes::WorldMode;
+use crate::mods::{Here, ModsPlugin, ServerPack};
 use crate::player::movement::Body;
 use crate::player::username::Username;
 use crate::protocol::{
@@ -44,6 +45,7 @@ use crate::protocol::{
 };
 use crate::rules::RulesPlugins;
 use crate::save::{ChunkStore, Rest, SavePlugin, SavedPlayers};
+use crate::storage::DataFolder;
 use crate::tick::TICKS_PER_SECOND;
 use crate::world::block_world::{CHUNK_AREA, CHUNK_PLACES};
 use crate::world::registry::AIR;
@@ -135,7 +137,7 @@ fn visitor() -> App {
     app.add_plugins((MinimalPlugins, StatesPlugin))
         .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
         .add_plugins((RulesPlugins::<ChunkStore>::default(), SavePlugin))
-        .add_plugins(MultiplayerPlugin);
+        .add_plugins((ModsPlugin, MultiplayerPlugin));
     app.update();
     app
 }
@@ -883,17 +885,25 @@ fn a_player_does_not_wait_for_ever_for_a_server() {
 #[test]
 fn a_guest_without_a_pack_of_the_server_does_not_join() {
     let mut party = Party::start();
+    // A name that leads out of the folder of mods finds nothing.
+    let folder = std::env::temp_dir().join(format!("wanderlands-packs-{}", std::process::id()));
+    _ = std::fs::remove_dir_all(&folder);
+    let made = std::fs::create_dir_all(folder.join("mods"));
+    let made = made.and_then(|()| std::fs::write(folder.join("birds.lua"), ""));
+    assert!(made.is_ok(), "{made:?}");
+    let data = DataFolder::open_folder(folder.clone());
+    party.visitor.insert_resource(data);
     let (mut host, guest, wire) = Wire::new();
     party.wires.push(wire);
     party
         .visitor
         .insert_resource(Visit::over(guest, username("Anna"), 25));
     let pack = Pack {
-        id: text("birds"),
+        id: text("../birds"),
         version: text("1"),
-        name: text("More birds"),
-        author: text(""),
-        licence: text(""),
+        name: text("More\nbirds"),
+        author: text("Ben"),
+        licence: text("MIT"),
         has_scripts: true,
         digest: [0; 32],
     };
@@ -902,18 +912,53 @@ fn a_guest_without_a_pack_of_the_server_does_not_join() {
     host.send(&admitted());
     host.send(&ServerMessage::PackList(PackList { packs }));
     party.frame();
-    let name = "More birds".to_owned();
-    assert_eq!(party.ends(), [VisitEnd::Told(ErrorCode::PackMissing, name)]);
+    _ = std::fs::remove_dir_all(folder);
+    let marked = ServerPack {
+        name: "More birds".to_owned(),
+        version: "1".to_owned(),
+        author: "Ben".to_owned(),
+        licence: "MIT".to_owned(),
+        has_scripts: true,
+        here: Here::Missing,
+    };
+    assert_eq!(party.ends(), [VisitEnd::Packs(vec![marked])]);
     for state in [State::Connected, State::Hello] {
         assert!(matches!(host.receive(state), Some(Ok(_))), "{state:?}");
     }
     let reason = Some(LeaveReason {
         code: ErrorCode::PackMissing,
-        pack: Some(text("birds")),
+        pack: Some(text("../birds")),
     });
     let leave = ClientMessage::Leave(Leave { reason });
     assert_eq!(host.receive(State::Packs), Some(Ok(leave)));
     assert_eq!(host.receive(State::Packs), Some(Err(Over::Gone)));
+}
+
+// specification/PACKS.md, Every pack: no two packs count under the same id. AGENTS.md
+// rule 35.
+#[test]
+fn a_server_that_names_a_pack_twice_is_not_joined() {
+    let mut party = Party::start();
+    let (host, guest, wire) = Wire::new();
+    party.wires.push(wire);
+    let visit = Visit::over(guest, username("Anna"), 25);
+    party.visitor.insert_resource(visit);
+    let pack = |digest| Pack {
+        id: text("birds"),
+        version: text("1"),
+        name: text("Birds"),
+        author: text(""),
+        licence: text(""),
+        has_scripts: true,
+        digest,
+    };
+    let packs = List::new(vec![pack([0; 32]), pack([1; 32])]).unwrap_or_default();
+    host.send(&info(Identity::Username));
+    host.send(&admitted());
+    host.send(&ServerMessage::PackList(PackList { packs }));
+    party.frame();
+    let end = VisitEnd::Told(ErrorCode::BadMessage, String::new());
+    assert_eq!(party.ends(), [end]);
 }
 
 // Issue #1234 over a real connection within this computer, and

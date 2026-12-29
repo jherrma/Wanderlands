@@ -5,7 +5,9 @@
 //! What the mods add belongs to a world (`specification/PACKS.md`, Worlds): they are read when a
 //! world opens, before anything of it is made or loaded, and when the player leaves it the base
 //! game is all that is there. Until a world lists its own mods (#794), it uses every mod that is
-//! in the folder as it opens.
+//! in the folder as it opens. In the world of a server the player's game uses the mods the server
+//! names and no others, and only if each is in the folder as the server has it
+//! (`PROTOCOL.md`, Packs and scripts). It never fetches one.
 //!
 //! For now this is the one place scripts load from besides the tests; loading them from packs is
 //! deferred (`TOOLS.md`, Scripting). A mod that fails is reported with its file's name and left out; the
@@ -18,22 +20,24 @@
 //! (`specification/MENUS.md`, Messages; [`stopped_message`]).
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use bevy::ecs::system::SystemParam;
 use bevy::log::{error, info};
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
 use crate::messages::MessageLog;
+use crate::protocol::{List, Pack, Text, digest_of};
 use crate::scripting::content::{self, Content, ScriptSource};
-use crate::scripting::stopped::{MODS_FOLDER, stopped_message};
+use crate::scripting::stopped::{MODS_FOLDER, mod_of, stopped_message};
 use crate::scripting::{ScriptError, ScriptMemory, ScriptMemoryInUse, bytes};
 use crate::settings::Settings;
 use crate::storage::DataFolder;
 use crate::world::streaming::WorldOpens;
 
-/// The most mod files that load; the rest are reported and left out.
-pub const MAX_MOD_FILES: usize = 100;
+/// The most mods of a world (`game-mechanics/PACKS.md`); the rest are reported and left out.
+pub const MAX_MOD_FILES: usize = 64;
 
 /// The largest mod file that loads, in bytes.
 pub const MAX_MOD_BYTES: u64 = 256 * 1024;
@@ -47,20 +51,25 @@ pub fn load_mods(folder: &Path) -> (Content, Vec<ScriptError>) {
 
 /// Like [`load_mods`], within the script memory `memory`.
 pub fn load_mods_within(memory: &ScriptMemory, folder: &Path) -> (Content, Vec<ScriptError>) {
-    let (scripts, mut errors) = read_mods(folder);
+    let (scripts, mut errors) = read_mods(folder, |_| true);
     let (content, more) = content::core().extended_within(memory, &scripts);
     errors.extend(more);
     (content, errors)
 }
 
-/// The scripts of the mods in `folder`, in the order of their names, and which files are left out.
-fn read_mods(folder: &Path) -> (Vec<ScriptSource>, Vec<ScriptError>) {
+/// The scripts of the mods in `folder` that are `wanted` by name, in the order of their names, and
+/// which files are left out.
+fn read_mods(
+    folder: &Path,
+    wanted: impl Fn(&str) -> bool,
+) -> (Vec<ScriptSource>, Vec<ScriptError>) {
     let mut errors = Vec::new();
     let mut files: Vec<_> = match fs::read_dir(folder) {
         Ok(entries) => entries
             .flatten()
             .map(|entry| entry.path())
             .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "lua"))
+            .filter(|path| mod_of(&script_name(path)).is_some_and(&wanted))
             .collect(),
         Err(_) => Vec::new(),
     };
@@ -74,9 +83,12 @@ fn read_mods(folder: &Path) -> (Vec<ScriptSource>, Vec<ScriptError>) {
     }
     let mut scripts: Vec<ScriptSource> = Vec::new();
     for path in files {
-        let name = path.file_name().map_or_else(String::new, |name| {
-            format!("{MODS_FOLDER}/{}", name.to_string_lossy())
-        });
+        let name = script_name(&path);
+        // Names that are no proper text can read as the same.
+        if scripts.iter().any(|(other, _)| *other == name) {
+            errors.push(ScriptError::new(&name, "another mod has the same name"));
+            continue;
+        }
         let too_big = fs::metadata(&path).is_ok_and(|meta| meta.len() > MAX_MOD_BYTES);
         if too_big {
             errors.push(ScriptError::new(
@@ -91,6 +103,66 @@ fn read_mods(folder: &Path) -> (Vec<ScriptSource>, Vec<ScriptError>) {
         }
     }
     (scripts, errors)
+}
+
+/// What the script in the file `path` is called.
+fn script_name(path: &Path) -> String {
+    let file = path.file_name().unwrap_or_default();
+    format!("{MODS_FOLDER}/{}", file.to_string_lossy())
+}
+
+/// The mods of the open world, as its guests are told of them.
+#[derive(Resource, Default)]
+pub struct PacksInUse(pub List<Pack, MAX_MOD_FILES>);
+
+/// How a guest is told of the mod `script`: until packs have a format, it is its name and what is
+/// in it (`PROTOCOL.md`, Packs and scripts).
+fn pack_of((name, source): &ScriptSource) -> Pack {
+    let name = mod_of(name).unwrap_or(name);
+    let digest = digest_of(source.as_bytes());
+    let version: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    Pack {
+        id: Text::new(name).unwrap_or_default(),
+        version: Text::new(&version).unwrap_or_default(),
+        name: Text::new(name).unwrap_or_default(),
+        author: default(),
+        licence: default(),
+        has_scripts: true,
+        digest,
+    }
+}
+
+/// A pack of a server, as the player reads of it when they cannot join.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerPack {
+    pub name: String,
+    pub version: String,
+    pub author: String,
+    pub licence: String,
+    pub has_scripts: bool,
+    pub here: Here,
+}
+
+/// Whether the player has a pack of a server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Here {
+    Same,
+    Differs,
+    Missing,
+}
+
+impl ServerPack {
+    fn new(pack: &Pack, here: Here) -> Self {
+        let text = |text: &str| text.replace(char::is_control, " ");
+        Self {
+            name: text(pack.name.as_str()),
+            version: text(pack.version.as_str()),
+            author: text(pack.author.as_str()),
+            licence: text(pack.licence.as_str()),
+            has_scripts: pack.has_scripts,
+            here,
+        }
+    }
 }
 
 /// The content of every set of mods a world was opened with since the game started. What a script
@@ -126,25 +198,74 @@ impl ContentSoFar {
     }
 }
 
+/// The mods on this computer and what takes them into the game.
+#[derive(SystemParam)]
+pub struct Mods<'w> {
+    folder: Option<Res<'w, DataFolder>>,
+    memory: Res<'w, ScriptMemoryInUse>,
+    so_far: ResMut<'w, ContentSoFar>,
+}
+
+impl Mods<'_> {
+    /// The folder of the mods, if there is one.
+    fn folder(&self) -> Option<PathBuf> {
+        let folder = self.folder.as_ref()?.folder()?.join(MODS_FOLDER);
+        folder.is_dir().then_some(folder)
+    }
+
+    /// Gives the game the content of a server that uses `packs`, and which of them failed here. If
+    /// the player does not have each as the server has it, nothing is loaded; the error then says
+    /// of every pack whether they do.
+    pub fn use_packs(&mut self, packs: &[Pack]) -> Result<Vec<ScriptError>, Vec<ServerPack>> {
+        // What was compared is what runs: no file is read again.
+        let named = |name: &str| packs.iter().any(|pack| pack.id.as_str() == name);
+        let folder = self.folder();
+        let (here, unread) = folder.map_or_else(default, |folder| read_mods(&folder, named));
+        let here: Vec<_> = (here.into_iter())
+            .map(|script| (pack_of(&script), script))
+            .collect();
+        let found = |pack: &Pack| here.iter().find(|(own, _)| own.id == pack.id);
+        let state = |pack: &Pack| match found(pack) {
+            Some((own, _)) if (&own.version, own.digest) == (&pack.version, pack.digest) => {
+                Here::Same
+            }
+            Some(_) => Here::Differs,
+            // It is here, but too large or not readable.
+            None if unread
+                .iter()
+                .any(|it| mod_of(&it.script) == Some(pack.id.as_str())) =>
+            {
+                Here::Differs
+            }
+            None => Here::Missing,
+        };
+        if packs.iter().any(|pack| state(pack) != Here::Same) {
+            let marked = packs.iter().map(|pack| ServerPack::new(pack, state(pack)));
+            return Err(marked.collect());
+        }
+        let scripts = packs.iter().filter_map(found);
+        let scripts = scripts.map(|(_, script)| script.clone()).collect();
+        let of_mods = self.so_far.with(scripts, &self.memory.0);
+        content::install(of_mods.content);
+        Ok(of_mods.errors.clone())
+    }
+}
+
 /// Gives the world that opens its content: the base game's with the mods that are in the mods
 /// folder now. The player is told of each that is left out.
 fn give_content(
     _: On<WorldOpens>,
-    folder: Option<Res<DataFolder>>,
-    memory: Res<ScriptMemoryInUse>,
-    mut so_far: ResMut<ContentSoFar>,
+    mut mods: Mods,
+    mut in_use: ResMut<PacksInUse>,
     mut log: ResMut<MessageLog>,
 ) {
-    let folder = (folder.as_deref())
-        .and_then(DataFolder::folder)
-        .map(|folder| folder.join(MODS_FOLDER))
-        .filter(|folder| folder.is_dir());
-    let Some(folder) = folder else {
+    let Some(folder) = mods.folder() else {
         content::install(content::core());
         return;
     };
-    let (scripts, unread) = read_mods(&folder);
-    let of_mods = so_far.with(scripts, &memory.0);
+    let (scripts, unread) = read_mods(&folder, |_| true);
+    in_use.0 = List::new(scripts.iter().map(pack_of).collect()).unwrap_or_default();
+    let of_mods = mods.so_far.with(scripts, &mods.memory.0);
     let (content, core) = (of_mods.content, content::core());
     content::install(content);
     info!(
@@ -168,7 +289,8 @@ fn give_content(
 
 /// Takes the content of the world the player left away. This is done once the world is gone: what
 /// ends with it may still ask for its kinds.
-fn take_content_away() {
+fn take_content_away(mut in_use: ResMut<PacksInUse>) {
+    *in_use = default();
     content::install(content::core());
 }
 
@@ -195,6 +317,7 @@ impl Plugin for ModsPlugin {
             memory.set_limit(bytes(settings.script_memory_bytes()));
         }
         app.init_resource::<ContentSoFar>()
+            .init_resource::<PacksInUse>()
             .add_observer(give_content)
             .add_systems(OnEnter(AppState::MainMenu), take_content_away)
             .add_systems(
@@ -214,8 +337,6 @@ mod tests {
         clippy::expect_used,
         reason = "a test fails by panicking; rule 28 covers non-test code"
     )]
-
-    use std::path::PathBuf;
 
     use super::*;
     use crate::crafting::recipes::{Grid, Item, craft_in};
@@ -311,6 +432,22 @@ mod tests {
                 .iter()
                 .any(|item| item.id == "good:item:thing")
         );
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn two_files_that_read_as_the_same_name_do_not_both_count() {
+        // specification/PACKS.md, Every pack: no two packs count under the same id.
+        use std::os::unix::ffi::OsStrExt;
+        let folder = folder("same-name");
+        for (file, item) in [(b"a\xfe.lua", "one"), (b"a\xff.lua", "two")] {
+            let source = format!(r#"item {{ id = "good:item:{item}" }}"#);
+            fs::write(folder.join(std::ffi::OsStr::from_bytes(file)), source)
+                .expect("the file can be written");
+        }
+        let (scripts, errors) = read_mods(&folder, |_| true);
+        let _ = fs::remove_dir_all(&folder);
+        assert_eq!((scripts.len(), errors.len()), (1, 1), "{errors:?}");
     }
 
     #[test]

@@ -9,14 +9,13 @@ use std::sync::Arc;
 
 use bevy::log::warn;
 use quinn::ServerConfig;
-use ring::digest::{SHA256, digest};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{CryptoProvider, verify_tls13_signature};
 use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, Error, SignatureScheme};
 
 use super::network::Met;
-use crate::protocol::Digest;
+use crate::protocol::{Digest, digest_of};
 use crate::storage::{write_replacing, write_replacing_secret};
 
 /// The file of a server's own certificate and secret key in the data folder.
@@ -62,7 +61,7 @@ impl Certificate {
     }
 
     pub fn fingerprint(&self) -> Digest {
-        fingerprint(&self.certificate)
+        digest_of(&self.certificate)
     }
 
     /// What a server needs to show that it is this one.
@@ -70,12 +69,6 @@ impl Certificate {
         let chain = vec![self.certificate.clone()];
         ServerConfig::with_single_cert(chain, self.key.clone_key().into()).map_err(io::Error::other)
     }
-}
-
-fn fingerprint(certificate: &CertificateDer) -> Digest {
-    let mut print = Digest::default();
-    print.copy_from_slice(digest(&SHA256, certificate).as_ref());
-    print
 }
 
 /// The servers this game has been to, by address, each with the fingerprint of
@@ -152,7 +145,7 @@ impl ServerCertVerifier for Recognise {
         _: &[u8],
         _: UnixTime,
     ) -> Result<ServerCertVerified, Error> {
-        let met = *self.met.get_or_init(|| fingerprint(certificate));
+        let met = *self.met.get_or_init(|| digest_of(certificate));
         if self.known.is_some_and(|known| known != met) {
             return Err(Error::General("this is another server".to_owned()));
         }

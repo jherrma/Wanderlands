@@ -75,7 +75,7 @@ Connections in every state before `joining` count towards the limit for connecti
 
 - A server query, as the Multiplayer screen uses, is steps 1 and 2 and then a close. It shows no player names.
 - The pack list is sent only after `Admitted`, so a password or sign-in also protects them.
-- After loading the packs, the client compares its definitions with the digest in `Content`. If they differ, it sends `Leave` with `content_differs`. This catches a script that does not give the same result everywhere.
+- After loading the packs, the client compares its definitions with the digest in `Content`. If they differ, it sends `Leave` with `content_differs`, or with `pack_failed` and the pack if one failed in this game. This catches a script that does not give the same result everywhere.
 - `Refused` is also sent in answer to `Hello` when the versions do not fit. `Hello` and `Refused` never change their format, so any two versions can tell each other why they cannot talk.
 - A player is in the world from `Ready` on. Until then nothing can hurt them.
 - If the same identity joins while its older connection is still open: with sign-in, the new one replaces the old one; without sign-in, the new one is refused with `name_in_use`. Otherwise anyone could throw a player out by using their name.
@@ -255,14 +255,14 @@ Tests use a mock service, never a real one (rule 33).
 
 No pack files travel over the connection.
 
-1. The client compares `PackList` with the packs it has installed, by id, version and digest.
+1. The client compares `PackList` with the packs it has installed, by id, version and digest. A list that names an id twice is a `bad_message`.
 2. If one is missing or differs, it sends `Leave` with `pack_missing` and the pack, closes the connection and shows the list, marking those.
 3. Otherwise it loads the packs in the order of the list, without the player's other feature packs, and sends `PacksReady`.
 
 - Scripts run in the sandbox with no files, no network and no other programs, within the script memory of the player's settings and a time limit per call and per tick. They are unloaded when the player leaves the server.
 - A script's result on the client is only a forecast. The server's result replaces it.
 - Asset packs of the player are the player's own business and are not mentioned in the protocol.
-- Until a pack format is specified, a "pack" is one script file of the mods folder, with its name as id and its digest as version and digest.
+- Until a pack format is specified, a "pack" is one script file of the mods folder, with its name as id and its digest as version and digest. The server names every such file its world uses, also one that failed there: it fails in the guest's game in the same way, and then both have the same content.
 
 ## 12. Later: appearance
 

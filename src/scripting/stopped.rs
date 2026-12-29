@@ -9,14 +9,16 @@ use crate::messages::MessageLog;
 /// The folder of mods, inside the data folder.
 pub const MODS_FOLDER: &str = "mods";
 
-/// Who a script of the name `script` belongs to, as the player reads it: a mod, named by its
-/// file, or the base game.
+/// The mod the script of the name `script` is of, named by its file without `.lua`.
+pub fn mod_of(script: &str) -> Option<&str> {
+    let file = script.strip_prefix(MODS_FOLDER)?.strip_prefix('/')?;
+    Some(file.strip_suffix(".lua").unwrap_or(file))
+}
+
+/// Who a script of the name `script` belongs to, as the player reads it: a mod or the base game.
 fn owner(script: &str) -> String {
-    match script
-        .strip_prefix(MODS_FOLDER)
-        .and_then(|rest| rest.strip_prefix('/'))
-    {
-        Some(file) => format!("The mod \"{}\"", file.strip_suffix(".lua").unwrap_or(file)),
+    match mod_of(script) {
+        Some(name) => format!("The mod \"{name}\""),
         None if script == MODS_FOLDER => "The mods folder".to_owned(),
         None => "The base game".to_owned(),
     }

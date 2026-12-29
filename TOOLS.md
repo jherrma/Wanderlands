@@ -602,9 +602,10 @@ they shoot and laugh, and then all others are asked, so that a tamed wolf joins 
 **Mods.** Every `.lua` file in the `mods` folder of the data folder is loaded when a world opens
 and adds items, blocks, creatures and recipes (crafting and furnace) to the base game's, for that
 world only: when the player leaves it, the base game's alone are there (`src/mods/`). Until a world
-lists its mods, it uses those in the folder as it opens. One program plays one world at a time, so
-the content of the open world is asked for in one place (`content::active`), and changes only while
-no world is open.
+lists its mods, it uses those in the folder as it opens, at most 64 (`game-mechanics/PACKS.md`). A
+guest's game uses the mods the server names, if it has them all (`PROTOCOL.md`, Packs and scripts).
+One program plays one world at a time, so the content of the open world is asked for in one place
+(`content::active`), and changes only while no world is open.
 `examples/mods/ruby.lua` is an example. A mod cannot use the namespace `wanderlands`, cannot
 define an id that exists and can use only items that exist. A recipe may replace a base game
 recipe by naming its id (`replaces`); two recipes that would match the same grid, or two furnace
