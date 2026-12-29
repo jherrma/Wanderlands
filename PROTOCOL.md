@@ -93,7 +93,7 @@ Connections in every state before `joining` count towards the limit for connecti
 | `BreakStop` | none | |
 | `Use` | place and face, or an entity, or nothing; hotbar slot | reach, sight, item in hand |
 | `UseStop` | none; the player let go of the use button, which ends eating | a use is going on |
-| `Hit` | entity | a creature, or a player if the world lets players hurt each other, which none does yet; reach, sight, attack pause |
+| `Hit` | entity | a creature, or a player when both are in survival mode; reach, sight, attack pause |
 | `SelectSlot` | slot | in range |
 | `ScreenOpen`, `ScreenClose` | own inventory; block screens open by `Use` | no other screen is open; of a block, reach for as long as it is open |
 | `SlotClick` | screen id, revision, slot, kind of click | that screen is open and has the slot, and nobody else has changed the slot or the stack on the pointer since that revision; the server works out the result |

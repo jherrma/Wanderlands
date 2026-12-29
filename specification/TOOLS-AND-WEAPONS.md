@@ -39,7 +39,8 @@ These are goals; the full list and every number are data in `game-mechanics/READ
 - **Attack speed.** Each item has its own attack speed, and its recovery time follows from it: a faster item recovers sooner. The sword is slower than the bare hand. The recovery rule and each item's attack speed are data in `game-mechanics/TOOLS-AND-WEAPONS.md` (Attack cooldown).
 - The player sees and hears every hit land.
 - The player cannot hit through a solid block.
-- In the MVP the player can hit only creatures. Other players are not in the MVP (`MULTIPLAYER.md`, `RELEASES.md`).
+- **Hitting another player.** When both are in survival mode, a player hits another player as they hit a creature: with the same reach, the same damage for the item in hand, the same recovery, short protection and wear. When either of the two is in creative mode, the hit does nothing to the player aimed at: no damage and no push. Difficulty does not change what players deal to each other.
+- **A hit player leaves the ground.** A player hit by another player is pushed back and also makes a small hop. This carries them over an edge they stand at: neither ducking nor holding the key that keeps a player from walking off an edge (`CONTROLS.md`) holds them back from that push.
 - Hitting is hard work and makes hunger fall faster (`FOOD-AND-HUNGER.md`).
 
 ## The damage rule
@@ -49,7 +50,7 @@ This rule holds for every living thing in the MVP: the player and every creature
 - **Health.** Every living thing has health, up to a maximum for its kind. The player's maximum and each creature's maximum are data in `game-mechanics/PLAYER.md` and `game-mechanics/CREATURES.md`.
 - **Damage.** Damage is an amount that lowers health. Health never goes below zero.
 - **Sources of damage.** In the MVP, damage comes from:
-  - a hit: the player hitting a creature, a hostile creature or a wolf the player hurt hitting the player, an archer's arrow hitting the player, the cackler's blast hurting the player or a creature, a tamed wolf hitting a creature that attacked its player or that its player attacks, or a hostile creature fighting back against a tamed wolf that attacked it (`MOBS.md`);
+  - a hit: the player hitting a creature or another player, a hostile creature or a wolf the player hurt hitting the player, an archer's arrow hitting the player, the cackler's blast hurting the player or a creature, a tamed wolf hitting a creature that attacked its player or that its player attacks, or a hostile creature fighting back against a tamed wolf that attacked it (`MOBS.md`);
   - a fall from a height: the higher the fall, the more damage; a fall into water deep enough hurts less or not at all (`FLUIDS.md`);
   - running out of air under water, for the player and for creatures (`FLUIDS.md`, `MOBS.md`);
   - starving, for the player only (`FOOD-AND-HUNGER.md`);
