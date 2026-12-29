@@ -121,8 +121,8 @@ impl Health {
     }
 
     /// The same health, which nothing hurts for `ticks` ticks from now, as for
-    /// a player who returned after death (`specification/PLAYER.md`, Death
-    /// and return): damage this many ticks later counts again.
+    /// a player who sleeps or has returned after death (`specification/PLAYER.md`,
+    /// Sleeping, Death and return): damage this many ticks later counts again.
     pub const fn safe_for(self, ticks: u32) -> Self {
         Self {
             safe: ticks,

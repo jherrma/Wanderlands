@@ -207,6 +207,7 @@ fn a_guest_enters_the_world_as_the_host_has_them() {
     world.insert_resource(PlayTime {
         start: 5000,
         ticks: 0,
+        ..default()
     });
     party.visit("Anna");
     let game = &party.visitor;

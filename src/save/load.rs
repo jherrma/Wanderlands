@@ -703,6 +703,7 @@ mod tests {
             .insert_resource(PlayTime {
                 start: 13_000,
                 ticks: 0,
+                ..default()
             });
         app.play_in(GameMode::Creative);
         let pos = IVec3::new(3, 140, 4);

@@ -54,7 +54,7 @@ pub(super) fn answer(world: &mut World, player: Entity, message: ClientMessage) 
             sequence,
             slot,
             all,
-        }) => (sequence, run(world, drop_from, (player, slot, all))),
+        }) => (sequence, drop(world, player, (slot, all))),
         ClientMessage::BreakStart(BreakStart {
             sequence,
             place,
@@ -314,6 +314,15 @@ fn come_back(world: &mut World, player: Entity, to: ReturnPlace) -> Answer {
     };
     world.write_message(ReturnToWorld { player, to });
     Ok(())
+}
+
+/// Drops also while a screen is open, but not in their sleep.
+fn drop(world: &mut World, player: Entity, (slot, all): (SlotPlace, bool)) -> Answer {
+    let open = world.get::<OpenScreen>(player).map(OpenScreen::coming);
+    if open == Some(InGameOverlay::Sleep) {
+        return Err(DenyCode::NotNow);
+    }
+    run(world, drop_from, (player, slot, all))
 }
 
 fn drop_from(

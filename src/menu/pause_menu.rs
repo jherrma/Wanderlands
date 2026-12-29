@@ -239,7 +239,8 @@ impl Plugin for PauseMenuPlugin {
 /// menu (`specification/CONTROLS.md`),
 /// whatever in-game overlay is open: the overlay closes and the menu opens
 /// in its place. This is the one Escape handler during play; an overlay
-/// such as the inventory leaves Escape to it. There are two exceptions. The
+/// such as the inventory leaves Escape to it. There are three exceptions. Sleep
+/// goes on under the menu. The
 /// open message area only closes, and the menu stays closed; the view button and
 /// the right face button of a controller close it too. The death
 /// screen closes only when the player returns to the world, so Escape does
@@ -270,6 +271,7 @@ fn open_on_escape(
         }
         Some(InGameOverlay::Death) => {}
         _ if !escape => {}
+        Some(InGameOverlay::Sleep) => next.set(PauseState::Paused),
         _ => {
             overlay.set(InGameOverlay::None);
             next.set(PauseState::Paused);
@@ -1034,6 +1036,22 @@ mod tests {
         tap(&mut app, KeyCode::Escape);
         assert!(!menu_open(&mut app), "no spec states this");
         assert_eq!(overlay(&app), Some(InGameOverlay::Death));
+    }
+
+    #[test]
+    fn escape_opens_the_menu_over_sleep_and_wakes_nobody() {
+        // specification/PLAYER.md, Sleeping: the player can open the in-game menu, and
+        // sleep cannot be interrupted.
+        let mut app = app_in_the_world();
+        app.world_mut()
+            .resource_mut::<NextState<InGameOverlay>>()
+            .set(InGameOverlay::Sleep);
+        app.update();
+        tap(&mut app, KeyCode::Escape);
+        assert!(menu_open(&mut app));
+        assert_eq!(overlay(&app), Some(InGameOverlay::Sleep));
+        tap(&mut app, KeyCode::Escape);
+        assert_eq!(overlay(&app), Some(InGameOverlay::Sleep));
     }
 
     #[test]

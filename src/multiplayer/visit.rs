@@ -49,6 +49,7 @@ use crate::player::movement::Body;
 use crate::player::pointing::update_pointed;
 use crate::player::poisoning::Poisoning;
 use crate::player::screens::{OpenScreen, Screens};
+use crate::player::sleeping::Sleeping;
 use crate::player::spawn::BedSpawn;
 use crate::player::username::Username;
 use crate::player::using::note_use;
@@ -470,7 +471,8 @@ type Feeling = (
     &'static mut PlayerAir,
     &'static mut Burning,
     &'static mut Poisoning,
-    (Entity, &'static Inventory, Option<&'static Eating>),
+    (Entity, &'static Inventory),
+    (Option<&'static Eating>, Option<&'static Sleeping>),
 );
 
 fn post(In(text): In<String>, log: Option<ResMut<MessageLog>>) {
@@ -520,15 +522,28 @@ fn feel(
             .find(|it| it.what == what)
             .map_or(0, |it| it.ticks_left)
     };
-    let (mut own_health, mut own_hunger, mut own_air, mut burning, mut poisoning, eater) =
+    let (mut own_health, mut own_hunger, mut own_air, mut burning, mut poisoning, own, does) =
         own.into_inner();
-    let (player, inventory, eats) = eater;
+    let ((player, inventory), (eats, sleeps)) = (own, does);
     match left(AilmentKind::Eating) {
         0 => _ = commands.entity(player).remove::<Eating>(),
         left => {
             let eating = Eating::told(left, inventory, eats);
             if let Some(eating) = eating {
                 commands.entity(player).insert(eating);
+            }
+        }
+    }
+    match left(AilmentKind::Sleeping) {
+        0 if sleeps.is_some() => {
+            commands.entity(player).remove::<Sleeping>();
+            screens.open(player, InGameOverlay::None);
+        }
+        0 => {}
+        left => {
+            commands.entity(player).insert(Sleeping::told(left, sleeps));
+            if screens.screen(player) != InGameOverlay::Sleep {
+                screens.open(player, InGameOverlay::Sleep);
             }
         }
     }

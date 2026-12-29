@@ -11,6 +11,7 @@ pub mod inventory_screen;
 pub mod item_list;
 pub mod messages;
 mod shape_outline;
+mod sleep_view;
 pub mod slot_focus;
 pub mod slots;
 pub(crate) mod status_bar;
@@ -46,6 +47,7 @@ impl Plugin for HudPlugin {
             eating_view::EatingViewPlugin,
             hotbar::HotbarPlugin,
             inventory_screen::InventoryScreenPlugin,
+            sleep_view::SleepViewPlugin,
             tool_breaks::ToolBreaksPlugin,
             usernames::UsernamesPlugin,
             vitals::VitalsPlugin,

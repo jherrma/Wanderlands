@@ -1199,6 +1199,28 @@ mod tests {
     }
 
     #[test]
+    fn the_drop_key_does_nothing_while_the_player_sleeps() {
+        // specification/PLAYER.md, Sleeping: the fade is all there is.
+        let mut app = screen_open_with(None, |app| {
+            let mut inventory = Inventory::default();
+            inventory.add(&ItemStack::new(DIRT, 7));
+            app.give(inventory);
+        });
+        let mut press = |overlay| {
+            set_overlay(&mut app, overlay);
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.press(DROP_KEY);
+            app.update();
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset(DROP_KEY);
+            app.update();
+            lying_and_held(&app).0.len()
+        };
+        assert_eq!(press(InGameOverlay::Sleep), 0);
+        assert_eq!(press(InGameOverlay::Inventory), 1, "the key works");
+    }
+
+    #[test]
     fn d_pad_down_drops_one_item_in_play_and_none_on_a_screen() {
         // specification/CONTROLS.md, Default layout: d-pad down drops one item
         // from the selected hotbar slot; on a screen with slots the d-pad

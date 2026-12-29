@@ -237,7 +237,7 @@ impl WorldSaver<'_, '_> {
             // The time of day now, not the one play started at. Placeholder:
             // no spec gives a new world's time of day; it starts at the first
             // tick of the day until the world's clock exists.
-            time_of_day: self.time.as_deref().map_or(0, PlayTime::time_of_day),
+            time_of_day: self.time.as_deref().map_or(0, PlayTime::awake),
             difficulty: self.difficulty.as_deref().copied().unwrap_or_default(),
             game_mode: self.mode.as_deref().copied().unwrap_or_default().0,
             // A world with no player in it keeps the chunk at the origin as
@@ -505,6 +505,36 @@ mod tests {
             .set(AppState::MainMenu);
         app.update();
         assert!(app.world().get_resource::<UnsavedWorld>().is_none());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_world_saved_while_its_players_sleep_keeps_the_time_without_the_night() {
+        // specification/PLAYER.md, Sleeping: a player who quits then has not slept yet.
+        use bevy::ecs::system::RunSystemOnce;
+        let root = scratch("asleep");
+        let folder = DataFolder::open_folder(root.clone());
+        let open = OpenWorld::new(&folder);
+        assert!(open.is_ok(), "the world has an id");
+        let mut world = World::new();
+        world.insert_resource(folder);
+        world.insert_resource(open.unwrap_or_else(|_| OpenWorld::without_id()));
+        world.insert_resource(MadeWorld::new(WorldSeed::chosen(9)));
+        let mut time = PlayTime {
+            start: 15_000,
+            ..default()
+        };
+        let mut saved = |time: PlayTime| {
+            world.insert_resource(time);
+            let job = world.run_system_once(|mut saver: WorldSaver| saver.snapshot());
+            let job = job.ok().and_then(Result::ok);
+            job.map(|job| job.target.1.time_of_day)
+        };
+        time.sleep_to(0, 100);
+        assert_ne!(time.time_of_day(), 15_000);
+        assert_eq!(saved(time), Some(15_000));
+        time.wake();
+        assert_eq!(saved(time), Some(23_900));
         let _ = fs::remove_dir_all(root);
     }
 

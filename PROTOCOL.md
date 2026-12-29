@@ -326,7 +326,7 @@ The state is the one the connection is in when the message arrives. "Text 64" is
 | 69 | `Vanish` | server | control | joining, playing | entity |
 | 70 | `Positions` | server | motion | playing | tick `u64`, list 36 of: entity, position, turn |
 | 71 | `OwnBody` | server | motion | playing | tick of the last input handled `u64`, body |
-| 72 | `Vitals` | server | control | joining, playing | health, hunger `u32`, saturation `u32`, air `u32`, has a bed `bool`, list 16 of: effect (0 poisoned, 1 burning, 2 eating what is in hand), ticks left `u32` |
+| 72 | `Vitals` | server | control | joining, playing | health, hunger `u32`, saturation `u32`, air `u32`, has a bed `bool`, list 16 of: effect (0 poisoned, 1 burning, 2 eating what is in hand, 3 sleeping), ticks left `u32` |
 | 73 | `Screen` | server | control | joining, playing | screen `u32`, revision `u32`, kind (0 inventory, 1 workbench, 2 furnace, 3 chest, 4 large chest, 5 nothing open), optional block, which a kind from 1 to 4 has and no other, the slots that hold something, optional held stack, optional furnace state; the screen is 0 for the kinds 0 and 5 and counts from 1 for those of blocks |
 | 74 | `Slots` | server | control | joining, playing | screen `u32`, revision `u32`, the slots that changed, optional held stack, optional furnace state; the screen is that of the last `Screen` |
 | 75 | `World` | server | control | joining, playing | time of day `u32`, difficulty, game mode |

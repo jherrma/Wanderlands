@@ -192,6 +192,7 @@ mod tests {
             .insert_resource(PlayTime {
                 start: tick,
                 ticks: 0,
+                ..default()
             })
             .add_plugins(SkyBodiesPlugin);
         app.update();
@@ -238,6 +239,7 @@ mod tests {
         *app.world_mut().resource_mut::<PlayTime>() = PlayTime {
             start: tick,
             ticks: 0,
+            ..default()
         };
         app.update();
     }

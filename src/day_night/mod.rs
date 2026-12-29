@@ -39,15 +39,39 @@ pub struct PlayTime {
     pub start: u32,
     /// The game ticks run since play started.
     pub ticks: u64,
+    /// The ticks of the nights that players have slept through. Only the time of day has
+    /// gone on by them.
+    pub slept: u32,
+    /// Those of the night they sleep through now. Until they wake they have not slept yet
+    /// (`specification/PLAYER.md`, Sleeping).
+    pub tonight: u32,
 }
 
 impl PlayTime {
     /// The tick of the day now, from 0 to one less than a day.
     pub fn time_of_day(&self) -> u32 {
+        (self.awake() + self.tonight) % day().lasts
+    }
+
+    /// The time of day for somebody who does not sleep, as a save keeps it.
+    pub fn awake(&self) -> u32 {
         let day = u64::from(day().lasts);
-        let now = (u64::from(self.start) + self.ticks % day) % day;
+        let slept = u64::from(self.slept);
+        let now = (u64::from(self.start) + self.ticks % day + slept) % day;
         // Below a day, so it fits.
         now as u32
+    }
+
+    /// The time of day goes on to `left` ticks before `morning`.
+    pub(crate) fn sleep_to(&mut self, morning: u32, left: u32) {
+        let day = day().lasts;
+        self.tonight = (2 * day + morning - left % day - self.awake()) % day;
+    }
+
+    /// Whoever slept is awake.
+    pub(crate) fn wake(&mut self) {
+        self.slept = (self.slept + self.tonight) % day().lasts;
+        self.tonight = 0;
     }
 
     /// Puts the time of day right to `told`, the one of the game whose world it is.
@@ -85,12 +109,13 @@ fn start_play_time(
     *time = PlayTime {
         start: starts_at.map_or(day.starts_at, |start| start.0 % day.lasts),
         ticks: 0,
+        ..default()
     };
     commands.remove_resource::<StartsAt>();
 }
 
 /// One game tick moves the time of day of play on by one tick.
-fn count_play_tick(mut time: ResMut<PlayTime>) {
+pub(crate) fn count_play_tick(mut time: ResMut<PlayTime>) {
     time.ticks = time.ticks.saturating_add(1);
 }
 
@@ -103,6 +128,7 @@ mod tests {
         let time = PlayTime {
             start: 1_000,
             ticks: 250,
+            ..default()
         };
         assert_eq!(time.time_of_day(), 1_250);
     }
@@ -113,6 +139,7 @@ mod tests {
         let start = PlayTime {
             start: 23_000,
             ticks: 0,
+            ..default()
         };
         let a_day_later = PlayTime {
             ticks: u64::from(day().lasts),
@@ -127,6 +154,7 @@ mod tests {
         let far_on = PlayTime {
             start: day().lasts - 1,
             ticks: u64::MAX,
+            ..default()
         };
         assert!(far_on.time_of_day() < day().lasts);
     }

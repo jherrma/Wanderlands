@@ -37,6 +37,7 @@ fn set_time(app: &mut App, tick: u32) {
     app.insert_resource(PlayTime {
         start: tick,
         ticks: 0,
+        ..default()
     });
 }
 

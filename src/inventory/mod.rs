@@ -516,6 +516,7 @@ fn toggle_inventory_screen(players: Query<(Entity, &PlayerInput)>, mut screens: 
             InGameOverlay::WorldGenPanel => InGameOverlay::WorldGenPanel,
             // Only returning to the world closes the death screen.
             InGameOverlay::Death => InGameOverlay::Death,
+            InGameOverlay::Sleep => InGameOverlay::Sleep,
             // The inventory does not open over the open message area.
             InGameOverlay::Messages => InGameOverlay::Messages,
         };
