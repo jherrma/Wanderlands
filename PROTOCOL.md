@@ -6,8 +6,8 @@ How a game and a server talk. It serves `specification/MULTIPLAYER.md` and `spec
 
 ## 1. Connection
 
-- Transport: QUIC, always encrypted. One UDP port. Default port: not chosen yet; it is to be one that IANA lists as unassigned; a host's game uses any free port when the default is taken.
-- Address: `wanderlands://host[:port]`, or `host[:port]`. IPv6 addresses go in square brackets. Any other scheme, a path, a query or user information is refused.
+- Transport: QUIC, always encrypted. One UDP port. Default port: 28473, which IANA lists as unassigned; a host's game uses any free port when the default is taken.
+- Address: `wanderlands://host[:port]`, or `host[:port]`, in upper or lower case. Without a port it is the default port. IPv6 addresses go in square brackets. Any other scheme, a path, a query or user information is refused.
 - Server certificate:
   - Issued for the domain by an authority the system trusts: accepted.
   - Anything else: the client remembers its fingerprint at the first connection. If it differs later, the client warns and stops unless the player agrees.
@@ -73,6 +73,7 @@ Connections in every state before `joining` count towards the limit for connecti
 | 11 | `Chunk` | server | see section 5 |
 | 12 | `Ready` | client | sent once the chunks around the player are there |
 
+- `ViewDistance` changes the wish of `Enter`. What the client gets is always the smaller of its wish and the server's own distance, whichever changes.
 - A server query, as the Multiplayer screen uses, is steps 1 and 2 and then a close. It shows no player names.
 - The pack list is sent only after `Admitted`, so a password or sign-in also protects them.
 - After loading the packs, the client compares its definitions with the digest in `Content`. If they differ, it sends `Leave` with `content_differs`, or with `pack_failed` and the pack if one failed in this game. This catches a script that does not give the same result everywhere.
@@ -80,7 +81,7 @@ Connections in every state before `joining` count towards the limit for connecti
 - A player is in the world from `Ready` on. Until then nothing can hurt them.
 - If the same identity joins while its older connection is still open: with sign-in, the new one replaces the old one; without sign-in, the new one is refused with `name_in_use`. Otherwise anyone could throw a player out by using their name.
 - Usernames: 2 to 64 characters of `A-Z a-z 0-9 _ -`, compared without upper and lower case (`game-mechanics/MULTIPLAYER.md`).
-- Passwords: sent only inside the encrypted connection, compared in constant time, never logged. A dedicated server stores only a slow salted hash; a host's game keeps the password in memory for the session.
+- Passwords: sent only inside the encrypted connection, compared in constant time, never logged. A dedicated server stores only a slow salted hash; a host's game keeps the password in memory for as long as the world is open.
 
 ## 5. Playing
 
@@ -142,7 +143,7 @@ Connections in every state before `joining` count towards the limit for connecti
 - The revisions of the land a client is sent grow with each `Chunk`, `Blocks` and `ChunkGone`, whichever chunk it is about. So the client can tell what belongs together when the bulk channel is behind the control channel.
 - A client is told of at most 1,024 lying items, the newest, and of at most 1,024 of all others together, the nearest; a server that lets more appear ends the connection with `bad_message`. It is told of them once it plays, as `Positions` say nothing to it before. They are in `Positions` only while they move and for 20 ticks after, and once every 100 ticks, against loss. `ChunkGone` does not end them: `Vanish` does.
 - A game that has no rules running shows by itself how a creature falls over, fades, strikes or draws its bow, from when it is told that this began. `attacking` is false for a tick between two attacks.
-- A client may hold twice as many chunks as its granted distance needs. The different blocks of one chunk have at most 16,384 states together. It holds back up to 65,536 changed places. A server that sends more ends the connection with `bad_message`.
+- A client may hold twice as many chunks as the widest distance it wished for needs, as the server may raise its own. The different blocks of one chunk have at most 16,384 states together. It holds back up to 65,536 changed places. A server that sends more ends the connection with `bad_message`.
 - The seed is not sent. World generation gives the same land on both sides, so sending only changed chunks is a possible later saving, at the price of revealing the seed.
 - Sounds and textures are named by logical name, so each player's asset packs apply. A `Sound` names all variants of one, without `_` and the number of the variant, and the client picks. One the client does not have is silent.
 - A client is told of the sounds within their reach but those its own game makes: all steps and landings, and what the player digs and opens, or hears as their eyes pass the surface of water. It listens to at most 16 in a frame.

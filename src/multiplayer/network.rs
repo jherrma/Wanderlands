@@ -22,6 +22,7 @@ use tokio::runtime::{Builder, Runtime};
 use tokio::sync::mpsc::{Receiver, Sender, UnboundedReceiver, channel};
 use tokio::time::timeout;
 
+use super::address::{ServerAddress, is_near};
 use super::certificate::{Certificate, Recognise};
 use super::link::{Carrier, Each, GuestLink, HostLink, Link, Unsent};
 use crate::protocol::{CLIENT_LIMIT, Digest, MOTION_LIMIT, SERVER_LIMIT};
@@ -180,13 +181,18 @@ async fn let_in(endpoint: Endpoint, arrives: Sender<Arrival>) {
     let waiting = Waiting::default();
     let taking = async {
         while let Some(incoming) = endpoint.accept().await {
+            // A host's world is for the local network only.
+            let address = incoming.remote_address().ip().to_canonical();
+            if !is_near(address) {
+                incoming.refuse();
+                continue;
+            }
             // An address counts only once it is proven, or somebody could take
             // the places of another one.
             if !incoming.remote_address_validated() {
                 _ = incoming.retry();
                 continue;
             }
-            let address = incoming.remote_address().ip().to_canonical();
             match Place::take(&waiting, address) {
                 Some(place) => _ = tokio::spawn(bring(incoming, place, arrives.clone())),
                 None => incoming.refuse(),
@@ -230,11 +236,15 @@ pub(super) type Met = Arc<OnceLock<Digest>>;
 /// if one is known. The link is there at once: what is sent before the
 /// connection stands follows then, and if it never does the link is
 /// [`super::link::Over::Gone`].
-pub(super) fn connect(address: SocketAddr, known: Option<Digest>) -> io::Result<(GuestLink, Met)> {
-    let (connecting, met) = dial(address, known)?;
+pub(super) fn connect(
+    address: ServerAddress,
+    known: Option<Digest>,
+) -> io::Result<(GuestLink, Met)> {
+    let met = Met::default();
     let (link, carrier) = Link::new();
+    let meets = met.clone();
     threads()?.spawn(async move {
-        let connection = match connecting.await {
+        let connection = match reach(&address, known, &meets).await {
             Ok(connection) => connection,
             Err(error) => return debug!("no connection to the server: {error}"),
         };
@@ -248,9 +258,25 @@ pub(super) fn connect(address: SocketAddr, known: Option<Digest>) -> io::Result<
     Ok((link, met))
 }
 
-/// Starts to connect to the server at `address`, as [`connect`] does.
-fn dial(address: SocketAddr, known: Option<Digest>) -> io::Result<(Connecting, Met)> {
-    let met = Met::default();
+/// A connection to the first of the numbers of `address` that answers.
+async fn reach(
+    address: &ServerAddress,
+    known: Option<Digest>,
+    met: &Met,
+) -> io::Result<Connection> {
+    let mut reached = Err(io::ErrorKind::NotFound.into());
+    for number in address.look_up().await? {
+        reached = async { Ok(dial(number, known, met)?.await?) }.await;
+        if reached.is_ok() {
+            break;
+        }
+    }
+    reached
+}
+
+/// Starts to connect to the server at `address`, as [`connect`] does, and notes
+/// which it `met`.
+fn dial(address: SocketAddr, known: Option<Digest>, met: &Met) -> io::Result<Connecting> {
     #[expect(
         deprecated,
         reason = "it has no exchange of keys that a quantum computer cannot break; the library \
@@ -281,10 +307,9 @@ fn dial(address: SocketAddr, known: Option<Digest>) -> io::Result<(Connecting, M
         SocketAddr::V4(_) => Ipv4Addr::UNSPECIFIED.into(),
         SocketAddr::V6(_) => Ipv6Addr::UNSPECIFIED.into(),
     };
-    let connecting = Endpoint::client((any, 0).into())?
+    Endpoint::client((any, 0).into())?
         .connect_with(config, address, &address.ip().to_string())
-        .map_err(io::Error::other)?;
-    Ok((connecting, met))
+        .map_err(io::Error::other)
 }
 
 /// Carries frames of at most `limit` bytes in and any out, until the other side

@@ -2,6 +2,7 @@
 //! between a guest's game and the game that holds the world, how a guest joins
 //! and how they leave.
 
+pub mod address;
 mod asks;
 pub mod certificate;
 mod deeds;
@@ -12,6 +13,7 @@ mod land;
 pub mod link;
 pub mod network;
 mod others;
+pub mod query;
 mod slots;
 mod sounds;
 pub mod visit;

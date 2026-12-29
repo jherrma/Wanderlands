@@ -24,9 +24,10 @@ use tokio::sync::mpsc::error::TryRecvError;
 
 use super::MultiplayerPlugin;
 use super::certificate::{Certificate, KnownServers};
-use super::host::{Host, MOST_PLAYERS, own_versions};
+use super::host::{Host, MOST_PLAYERS, own_versions, remove_player};
 use super::link::{Carrier, GuestLink, HostLink, Over};
 use super::network::{WAITING_PER_ADDRESS, connect};
+use super::query::Query;
 use super::visit::{Visit, VisitEnd};
 use crate::app_state::AppState;
 use crate::blocks::kinds::stone::STONE_ID;
@@ -41,7 +42,7 @@ use crate::player::username::Username;
 use crate::protocol::{
     Admitted, ClientMessage, Closing, Details, Enter, EntityId, ErrorCode, Hello, Identity, Input,
     Leave, LeaveReason, List, Moves, PROTOCOL_VERSION, Pack, PackList, PacksReady, Ready, Refused,
-    SelectSlot, ServerInfo, ServerMessage, State, Stick, Text, Turn, Versions, Within,
+    Secret, SelectSlot, ServerInfo, ServerMessage, State, Stick, Text, Turn, Versions, Within,
 };
 use crate::rules::RulesPlugins;
 use crate::save::{ChunkStore, Rest, SavePlugin, SavedPlayers};
@@ -153,13 +154,13 @@ impl Plugin for PlayStates {
     }
 }
 
-/// Puts a floor of stone under `feet`, as far as a guest can see.
-fn lay_floor(world: &mut MadeWorld, feet: Vec3) {
+/// Puts a floor of stone under `feet`, as far as somebody sees who sees `view` chunks.
+fn lay_floor(world: &mut MadeWorld, feet: Vec3, view: u32) {
     let Ok(stone) = world.kind_of(STONE_ID) else {
         unreachable!("stone is a block");
     };
     let floor = (feet.y as usize - 1) * CHUNK_AREA;
-    for chunk in chunks_around(chunk_of_feet(feet), DistanceSettings::of_view(9)) {
+    for chunk in chunks_around(chunk_of_feet(feet), DistanceSettings::of_view(view)) {
         let mut kinds = vec![AIR; CHUNK_PLACES].into_boxed_slice();
         kinds[floor..floor + CHUNK_AREA].fill(stone);
         let laid = world.load_chunk(chunk, kinds, default(), &[]);
@@ -178,7 +179,7 @@ impl Party {
         let mut app = App::new();
         let mut world = MadeWorld::new(WorldSeed::chosen(1234));
         let start = world.start_feet();
-        lay_floor(&mut world, start);
+        lay_floor(&mut world, start, 9);
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
             .add_plugins(rules)
@@ -371,7 +372,7 @@ fn a_player_who_comes_back_is_where_they_were_with_all_their_items() {
         HeldStack(Some(sand.clone())),
     ));
     party.end_visit();
-    lay_floor(&mut party.app.world_mut().resource_mut(), feet);
+    lay_floor(&mut party.app.world_mut().resource_mut(), feet, 9);
 
     party.visit("ANNA");
     let anna = party.players()[0].1;
@@ -971,7 +972,7 @@ fn a_player_joins_over_the_network_and_is_warned_of_another_server() {
     _ = std::fs::remove_dir_all(&folder);
     let address = party.open();
     let mut visit = |name: &str| {
-        match Visit::to(address, username(name), 25, Some(&folder)) {
+        match Visit::to(&address.into(), username(name), 25, Some(&folder)) {
             Ok(visit) => party.visitor.insert_resource(visit),
             Err(error) => unreachable!("{error}"),
         };
@@ -989,11 +990,83 @@ fn a_player_joins_over_the_network_and_is_warned_of_another_server() {
     assert_eq!(visit("Ben"), None, "it is known now");
     let mut known = KnownServers::kept_in(Some(&folder));
     assert!(known.fingerprint(&address.to_string()).is_some());
-    known.remember(&address.to_string(), [7; 32]);
+    let joined = known.joined().map(|(at, _)| at.to_owned());
+    assert_eq!(joined.collect::<Vec<_>>(), [address.to_string()]);
+    known.remember(&address.to_string(), [7; 32], None);
     assert_eq!(visit("Cleo"), Some(VisitEnd::OtherServer));
     known.forget(&address.to_string());
     assert_eq!(visit("Cleo"), None);
     _ = std::fs::remove_dir_all(folder);
+}
+
+// specification/MULTIPLAYER.md, Opening a world and Joining: the player sees what the
+// world is before they join, and with a password only those who enter it can.
+#[test]
+fn a_world_says_what_it_is_and_lets_in_who_has_its_password() {
+    let mut party = Party::start();
+    let address = party.open().into();
+    let password = |typed| Some(Secret(text(typed)));
+    let host = party.app.world_mut().remove_resource::<Host>();
+    let host = host.map(|host| host.asking_for(password("open sesame")));
+    party
+        .app
+        .insert_resource(host.unwrap_or_else(|| unreachable!("it is open")));
+
+    let mut query = Query::to(&address, None).unwrap_or_else(|error| unreachable!("{error}"));
+    let info = wait_until(|| {
+        party.frame();
+        query.answer()
+    });
+    let seen = info.map(|it| (it.server_name, it.players, it.password_needed));
+    assert_eq!(seen, Ok((text("Host"), 1, true)));
+    drop(query);
+
+    for (given, end) in [
+        (None, Some(ErrorCode::Password)),
+        (password("open sesamE"), Some(ErrorCode::Password)),
+        (password("open sesame"), None),
+    ] {
+        let visit = Visit::to(&address, username("Anna"), 25, None);
+        let visit = visit.map(|visit| visit.with_password(given));
+        party
+            .visitor
+            .insert_resource(visit.unwrap_or_else(|error| unreachable!("{error}")));
+        let ended = wait_until(|| {
+            party.frame();
+            let end = party.ends().pop();
+            let plays = party.visit_state() == Some(State::Playing);
+            (end.is_some() || plays).then_some(end)
+        });
+        assert_eq!(ended, end.map(|code| VisitEnd::Told(code, String::new())));
+    }
+}
+
+// specification/MULTIPLAYER.md, Opening a world: the host sees who is in the world
+// and can remove a player.
+#[test]
+fn a_player_the_host_removes_is_told_and_leaves_and_can_come_back() {
+    let mut party = Party::start();
+    party.visit("Anna");
+    let players = |party: &Party| -> Vec<(String, Option<Entity>)> {
+        let host = party.app.world().resource::<Host>();
+        let players = host.players();
+        players
+            .map(|(name, it)| (name.as_str().to_owned(), it))
+            .collect()
+    };
+    let listed = players(&party);
+    let anna = party.players()[0].1;
+    let host = || ("Host".to_owned(), None);
+    assert_eq!(listed, [host(), ("Anna".to_owned(), Some(anna))]);
+    remove_player(party.app.world_mut(), anna);
+    party.frame();
+    party.frame();
+    assert_eq!(party.names(), [""; 0]);
+    assert_eq!(players(&party), [host()]);
+    let kicked = VisitEnd::Told(ErrorCode::Kicked, String::new());
+    assert_eq!(party.ends(), [kicked]);
+    party.visit("Anna");
+    assert_eq!(party.names(), ["Anna"]);
 }
 
 // PROTOCOL.md, Limits: only connections that have not joined are counted.
@@ -1003,7 +1076,7 @@ fn more_players_than_may_wait_can_join_from_one_address() {
     let address = party.open();
     let mut guests = Vec::new();
     for at in 0..=WAITING_PER_ADDRESS {
-        let Ok((guest, _)) = connect(address, None) else {
+        let Ok((guest, _)) = connect(address.into(), None) else {
             unreachable!("the address is one to connect to");
         };
         for message in joining(&format!("guest-{at}")) {

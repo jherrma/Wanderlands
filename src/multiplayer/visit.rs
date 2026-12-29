@@ -9,7 +9,6 @@
 
 use std::collections::HashSet;
 use std::io;
-use std::net::SocketAddr;
 use std::path::Path;
 use std::time::Duration;
 
@@ -17,6 +16,7 @@ use bevy::ecs::lifecycle::HookContext;
 use bevy::ecs::world::DeferredWorld;
 use bevy::prelude::*;
 
+use super::address::ServerAddress;
 use super::asks::{self, Asks};
 use super::certificate::KnownServers;
 use super::forms;
@@ -59,8 +59,8 @@ use crate::player::view::PreviousFeet;
 use crate::player::{EnterAt, EnterCarrying, EnterWith, Moves, PlayerMoves, Vitals};
 use crate::protocol::{
     self, AilmentKind, BadMessage, ClientMessage, Details, Enter, EntityLook, ErrorCode, Hello,
-    Identity, Leave, LeaveReason, PackId, PacksReady, Ready, ScreenKind, ServerMessage, State,
-    Text, Versions, Words, WorldState,
+    Identity, Leave, LeaveReason, PackId, PacksReady, Password, Ready, Refused, ScreenKind,
+    ServerMessage, State, Text, Versions, Words, WorldState,
 };
 use crate::save::OpenWorld;
 use crate::save::open_world::UnsavedWorld;
@@ -84,7 +84,7 @@ pub struct Visit {
     pub(super) link: GuestLink,
     state: State,
     username: Username,
-    view_distance: u16,
+    password: Option<Password>,
     /// Whether the server has said what it is.
     informed: bool,
     /// How long joining has taken.
@@ -109,32 +109,64 @@ pub struct Visit {
 
 /// Which server it is, if it is on the network.
 #[derive(Debug)]
-struct Server {
+pub(super) struct Server {
     address: String,
     known: KnownServers,
     /// The fingerprint of the one that is there.
     met: Met,
 }
 
+impl Server {
+    /// Connects to the server at `address`. The servers the game knows are kept in
+    /// the data folder `folder`.
+    pub fn connect(
+        address: &ServerAddress,
+        folder: Option<&Path>,
+    ) -> io::Result<(GuestLink, Self)> {
+        let known = KnownServers::kept_in(folder);
+        let name = address.to_string();
+        let (link, met) = connect(address.clone(), known.fingerprint(&name))?;
+        let server = Self {
+            address: name,
+            known,
+            met,
+        };
+        Ok((link, server))
+    }
+
+    /// Remembers it, and `world` once the player has joined it.
+    fn remember(&mut self, world: Option<&str>) {
+        if let Some(met) = self.met.get() {
+            self.known.remember(&self.address, *met, world);
+        }
+    }
+
+    /// Whether the one that is there is not the one the game knows.
+    pub fn is_another(&self) -> bool {
+        let known = self.known.fingerprint(&self.address);
+        known.is_some_and(|known| self.met.get().is_some_and(|met| *met != known))
+    }
+}
+
 impl Visit {
     /// Asks the server at `address` to let the player in as `username`. The
     /// servers the game knows are kept in the data folder `folder`.
     pub fn to(
-        address: SocketAddr,
+        address: &ServerAddress,
         username: Username,
         view_distance: u16,
         folder: Option<&Path>,
     ) -> io::Result<Self> {
-        let known = KnownServers::kept_in(folder);
-        let name = address.to_string();
-        let (link, met) = connect(address, known.fingerprint(&name))?;
+        let (link, server) = Server::connect(address, folder)?;
         let mut visit = Self::over(link, username, view_distance);
-        visit.server = Some(Server {
-            address: name,
-            known,
-            met,
-        });
+        visit.server = Some(server);
         Ok(visit)
+    }
+
+    /// The same with the password of the world.
+    pub fn with_password(mut self, password: Option<Password>) -> Self {
+        self.password = password;
+        self
     }
 
     /// Asks the server at the other end of `link`.
@@ -145,7 +177,7 @@ impl Visit {
             link,
             state: State::Hello,
             username,
-            view_distance,
+            password: None,
             informed: false,
             waited: Duration::ZERO,
             server: None,
@@ -157,7 +189,7 @@ impl Visit {
             vitals: None,
             world: None,
             others: default(),
-            asks: default(),
+            asks: Asks::with_view_distance(view_distance),
             shown: default(),
         }
     }
@@ -197,32 +229,21 @@ impl Visit {
                 ServerMessage::Admitted(_) if !self.informed => return Err(bad_message()),
                 ServerMessage::ServerInfo(info) => {
                     self.informed = true;
-                    self.world_name = info.world_name.as_str().to_owned();
+                    self.world_name = info.world_name.as_str().replace(char::is_control, " ");
                     if info.identity == Identity::SignIn {
                         return Err(VisitEnd::Told(ErrorCode::SignInRequired, String::new()));
                     }
-                    if let Some(Server {
-                        address,
-                        known,
-                        met,
-                    }) = &mut self.server
-                        && let Some(met) = met.get()
-                    {
-                        known.remember(address, *met);
+                    if let Some(server) = &mut self.server {
+                        server.remember(None);
                     }
                     self.link.send(&ClientMessage::Enter(Enter {
                         username: Text::new(self.username.as_str()).unwrap_or_default(),
-                        password: None,
-                        view_distance: self.view_distance,
+                        password: self.password.take(),
+                        view_distance: self.asks.view_distance,
                     }));
                 }
                 ServerMessage::Refused(refused) => {
-                    let details = match refused.details() {
-                        Details::Versions(versions) => versions.game.as_str(),
-                        Details::Reason(reason) => reason.as_str(),
-                        _ => "",
-                    };
-                    return Err(VisitEnd::Told(refused.code(), details.to_owned()));
+                    return Err(VisitEnd::refused(&refused));
                 }
                 ServerMessage::Closing(closing) => {
                     return Err(VisitEnd::Told(
@@ -230,11 +251,13 @@ impl Visit {
                         closing.text.as_str().to_owned(),
                     ));
                 }
-                ServerMessage::Admitted(admitted) => {
-                    let view = DistanceSettings::of_view(admitted.view_distance.into());
-                    // Where the player comes to somewhere else, the new land may be
-                    // there before the old land is gone.
-                    self.land.most = 2 * chunks_around(IVec2::ZERO, view).len();
+                ServerMessage::Admitted(_) => {
+                    // The server may give more than now later, but never more than the
+                    // player wishes for.
+                    self.land.expect(self.asks.view_distance);
+                    if let Some(server) = &mut self.server {
+                        server.remember(Some(&self.world_name));
+                    }
                     self.state = State::Packs;
                 }
                 ServerMessage::PackList(list) => {
@@ -420,13 +443,11 @@ impl Visit {
 
     /// Why nothing more comes, when the connection says only `over`.
     fn end_by(&self, over: Over) -> VisitEnd {
-        let is_another = |server: &Server| {
-            let known = server.known.fingerprint(&server.address);
-            known.is_some_and(|known| server.met.get().is_some_and(|met| *met != known))
-        };
         match over {
             Over::Bad(_) => VisitEnd::Told(ErrorCode::BadMessage, String::new()),
-            Over::Gone if self.server.as_ref().is_some_and(is_another) => VisitEnd::OtherServer,
+            Over::Gone if self.server.as_ref().is_some_and(Server::is_another) => {
+                VisitEnd::OtherServer
+            }
             Over::Gone if self.informed => VisitEnd::Broken,
             Over::Gone => VisitEnd::Unreachable,
         }
@@ -658,9 +679,19 @@ pub enum VisitEnd {
 }
 
 impl VisitEnd {
+    pub(super) fn refused(refused: &Refused) -> Self {
+        let details = match refused.details() {
+            Details::Versions(versions) => versions.game.as_str(),
+            Details::Reason(reason) => reason.as_str(),
+            _ => "",
+        };
+        Self::Told(refused.code(), details.to_owned())
+    }
+
     /// What the player reads.
     pub fn words(&self) -> String {
         use ErrorCode::*;
+        let shown;
         let (code, details) = match self {
             Self::Unreachable => return "The server cannot be reached.".to_owned(),
             Self::OtherServer => {
@@ -682,7 +713,10 @@ impl VisitEnd {
                     packs.join(", ")
                 );
             }
-            Self::Told(code, details) => (code, details),
+            Self::Told(code, details) => {
+                shown = details.replace(char::is_control, " ");
+                (code, &shown)
+            }
         };
         let reason = match code {
             Version => {

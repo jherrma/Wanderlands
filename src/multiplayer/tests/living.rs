@@ -55,7 +55,7 @@ fn a_guest_who_dies_drops_their_items_and_returns() {
     give(&mut party, anna, sand(5));
     let start = party.app.world().resource::<MadeWorld>().start_feet();
     let away = start + Vec3::X * 40.0;
-    lay_floor(&mut party.app.world_mut().resource_mut(), away);
+    lay_floor(&mut party.app.world_mut().resource_mut(), away, 9);
     let bed = give_bed(&mut party, anna);
     let mut entity = party.app.world_mut().entity_mut(anna);
     entity.insert(Body::at(away, 0.0));
@@ -93,7 +93,7 @@ fn a_guest_returns_to_land_that_nobody_is_near() {
     let (mut party, anna) = Party::walking();
     let start = party.app.world().resource::<MadeWorld>().start_feet();
     let away = start + Vec3::X * 600.0;
-    lay_floor(&mut party.app.world_mut().resource_mut(), away);
+    lay_floor(&mut party.app.world_mut().resource_mut(), away, 9);
     *party.app.own_mut::<Body>() = Body::at(away, 0.0);
     let mut entity = party.app.world_mut().entity_mut(anna);
     entity.insert(Body::at(away + Vec3::X * 3.0, 0.0));

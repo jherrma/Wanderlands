@@ -13,6 +13,7 @@ use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, Server
 use rustls::crypto::{CryptoProvider, verify_tls13_signature};
 use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, Error, SignatureScheme};
+use serde::{Deserialize, Serialize};
 
 use super::network::Met;
 use crate::protocol::{Digest, digest_of};
@@ -71,13 +72,20 @@ impl Certificate {
     }
 }
 
-/// The servers this game has been to, by address, each with the fingerprint of
-/// its certificate.
+/// The servers this game has been to, by address.
 #[derive(Debug, Default)]
 pub struct KnownServers {
     /// Where they are kept; without a data folder they are forgotten.
     file: Option<PathBuf>,
-    servers: BTreeMap<String, Digest>,
+    servers: BTreeMap<String, KnownServer>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct KnownServer {
+    /// That of its certificate.
+    fingerprint: Digest,
+    /// The world the player joined there, if they have.
+    world: Option<String>,
 }
 
 impl KnownServers {
@@ -98,12 +106,29 @@ impl KnownServers {
     }
 
     pub fn fingerprint(&self, address: &str) -> Option<Digest> {
-        self.servers.get(address).copied()
+        self.servers.get(address).map(|server| server.fingerprint)
     }
 
-    /// Remembers the server at `address`.
-    pub fn remember(&mut self, address: &str, fingerprint: Digest) {
-        if self.servers.insert(address.to_owned(), fingerprint) != Some(fingerprint) {
+    /// The servers the player has joined, each with its address and the name its world
+    /// had then.
+    pub fn joined(&self) -> impl Iterator<Item = (&str, &str)> {
+        let servers = self.servers.iter();
+        servers.filter_map(|(address, server)| Some((address.as_str(), server.world.as_deref()?)))
+    }
+
+    /// Remembers the server at `address`, and `world` once the player has joined it.
+    pub fn remember(&mut self, address: &str, fingerprint: Digest, world: Option<&str>) {
+        let before = self.servers.get(address);
+        let of_before = || {
+            before
+                .filter(|it| it.fingerprint == fingerprint)?
+                .world
+                .clone()
+        };
+        let world = world.map(str::to_owned).or_else(of_before);
+        let now = KnownServer { fingerprint, world };
+        if before != Some(&now) {
+            self.servers.insert(address.to_owned(), now);
             self.write();
         }
     }
@@ -219,17 +244,31 @@ mod tests {
         _ = std::fs::remove_dir_all(folder);
     }
 
+    // specification/MENUS.md, Multiplayer: the game remembers servers the player
+    // joined, and the player can remove them.
     #[test]
     fn known_servers_are_kept_and_a_damaged_file_knows_none() {
         let folder = scratch("known");
-        let known = || KnownServers::kept_in(Some(&folder)).fingerprint("[::1]:7");
-        assert_eq!(known(), None);
-        KnownServers::kept_in(Some(&folder)).remember("[::1]:7", [7; 32]);
-        assert_eq!(known(), Some([7; 32]));
-        KnownServers::kept_in(Some(&folder)).forget("[::1]:7");
-        assert_eq!(known(), None);
-        assert!(std::fs::write(folder.join(KNOWN_FILE), "{\"[::1]:7\": [7]}").is_ok());
-        assert_eq!(known(), None);
+        let known = || KnownServers::kept_in(Some(&folder));
+        let joined = || -> Vec<(String, String)> {
+            let known = known();
+            let joined = known.joined();
+            joined
+                .map(|(at, world)| (at.into(), world.into()))
+                .collect()
+        };
+        assert_eq!(known().fingerprint("[::1]:7"), None);
+        known().remember("[::1]:7", [7; 32], None);
+        assert_eq!(known().fingerprint("[::1]:7"), Some([7; 32]));
+        assert_eq!(joined(), [], "the player was not let in");
+        known().remember("[::1]:7", [7; 32], Some("Hills"));
+        known().remember("[::1]:7", [7; 32], None);
+        assert_eq!(joined(), [("[::1]:7".to_owned(), "Hills".to_owned())]);
+        known().forget("[::1]:7");
+        assert_eq!(known().fingerprint("[::1]:7"), None);
+        let damaged = "{\"[::1]:7\": {\"fingerprint\": [7], \"world\": null}}";
+        assert!(std::fs::write(folder.join(KNOWN_FILE), damaged).is_ok());
+        assert_eq!(known().fingerprint("[::1]:7"), None);
         _ = std::fs::remove_dir_all(folder);
     }
 }

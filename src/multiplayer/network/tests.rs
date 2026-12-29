@@ -33,8 +33,8 @@ fn wait_for<T>(work: impl Future<Output = T>) -> T {
 
 /// A connection to `address` in the hands of the test.
 fn connection(address: SocketAddr) -> Result<Connection, quinn::ConnectionError> {
-    match dial(address, None) {
-        Ok((connecting, _)) => wait_for(connecting),
+    match dial(address, None, &Met::default()) {
+        Ok(connecting) => wait_for(connecting),
         Err(error) => unreachable!("{error}"),
     }
 }
@@ -86,7 +86,7 @@ fn a_whole_motion_message_fits_into_a_datagram() {
 fn what_was_sent_arrives_although_the_guest_lets_go_at_once() {
     const MESSAGES: usize = 200;
     let (mut door, address) = door();
-    let Ok((guest, _)) = connect(address, None) else {
+    let Ok((guest, _)) = connect(address.into(), None) else {
         unreachable!("the address is one to connect to");
     };
     let reason = Some(LeaveReason {
@@ -113,7 +113,7 @@ fn wait_for_any<S: Wire, R: Wire>(link: &mut Link<S, R>) -> Option<R> {
 #[test]
 fn each_channel_carries_its_messages_and_waits_for_no_other() {
     let (mut door, address) = door();
-    let Ok((mut guest, _)) = connect(address, None) else {
+    let Ok((mut guest, _)) = connect(address.into(), None) else {
         unreachable!("the address is one to connect to");
     };
     let leave = ClientMessage::Leave(Leave { reason: None });
@@ -166,7 +166,7 @@ fn nobody_takes_connections_for_a_closed_door() {
 #[test]
 fn the_game_ends_after_its_connections() {
     let (mut door, address) = door();
-    let Ok((guest, _)) = connect(address, None) else {
+    let Ok((guest, _)) = connect(address.into(), None) else {
         unreachable!("the address is one to connect to");
     };
     guest.send(&ClientMessage::Leave(Leave { reason: None }));

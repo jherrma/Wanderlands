@@ -1,6 +1,6 @@
 //! A guest gets the land around them, and what changes in it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::*;
 use crate::app_state::{PauseState, SharedWorld};
@@ -115,12 +115,42 @@ fn the_land_follows_the_guest() {
     let mut party = Party::start();
     party.visit("Anna");
     let away = made(&party.app).start_feet() + Vec3::X * 48.0;
-    lay_floor(&mut party.app.world_mut().resource_mut(), away);
+    lay_floor(&mut party.app.world_mut().resource_mut(), away, 9);
     let anna = party.players()[0].1;
     let mut entity = party.app.world_mut().entity_mut(anna);
     entity.insert(Body::at(away, 0.0));
     (0..40).for_each(|_| party.frame());
     assert_same_land(&party, around(away));
+}
+
+// specification/MULTIPLAYER.md, Opening a world and Playing together: a guest gets the
+// smaller of the two view distances, and a change of either takes effect at once.
+#[test]
+fn a_guest_sees_as_far_as_they_wish_and_the_host_allows() {
+    let mut party = Party::start();
+    let feet = made(&party.app).start_feet();
+    lay_floor(&mut party.app.world_mut().resource_mut(), feet, 25);
+    party.visit("Anna");
+    for (wished, allowed, chunks) in [
+        (25, 9, 9),
+        (25, 25, 25),
+        (9, 25, 9),
+        (25, 25, 25),
+        (25, 9, 9),
+    ] {
+        let view = DistanceSettings::of_view;
+        party.visitor.insert_resource(view(wished));
+        party.app.insert_resource(view(allowed));
+        (0..30).for_each(|_| party.frame());
+        assert_eq!(party.ends(), []);
+        let there: HashSet<_> = made(&party.visitor).made_chunks().collect();
+        let expected = chunks_around(chunk_of_feet(feet), view(chunks));
+        assert_eq!(
+            there,
+            expected.into_iter().collect(),
+            "{wished} and {allowed}"
+        );
+    }
 }
 
 // specification/MULTIPLAYER.md, Opening a world: the world no longer stops while
@@ -353,7 +383,9 @@ impl Party {
     pub(super) fn server_says(&mut self, says: Vec<ServerMessage>) -> HostLink {
         let (host, guest, wire) = Wire::new();
         self.wires.push(wire);
-        (self.visitor).insert_resource(Visit::over(guest, username("Anna"), 25));
+        (self.visitor)
+            .insert_resource(DistanceSettings::of_view(9))
+            .insert_resource(Visit::over(guest, username("Anna"), 9));
         let packs = ServerMessage::PackList(PackList { packs: default() });
         let joining = [info(Identity::Username), admitted(), packs];
         joining.iter().chain(&says).for_each(|it| host.send(it));
