@@ -13,7 +13,7 @@ The graphics settings' steps and starting values, the presets and the performanc
 | Frame rate limit | 30, 60, 90, 120, 144, 240, unlimited | unlimited | operator |
 | Vertical sync | on, off | off | operator |
 
-- Frames per second in menus: at most 60. While the window is not in focus: at most 15. Status: operator.
+- Frames per second in menus: at most 60. Losing the window's focus sets no limit of its own. Status: operator.
 
 ## Presets
 
