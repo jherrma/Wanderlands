@@ -31,6 +31,7 @@ use crate::combat::damage::Health;
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
 use crate::inventory::Inventory;
+use crate::messages::ToldAway;
 use crate::modes::{GameMode, WorldMode};
 use crate::player::air::PlayerAir;
 use crate::player::breaking::break_pointed;
@@ -47,7 +48,7 @@ use crate::protocol::{
     self, Admitted, Ailment, AilmentKind, Blocks, Channel, Chunk, ChunkGone, ChunkPlace,
     ClientMessage, Closing, Content, Details, Digest, Enter, EntityId, ErrorCode, HealthPoints,
     Identity, Input, Kind, KindAdded, List, OwnBody, PROTOCOL_VERSION, PackList, Present, Refused,
-    ServerInfo, ServerMessage, State, Text, Versions, Vitals, Wire, Within, WorldState,
+    ServerInfo, ServerMessage, State, Text, Versions, Vitals, Wire, Within, Words, WorldState,
 };
 use crate::save::{OpenWorld, PlayerPlace, Rest, SavedPlayer, SavedPlayers, game_version};
 use crate::tick::TICKS_PER_SECOND;
@@ -559,7 +560,9 @@ fn tell_others(
         });
         let near: Vec<_> = near.collect();
         let mut says = others::tell(&mut guest.others, &near, time.now());
-        let sees = |chunk| guest.land.contains(&chunk);
+        // One who still joins would not hear where the items move.
+        let plays = guest.state == State::Playing;
+        let sees = |chunk| plays && guest.land.contains(&chunk);
         let items = items::tell(&mut guest.items, lying, sees, kinds, time.now());
         says.extend(items);
         for message in says {
@@ -612,6 +615,18 @@ fn tell_own(mut host: ResMut<Host>, players: Query<Feeling>) {
                 guest.link.send(&ServerMessage::Vitals(vitals.clone()));
             }
             guest.vitals = vitals;
+        }
+    }
+}
+
+/// Passes the messages of the game to the guests they are for.
+fn tell_messages(host: Option<ResMut<Host>>, mut told: MessageReader<ToldAway>) {
+    let Some(mut host) = host else { return };
+    for ToldAway { player, text } in told.read() {
+        if let Some(guest) = host.guest_mut(*player) {
+            let words = Words::Plain(short(text));
+            let message = protocol::Message { from: None, words };
+            guest.link.send(&ServerMessage::Message(message));
         }
     }
 }
@@ -950,7 +965,11 @@ pub struct HostPlugin;
 
 impl Plugin for HostPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, serve.run_if(resource_exists::<Host>))
+        app.add_message::<ToldAway>()
+            .add_systems(
+                Update,
+                (serve.run_if(resource_exists::<Host>), tell_messages),
+            )
             .add_systems(
                 FixedUpdate,
                 (

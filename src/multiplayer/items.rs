@@ -23,6 +23,9 @@ const A_TICK: usize = 64;
 /// For how many ticks after an item has moved its place is told, as a message that
 /// tells it can be lost.
 const REPEATS: u32 = 20;
+/// After how many ticks the place of any item is told again, for a guest whose game
+/// got none of the messages for a while.
+const AGAIN: u64 = 100;
 
 const LIES: Bearing = Bearing {
     hurt: false,
@@ -110,8 +113,10 @@ pub(super) fn tell(
             told.position = lies.position;
             told.repeats = REPEATS;
         }
-        if told.repeats > 0 {
-            told.repeats -= 1;
+        // Not all of them in the same tick.
+        let again = tick.wrapping_add(lies.key).is_multiple_of(AGAIN);
+        if told.repeats > 0 || again {
+            told.repeats = told.repeats.saturating_sub(1);
             moved.push(Moved {
                 entity,
                 position,

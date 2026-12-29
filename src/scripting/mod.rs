@@ -155,8 +155,13 @@ impl ScriptMemory {
     /// The total the game's scripts share, which the script memory setting sets. It starts at
     /// the starting value of the setting.
     pub fn game() -> &'static ScriptMemory {
+        /// The tests are many games in one process, which would stop each other's scripts.
+        const GAMES: u64 = if cfg!(test) { 64 } else { 1 };
         static GAME: OnceLock<ScriptMemory> = OnceLock::new();
-        GAME.get_or_init(|| ScriptMemory::new(bytes(u64::from(STARTING_SCRIPT_MEMORY) * MIB)))
+        GAME.get_or_init(|| {
+            let of_one = u64::from(STARTING_SCRIPT_MEMORY) * MIB;
+            ScriptMemory::new(bytes(GAMES * of_one))
+        })
     }
 
     /// The total, in bytes.
