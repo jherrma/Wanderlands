@@ -120,7 +120,8 @@ pub fn details_text(seed: WorldSeed, version: &Version) -> String {
 
 /// The part of a row that names the mods of its world.
 fn mods_text(packs: &WorldPacks) -> String {
-    let named = packs.0.iter().take(MOST_NAMED);
+    // More than a row has room for.
+    let named = packs.0.iter().take(30);
     let names: Vec<_> = named.map(|pack| shown(&pack.id, 32)).collect();
     if names.is_empty() {
         return String::new();
@@ -134,27 +135,37 @@ fn shown(text: &str, most: usize) -> String {
     text.map(|c| if c.is_control() { ' ' } else { c }).collect()
 }
 
-/// The most mods a row and the dialog name, so that the dialog fits the window.
-const MOST_NAMED: usize = 30;
+/// The most characters the dialog names mods with, so that it fits the smallest window even when
+/// all of them are wide.
+const MOST_NAMED: usize = 400;
 
 /// What the dialog says of the mods the player lacks before a world opens.
 fn lacking_text(mods: &[(UsedPack, Here)]) -> String {
-    let named = &mods[..mods.len().min(MOST_NAMED)];
+    let mut room = MOST_NAMED;
+    let named: Vec<_> = mods
+        .iter()
+        // The version of a mod that is one file is long (`crate::mods`); its start will do.
+        .map(|(pack, _)| format!("{} ({})", shown(&pack.id, 32), shown(&pack.version, 8)))
+        .map_while(|name| {
+            room = room.checked_sub(name.chars().count())?;
+            Some(name)
+        })
+        .collect();
     let mut text = "Your mods are not those the world was last saved with.".to_owned();
     for (here, what) in [(Here::Missing, "Missing"), (Here::Differs, "Changed")] {
-        let named = named.iter().filter(|(_, own)| *own == here);
-        // The version of a mod that is one file is long (`crate::mods`); its start will do.
-        let named =
-            named.map(|(pack, _)| format!("{} ({})", shown(&pack.id, 32), shown(&pack.version, 8)));
-        let named: Vec<_> = named.collect();
-        if !named.is_empty() {
-            text += &format!("\n{what}: {}.", named.join(", "));
+        let of_these = named.iter().zip(mods).filter(|(_, (_, own))| *own == here);
+        let of_these: Vec<_> = of_these.map(|(name, _)| name.as_str()).collect();
+        if !of_these.is_empty() {
+            text += &format!("\n{what}: {}.", of_these.join(", "));
         }
     }
     if mods.len() > named.len() {
         text += &format!("\nAnd {} more.", mods.len() - named.len());
     }
-    text + "\nWhat a missing mod added cannot be used until the mod is back."
+    if mods.iter().any(|(_, here)| *here == Here::Missing) {
+        text += "\nWhat a missing mod added cannot be used until the mod is back.";
+    }
+    text
 }
 
 /// What a button of the world list does when the player activates it.
@@ -1891,6 +1902,17 @@ mod tests {
             assert!(back_button(&mut app).is_some(), "Back is still there");
         }
 
+        // specification/PACKS.md, Worlds: only what a missing pack added stays as placeholders.
+        #[test]
+        fn the_dialog_says_what_a_missing_mod_means_only_when_one_is_missing() {
+            let text = |here| lacking_text(&[(used("lamps"), here)]);
+            let means = "What a missing mod added";
+            assert!(text(Here::Missing).contains(means));
+            let changed = text(Here::Differs);
+            assert!(changed.contains("Changed: lamps"), "{changed}");
+            assert!(!changed.contains(means), "{changed}");
+        }
+
         // specification/PACKS.md, Worlds: the game says that a pack is missing before it
         // opens the world, and lets the player cancel.
         #[test]
@@ -2563,11 +2585,14 @@ mod tests {
             // Interface: screens: five rows are visible, so the sixth of
             // eight worlds is the first the list has to scroll for.
             let (folder, _guard) = scratch();
-            // As many mods as a world can have, with long names, all missing.
-            let mods: Vec<_> = (0..64).map(|at| format!("{at}").repeat(40)).collect();
+            // As many mods as a world can have, all missing, with names of wide letters that each
+            // take a line and leave no room for the version beside them.
+            let mods: Vec<_> = (0..64)
+                .map(|at| format!("{at:02}{}", "W".repeat(22)))
+                .collect();
             for at in 0..8 {
                 let id = format!("aaaaaaa{at}");
-                assert!(save_world_with(&folder, &id, "World", &mods).is_some());
+                assert!(save_world_with(&folder, &id, &"W".repeat(32), &mods).is_some());
             }
             for size in [crate::app::SMALLEST_WINDOW, Vec2::new(1280.0, 720.0)] {
                 let mut app = laid_out_menu(1.0, size, folder.clone());
