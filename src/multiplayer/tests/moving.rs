@@ -7,7 +7,7 @@ use crate::creatures::arrows::{Arrow, Flight, arrow};
 use crate::creatures::body::CreatureBody;
 use crate::creatures::draws::CreatureDraws;
 use crate::creatures::health::{Dying, Vitals};
-use crate::creatures::kinds::{ARCHER, COW, CreatureKind, GLOOMER, OWL};
+use crate::creatures::kinds::{ARCHER, COW, CreatureKind, GLOOMER, MURKLING, OWL};
 use crate::creatures::minds::AtEase;
 use crate::creatures::shooting::Shooting;
 use crate::creatures::strikes::Striking;
@@ -171,6 +171,38 @@ fn a_guest_sees_a_creature_fade_and_a_bird_in_the_air() {
     }
     frames(&mut party, 3);
     assert!(flies(&mut party));
+}
+
+// specification/MOBS.md, How creatures move, Climbing.
+#[test]
+fn a_guest_sees_a_creature_upright_against_the_wall_it_climbs() {
+    let (mut party, murkling) = with(&MURKLING, Vec3::Z * 9.0);
+    let start = party.app.own::<Body>().feet;
+    for y in 0..4 {
+        let place = start.floor().as_ivec3() + IVec3::Y * y;
+        set_block(&mut party.app, place, STONE_ID);
+    }
+    // It sees the players and climbs up to them.
+    let world = party.app.world_mut();
+    if let Some(mut body) = world.get_mut::<CreatureBody>(murkling) {
+        body.yaw = 0.0;
+    }
+    for mut body in world.query::<&mut Body>().iter_mut(world) {
+        *body = Body::at(start + Vec3::Y * 4.0, 0.0);
+    }
+    let mut climbs = 0;
+    let mut upright = 0;
+    for _ in 0..100 {
+        party.frame();
+        let is = party.app.world().get::<CreatureBody>(murkling);
+        climbs += u32::from(is.is_some_and(|body| body.raised == (1.0, 1.0)));
+        let sees = seen(&mut party, |(_, body, ..)| body.raised);
+        upright += u32::from(sees == Some((1.0, 1.0)));
+    }
+    assert!(climbs > 20, "it climbs: {climbs}");
+    assert!(upright.abs_diff(climbs) < 5, "{upright} of {climbs}");
+    let sees = seen(&mut party, |(_, body, ..)| body.raised);
+    assert_eq!(sees, Some((0.0, 0.0)), "it is on top");
 }
 
 // specification/MOBS.md, Arrows: the player can see the arrow fly.
