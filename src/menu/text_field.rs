@@ -50,6 +50,21 @@ pub(crate) struct FieldHint;
 #[derive(Component)]
 pub(crate) struct FieldCaret;
 
+/// The box of a text field.
+pub(crate) fn field_node() -> Node {
+    Node {
+        width: percent(100),
+        min_width: px(0),
+        height: px(FIELD_HEIGHT),
+        align_items: AlignItems::Center,
+        padding: UiRect::left(px(SPACE_BUTTONS)),
+        border: UiRect::all(px(FIELD_EDGE)),
+        border_radius: BorderRadius::all(px(BUTTON_CORNER)),
+        overflow: Overflow::clip(),
+        ..default()
+    }
+}
+
 /// A text field that holds `typed` and fills the room it has across.
 pub(crate) fn text_field(typed: &str, focused: bool, hint: &str) -> impl Bundle + use<> {
     (
@@ -58,17 +73,7 @@ pub(crate) fn text_field(typed: &str, focused: bool, hint: &str) -> impl Bundle 
             focused,
             digits_only: false,
         },
-        Node {
-            width: percent(100),
-            min_width: px(0),
-            height: px(FIELD_HEIGHT),
-            align_items: AlignItems::Center,
-            padding: UiRect::left(px(SPACE_BUTTONS)),
-            border: UiRect::all(px(FIELD_EDGE)),
-            border_radius: BorderRadius::all(px(BUTTON_CORNER)),
-            overflow: Overflow::clip(),
-            ..default()
-        },
+        field_node(),
         Edge(Paint::SlotEdge),
         Fill(Paint::Slot),
         focus_ring(Paint::Clear),
@@ -164,12 +169,34 @@ pub(crate) fn show_fields(
     }
 }
 
+/// A text longer than its field shows its end, where the player types.
+pub(crate) fn show_ends(
+    mut fields: Query<(&mut Node, &ComputedNode, &Children), With<TextField>>,
+    parts: Query<&ComputedNode, Without<TextField>>,
+) {
+    for (mut node, field, children) in &mut fields {
+        let parts = parts.iter_many(children).flatten();
+        let typed: f32 = parts.map(|part| part.size().x).sum();
+        let room = field.size().x - field.padding().min_inset.x - field.border().min_inset.x;
+        let wanted = if typed > room && room > 0.0 {
+            JustifyContent::FlexEnd
+        } else {
+            JustifyContent::default()
+        };
+        if node.justify_content != wanted {
+            node.justify_content = wanted;
+        }
+    }
+}
+
 /// What the player does to the text of the focused field.
 #[derive(Message, Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Keystroke {
     Add(String),
     /// Take the last character away: the caret is always at the end.
     Delete,
+    /// The player is done typing on the on-screen keyboard.
+    Done,
 }
 
 impl Keystroke {
@@ -221,6 +248,7 @@ pub(crate) fn type_key(typed: &mut String, stroke: &Keystroke, fits: impl Fn(&st
         Keystroke::Delete => {
             typed.pop();
         }
+        Keystroke::Done => {}
         Keystroke::Add(text) => {
             for character in text.chars().filter(|character| !character.is_control()) {
                 typed.push(character);

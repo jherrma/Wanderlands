@@ -17,6 +17,10 @@ pub struct Message {
     /// Its own in the log.
     pub id: u64,
     pub text: String,
+    /// The player who wrote it; none for a message of the game.
+    pub from: Option<String>,
+    /// Whether every player of the world is to read it.
+    pub for_everyone: bool,
     pub arrived: NaiveTime,
     pub shown_at: Option<f64>,
 }
@@ -26,6 +30,14 @@ pub struct Message {
 pub struct ToldAway {
     pub player: Entity,
     pub text: &'static str,
+}
+
+/// The player at this computer writes this to the others.
+#[derive(bevy::prelude::Message, Debug, Clone, PartialEq, Eq)]
+pub struct Said(pub String);
+
+fn now() -> NaiveTime {
+    chrono::Local::now().time()
 }
 
 /// The messages of the session, oldest first, at most [`KEPT_MESSAGES`].
@@ -39,14 +51,30 @@ impl MessageLog {
     /// Adds a message that arrives now. It is shown in the world that is open, or in the next
     /// one that opens.
     pub fn post(&mut self, text: impl Into<String>) {
-        self.post_at(text, chrono::Local::now().time());
+        self.post_at(text, now());
+    }
+
+    /// The same for a message that every player of the world is to read.
+    pub fn post_for_everyone(&mut self, text: impl Into<String>) {
+        self.add(text.into(), None, true, now());
+    }
+
+    /// Adds what the player called `name` has written.
+    pub fn post_from(&mut self, name: impl Into<String>, text: impl Into<String>) {
+        self.add(text.into(), Some(name.into()), false, now());
     }
 
     /// Adds a message that arrived at the local time `arrived`.
     pub fn post_at(&mut self, text: impl Into<String>, arrived: NaiveTime) {
+        self.add(text.into(), None, false, arrived);
+    }
+
+    fn add(&mut self, text: String, from: Option<String>, for_everyone: bool, arrived: NaiveTime) {
         self.messages.push_back(Message {
             id: self.next_id,
-            text: text.into(),
+            text,
+            from,
+            for_everyone,
             arrived,
             shown_at: None,
         });

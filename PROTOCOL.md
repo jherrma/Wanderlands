@@ -107,6 +107,7 @@ Connections in every state before `joining` count towards the limit for connecti
 | `Leave` | reason: none, or an error code and the pack, if known | |
 | `SignOut` | none; the server discards the resume token of this connection | identity is `sign_in` |
 
+- What a player writes comes back to everybody who plays as a `Message` from them, also to themselves, so all read it in the same order.
 - Each action carries a sequence number. The server answers with `Done` or `Denied` (sequence, error code). The client may show an expected result at once and takes it back on `Denied`.
 - Neither side waits for its next tick with an action, its answer, or the changed blocks and slots: they go out in the frame they come about in. The client keeps its actions to 60 a second by itself, at most 8 at once.
 - The server keeps at most 8 inputs that wait for their tick, the newest. When none is there, the body waits for up to 8 ticks, as the next may only be late; for each tick it has waited it must have moved on time for 20 before it can wait so long again. A body that may not wait any more moves on without a wish of the player, so it falls.

@@ -30,7 +30,7 @@ pub(crate) struct ControlsPlugin;
 impl Plugin for ControlsPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(on_screen_keyboard::OnScreenKeyboardPlugin)
-            .add_systems(Update, scrollbar::show_scrollbars)
+            .add_systems(Update, (scrollbar::show_scrollbars, text_field::show_ends))
             .add_systems(
                 PostUpdate,
                 (

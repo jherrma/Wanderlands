@@ -1,7 +1,8 @@
 //! The message area (`specification/MENUS.md`, Messages; its look:
 //! `specification/INTERFACE.md`, Message area): text messages from the game itself, such as a
-//! script that was stopped, shown over the world. Chat between players will use the same area, so
-//! a message is only a line of text.
+//! script that was stopped, and what players write to each other, shown over the world.
+//! While others can be in the world, the opened area has a field to write in: Enter sends what is
+//! typed and closes the area, Escape closes it and sends nothing (`specification/CONTROLS.md`).
 //!
 //! A message stays readable for [`READABLE_SECONDS`] after it is first shown, on a small glass
 //! sheet of its own, and then fades over [`FADE_SECONDS`]. The area keeps the last
@@ -15,19 +16,25 @@
 //! bars, so it covers none of the controls the player needs. While a screen such as the inventory
 //! is open, the messages are hidden so they cover nothing on it.
 
+use bevy::ecs::message::Messages;
+use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::MouseWheel;
 use bevy::prelude::*;
 use bevy::text::{LineBreak, LineHeight};
 use bevy::window::PrimaryWindow;
 use chrono::NaiveTime;
 
-use crate::app_state::{AppState, InGameOverlay, OpensOverlay, menu_closed};
+use crate::app_state::{AppState, InGameOverlay, OpensOverlay, SharedWorld, menu_closed};
 use crate::controls::{Action, Controls, wheel_scroll};
 use crate::glass::{GLASS_EDGE, Glass, GlassKind, glass_panel, glass_sheet};
 use crate::menu::fit::{WINDOW_ROOM, fit_window, full_size};
 use crate::menu::scrollbar::{SCROLLBAR_ROOM, scrollbar};
 use crate::menu::submenu::FIRST_ROW;
-use crate::messages::{Message, MessageLog};
+use crate::menu::text_field::{
+    Keystroke, TextField, Typing, add_typing, field_node, text_field, type_key,
+};
+use crate::messages::{Message, MessageLog, Said};
+use crate::protocol::ChatText;
 use crate::text::font::{interface_text, painted_text, text_font};
 use crate::theme::{Edge, Ink, PANEL_PADDING, Paint, TextStyle};
 
@@ -73,6 +80,10 @@ const NEEDS: Vec2 = Vec2::new(
 
 /// The title of the opened area (`specification/INTERFACE.md`, Message area).
 const TITLE: &str = "Messages";
+/// The hint of the empty field, recorded in `FEATURE-NAMES.md`.
+const CHAT_HINT: &str = "Write to the others";
+/// The room above the field. Placeholder: no spec gives the field.
+const ABOVE_FIELD: f32 = 12.0;
 
 /// How far one step of the mouse wheel scrolls the open area, in logical pixels.
 const WHEEL_STEP: f32 = 24.0;
@@ -92,6 +103,22 @@ pub fn opacity(seconds: f64) -> f32 {
     }
     let fading = (seconds - READABLE_SECONDS) / FADE_SECONDS;
     (1.0 - fading).clamp(0.0, 1.0) as f32
+}
+
+/// What the area shows of `message`: what a player wrote has their name before it.
+fn words(message: &Message) -> String {
+    let from = message.from.as_ref();
+    let from = from.map_or_else(String::new, |from| format!("{from}: "));
+    from + &message.text
+}
+
+/// What players write looks different from what the game says
+/// (`specification/MULTIPLAYER.md`, Playing together).
+fn ink(message: &Message) -> Ink {
+    Ink::new(match message.from {
+        Some(_) => Paint::Focus,
+        None => Paint::Text,
+    })
 }
 
 /// The time a message arrived, on a 24-hour clock without seconds (`specification/INTERFACE.md`,
@@ -127,14 +154,20 @@ struct MessageList;
 #[derive(Component, Debug)]
 struct MessageRow(u64);
 
+/// The field the player writes to the others in.
+#[derive(Component, Debug)]
+struct ChatField;
+
 /// The message log, the area in every world and the key that opens it.
 pub struct MessagesPlugin;
 
 impl Plugin for MessagesPlugin {
     fn build(&self, app: &mut App) {
+        add_typing(app);
         app.init_resource::<MessageLog>()
             // The input plugin adds it in the game; a test app may not have it.
             .add_message::<MouseWheel>()
+            .add_message::<Said>()
             .add_systems(OnEnter(AppState::InGame), spawn_area)
             .add_systems(OnEnter(InGameOverlay::Messages), spawn_panel)
             .add_systems(OnExit(InGameOverlay::Messages), full_size)
@@ -145,7 +178,7 @@ impl Plugin for MessagesPlugin {
                     (
                         show_messages,
                         place_area,
-                        (fit_window(NEEDS), list_messages, scroll_list)
+                        (fit_window(NEEDS), write, list_messages, scroll_list)
                             .chain()
                             .run_if(in_state(InGameOverlay::Messages)),
                     )
@@ -182,7 +215,13 @@ fn spawn_area(mut commands: Commands) {
 }
 
 /// Spawns the opened area, scrolled to its newest message; it goes when the area closes.
-fn spawn_panel(mut commands: Commands) {
+fn spawn_panel(
+    mut commands: Commands,
+    shared: Option<Res<SharedWorld>>,
+    mut typed: ResMut<Messages<KeyboardInput>>,
+) {
+    // The key that opened the area types nothing into its field.
+    typed.clear();
     commands
         .spawn((
             DespawnOnExit(InGameOverlay::Messages),
@@ -244,11 +283,20 @@ fn spawn_panel(mut commands: Commands) {
                         .id();
                     place.spawn(scrollbar(scroll, -SCROLLBAR_ROOM, 0.0));
                 });
+            if shared.is_some() {
+                panel
+                    .spawn((ChatField, text_field("", true, CHAT_HINT)))
+                    .insert(Node {
+                        margin: UiRect::top(px(ABOVE_FIELD)),
+                        flex_shrink: 0.0,
+                        ..field_node()
+                    });
+            }
         });
 }
 
 /// The look of the text of a message.
-fn message_text(text: &str) -> impl Bundle {
+fn message_text(text: String) -> impl Bundle {
     (
         Text::new(text),
         text_font(TextStyle::Message),
@@ -263,8 +311,8 @@ fn message_text(text: &str) -> impl Bundle {
 fn message_sheet(message: &Message) -> impl Bundle {
     (
         MessageLine(message.id),
-        message_text(&message.text),
-        Ink::new(Paint::Text),
+        message_text(words(message)),
+        ink(message),
         glass_sheet(Node {
             padding: UiRect::axes(
                 px(MESSAGE_PADDING.x - GLASS_EDGE),
@@ -300,8 +348,8 @@ fn message_row(message: &Message) -> impl Bundle {
                 },
             ),
             (
-                message_text(&message.text),
-                Ink::new(Paint::Text),
+                message_text(words(message)),
+                ink(message),
                 Node {
                     flex_grow: 1.0,
                     flex_basis: px(0),
@@ -312,8 +360,9 @@ fn message_row(message: &Message) -> impl Bundle {
     )
 }
 
-/// Enter, or the view button of a controller, opens the area during play while no other screen is open. It does not close it: the
-/// in-game menu's Escape handler does (`crate::menu::pause_menu`).
+/// Enter, or the view button of a controller, opens the area during play while no other
+/// screen is open. It does not close it: the in-game menu's Escape handler does
+/// (`crate::menu::pause_menu`).
 fn open_area(
     controls: Controls,
     overlay: Option<Res<State<InGameOverlay>>>,
@@ -324,6 +373,37 @@ fn open_area(
     };
     if controls.just_pressed(Action::OpenMessages) && *overlay.get() == InGameOverlay::None {
         next.set(InGameOverlay::Messages);
+    }
+}
+
+/// The keys type into the field, if there is one. Enter, or **Done** of the on-screen
+/// keyboard, sends what is there and closes the area.
+fn write(
+    mut typing: Typing,
+    controls: Controls,
+    mut fields: Query<&mut TextField, With<ChatField>>,
+    mut said: MessageWriter<Said>,
+    mut next: ResMut<NextState<InGameOverlay>>,
+) {
+    let Ok(mut field) = fields.single_mut() else {
+        typing.clear();
+        return;
+    };
+    let mut now = field.clone();
+    let mut sends = controls.just_pressed_on_keyboard_or_mouse(Action::ConfirmWithoutSpace);
+    for stroke in typing.read() {
+        sends |= stroke == Keystroke::Done;
+        type_key(&mut now.typed, &stroke, |typed| {
+            typed.is_empty() || ChatText::new(typed).is_some()
+        });
+    }
+    if sends {
+        if !now.typed.trim().is_empty() {
+            said.write(Said(now.typed));
+        }
+        next.set(InGameOverlay::None);
+    } else {
+        field.set_if_neq(now);
     }
 }
 
@@ -587,6 +667,91 @@ mod tests {
         assert!(shown(&mut app, "older"), "the open area shows it again");
         tap(&mut app, KeyCode::Enter);
         assert!(shown(&mut app, "older"), "Enter leaves it open");
+    }
+
+    // specification/CONTROLS.md, Changing the keys: a letter can open the area too.
+    #[test]
+    fn the_key_that_opens_the_area_types_nothing() {
+        use bevy::input::{ButtonState, keyboard::Key};
+        let mut app = app_on_the_main_menu();
+        app.insert_resource(SharedWorld::Hosted);
+        enter_the_world(&mut app);
+        // At a high frame rate a key can be read for some frames.
+        let frame = Duration::from_millis(1);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(frame));
+        let press = |app: &mut App| {
+            app.world_mut().write_message(KeyboardInput {
+                key_code: KeyCode::KeyT,
+                logical_key: Key::Character("t".into()),
+                state: ButtonState::Pressed,
+                text: Some("t".into()),
+                repeat: false,
+                window: Entity::PLACEHOLDER,
+            });
+        };
+        let typed = |app: &mut App| {
+            let mut fields = app.world_mut().query::<&TextField>();
+            fields.single(app.world()).map(|it| it.typed.clone()).ok()
+        };
+        press(&mut app);
+        tap(&mut app, KeyCode::Enter);
+        assert_eq!(typed(&mut app).as_deref(), Some(""));
+        press(&mut app);
+        app.update();
+        assert_eq!(typed(&mut app).as_deref(), Some("t"), "the next one does");
+    }
+
+    // Issue #1239; specification/MULTIPLAYER.md, Playing together; specification/CONTROLS.md.
+    #[test]
+    fn a_player_writes_to_the_others_in_the_open_area() {
+        let mut app = app_on_the_main_menu();
+        app.insert_resource(SharedWorld::Hosted);
+        enter_the_world(&mut app);
+        let written = |app: &mut App| -> Vec<Said> {
+            app.world_mut()
+                .resource_mut::<Messages<Said>>()
+                .drain()
+                .collect()
+        };
+        for (text, sent) in [("Hello, Ben!", true), ("  ", false)] {
+            tap(&mut app, KeyCode::Enter);
+            assert_eq!(overlay(&app), Some(InGameOverlay::Messages));
+            app.world_mut()
+                .write_message(Keystroke::Add(text.to_owned()));
+            app.update();
+            assert_eq!(written(&mut app), [], "not before Enter");
+            tap(&mut app, KeyCode::Enter);
+            let expected = sent.then(|| Said(text.to_owned()));
+            assert_eq!(written(&mut app), expected.into_iter().collect::<Vec<_>>());
+            assert_eq!(overlay(&app), Some(InGameOverlay::None), "back to play");
+        }
+        // With a controller, on the on-screen keyboard.
+        tap(&mut app, KeyCode::Enter);
+        for stroke in [Keystroke::Add("Hi".to_owned()), Keystroke::Done] {
+            app.world_mut().write_message(stroke);
+        }
+        app.update();
+        assert_eq!(written(&mut app), [Said("Hi".to_owned())]);
+    }
+
+    #[test]
+    fn what_a_player_wrote_looks_different_and_names_them() {
+        // specification/MULTIPLAYER.md, Playing together.
+        let mut app = app_on_the_main_menu();
+        enter_the_world(&mut app);
+        let mut log = app.world_mut().resource_mut::<MessageLog>();
+        log.post("Same words");
+        log.post_from("Anna", "Same words");
+        app.update();
+        let mut texts = app.world_mut().query::<(&Text, &Ink)>();
+        let ink_of = |wanted: &str| {
+            let mut texts = texts.iter(app.world());
+            texts
+                .find(|(text, _)| text.0 == wanted)
+                .map(|(_, ink)| ink.paint)
+        };
+        let [of_game, of_anna] = ["Same words", "Anna: Same words"].map(ink_of);
+        assert!(of_game.is_some() && of_anna.is_some() && of_game != of_anna);
     }
 
     #[test]

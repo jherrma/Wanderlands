@@ -290,7 +290,7 @@ impl OnScreenKeyboard {
             }
             KeyAction::Done => {
                 self.shown = false;
-                None
+                Some(Keystroke::Done)
             }
         }
     }

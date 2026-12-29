@@ -140,13 +140,12 @@ fn read_own_input(
     mut players: Query<&mut PlayerInput, With<LocalPlayer>>,
 ) {
     let mut input = PlayerInput::default();
-    // The in-game menu leaves nothing to the world, which may go on behind it, and who
-    // sleeps does nothing.
+    // The in-game menu leaves nothing to the world, which may go on behind it, who
+    // sleeps does nothing, and in the message area the keys write.
     let paused = pause.is_some_and(|pause| *pause.get() == PauseState::Paused);
-    let sleeps = overlay
-        .as_deref()
-        .is_some_and(|overlay| *overlay.get() == InGameOverlay::Sleep);
-    if paused || sleeps {
+    let alone = [InGameOverlay::Sleep, InGameOverlay::Messages];
+    let takes_all = (overlay.as_deref()).is_some_and(|overlay| alone.contains(overlay.get()));
+    if paused || takes_all {
         for mut own in &mut players {
             own.set_if_neq(input.clone());
         }

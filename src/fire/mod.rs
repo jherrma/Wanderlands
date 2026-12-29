@@ -344,7 +344,7 @@ fn burn<W: FireWorld + Resource<Mutability = Mutable>>(
     if let Err(error) = ran {
         error!("{error}");
         if let Some(mut messages) = messages {
-            messages.post(stopped_message(&error));
+            messages.post_for_everyone(stopped_message(&error));
         }
     }
 }
