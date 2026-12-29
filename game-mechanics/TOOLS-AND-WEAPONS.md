@@ -81,6 +81,7 @@ Open numbers, not yet decided:
 
 - The short protection after damage lasts 10 ticks (half a second), for the player and for creatures, the player's hits on a creature included. Not a power of two: it is the time between two hurts from lava ([Lava](FLUIDS.md)). Status: operator.
 - A hit pushes the target back 1 block. Status: operator.
+- A player hit by another player is also lifted 0.4 blocks off the ground. Not a power of two: a small hop, well under a jump. Status: open, starting value.
 
 ## Other damage rules: open
 
