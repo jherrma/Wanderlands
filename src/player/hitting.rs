@@ -13,18 +13,20 @@ use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::hit_damage;
 use crate::combat::push_back::pushed_back;
 use crate::controls::Action;
-use crate::creatures::body::CreatureBody;
+use crate::creatures::arrows::body_box;
+use crate::creatures::body::{CreatureBody, HitBox};
 use crate::creatures::health::Dying;
 use crate::creatures::hunting::HurtByPlayer;
 use crate::inventory::Inventory;
 use crate::messages::MessageLog;
 use crate::modes::GameMode;
+use crate::player::denial::Denial;
 use crate::player::ground::Ground;
 use crate::player::hold::Hold;
 use crate::player::hunger::PlayerHunger;
 use crate::player::input::PlayerInput;
 use crate::player::movement::{Body, WIDTH, in_lava, in_water, jump_speed, stands_on_something};
-use crate::player::pointing::{Pointed, PointedAt};
+use crate::player::pointing::{Pointed, PointedAt, reaches_to_hit, sight_in};
 use crate::player::screens::OpenScreen;
 use crate::player::wear::ToolWear;
 use crate::scripting::content::active;
@@ -86,6 +88,7 @@ type HittingPlayer = (
     &'static mut Inventory,
     Option<&'static mut Health>,
     Option<&'static mut PlayerHunger>,
+    (&'static OpenScreen, Has<Dying>),
 );
 
 impl<G: Ground> Hits<'_, '_, G> {
@@ -93,11 +96,19 @@ impl<G: Ground> Hits<'_, '_, G> {
     /// of the item in hand, or of the bare hand, and pushes it back; a creature gets to
     /// know of it, and a player hops. The hit wears the tool or sword in hand by one use.
     /// A hit that the damage rule ignores does none of this
-    /// (`specification/TOOLS-AND-WEAPONS.md`, Fighting and Short protection).
-    fn hit(&mut self, player: Entity, target: Entity) {
-        let Ok((&mode, &by, inventory, ..)) = self.players.get(player) else {
-            return;
-        };
+    /// (`specification/TOOLS-AND-WEAPONS.md`, Fighting and Short protection), and is no
+    /// denial.
+    fn hit(&mut self, player: Entity, target: Entity) -> Result<(), Denial> {
+        let hitter = self.players.get(player).map_err(|_| Denial::NotNow)?;
+        let (&mode, &by, inventory, _, _, (open, _)) = hitter;
+        if !open.will_act() {
+            return Err(Denial::NotNow);
+        }
+        let area = self.area(target).filter(|_| target != player);
+        let area = area.ok_or(Denial::Gone)?;
+        if !reaches_to_hit(&by, mode, area, sight_in(&*self.shown, inventory)) {
+            return Err(Denial::Reach);
+        }
         let held = inventory.item_in_hand();
         let damage = Damage {
             source: match mode {
@@ -121,7 +132,8 @@ impl<G: Ground> Hits<'_, '_, G> {
                 });
             }
             does.hurts
-        } else if let Ok((&mode, mut body, _, Some(mut health), _)) = self.players.get_mut(target) {
+        } else if let Ok((&mode, mut body, _, Some(mut health), ..)) = self.players.get_mut(target)
+        {
             let does = health.hit(Target::Player(mode), damage);
             let (feet, height) = (body.feet, body.height());
             // Who swims does not stand on the ground.
@@ -135,11 +147,10 @@ impl<G: Ground> Hits<'_, '_, G> {
             }
             does.hurts
         } else {
-            return;
+            return Err(Denial::Gone);
         };
-        let Ok((_, _, mut inventory, _, hunger)) = self.players.get_mut(player) else {
-            return;
-        };
+        let hitter = self.players.get_mut(player).map_err(|_| Denial::NotNow)?;
+        let (_, _, mut inventory, _, hunger, _) = hitter;
         if hurts {
             self.wear.wear(player, &mut inventory, mode, 1);
         }
@@ -149,6 +160,16 @@ impl<G: Ground> Hits<'_, '_, G> {
         if let Some(mut hunger) = hunger {
             hunger.tire(units);
         }
+        Ok(())
+    }
+
+    /// Where `target`, a creature or a player who is not dying, can be hit.
+    fn area(&self, target: Entity) -> Option<HitBox> {
+        if let Ok((_, body)) = self.creatures.get(target) {
+            return Some(body.hit_box());
+        }
+        let (_, body, .., (_, dying)) = self.players.get(target).ok()?;
+        (!dying).then(|| body_box(body).into())
     }
 }
 
@@ -161,12 +182,16 @@ pub(super) fn hit_pointed<G: Ground>(
         if let Pointed::Creature(target) = pointed.0
             && hitting.now()
         {
-            hits.hit(player, target);
+            // Nobody waits for the answer.
+            _ = hits.hit(player, target);
         }
     }
 }
 
-/// One player hits a creature or another player whom they reach.
-pub(crate) fn hit_by<G: Ground>(In((player, target)): In<(Entity, Entity)>, mut hits: Hits<G>) {
-    hits.hit(player, target);
+/// One player hits a creature or another player.
+pub(crate) fn hit_by<G: Ground>(
+    In((player, target)): In<(Entity, Entity)>,
+    mut hits: Hits<G>,
+) -> Result<(), Denial> {
+    hits.hit(player, target)
 }

@@ -8,4 +8,6 @@ pub enum Denial {
     NotNow,
     /// It is too far away, or something is in between.
     Reach,
+    /// It is no longer there.
+    Gone,
 }

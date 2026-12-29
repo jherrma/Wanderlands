@@ -9,9 +9,6 @@ use super::host::Host;
 use super::slots::{self, screen_slot};
 use crate::app_state::InGameOverlay;
 use crate::controls::Action;
-use crate::creatures::arrows::body_box;
-use crate::creatures::body::CreatureBody;
-use crate::creatures::health::Dying;
 use crate::inventory::clicks::{AllSlots, Click, ScreenSlot, SlotClicked};
 use crate::inventory::drops::{drop_from_selected, drop_held};
 use crate::inventory::pointer::HeldStack;
@@ -26,7 +23,7 @@ use crate::player::hitting::hit_by;
 use crate::player::input::PlayerInput;
 use crate::player::movement::Body;
 use crate::player::placing::place_for;
-use crate::player::pointing::{Breaks, Pointed, PointedAt, reaches_to_hit, sight_in, turned_to};
+use crate::player::pointing::{Breaks, Pointed, PointedAt, sight_in, turned_to};
 use crate::player::screens::{OpenScreen, Screens};
 use crate::player::using::Using;
 use crate::protocol::{
@@ -112,6 +109,7 @@ impl From<Denial> for DenyCode {
         match why {
             Denial::NotNow => Self::NotNow,
             Denial::Reach => Self::Reach,
+            Denial::Gone => Self::Gone,
         }
     }
 }
@@ -295,24 +293,8 @@ fn use_now(world: &mut World, player: Entity, target: UseTarget) -> Answer {
 }
 
 fn hit(world: &mut World, player: Entity, entity: EntityId) -> Answer {
-    acts(world, player)?;
     let hit = Entity::try_from_bits(entity.0).ok_or(DenyCode::Gone)?;
-    if hit == player || world.get::<Dying>(hit).is_some() {
-        return Err(DenyCode::Gone);
-    }
-    let creature = world.get::<CreatureBody>(hit).map(CreatureBody::hit_box);
-    let other = || Some(body_box(world.get::<Body>(hit)?).into());
-    let area = creature.or_else(other).ok_or(DenyCode::Gone)?;
-    let guest = world
-        .entity(player)
-        .get_components::<(&Body, &GameMode, &Inventory)>();
-    let (body, mode, inventory) = guest.map_err(|_| DenyCode::NotNow)?;
-    let land = world.get_resource::<MadeWorld>().ok_or(DenyCode::NotNow)?;
-    if !reaches_to_hit(body, *mode, area, sight_in(land, inventory)) {
-        return Err(DenyCode::Reach);
-    }
-    let done = world.run_system_cached_with(hit_by::<MadeWorld>, (player, hit));
-    done.map_err(|_| DenyCode::NotNow)
+    run(world, hit_by::<MadeWorld>, (player, hit))
 }
 
 fn come_back(world: &mut World, player: Entity, to: ReturnPlace) -> Answer {
