@@ -1,8 +1,8 @@
 //! The main menu (`specification/MENUS.md`, The main menu): a glass
 //! column on the left, on top of the drawn scene (`super::scene`), with the
 //! game's name, the **Continue** button with the last played world under it, or
-//! **New world** when there is none, the **Saved worlds**, **Settings** and
-//! **Quit** buttons, and the version number in a corner. Quit, and closing the
+//! **New world** when there is none, the **Saved worlds**, **Multiplayer**, **Settings**
+//! and **Quit** buttons, and the version number in a corner. Quit, and closing the
 //! window, ask for a short confirmation first.
 
 use bevy::{prelude::*, ui_widgets::Activate, window::WindowCloseRequested};
@@ -32,6 +32,8 @@ pub const CONTINUE_LABEL: &str = "Continue";
 pub const NEW_WORLD_LABEL: &str = "New world";
 /// The label of the button that opens the world list.
 pub const SAVED_WORLDS_LABEL: &str = "Saved worlds";
+/// The label of the button that opens the Multiplayer screen, and the name of that.
+pub const MULTIPLAYER_LABEL: &str = "Multiplayer";
 /// The label of the button of debug builds that makes a world for tuning
 /// world generation (`specification/MENUS.md`, Debug world generation),
 /// recorded in `FEATURE-NAMES.md`.
@@ -64,7 +66,7 @@ const UNDER_WORLD: f32 = 21.0;
 const VERSION_AWAY: Vec2 = Vec2::new(24.0, 20.0);
 /// The smallest window that holds the column at full size, with the room
 /// around it.
-const COLUMN_NEEDS: Vec2 = Vec2::new(PANEL_WIDTH + 2.0 * PANEL_AWAY, 660.0);
+const COLUMN_NEEDS: Vec2 = Vec2::new(PANEL_WIDTH + 2.0 * PANEL_AWAY, 720.0);
 
 /// What a main menu button does when the player activates it.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,6 +75,7 @@ pub enum MenuAction {
     Continue(WorldId),
     NewWorld,
     SavedWorlds,
+    Multiplayer,
     Settings,
     Quit,
     /// Debug builds only: makes a world for tuning world generation.
@@ -89,6 +92,7 @@ impl MenuAction {
             MenuAction::Continue(_)
             | MenuAction::NewWorld
             | MenuAction::SavedWorlds
+            | MenuAction::Multiplayer
             | MenuAction::Settings
             | MenuAction::Quit => MenuLayer::Main,
             #[cfg(debug_assertions)]
@@ -102,18 +106,20 @@ impl MenuAction {
 /// **Continue** takes the place of **New world** when there is a last played
 /// world.
 #[cfg(not(debug_assertions))]
-const MAIN_BUTTONS: [MenuAction; 4] = [
+const MAIN_BUTTONS: [MenuAction; 5] = [
     MenuAction::NewWorld,
     MenuAction::SavedWorlds,
+    MenuAction::Multiplayer,
     MenuAction::Settings,
     MenuAction::Quit,
 ];
 /// In a debug build the column ends with the debug world generation
 /// button, under Quit.
 #[cfg(debug_assertions)]
-const MAIN_BUTTONS: [MenuAction; 5] = [
+const MAIN_BUTTONS: [MenuAction; 6] = [
     MenuAction::NewWorld,
     MenuAction::SavedWorlds,
+    MenuAction::Multiplayer,
     MenuAction::Settings,
     MenuAction::Quit,
     MenuAction::DebugWorldGen,
@@ -208,6 +214,8 @@ pub enum MenuScreen {
     KeysAndButtons,
     /// The new world screen (`super::new_world`).
     NewWorld,
+    /// The servers to join (`super::servers`).
+    Multiplayer,
 }
 
 /// The root of the quit confirmation.
@@ -370,6 +378,7 @@ fn fill_column(column: &mut ChildSpawnerCommands, world: Option<&LastPlayed>) {
         }
     }
     column.spawn(column_button(MenuAction::SavedWorlds, SAVED_WORLDS_LABEL));
+    column.spawn(column_button(MenuAction::Multiplayer, MULTIPLAYER_LABEL));
     column.spawn(column_button(MenuAction::Settings, SETTINGS_LABEL));
     column.spawn(column_button(MenuAction::Quit, QUIT_LABEL));
     #[cfg(debug_assertions)]
@@ -540,6 +549,7 @@ fn on_menu_action(
         // the difficulty (issue #524) and starts the world.
         MenuAction::NewWorld => next_screen.set(MenuScreen::NewWorld),
         MenuAction::SavedWorlds => next_screen.set(MenuScreen::WorldList),
+        MenuAction::Multiplayer => next_screen.set(MenuScreen::Multiplayer),
         MenuAction::Settings => next_screen.set(MenuScreen::Settings),
         MenuAction::Quit => open_quit_dialog(&mut commands, &mut selection),
         // A world in creative mode that is never saved, made at once
@@ -665,12 +675,13 @@ mod tests {
             WINDOW_TITLE.to_owned(),
             NEW_WORLD_LABEL.to_owned(),
             SAVED_WORLDS_LABEL.to_owned(),
+            MULTIPLAYER_LABEL.to_owned(),
             SETTINGS_LABEL.to_owned(),
             QUIT_LABEL.to_owned(),
             version_text(),
         ];
         #[cfg(debug_assertions)]
-        wanted.insert(5, DEBUG_WORLDGEN_LABEL.to_owned());
+        wanted.insert(6, DEBUG_WORLDGEN_LABEL.to_owned());
         assert_eq!(texts_from_the_top(&mut app), wanted);
     }
 
@@ -687,7 +698,11 @@ mod tests {
         let pad = connect(&mut app);
         press(&mut app, pad, GamepadButton::DPadDown);
         assert_eq!(selected(&app), MenuAction::SavedWorlds);
-        for wanted in [MenuAction::Settings, MenuAction::Quit] {
+        for wanted in [
+            MenuAction::Multiplayer,
+            MenuAction::Settings,
+            MenuAction::Quit,
+        ] {
             push_stick(&mut app, pad, true, Vec2::NEG_Y);
             (0..5).for_each(|_| app.update());
             assert_eq!(selected(&app), wanted, "one button for each push");
@@ -879,6 +894,8 @@ mod tests {
         );
         tap(&mut app, KeyCode::ArrowDown);
         assert_eq!(selected(&app), MenuAction::SavedWorlds);
+        tap(&mut app, KeyCode::ArrowDown);
+        assert_eq!(selected(&app), MenuAction::Multiplayer);
         tap(&mut app, KeyCode::ArrowDown);
         assert_eq!(selected(&app), MenuAction::Settings);
         tap(&mut app, KeyCode::ArrowDown);

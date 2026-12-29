@@ -129,8 +129,8 @@ fn mods_text(packs: &WorldPacks) -> String {
     format!("\u{b7}   Mods: {}", names.join(", "))
 }
 
-/// The first `most` characters of `text` from a save, fit to be shown.
-fn shown(text: &str, most: usize) -> String {
+/// The first `most` characters of `text` from a save or a server, fit to be shown.
+pub(super) fn shown(text: &str, most: usize) -> String {
     let text = text.chars().take(most);
     text.map(|c| if c.is_control() { ' ' } else { c }).collect()
 }
@@ -712,21 +712,21 @@ fn show_rows(
 }
 
 /// The pictures of the buttons of a row.
-struct RowPictures {
+pub(super) struct RowPictures {
     play: Handle<Image>,
     pencil: Handle<Image>,
-    trash_can: Handle<Image>,
+    pub trash_can: Handle<Image>,
 }
 
 /// Loads the pictures of the buttons of a row.
 #[derive(SystemParam)]
-struct PictureLoader<'w> {
+pub(super) struct PictureLoader<'w> {
     images: Option<ResMut<'w, Assets<Image>>>,
     lookup: Option<Res<'w, AssetLookup>>,
 }
 
 impl PictureLoader<'_> {
-    fn load(&mut self) -> RowPictures {
+    pub fn load(&mut self) -> RowPictures {
         let mut picture =
             |name| status_picture(name, self.images.as_deref_mut(), self.lookup.as_deref());
         RowPictures {
@@ -757,7 +757,7 @@ fn spawn_rows(
 }
 
 /// The frame of a row: as wide as the list, with the shared edge.
-fn row_node() -> Node {
+pub(super) fn row_node() -> Node {
     Node {
         width: px(ROW_WIDTH),
         height: px(ROW_HEIGHT),

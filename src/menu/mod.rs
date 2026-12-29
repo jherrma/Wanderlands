@@ -13,6 +13,7 @@ pub mod pause_menu;
 pub mod pause_network;
 pub mod scene;
 pub(crate) mod scrollbar;
+pub mod servers;
 pub mod settings_page;
 pub mod slider;
 pub mod submenu;
@@ -53,6 +54,7 @@ impl Plugin for MenuPlugin {
             scene::ScenePlugin,
             new_world::NewWorldPlugin,
             world_list::WorldListPlugin,
+            servers::ServersPlugin,
             pause_menu::PauseMenuPlugin,
             settings_page::SettingsPagePlugin,
             bindings_page::BindingsPagePlugin,
@@ -103,6 +105,7 @@ pub(crate) fn laid_out_menu(scale: f32, size: Vec2, folder: crate::storage::Data
         settings_page::SettingsPagePlugin,
         bindings_page::BindingsPagePlugin,
         world_list::WorldListPlugin,
+        servers::ServersPlugin,
         new_world::NewWorldPlugin,
     ));
     app.world_mut().spawn((
