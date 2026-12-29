@@ -108,7 +108,7 @@ Connections in every state before `joining` count towards the limit for connecti
 
 - Each action carries a sequence number. The server answers with `Done` or `Denied` (sequence, error code). The client may show an expected result at once and takes it back on `Denied`.
 - The server keeps at most 8 inputs that wait for their tick, the newest. When none is there, the body waits for up to 8 ticks, as the next may only be late; for each tick it has waited it must have moved on time for 20 before it can wait so long again. A body that may not wait any more moves on without a wish of the player, so it falls.
-- A player breaks the block of the last `BreakStart` while they can reach and see it, until `BreakStop`, but for a tick at least.
+- A player breaks the block of the last `BreakStart` while they can reach and see it, until `BreakStop`, but for a tick at least. A `BreakStart` that is denied ends the break before it like a `BreakStop`; the client asks again for as long as the player goes on, as the server may have them a little behind.
 - A `Use` with no `UseStop` since the last one is the button held on, not pressed again: a door turns only at a press.
 - With a face, the player looks at it. Input travels apart from actions, so where the last input looks elsewhere, the middle of the face counts, if it is within reach and in sight.
 - The client shows the slots of its player as the server tells them and never changes them itself. A click may follow another before the answer to that has come: what only the client's own clicks have changed since the revision does not count as changed.
