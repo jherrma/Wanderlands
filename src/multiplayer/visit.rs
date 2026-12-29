@@ -64,9 +64,9 @@ use crate::protocol::{
 };
 use crate::save::OpenWorld;
 use crate::save::open_world::UnsavedWorld;
+use crate::scripting::ScriptError;
 use crate::scripting::content;
 use crate::scripting::stopped::{mod_of, stopped_message};
-use crate::scripting::{ScriptError, Stop};
 use crate::sound::play::ToldSound;
 use crate::world::simulation::DistanceSettings;
 use crate::world::streaming::{MadeWorld, chunk_of_feet, chunks_around};
@@ -255,10 +255,10 @@ impl Visit {
                 }
                 ServerMessage::Content(content) if self.land.names.is_empty() => {
                     if content.digest != content_digest() {
-                        // Only the script memory is not the same everywhere: what failed for
-                        // another reason most likely failed on the server as well.
+                        // The script memory and the time to load are not the same everywhere:
+                        // what failed for another reason failed on the server as well.
                         let failed = self.failed.iter().filter(|it| mod_of(&it.script).is_some());
-                        let failed = failed.min_by_key(|it| it.stop != Stop::OutOfMemory);
+                        let failed = failed.min_by_key(|it| it.stop as u8);
                         let failed = failed.and_then(|it| mod_of(&it.script)).map(str::to_owned);
                         let code = match failed {
                             Some(_) => ErrorCode::PackFailed,

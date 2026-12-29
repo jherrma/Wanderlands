@@ -73,13 +73,10 @@ pub const WORK_BUDGET: u32 = 100_000;
 /// such limit, as what comes of them must not depend on how fast the computer is.
 const LOAD_TIME: Duration = Duration::from_secs(2);
 
-/// After how many steps the time is looked at.
-const STEPS_A_LOOK: u32 = 16;
-
 /// The longest text of an error that is kept, in characters: a script writes its own.
 const LONGEST_ERROR: usize = 1000;
 
-/// Why a script was stopped or left out.
+/// Why a script was stopped or left out, first what depends most on the computer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stop {
     /// The scripts together would have used more than the script memory.
@@ -382,12 +379,13 @@ impl Script {
 /// Runs the top level of `source`, the script `name`, in the state `lua`, within the work budget
 /// and [`LOAD_TIME`].
 fn run(lua: &Lua, work: &Work, name: &str, source: &str) -> Result<(), ScriptError> {
-    run_for(LOAD_TIME, lua, work, name, source)
+    let began = Instant::now();
+    run_until(move || began.elapsed() > LOAD_TIME, lua, work, name, source)
 }
 
-/// Like [`run`], for at most `time`.
-fn run_for(
-    time: Duration,
+/// Like [`run`], until `over`.
+fn run_until(
+    over: impl Fn() -> bool + Send + 'static,
     lua: &Lua,
     work: &Work,
     name: &str,
@@ -401,9 +399,11 @@ fn run_for(
     if let Some(refusal) = power_sign::refusal(source) {
         return Err(ScriptError::new(name, refusal));
     }
-    let (counted, began) = (work.clone(), Instant::now());
+    let counted = work.clone();
     lua.set_interrupt(move |_| {
-        if counted.steps().is_multiple_of(STEPS_A_LOOK) && began.elapsed() > time {
+        // Looked at every time: one step can take long, and a script chooses how far a search
+        // moves the count.
+        if over() {
             counted.run_out();
         }
         counted.spend(1).map(|()| VmState::Continue)
@@ -472,9 +472,30 @@ pub(crate) mod tests {
         let lua = Lua::new();
         let work = Work::default();
         let few_steps = "for i = 1, 100 do end";
-        let error = run_for(Duration::ZERO, &lua, &work, "slow", few_steps).err();
+        let error = run_until(|| true, &lua, &work, "slow", few_steps).err();
         assert_eq!(error.map(|error| error.stop), Some(Stop::OutOfTime));
         assert_eq!(run(&lua, &work, "quick", few_steps), Ok(()));
+    }
+
+    #[test]
+    fn a_script_cannot_step_past_the_look_at_its_time() {
+        // The same rule. A search counts as many steps as the script likes, so it can choose
+        // which counts the loop comes by.
+        for steps in 0..16 {
+            let lua = Lua::new();
+            let work = Work::default();
+            assert!(measured::measure(&lua, &work).is_ok());
+            let source = format!(
+                "local long, part = string.rep('a', 10000), string.rep('b', {steps})
+                for i = 1, 100 do string.find(long, part, 1, true) end"
+            );
+            // Time is left at the first look and over at the next.
+            let looked = AtomicU32::new(0);
+            let over = move || looked.fetch_add(1, Ordering::Relaxed) > 0;
+            let error = run_until(over, &lua, &work, "sly", &source).err();
+            let stop = error.map(|error| error.stop);
+            assert_eq!(stop, Some(Stop::OutOfTime), "{steps} steps at once");
+        }
     }
 
     #[test]
