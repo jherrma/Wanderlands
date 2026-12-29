@@ -36,6 +36,7 @@ use crate::day_night::{PlayTime, StartsAt};
 use crate::inventory::Inventory;
 use crate::messages::MessageLog;
 use crate::modes::{GameMode, WorldMode};
+use crate::mods::{Here, Mods, ServerPack};
 use crate::player::air::PlayerAir;
 use crate::player::breaking::seem_to_break;
 use crate::player::death::Returned;
@@ -57,11 +58,14 @@ use crate::player::view::PreviousFeet;
 use crate::player::{EnterAt, EnterCarrying, EnterWith, Moves, PlayerMoves, Vitals};
 use crate::protocol::{
     self, AilmentKind, BadMessage, ClientMessage, Details, Enter, EntityLook, ErrorCode, Hello,
-    Identity, Leave, LeaveReason, PacksReady, Ready, ScreenKind, ServerMessage, State, Text,
-    Versions, Words, WorldState,
+    Identity, Leave, LeaveReason, PackId, PacksReady, Ready, ScreenKind, ServerMessage, State,
+    Text, Versions, Words, WorldState,
 };
 use crate::save::OpenWorld;
 use crate::save::open_world::UnsavedWorld;
+use crate::scripting::ScriptError;
+use crate::scripting::content;
+use crate::scripting::stopped::{mod_of, stopped_message};
 use crate::sound::play::ToldSound;
 use crate::world::simulation::DistanceSettings;
 use crate::world::streaming::{MadeWorld, chunk_of_feet, chunks_around};
@@ -85,6 +89,8 @@ pub struct Visit {
     /// How long joining has taken.
     waited: Duration,
     server: Option<Server>,
+    /// The packs of the server that failed here.
+    failed: Vec<ScriptError>,
     world_name: String,
     /// The world as the player enters it, until they do.
     entering: Option<(WorldState, Inventory)>,
@@ -142,6 +148,7 @@ impl Visit {
             informed: false,
             waited: Duration::ZERO,
             server: None,
+            failed: default(),
             world_name: String::new(),
             entering: None,
             land: default(),
@@ -169,6 +176,7 @@ impl Visit {
         time: Duration,
         mut world: Option<ResMut<MadeWorld>>,
         in_world: bool,
+        mods: &mut Mods,
         commands: &mut Commands,
     ) -> Result<(), VisitEnd> {
         if in_world && let Some(early) = self.shown.take_early() {
@@ -229,28 +237,31 @@ impl Visit {
                     self.state = State::Packs;
                 }
                 ServerMessage::PackList(list) => {
-                    // The game cannot compare packs yet (#1238), so it has none.
-                    if let Some(pack) = list.packs.first() {
-                        let reason = Some(LeaveReason {
-                            code: ErrorCode::PackMissing,
-                            pack: Some(pack.id.clone()),
-                        });
-                        self.link.send(&ClientMessage::Leave(Leave { reason }));
-                        // There is nothing to leave any more.
-                        self.state = State::Hello;
-                        let name = pack.name.as_str().to_owned();
-                        return Err(VisitEnd::Told(ErrorCode::PackMissing, name));
+                    if !list.packs.is_empty() {
+                        self.failed = mods.use_packs(&list.packs).map_err(|marked| {
+                            let not_here = marked.iter().position(|it| it.here != Here::Same);
+                            let pack = not_here.map(|at| list.packs[at].id.clone());
+                            self.leave_for(ErrorCode::PackMissing, pack);
+                            VisitEnd::Packs(marked)
+                        })?;
                     }
                     self.link.send(&ClientMessage::PacksReady(PacksReady {}));
                     self.state = State::Joining;
                 }
                 ServerMessage::Content(content) if self.land.names.is_empty() => {
                     if content.digest != content_digest() {
-                        let code = ErrorCode::ContentDiffers;
-                        let reason = Some(LeaveReason { code, pack: None });
-                        self.link.send(&ClientMessage::Leave(Leave { reason }));
-                        self.state = State::Hello;
-                        return Err(VisitEnd::Told(code, String::new()));
+                        let failed = self.failed.iter().find_map(|it| mod_of(&it.script));
+                        let failed = failed.map(str::to_owned);
+                        let code = match failed {
+                            Some(_) => ErrorCode::PackFailed,
+                            None => ErrorCode::ContentDiffers,
+                        };
+                        self.leave_for(code, failed.as_deref().and_then(Text::new));
+                        return Err(VisitEnd::Told(code, failed.unwrap_or_default()));
+                    }
+                    // They failed on the server as well.
+                    for failed in &self.failed {
+                        commands.run_system_cached_with(post, stopped_message(failed));
                     }
                     self.land.names = content.kinds.to_vec();
                 }
@@ -373,6 +384,15 @@ impl Visit {
         Ok(())
     }
 
+    /// Tells the server that the player cannot stay for the reason of `code`, which
+    /// `pack` is about.
+    fn leave_for(&mut self, code: ErrorCode, pack: Option<PackId>) {
+        let reason = Some(LeaveReason { code, pack });
+        self.link.send(&ClientMessage::Leave(Leave { reason }));
+        // There is nothing to leave any more.
+        self.state = State::Hello;
+    }
+
     /// Shows the player what is new in their slots, once they are `in_world`.
     fn hear_slots(&mut self, news: News, in_world: bool, commands: &mut Commands) {
         if !in_world {
@@ -426,8 +446,9 @@ fn go_back(mut world: DeferredWorld, at: HookContext) {
     let next = if in_game {
         NextState::Pending(AppState::MainMenu)
     } else {
-        // The land that has come belongs to no world.
+        // The land that has come belongs to no world, nor do the server's packs.
         world.commands().remove_resource::<MadeWorld>();
+        content::install(content::core());
         NextState::Unchanged
     };
     if let Some(mut state) = world.get_resource_mut::<NextState<AppState>>() {
@@ -621,6 +642,9 @@ pub enum VisitEnd {
     Broken,
     /// The server did not let the player in or say no in time.
     TooSlow,
+    /// The player does not have all packs of the server as it has them. These are
+    /// its packs.
+    Packs(Vec<ServerPack>),
     /// For the reason of this code, with what the server says besides.
     Told(ErrorCode, String),
 }
@@ -638,6 +662,18 @@ impl VisitEnd {
             }
             Self::Broken => return "The connection to the server broke.".to_owned(),
             Self::TooSlow => return "The server took too long to answer.".to_owned(),
+            Self::Packs(packs) => {
+                let lacking = |here, what| {
+                    let names = packs.iter().filter(move |pack| pack.here == here);
+                    names.map(move |pack| format!("{} ({what})", pack.name))
+                };
+                let missing = lacking(Here::Missing, "missing");
+                let packs: Vec<_> = missing.chain(lacking(Here::Differs, "differs")).collect();
+                return format!(
+                    "The server uses packs that you have to install first: {}.",
+                    packs.join(", ")
+                );
+            }
             Self::Told(code, details) => (code, details),
         };
         let reason = match code {
@@ -648,7 +684,10 @@ impl VisitEnd {
                     own.as_str()
                 );
             }
-            PackMissing => return format!("The server needs a pack you do not have: {details}."),
+            PackFailed if !details.is_empty() => {
+                return format!("The pack \"{details}\" of the server failed in your game.");
+            }
+            PackMissing => "You do not have a pack of the server.",
             Password => "The password is wrong.",
             SignInRequired => "The server requires signing in, which the game cannot do yet.",
             SignInFailed => "Signing in failed.",
@@ -685,6 +724,7 @@ fn follow(
     mut visit: ResMut<Visit>,
     time: Res<Time<Real>>,
     mut world: Option<ResMut<MadeWorld>>,
+    mut mods: Mods,
     body: Option<Own<Body>>,
     mut ended: MessageWriter<VisitEnd>,
 ) {
@@ -695,7 +735,7 @@ fn follow(
             world.set_focus(focus.to_vec());
         }
     }
-    if let Err(end) = visit.go_on(time.delta(), world, in_world, &mut commands) {
+    if let Err(end) = visit.go_on(time.delta(), world, in_world, &mut mods, &mut commands) {
         commands.remove_resource::<Visit>();
         ended.write(end);
     }

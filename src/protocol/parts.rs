@@ -6,6 +6,7 @@ use std::fmt;
 use std::marker::PhantomData;
 
 use bevy::math::{IVec2, IVec3, Vec2, Vec3};
+use ring::digest::{SHA256, digest};
 use serde::de::{Error, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -145,6 +146,13 @@ impl<T> fmt::Debug for Secret<T> {
 
 /// 32 bytes that stand for something longer, or that nobody can guess.
 pub type Digest = [u8; 32];
+
+/// What tells `bytes` from any others.
+pub fn digest_of(bytes: &[u8]) -> Digest {
+    let mut print = Digest::default();
+    print.copy_from_slice(digest(&SHA256, bytes).as_ref());
+    print
+}
 
 /// What a player, a creature or a thing that moves is called in one connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

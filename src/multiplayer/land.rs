@@ -5,13 +5,12 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use bevy::prelude::*;
-use ring::digest::{SHA256, digest};
 
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::state::BlockStates;
 use crate::protocol::{
     BadMessage, BlockChange, Blocks, Chunk, ChunkGone, Digest, FluidAt, FullId, Kind, Land, Look,
-    PackedLand, States, Within,
+    PackedLand, States, Within, digest_of,
 };
 use crate::scripting::content::active;
 use crate::world::block_world::{BlockWorld, CHUNK_PLACES};
@@ -65,9 +64,7 @@ impl Kinds {
 
 /// What tells the content of the open world from another (`PROTOCOL.md`, Joining).
 pub(super) fn content_digest() -> Digest {
-    let mut print = [0; 32];
-    print.copy_from_slice(digest(&SHA256, active().listing().as_bytes()).as_ref());
-    print
+    digest_of(active().listing().as_bytes())
 }
 
 /// The land of `chunk`; `None` while it is not made.

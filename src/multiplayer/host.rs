@@ -34,6 +34,7 @@ use crate::day_night::{PlayTime, day};
 use crate::difficulty::Difficulty;
 use crate::messages::ToldAway;
 use crate::modes::{GameMode, WorldMode};
+use crate::mods::PacksInUse;
 use crate::player::air::PlayerAir;
 use crate::player::breaking::break_pointed;
 use crate::player::eating::Eating;
@@ -404,6 +405,7 @@ struct Game<'w, 's> {
     commands: Commands<'w, 's>,
     open: Option<Res<'w, OpenWorld>>,
     distances: Res<'w, DistanceSettings>,
+    packs: Option<Res<'w, PacksInUse>>,
 }
 
 /// Whether `player` is still a guest: they may have left in the same frame, or
@@ -833,7 +835,8 @@ impl Host {
                                 view_distance: enter.view_distance.min(farthest),
                                 ticks_per_second,
                             }));
-                            let packs = default();
+                            let packs = game.packs.as_ref();
+                            let packs = packs.map_or_else(default, |packs| packs.0.clone());
                             guest
                                 .link
                                 .send(&ServerMessage::PackList(PackList { packs }));
