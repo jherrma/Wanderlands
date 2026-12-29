@@ -7,7 +7,7 @@ use std::time::Instant;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 
-use super::look::ServersScreen;
+use super::look::{NO_SERVERS, ServersScreen};
 use super::*;
 use crate::glass::{Glass, GlassKind};
 use crate::menu::main_menu::MainMenuPlugin;
@@ -19,6 +19,7 @@ use crate::multiplayer::host::Host;
 use crate::protocol::ErrorCode;
 use crate::rules::RulesPlugins;
 use crate::save::{ChunkStore, SavePlugin};
+use crate::scripting::{ScriptMemory, ScriptMemoryInUse};
 
 /// A game with a data folder of its own, which is removed at the end.
 struct Game {
@@ -45,6 +46,9 @@ impl Game {
             .insert_resource(DataFolder::open_folder(folder.clone()))
             .insert_resource(DistanceSettings::of_view(9))
             .init_resource::<Settings>()
+            // The settings would hold the scripts of all tests in this process to the memory
+            // of one game.
+            .insert_resource(ScriptMemoryInUse(ScriptMemory::new(usize::MAX)))
             .init_resource::<ButtonInput<KeyCode>>()
             .add_plugins((ModsPlugin, RulesPlugins::<ChunkStore>::default()))
             .add_plugins((SavePlugin, MultiplayerPlugin))
@@ -188,6 +192,25 @@ fn another_server_is_joined_only_if_the_player_agrees() {
     assert!(!game.shows("World of Host"));
     game.press(ServerAction::Confirm);
     game.wait(&mut host, |game| game.shows("World of Host"));
+    game.press(ServerAction::Cancel);
+    let known = |game: &Game| {
+        let known = KnownServers::kept_in(Some(&game.folder));
+        known.fingerprint(&address.to_string())
+    };
+    assert_eq!(
+        known(&game),
+        Some([7; 32]),
+        "who does not join is warned again"
+    );
+
+    game.press(ServerAction::Join);
+    game.wait(&mut host, |game| game.shows(&warning));
+    game.press(ServerAction::Confirm);
+    game.wait(&mut host, |game| game.shows("World of Host"));
+    game.type_in("sesame");
+    game.press(ServerAction::Confirm);
+    game.wait(&mut host, |game| game.plays());
+    assert_ne!(known(&game), Some([7; 32]));
 }
 
 // specification/MULTIPLAYER.md, Joining: the player can cancel.
@@ -278,7 +301,7 @@ fn a_player_who_lacks_packs_sees_the_packs_of_the_server() {
 
 // specification/INTERFACE.md, The look: no panel is ever cut off.
 #[test]
-fn the_screen_and_its_longest_dialog_fit_the_smallest_window() {
+fn the_screen_and_its_longest_dialogs_fit_the_smallest_window() {
     let size = crate::app::SMALLEST_WINDOW;
     let folder = std::env::temp_dir().join("wanderlands-no-servers");
     let mut app = laid_out_menu(1.0, size, DataFolder::Ready(folder));
@@ -307,7 +330,29 @@ fn the_screen_and_its_longest_dialog_fit_the_smallest_window() {
     let button = place_of::<ServerAction>(&mut app, |it| *it == ServerAction::Join);
     assert!(button.is_some(), "it is laid out");
     let packs = VisitEnd::Packs((0..64).map(pack).collect());
-    app.world_mut().write_message(packs);
+    // As long as a server's own words can be (`PROTOCOL.md`, Wire format).
+    let told = VisitEnd::Told(ErrorCode::Kicked, "W".repeat(1024));
+    for end in [packs, told] {
+        app.world_mut().write_message(end);
+        assert_eq!(fits(&mut app), without_dialog + 1);
+    }
+    let wide = "W".repeat(64);
+    app.world_mut()
+        .resource_mut::<Servers>()
+        .open_dialog(Dialog::Ask {
+            address: SocketAddr::from((Ipv4Addr::LOCALHOST, 7)).into(),
+            name: wide.clone(),
+            seen: Some(Seen {
+                world: wide.clone(),
+                host: wide,
+                players: 1,
+                most: 8,
+                password: true,
+            }),
+            question: None,
+            password: String::new(),
+            anyway: false,
+        });
     assert_eq!(fits(&mut app), without_dialog + 1);
 }
 
@@ -327,13 +372,20 @@ fn a_world_on_the_network_is_listed_while_it_is_open() {
         game.app.update();
         servers_shown(game)
     };
-    // Nobody listens at the second.
-    let worlds = [found(address.port()), found(1)];
+    // Somebody may tell of a world more than once, and nobody listens at the last.
+    let worlds = [found(address.port()), found(address.port()), found(1)];
     assert_eq!(meet(&mut game, &worlds), 0, "it has not answered yet");
     game.wait(&mut host, |game| game.shows("World of Host"));
     assert_eq!(meet(&mut game, &worlds), 1);
-    assert!(game.shows("On your network"));
-    assert_eq!(meet(&mut game, &[]), 0, "it was closed");
+    assert!(game.shows("On your network") && !game.shows(NO_SERVERS));
+    let mut servers = game.app.world_mut().resource_mut::<Servers>();
+    servers.add(
+        SocketAddr::from((Ipv4Addr::LOCALHOST, 2)).into(),
+        "Joined".to_owned(),
+        true,
+    );
+    assert_eq!(meet(&mut game, &[]), 1, "it was closed");
+    assert!(game.shows("Joined") && game.shows(NO_SERVERS));
 }
 
 fn servers_shown(game: &Game) -> usize {
