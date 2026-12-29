@@ -9,7 +9,7 @@
 use std::fs;
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
@@ -35,8 +35,9 @@ use wanderlands::worldgen::WorldSeed;
 /// The smallest distances, so that little land is made.
 const NEAR: &str = "largest_view_distance = 9\nsimulation_distance = 9\n";
 const OPEN: &str = "open_to_everyone = true\n";
-/// A test waits for no more frames than this.
-const MOST_FRAMES: u32 = 60_000;
+/// How long a test waits for what never comes. It only ends one that fails: how long a
+/// frame takes depends on what the test does in it.
+const LONGEST_WAIT: Duration = Duration::from_secs(60);
 const TICK: Duration = Duration::from_millis(50);
 
 /// A data folder that is removed at the end.
@@ -102,7 +103,8 @@ fn start(folder: &Folder, settings: &str) -> Result<(App, SocketAddr), String> {
 /// Runs frames until `done` gives something.
 fn until<T>(apps: [&mut App; 2], mut done: impl FnMut([&mut App; 2]) -> Option<T>) -> T {
     let [one, other] = apps;
-    for _ in 0..MOST_FRAMES {
+    let began = Instant::now();
+    while began.elapsed() < LONGEST_WAIT {
         one.update();
         other.update();
         if let Some(found) = done([one, other]) {
