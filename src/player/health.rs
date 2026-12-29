@@ -7,6 +7,8 @@
 use bevy::prelude::*;
 
 use crate::combat::damage::Health;
+use crate::creatures::health::Dying;
+use crate::player::movement::Body;
 use crate::tick::TICKS_PER_SECOND;
 
 /// The player's maximum health, in points (`game-mechanics/PLAYER.md`,
@@ -47,6 +49,28 @@ impl ShowsHurt {
 
     pub fn is_hurt(&self) -> bool {
         self.left > 0
+    }
+}
+
+/// A player who died falls over and fades away, as a creature does, until they are back.
+/// No spec names it.
+pub(super) fn show_deaths(
+    mut commands: Commands,
+    players: Query<(Entity, &Health, Has<Dying>), With<Body>>,
+) {
+    for (player, health, falls) in &players {
+        if health.is_gone() && !falls {
+            commands.entity(player).insert(Dying::default());
+        } else if falls && !health.is_gone() {
+            commands.entity(player).remove::<Dying>();
+        }
+    }
+}
+
+/// One tick of every player who falls over.
+pub(super) fn fall_over(mut players: Query<&mut Dying, With<Body>>) {
+    for mut dying in &mut players {
+        dying.tick();
     }
 }
 

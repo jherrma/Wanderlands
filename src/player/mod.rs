@@ -86,7 +86,12 @@ impl Plugin for PlayerPlugin {
             .add_message::<events::PlayerDid>()
             .add_systems(
                 FixedUpdate,
-                health::show_hurts.after(PlayerSuffers).run_if(playing),
+                (
+                    health::fall_over.run_if(moves_on),
+                    (health::show_hurts, health::show_deaths)
+                        .after(PlayerSuffers)
+                        .run_if(playing),
+                ),
             )
             // Poisoning hurts from the tick after the meal on. Eating fills
             // the bar, and time makes hunger fall, an empty bar

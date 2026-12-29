@@ -1,12 +1,14 @@
 //! The username above the figure of each other player
 //! (`specification/MULTIPLAYER.md`, Username and Playing together). It is drawn
 //! over the picture, so it is always as large and can be read from afar and through
-//! blocks, but not while that player ducks or keeps from walking off an edge.
+//! blocks, but not while that player ducks or keeps from walking off an edge, nor once
+//! their figure has faded away after they died.
 
 use bevy::prelude::*;
 
 use super::HudPart;
 use crate::app_state::AppState;
+use crate::creatures::health::Dying;
 use crate::glass::{GLASS_EDGE, Glass, GlassKind};
 use crate::player::KeepsFooting;
 use crate::player::local::LocalPlayer;
@@ -43,6 +45,7 @@ type Named = (
     &'static Username,
     &'static Body,
     &'static KeepsFooting,
+    Option<&'static Dying>,
     &'static Transform,
 );
 
@@ -55,7 +58,7 @@ fn show_names(
 ) {
     let mut named = Vec::new();
     for (name, of, mut node, mut visibility) in &mut names {
-        let Ok((player, _, body, keeps_footing, place)) = players.get(of.0) else {
+        let Ok((player, _, body, keeps_footing, dying, place)) = players.get(of.0) else {
             commands.entity(name).despawn();
             continue;
         };
@@ -66,7 +69,8 @@ fn show_names(
             camera.world_to_ndc(&GlobalTransform::from(*eyes), above)
         });
         // What is behind the player lies beyond the picture's depth.
-        let hides = body.ducking || keeps_footing.0;
+        let gone = dying.is_some_and(|dying| dying.shows() == 0.0);
+        let hides = body.ducking || keeps_footing.0 || gone;
         let seen = seen.filter(|at| !hides && (0.0..=1.0).contains(&at.z));
         visibility.set_if_neq(match seen {
             Some(_) => Visibility::Inherited,
@@ -176,6 +180,11 @@ mod tests {
             .entity_mut(player)
             .insert(KeepsFooting(false));
         assert_eq!(shown(&mut app).len(), 1, "again");
+        let mut dead = Dying::default();
+        (0..50).for_each(|_| dead.tick());
+        app.world_mut().entity_mut(player).insert(dead);
+        assert_eq!(shown(&mut app), [], "faded away after death");
+        app.world_mut().entity_mut(player).remove::<Dying>();
 
         let behind = Transform::from_translation(-feet);
         app.world_mut().entity_mut(player).insert(behind);

@@ -132,8 +132,8 @@ pub struct Dying {
 }
 
 impl Dying {
-    pub(super) fn tick(&mut self) {
-        self.ticks += 1;
+    pub fn tick(&mut self) {
+        self.ticks = self.ticks.saturating_add(1);
     }
 
     /// How far it has fallen over, `fraction` of the way from the last tick to
