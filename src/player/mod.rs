@@ -50,6 +50,7 @@ use crate::controls::Action;
 use crate::falling::hurt::Buried;
 use crate::inventory::Inventory;
 use crate::messages::MessageLog;
+use crate::messages::ToldAway;
 use crate::modes::{GameMode, WorldMode};
 use crate::scripting::air::AirScript;
 use crate::scripting::burning::BurningScript;
@@ -174,6 +175,7 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
             // world from the death screen (`specification/PLAYER.md`).
             .add_message::<death::ReturnToWorld>()
             .add_message::<death::Returned>()
+            .add_message::<ToldAway>()
             .add_systems(
                 Update,
                 (
@@ -218,6 +220,7 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
         app.init_script::<HungerScript>()
             .init_script::<UseScript>()
             .add_message::<placing::BlockPlaced>()
+            .add_message::<ToldAway>()
             .add_message::<placing::DoorUsed>()
             .add_message::<treading::Trodden>()
             .add_systems(

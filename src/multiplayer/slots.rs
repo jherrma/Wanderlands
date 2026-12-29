@@ -301,13 +301,16 @@ pub(super) struct Shown {
     pub revision: u32,
     kind: Option<ScreenKind>,
     block: IVec3,
+    /// What came before the player was in the world.
+    early: Option<News>,
 }
 
 /// What is new in the slots of the player.
+#[derive(Debug)]
 pub(super) struct News {
     /// They all are new, those that are not named hold nothing.
-    turned: bool,
-    kind: ScreenKind,
+    pub turned: bool,
+    pub kind: ScreenKind,
     block: IVec3,
     slots: Vec<(ScreenSlot, Option<ItemStack>)>,
     held: Option<ItemStack>,
@@ -325,6 +328,25 @@ pub(super) fn block_screen(kind: ScreenKind) -> Option<InGameOverlay> {
 }
 
 impl Shown {
+    /// Keeps `news` until the player is in the world.
+    pub fn keep(&mut self, news: News) {
+        match &mut self.early {
+            Some(early) if !news.turned => {
+                for (slot, holds) in news.slots {
+                    early.slots.retain(|(before, _)| *before != slot);
+                    early.slots.push((slot, holds));
+                }
+                (early.held, early.progress) = (news.held, news.progress);
+            }
+            early => *early = Some(news),
+        }
+    }
+
+    /// What was kept.
+    pub fn take_early(&mut self) -> Option<News> {
+        self.early.take()
+    }
+
     pub fn screen(&mut self, screen: Screen, arrivals: &Arrivals) -> Result<News, BadMessage> {
         if block_screen(screen.kind).is_some() != screen.block.is_some() {
             return Err(BadMessage::Damaged);
