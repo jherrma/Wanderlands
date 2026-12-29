@@ -1932,6 +1932,16 @@ impl BuiltIn {
         BUILT_IN_SCRIPTS
     }
 
+    /// The logical name of the main menu theme.
+    pub const MENU_THEME: &'static str = "wanderlands:music/menu";
+
+    /// The logical names of the tracks for play in the world.
+    pub fn world_music() -> impl Iterator<Item = &'static str> {
+        (BUILT_IN_MUSIC.iter())
+            .map(|(name, _)| *name)
+            .filter(|name| *name != Self::MENU_THEME)
+    }
+
     /// The stored bytes of the built-in asset with this logical name, if any.
     pub fn find(name: &str) -> Option<&'static [u8]> {
         BUILT_IN

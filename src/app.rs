@@ -65,6 +65,7 @@ impl PluginGroup for GamePlugins {
             .add(multiplayer::MultiplayerPlugin)
             .add(multiplayer::discovery::DiscoveryPlugin)
             .add(sound::SoundPlugin)
+            .add(sound::MusicPlugin)
             .add(ShownWorldPlugin);
         with_debug_tools(group)
     }

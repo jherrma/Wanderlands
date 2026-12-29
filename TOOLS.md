@@ -205,6 +205,8 @@ python3 assets-src/sounds/music/make_music.py [--wav <folder>] [track ...]
   bit. Other versions may differ in details nobody hears.
 - **Loop:** what still rings at the end of the menu theme is laid over its start, so it repeats
   without a seam. The other tracks fade out.
+- **In the game:** `src/sound/music/` picks the tracks and plays them. A track is decoded while it
+  is heard (`src/assets/music.rs`), with the decoder of the engine's own audio library.
 
 ## FFmpeg
 
@@ -216,7 +218,7 @@ python3 assets-src/sounds/music/make_music.py [--wav <folder>] [track ...]
   its licence.
 - **Command:** `ffmpeg -i in.wav -c:a libvorbis -q:a 5 out.ogg`.
 - **Not yet done:** the lookup reads sounds as WAV only. Sounds move to OGG in the change that teaches it to.
-  The music is OGG already; the game does not play it yet.
+  The music is OGG already.
 
 ## Python packages for the sound scripts
 
@@ -369,7 +371,7 @@ The game and the server speak our own protocol, written down in `PROTOCOL.md`, o
 
 ## Asset lookup
 
-The lookup is in `src/assets/`: code asks for every asset by its logical name, `namespace:kind/name` (for example `wanderlands:block/grass_block`, `wanderlands:sound/block/stone_step_1`, `wanderlands:font/latin`), never by file. Only the lookup's tables of built-in assets (textures, fonts, models, sounds, music) name files in `assets/`, so a new asset file gets a line there; `tests/no_built_in_asset_paths.rs` enforces this. A broken asset is reported by name and the next source is asked; a missing one never crashes (placeholder texture, silent sound, the engine's built-in font kept), and logs a warning that names it. The interface font takes the place of the engine's built-in font; a font of another script is accepted. Text gets its look from `interface_text`. Font files need their licence and attribution (`TOOLS.md`, Fonts; `tests/fonts_ship_with_their_licence.rs`). What counts as a broken sound or font is in the doc comments of `src/assets/` and `src/text/`.
+The lookup is in `src/assets/`: code asks for every asset by its logical name, `namespace:kind/name` (for example `wanderlands:block/grass_block`, `wanderlands:sound/block/stone_step_1`, `wanderlands:font/latin`), never by file. Only the lookup's tables of built-in assets (textures, fonts, models, sounds, music) name files in `assets/`, so a new asset file gets a line there; `tests/no_built_in_asset_paths.rs` enforces this. A broken asset is reported by name and the next source is asked; a missing one never crashes (placeholder texture, silent sound, music track passed over, the engine's built-in font kept), and logs a warning that names it. The interface font takes the place of the engine's built-in font; a font of another script is accepted. Text gets its look from `interface_text`. Font files need their licence and attribution (`TOOLS.md`, Fonts; `tests/fonts_ship_with_their_licence.rs`). What counts as a broken sound or font is in the doc comments of `src/assets/` and `src/text/`.
 
 ## Game tick and movement
 
