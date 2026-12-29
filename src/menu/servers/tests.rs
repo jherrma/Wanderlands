@@ -188,6 +188,25 @@ fn another_server_is_joined_only_if_the_player_agrees() {
     assert!(!game.shows("World of Host"));
     game.press(ServerAction::Confirm);
     game.wait(&mut host, |game| game.shows("World of Host"));
+    game.press(ServerAction::Cancel);
+    let known = |game: &Game| {
+        let known = KnownServers::kept_in(Some(&game.folder));
+        known.fingerprint(&address.to_string())
+    };
+    assert_eq!(
+        known(&game),
+        Some([7; 32]),
+        "who does not join is warned again"
+    );
+
+    game.press(ServerAction::Join);
+    game.wait(&mut host, |game| game.shows(&warning));
+    game.press(ServerAction::Confirm);
+    game.wait(&mut host, |game| game.shows("World of Host"));
+    game.type_in("sesame");
+    game.press(ServerAction::Confirm);
+    game.wait(&mut host, |game| game.plays());
+    assert_ne!(known(&game), Some([7; 32]));
 }
 
 // specification/MULTIPLAYER.md, Joining: the player can cancel.
@@ -278,7 +297,7 @@ fn a_player_who_lacks_packs_sees_the_packs_of_the_server() {
 
 // specification/INTERFACE.md, The look: no panel is ever cut off.
 #[test]
-fn the_screen_and_its_longest_dialog_fit_the_smallest_window() {
+fn the_screen_and_its_longest_dialogs_fit_the_smallest_window() {
     let size = crate::app::SMALLEST_WINDOW;
     let folder = std::env::temp_dir().join("wanderlands-no-servers");
     let mut app = laid_out_menu(1.0, size, DataFolder::Ready(folder));
@@ -307,6 +326,28 @@ fn the_screen_and_its_longest_dialog_fit_the_smallest_window() {
     let button = place_of::<ServerAction>(&mut app, |it| *it == ServerAction::Join);
     assert!(button.is_some(), "it is laid out");
     let packs = VisitEnd::Packs((0..64).map(pack).collect());
-    app.world_mut().write_message(packs);
+    // As long as a server's own words can be (`PROTOCOL.md`, Wire format).
+    let told = VisitEnd::Told(ErrorCode::Kicked, "W".repeat(1024));
+    for end in [packs, told] {
+        app.world_mut().write_message(end);
+        assert_eq!(fits(&mut app), without_dialog + 1);
+    }
+    let wide = "W".repeat(64);
+    app.world_mut()
+        .resource_mut::<Servers>()
+        .open_dialog(Dialog::Ask {
+            address: SocketAddr::from((Ipv4Addr::LOCALHOST, 7)).into(),
+            name: wide.clone(),
+            seen: Some(Seen {
+                world: wide.clone(),
+                host: wide,
+                players: 1,
+                most: 8,
+                password: true,
+            }),
+            question: None,
+            password: String::new(),
+            anyway: false,
+        });
     assert_eq!(fits(&mut app), without_dialog + 1);
 }

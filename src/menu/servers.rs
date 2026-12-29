@@ -126,6 +126,8 @@ enum Dialog {
         seen: Option<Seen>,
         question: Option<Box<Question>>,
         password: String,
+        /// The player agreed to a server that is not the one they knew.
+        anyway: bool,
     },
     /// The game joins.
     Joining {
@@ -258,13 +260,15 @@ impl Servers {
     }
 
     /// The player wants to join the server at `address`. What it is they have `seen` in
-    /// the list, or see in the dialog.
+    /// the list, or see in the dialog. It may be another one than before if they join
+    /// `anyway`.
     fn ask_to_join(
         &mut self,
         world: &mut World,
         address: ServerAddress,
         name: String,
         seen: Option<Seen>,
+        anyway: bool,
     ) {
         if username(world).is_none() {
             self.problem = Some(USERNAME_FORM);
@@ -274,9 +278,11 @@ impl Servers {
         if seen.as_ref().is_some_and(|seen| !seen.password) {
             return self.join(world, address, name, None);
         }
+        // Without the folder it knows no server, so it takes any.
+        let known = folder(world).filter(|_| !anyway);
         let question = seen
             .is_none()
-            .then(|| Question::to(&address, folder(world).as_deref()).map(Box::new));
+            .then(|| Question::to(&address, known.as_deref()).map(Box::new));
         match question.transpose() {
             Ok(question) => self.open_dialog(Dialog::Ask {
                 address,
@@ -284,6 +290,7 @@ impl Servers {
                 seen,
                 question,
                 password: String::new(),
+                anyway,
             }),
             Err(error) => self.fail(&error),
         }
@@ -328,7 +335,7 @@ impl Servers {
                 };
                 let (address, name) = (listed.address.clone(), listed.name.clone());
                 let seen = listed.answer.clone().and_then(Result::ok);
-                self.ask_to_join(world, address, name, seen);
+                self.ask_to_join(world, address, name, seen, false);
             }
             ServerAction::Forget(number) => {
                 if let Some(listed) = self.listed(number) {
@@ -341,7 +348,7 @@ impl Servers {
             ServerAction::Join => match ServerAddress::parse(&self.address) {
                 Some(address) => {
                     let name = address.to_string();
-                    self.ask_to_join(world, address, name, None);
+                    self.ask_to_join(world, address, name, None, false);
                 }
                 None => {
                     self.problem = Some(NO_ADDRESS);
@@ -360,12 +367,18 @@ impl Servers {
                     address,
                     name,
                     password: typed,
+                    anyway,
                     ..
-                }) => self.join(world, address, name, password(&typed)),
+                }) => {
+                    if anyway {
+                        let mut known = KnownServers::kept_in(folder(world).as_deref());
+                        known.forget(&address.to_string());
+                    }
+                    self.join(world, address, name, password(&typed));
+                }
                 Some(Dialog::Another(address)) => {
-                    KnownServers::kept_in(folder(world).as_deref()).forget(&address.to_string());
                     let name = address.to_string();
-                    self.ask_to_join(world, address, name, None);
+                    self.ask_to_join(world, address, name, None, true);
                 }
                 other => self.dialog = other,
             },
@@ -401,12 +414,15 @@ impl Servers {
             }
         }
         let Some(Dialog::Ask {
-            address, question, ..
+            address,
+            question,
+            anyway,
+            ..
         }) = &mut self.dialog
         else {
             return;
         };
-        let address = address.clone();
+        let (address, anyway) = (address.clone(), *anyway);
         match question.as_mut().and_then(|question| question.answer()) {
             None => {}
             Some(Ok(info)) => {
@@ -417,6 +433,7 @@ impl Servers {
                     seen: Some(seen),
                     question: None,
                     password: String::new(),
+                    anyway,
                 });
             }
             Some(Err(VisitEnd::OtherServer)) => self.open_dialog(Dialog::Another(address)),
