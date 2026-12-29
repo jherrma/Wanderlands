@@ -293,6 +293,7 @@ impl Visit {
                     let news = self.shown.slots(slots, &self.land).map_err(bad)?;
                     commands.run_system_cached_with(show, news);
                 }
+                ServerMessage::Denied(denied) => self.asks.denied(denied.sequence),
                 // What else is in the world comes later (#1237).
                 _ => {}
             }
