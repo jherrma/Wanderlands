@@ -2,13 +2,16 @@
 //! between a guest's game and the game that holds the world, how a guest joins
 //! and how they leave.
 
+mod asks;
 pub mod certificate;
+mod deeds;
 mod forms;
 pub mod host;
 mod land;
 pub mod link;
 pub mod network;
 mod others;
+mod slots;
 pub mod visit;
 mod walk;
 

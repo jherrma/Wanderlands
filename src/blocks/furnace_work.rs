@@ -25,6 +25,7 @@ use crate::app_state::playing;
 use crate::blocks::contents::BlockContents;
 use crate::blocks::kinds::chest::CHEST_ID;
 use crate::blocks::kinds::furnace::{self, FURNACE_ID};
+use crate::blocks::open_screen::BlockScreens;
 use crate::items::stack::ItemStack;
 use crate::player::breaking::{BlockBroken, break_pointed};
 use crate::player::ground::BlockEditor;
@@ -94,18 +95,21 @@ fn show_burning<W: BlockEditor>(world: &mut ResMut<W>, place: IVec3, burning: bo
 }
 
 /// Drops the items of every furnace and chest broken since the last tick
-/// where it stood, and forgets what it held. The item of the block itself is
-/// the block's own drop, left by the breaking.
+/// where it stood, forgets what it held and closes its screen, which another
+/// player may have open. The item of the block itself is the block's own drop,
+/// left by the breaking.
 fn drop_what_broken_blocks_held<W: BlockEditor>(
     mut broken: MessageReader<BlockBroken>,
     contents: Option<ResMut<BlockContents>>,
     world: Option<ResMut<W>>,
+    mut screens: BlockScreens,
 ) {
     let (Some(mut contents), Some(mut world)) = (contents, world) else {
         broken.clear();
         return;
     };
     for broken in broken.read() {
+        screens.close_if_gone(&[broken.pos]);
         drop_what_it_held(&mut *world, &mut contents, broken.pos, &broken.id);
     }
 }

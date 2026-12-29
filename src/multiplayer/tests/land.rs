@@ -262,6 +262,18 @@ pub(super) fn land(kind: u16) -> PackedLand {
     packed.unwrap_or_else(|| unreachable!("the land is whole"))
 }
 
+/// The land around a player who enters at the middle of the world.
+pub(super) fn flat_land() -> impl Iterator<Item = ServerMessage> {
+    let chunks = around(Vec3::Y).into_iter().filter_map(ChunkPlace::new);
+    chunks.map(|chunk| {
+        ServerMessage::Chunk(Chunk {
+            chunk,
+            revision: 1,
+            land: land(1),
+        })
+    })
+}
+
 fn chunk_at(x: i32) -> ChunkPlace {
     ChunkPlace::new(IVec2::new(x, 0)).unwrap_or_else(|| unreachable!("it is near"))
 }

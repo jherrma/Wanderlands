@@ -10,10 +10,11 @@ use super::pointer::{HeldStack, pick_item};
 use super::{Inventory, Slot};
 use crate::app_state::{UsedBlock, rules_run_here};
 use crate::blocks::contents::BlockContents;
-use crate::blocks::kinds::chest::{self, UsedChest};
-use crate::blocks::kinds::furnace::FurnaceSlot;
+use crate::blocks::kinds::chest::{self, CHEST_ID, UsedChest};
+use crate::blocks::kinds::furnace::{FURNACE_ID, FurnaceSlot};
 use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
+use crate::world::streaming::MadeWorld;
 
 /// One slot of a screen, or what stands for one.
 #[derive(Debug, Clone, PartialEq)]
@@ -61,12 +62,14 @@ type Clicking = (
 #[derive(SystemParam)]
 pub(crate) struct AllSlots<'w, 's> {
     contents: Option<ResMut<'w, BlockContents>>,
+    land: Option<Res<'w, MadeWorld>>,
     players: Query<'w, 's, Clicking>,
 }
 
 impl AllSlots<'_, '_> {
     /// Does what the click of a player does. The slot must be one of the screen
-    /// they have open.
+    /// they have open. Says whether it is still there: another player may have
+    /// broken the chest or the furnace in this frame.
     pub(crate) fn click(
         &mut self,
         SlotClicked {
@@ -74,11 +77,15 @@ impl AllSlots<'_, '_> {
             slot,
             click,
         }: &SlotClicked,
-    ) {
+    ) -> bool {
         let Ok((mode, mut inventory, mut held, used, chest)) = self.players.get_mut(*player) else {
-            return;
+            return false;
         };
         let mode = mode.copied().unwrap_or_default();
+        let is_there = |place, id| {
+            let land = self.land.as_ref();
+            land.is_none_or(|land| land.block_id(place) == Some(id))
+        };
         let contents = self.contents.as_deref_mut();
         let button = match click {
             Click::Left => Some(MouseButton::Left),
@@ -96,8 +103,9 @@ impl AllSlots<'_, '_> {
                 inventory.shift_click_output(&mut held.0, mode);
             }
             (ScreenSlot::Own(_) | ScreenSlot::Chest(_), _) => {
+                let chest = chest.filter(|chest| chest.0.iter().all(|at| is_there(at, CHEST_ID)));
                 let Some((contents, chest)) = contents.zip(chest) else {
-                    return;
+                    return false;
                 };
                 contents.change_chest(chest.0, |slots| match (slot, button) {
                     (ScreenSlot::Chest(slot), Some(button)) => {
@@ -111,10 +119,12 @@ impl AllSlots<'_, '_> {
                 });
             }
             (ScreenSlot::Furnace(slot), Some(button)) => {
+                let used = used.filter(|used| is_there(used.0, FURNACE_ID));
                 let furnace = (contents.zip(used)).and_then(|(all, used)| all.furnace_mut(used.0));
-                if let Some(furnace) = furnace {
-                    furnace.click(*slot, &mut held.0, button);
-                }
+                let Some(furnace) = furnace else {
+                    return false;
+                };
+                furnace.click(*slot, &mut held.0, button);
             }
             (ScreenSlot::Listed(item), _) if mode.is_creative() => match click {
                 Click::Left => pick_item(item, &mut held.0, false),
@@ -123,6 +133,7 @@ impl AllSlots<'_, '_> {
             },
             (ScreenSlot::Furnace(_) | ScreenSlot::Listed(_), _) => {}
         }
+        true
     }
 }
 

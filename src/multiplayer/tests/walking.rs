@@ -2,7 +2,7 @@
 
 use std::f32::consts::FRAC_PI_2;
 
-use super::land::{content, land, world_state};
+use super::land::{content, flat_land, world_state};
 use super::*;
 use crate::controls::Action;
 use crate::difficulty::Difficulty;
@@ -10,7 +10,7 @@ use crate::multiplayer::land::content_digest;
 use crate::player::hunger::PlayerHunger;
 use crate::player::input::PlayerInput;
 use crate::player::testing::OwnPlayer;
-use crate::protocol::{BodyState, Chunk, ChunkPlace, Finite, OwnBody, Point};
+use crate::protocol::{BodyState, Finite, OwnBody, Point};
 
 const WATER: &str = "wanderlands:fluid:water";
 
@@ -40,6 +40,16 @@ impl Party {
         party.visit("Anna");
         let anna = party.players()[0].1;
         (party, anna)
+    }
+
+    /// A world with the rules of the game and a guest in the hands of the test, with
+    /// the entity that is theirs.
+    pub(super) fn with_guest_by_hand() -> (Self, GuestLink, Entity) {
+        let mut party = Self::start_with(RulesPlugins::<ChunkStore>::default());
+        party.app.insert_resource(Difficulty::Peaceful);
+        let guest = party.guest_in(State::Playing, "Ben");
+        let ben = party.players()[0].1;
+        (party, guest, ben)
     }
 
     /// `actions` are held at the keyboard of the visitor.
@@ -149,16 +159,6 @@ fn a_hungry_guest_cannot_run() {
     assert!(!party.own_body().running);
 }
 
-/// A guest in the hands of the test, who is in the world with the rules, and the
-/// entity that is theirs.
-fn guest_by_hand() -> (Party, GuestLink, Entity) {
-    let mut party = Party::start_with(RulesPlugins::<ChunkStore>::default());
-    party.app.insert_resource(Difficulty::Peaceful);
-    let guest = party.guest_in(State::Playing, "Ben");
-    let ben = party.players()[0].1;
-    (party, guest, ben)
-}
-
 /// What the guest wishes in the tick `tick`, changed by `how`.
 fn wish(tick: u64, how: impl Fn(&mut Moves)) -> ClientMessage {
     let ClientMessage::Input(mut sent) = input(tick) else {
@@ -171,7 +171,7 @@ fn wish(tick: u64, how: impl Fn(&mut Moves)) -> ClientMessage {
 // PROTOCOL.md, Playing: one input per tick, and the server moves the body itself.
 #[test]
 fn a_guest_who_cheats_gets_no_further_than_others() {
-    let (mut party, guest, ben) = guest_by_hand();
+    let (mut party, guest, ben) = Party::with_guest_by_hand();
     let before = party.body_of(ben);
     for frame in 0..20 {
         // Many inputs in each frame, and numbers from far ahead.
@@ -189,7 +189,7 @@ fn a_guest_who_cheats_gets_no_further_than_others() {
 // PROTOCOL.md, Playing: the body of a guest who sends nothing falls.
 #[test]
 fn a_guest_who_says_nothing_does_not_hang_in_the_air() {
-    let (mut party, guest, ben) = guest_by_hand();
+    let (mut party, guest, ben) = Party::with_guest_by_hand();
     let start = party.body_of(ben).feet;
     let high = Body::at(start + Vec3::Y * 3.0, 0.0);
     party.app.world_mut().entity_mut(ben).insert(high);
@@ -209,14 +209,7 @@ fn a_guest_who_says_nothing_does_not_hang_in_the_air() {
 fn a_guest_goes_on_wherever_the_server_puts_them() {
     let mut party = Party::start();
     let mut says = vec![content(content_digest()), world_state(vec![])];
-    for at in chunks_around(chunk_of_feet(Vec3::Y), DistanceSettings::of_view(9)) {
-        let chunk = ChunkPlace::new(at).map(|chunk| Chunk {
-            chunk,
-            revision: 1,
-            land: land(1),
-        });
-        says.extend(chunk.map(ServerMessage::Chunk));
-    }
+    says.extend(flat_land());
     let host = party.server_says(says);
     (0..20).for_each(|_| party.frame());
     assert_eq!(party.visit_state(), Some(State::Playing));

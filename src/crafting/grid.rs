@@ -58,6 +58,16 @@ impl CraftingGrid {
         self.output.as_ref()
     }
 
+    /// How many slots it has, but for the output.
+    pub fn slots(&self) -> usize {
+        self.slots.len()
+    }
+
+    /// Shows `output` in the output slot, whatever the grid makes.
+    pub fn show_output(&mut self, output: Option<ItemStack>) {
+        self.output = output;
+    }
+
     /// Whether the output slot holds output left from a craft.
     pub fn is_left_over(&self) -> bool {
         self.left_over

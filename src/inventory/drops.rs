@@ -42,7 +42,7 @@ use std::marker::PhantomData;
 use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, InGameOverlay, playing};
+use crate::app_state::{AppState, InGameOverlay, playing, rules_run_here};
 use crate::controls::Action;
 use crate::falling::{DRAG, GRAVITY, TERMINAL_SPEED};
 use crate::items::stack::ItemStack;
@@ -352,18 +352,17 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
             // what the pointer carries.
             .add_systems(
                 PostUpdate,
-                drop_asked_stacks::<W>.run_if(in_state(AppState::InGame)),
-            )
-            .add_systems(
-                PostUpdate,
-                drop_at_feet::<W>.run_if(in_state(AppState::InGame)),
+                (drop_asked_stacks::<W>, drop_at_feet::<W>)
+                    .run_if(in_state(AppState::InGame))
+                    .run_if(rules_run_here),
             )
             .add_systems(
                 RunFixedMainLoop,
                 mind_turned_screens::<W>
                     .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
                     .after(ScreensTurn)
-                    .run_if(in_state(AppState::InGame)),
+                    .run_if(in_state(AppState::InGame))
+                    .run_if(rules_run_here),
             )
             .add_systems(
                 FixedUpdate,
@@ -397,11 +396,14 @@ fn drop_with_q<W: ItemWorld>(
 }
 
 /// Drops the whole stack `held` on a pointer at `body`, the player's, as items the
-/// player drops.
-fn drop_held<W: ItemWorld>(world: &mut W, body: &Body, held: &mut HeldStack) {
-    if let Some(stack) = held.0.take() {
+/// player drops. Returns whether there was one.
+pub(crate) fn drop_held<W: ItemWorld>(world: &mut W, body: &Body, held: &mut HeldStack) -> bool {
+    let stack = held.0.take();
+    let dropped = stack.is_some();
+    if let Some(stack) = stack {
         world.put_item(body.feet, stack, false);
     }
+    dropped
 }
 
 /// Drops the stack on the pointer of each player who asks for it, with a right

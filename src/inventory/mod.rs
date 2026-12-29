@@ -37,7 +37,7 @@ pub mod pointer;
 
 use bevy::prelude::*;
 
-use crate::app_state::{InGameOverlay, OpensOverlay, moves_on, playing};
+use crate::app_state::{InGameOverlay, OpensOverlay, moves_on};
 use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
 use crate::controls::Action;
 use crate::crafting::grid::CraftingGrid;
@@ -190,6 +190,33 @@ impl Inventory {
             Slot::Grid(i) => self.grid.get(i).and_then(Option::as_ref),
             Slot::Craft(i) => self.crafting.get(i),
             Slot::Output => self.crafting.output(),
+        }
+    }
+
+    /// How many slots the crafting grid has.
+    pub fn crafting_slots(&self) -> usize {
+        self.crafting.slots()
+    }
+
+    /// Empties every slot, with the crafting grid of the workbench or the
+    /// inventory's own, so that [`Inventory::show`] can fill them.
+    pub fn show_nothing(&mut self, workbench: bool) {
+        *self = Self::from_slots(Default::default(), Default::default(), self.selected);
+        if workbench {
+            self.open_workbench();
+        }
+    }
+
+    /// Puts `holds` into `slot` as the game says whose world it is. A slot beyond
+    /// the last stays out.
+    pub fn show(&mut self, slot: Slot, holds: Option<ItemStack>) {
+        match slot {
+            Slot::Output => self.crafting.show_output(holds),
+            slot => {
+                if let Some(slot) = self.slot_mut(slot) {
+                    *slot = holds;
+                }
+            }
         }
     }
 
@@ -416,7 +443,9 @@ impl Plugin for InventoryPlugin {
             Update,
             (
                 (select_with_slot_keys, select_beside).run_if(moves_on),
-                toggle_inventory_screen.in_set(OpensOverlay).run_if(playing),
+                toggle_inventory_screen
+                    .in_set(OpensOverlay)
+                    .run_if(moves_on),
             ),
         );
     }

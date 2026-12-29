@@ -113,21 +113,42 @@ pub(super) fn vitals(
     (health, hunger.within_limits(), air.within_limits())
 }
 
-/// The slots of `inventory` that hold something.
-pub(super) fn slots(inventory: &Inventory, kinds: &mut Kinds) -> SlotContents {
+/// `holds` as a message says it; `None` for a count no slot holds.
+pub(super) fn stack(holds: &ItemStack, kinds: &mut Kinds) -> Option<Stack> {
+    let look = kinds.look(&holds.id, &holds.states);
+    Some(Stack {
+        kind: look.kind,
+        count: Within::new(holds.count)?,
+        states: look.states,
+        wear: holds.wear,
+    })
+}
+
+pub(super) fn item(stack: &Stack, arrivals: &Arrivals) -> Result<ItemStack, BadMessage> {
+    Ok(ItemStack {
+        id: arrivals.name(stack.kind)?.to_owned(),
+        count: stack.count.get(),
+        states: stack.states.0.clone(),
+        wear: stack.wear,
+    })
+}
+
+/// Every slot of `inventory` but those of crafting, and what it holds.
+pub(super) fn own_slots(
+    inventory: &Inventory,
+) -> impl Iterator<Item = (SlotPlace, Option<&ItemStack>)> {
     let hotbar = (inventory.hotbar().iter().zip(0..))
         .filter_map(|(holds, slot)| Some((SlotPlace::Hotbar(Within::new(slot)?), holds)));
     let backpack = (inventory.grid().iter().zip(0..))
         .filter_map(|(holds, slot)| Some((SlotPlace::Backpack(Within::new(slot)?), holds)));
-    let slots = hotbar.chain(backpack).filter_map(|(slot, holds)| {
-        let holds = holds.as_ref()?;
-        let look = kinds.look(&holds.id, &holds.states);
-        let holds = Some(Stack {
-            kind: look.kind,
-            count: Within::new(holds.count)?,
-            states: look.states,
-            wear: holds.wear,
-        });
+    let slots = hotbar.chain(backpack);
+    slots.map(|(slot, holds)| (slot, holds.as_ref()))
+}
+
+/// The slots of `inventory` that hold something.
+pub(super) fn slots(inventory: &Inventory, kinds: &mut Kinds) -> SlotContents {
+    let slots = own_slots(inventory).filter_map(|(slot, holds)| {
+        let holds = Some(stack(holds?, kinds)?);
         Some(SlotContent { slot, holds })
     });
     SlotContents::new(slots.collect()).unwrap_or_default()
@@ -146,15 +167,8 @@ pub(super) fn inventory(
             SlotPlace::Backpack(slot) => &mut backpack[slot.get() as usize],
             _ => return Err(BadMessage::Damaged),
         };
-        *place = match holds {
-            Some(stack) => Some(ItemStack {
-                id: arrivals.name(stack.kind)?.to_owned(),
-                count: stack.count.get(),
-                states: stack.states.0.clone(),
-                wear: stack.wear,
-            }),
-            None => None,
-        };
+        let holds = holds.as_ref();
+        *place = holds.map(|stack| item(stack, arrivals)).transpose()?;
     }
     Ok(Inventory::from_slots(hotbar, backpack, selected))
 }

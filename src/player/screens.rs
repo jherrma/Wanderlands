@@ -33,6 +33,16 @@ impl OpenScreen {
         self.in_menu
     }
 
+    /// The screen that is open once it has turned as asked.
+    pub(crate) fn coming(&self) -> InGameOverlay {
+        self.next.unwrap_or(self.screen)
+    }
+
+    /// Whether [`OpenScreen::acts`] is true once the screen has turned as asked.
+    pub(crate) fn will_act(&self) -> bool {
+        !self.in_menu && self.coming() == InGameOverlay::None
+    }
+
     /// Whether what the player does acts in the world: neither a screen nor the
     /// in-game menu is open.
     pub fn acts(&self) -> bool {
