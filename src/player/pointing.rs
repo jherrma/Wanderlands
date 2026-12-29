@@ -48,6 +48,14 @@ pub fn block_reach(mode: GameMode) -> f32 {
     }
 }
 
+/// Whether a player in `mode` with this `body` reaches the block place `block`,
+/// wherever they look and whatever is in between.
+pub(crate) fn reaches_block(body: &Body, mode: GameMode, block: IVec3) -> bool {
+    let (eye, _) = eye_and_view(body);
+    let low = block.as_vec3();
+    eye.distance(eye.clamp(low, low + Vec3::ONE)) <= block_reach(mode)
+}
+
 /// How far the player reaches to hit a creature in `mode`, in blocks.
 pub fn hit_reach(mode: GameMode) -> f32 {
     match mode {
