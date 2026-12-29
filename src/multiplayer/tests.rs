@@ -934,6 +934,33 @@ fn a_guest_without_a_pack_of_the_server_does_not_join() {
     assert_eq!(host.receive(State::Packs), Some(Err(Over::Gone)));
 }
 
+// specification/PACKS.md, Every pack: no two packs count under the same id. AGENTS.md
+// rule 35.
+#[test]
+fn a_server_that_names_a_pack_twice_is_not_joined() {
+    let mut party = Party::start();
+    let (host, guest, wire) = Wire::new();
+    party.wires.push(wire);
+    let visit = Visit::over(guest, username("Anna"), 25);
+    party.visitor.insert_resource(visit);
+    let pack = |digest| Pack {
+        id: text("birds"),
+        version: text("1"),
+        name: text("Birds"),
+        author: text(""),
+        licence: text(""),
+        has_scripts: true,
+        digest,
+    };
+    let packs = List::new(vec![pack([0; 32]), pack([1; 32])]).unwrap_or_default();
+    host.send(&info(Identity::Username));
+    host.send(&admitted());
+    host.send(&ServerMessage::PackList(PackList { packs }));
+    party.frame();
+    let end = VisitEnd::Told(ErrorCode::BadMessage, String::new());
+    assert_eq!(party.ends(), [end]);
+}
+
 // Issue #1234 over a real connection within this computer, and
 // specification/MULTIPLAYER.md, Joining: a server that is not the one the player
 // used before is joined only if they agree.
