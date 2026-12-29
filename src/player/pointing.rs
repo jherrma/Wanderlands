@@ -220,6 +220,20 @@ pub fn entry_point(eye: Vec3, direction: Vec3, block: IVec3) -> Option<Vec3> {
     Some(eye + direction * distance)
 }
 
+/// A block, and a face of it as the direction out of it.
+pub type BlockFace = (IVec3, IVec3);
+
+/// The block that a player with `body` points at, and the face of it they see. From
+/// inside a block any face will do.
+pub fn pointed_face(pointed: &PointedAt, body: &Body) -> Option<BlockFace> {
+    let Pointed::Block(block) = pointed.0 else {
+        return None;
+    };
+    let (eye, view) = eye_and_view(body);
+    let face = entered_face(eye, view, block);
+    Some((block, face.unwrap_or(IVec3::Y)))
+}
+
 /// The player's eyes and the direction they look in.
 pub fn eye_and_view(body: &Body) -> (Vec3, Vec3) {
     let eye = body.feet + Vec3::Y * body.eye_height();
@@ -264,7 +278,7 @@ impl Default for PointedAt {
 /// they look at.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct Breaks {
-    pub block: Option<(IVec3, IVec3)>,
+    pub block: Option<BlockFace>,
     /// They let go of it after the next tick.
     pub lets_go: bool,
 }
@@ -276,7 +290,7 @@ pub(crate) struct Breaks {
 pub(crate) fn turned_to(
     body: &Body,
     mode: GameMode,
-    (block, face): (IVec3, IVec3),
+    (block, face): BlockFace,
     sight: impl Fn(IVec3) -> Sight,
 ) -> Option<Body> {
     let (eye, _) = eye_and_view(body);

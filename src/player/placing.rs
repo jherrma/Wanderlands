@@ -77,13 +77,17 @@ use crate::items::tools::{Tool, ToolClass};
 use crate::light::open_sky_level;
 use crate::messages::ToldAway;
 use crate::modes::GameMode;
+use crate::player::denial::Denial;
 use crate::player::eating::Eating;
 use crate::player::ground::BlockEditor;
 use crate::player::item_use::{self, ItemUse, is_ground_for, place_of_spot, wish_of};
 use crate::player::lighter::Lighter;
 use crate::player::local::LocalPlayer;
 use crate::player::movement::{Body, WIDTH};
-use crate::player::pointing::{Pointed, PointedAt, entered_face, entry_point, eye_and_view};
+use crate::player::pointing::{
+    BlockFace, PointedAt, entered_face, entry_point, eye_and_view, pointed_face, sight_in,
+    turned_to,
+};
 use crate::player::screens::Screens;
 use crate::player::sleeping::UsedBed;
 use crate::player::spawn::{BedSpawn, SPAWN_POINT_SET};
@@ -294,19 +298,22 @@ pub struct BlockPlaced {
 /// is usable, and otherwise places the block in hand, in the world `G`.
 pub(super) fn place_pointed<G: BlockEditor>(mut uses: Uses<G>, mut players: Query<UsingPlayer>) {
     for player in &mut players {
-        uses.by(player);
+        let (_, _, _, (pointed, body), ..) = &player;
+        if let Some(on) = pointed_face(pointed, body) {
+            // Nobody waits for the answer.
+            _ = uses.by(player, on);
+        }
     }
 }
 
-/// [`place_pointed`] for one player alone.
+/// One player uses this face of a block, or places against it.
 pub(crate) fn place_for<G: BlockEditor>(
-    In(player): In<Entity>,
+    In((player, on)): In<(Entity, BlockFace)>,
     mut uses: Uses<G>,
     mut players: Query<UsingPlayer>,
-) {
-    if let Ok(player) = players.get_mut(player) {
-        uses.by(player);
-    }
+) -> Result<(), Denial> {
+    let player = players.get_mut(player).map_err(|_| Denial::NotNow)?;
+    uses.by(player, on)
 }
 
 /// What using and placing read and change of a player.
@@ -314,8 +321,7 @@ type UsingPlayer = (
     Entity,
     &'static GameMode,
     &'static mut Using,
-    &'static PointedAt,
-    &'static Body,
+    (&'static PointedAt, &'static Body),
     &'static mut Inventory,
     (Has<Eating>, Has<LocalPlayer>),
     Option<&'static mut BedSpawn>,
@@ -339,9 +345,34 @@ pub(crate) struct Uses<'w, 's, G: BlockEditor> {
 }
 
 impl<G: BlockEditor> Uses<'_, '_, G> {
-    /// Uses or places for one player, if they do in this frame.
-    fn by(&mut self, player: <UsingPlayer as QueryData>::Item<'_, '_>) {
-        let (player, &mode, mut using, pointed, body, mut inventory, (eating, own), spawn) = player;
+    /// Uses or places on the face `on` for one player, if they do in this frame and can.
+    /// That nothing comes of it is no denial.
+    fn by(
+        &mut self,
+        player: <UsingPlayer as QueryData>::Item<'_, '_>,
+        on: BlockFace,
+    ) -> Result<(), Denial> {
+        if !player.2.now() {
+            return Ok(());
+        }
+        if !self.screens.acts(player.0) {
+            return Err(Denial::NotNow);
+        }
+        let (&mode, body, inventory) = (player.1, player.3.1, &player.4);
+        let looks = turned_to(body, mode, on, sight_in(&*self.world, inventory));
+        self.on_block(player, on.0, &looks.ok_or(Denial::Reach)?);
+        Ok(())
+    }
+
+    /// The player, who has the body `body` as they look at `block`, uses it or places
+    /// against it.
+    fn on_block(
+        &mut self,
+        player: <UsingPlayer as QueryData>::Item<'_, '_>,
+        block: IVec3,
+        body: &Body,
+    ) {
+        let (player, &mode, mut using, _, mut inventory, (eating, own), spawn) = player;
         let Self {
             time,
             creatures,
@@ -356,12 +387,6 @@ impl<G: BlockEditor> Uses<'_, '_, G> {
             told_away,
             commands,
         } = self;
-        let Pointed::Block(block) = pointed.0 else {
-            return;
-        };
-        if !using.now() {
-            return;
-        }
         // The button held to eat goes on eating, wherever the player looks.
         if eating && using.repeated() {
             return;

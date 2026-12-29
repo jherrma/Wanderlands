@@ -30,7 +30,7 @@ pub(super) fn start(app: &App) -> IVec3 {
 }
 
 /// The block at `place`, `None` for air.
-fn block(app: &App, place: IVec3) -> Option<String> {
+pub(super) fn block(app: &App, place: IVec3) -> Option<String> {
     let world = app.world().resource::<MadeWorld>();
     world.block_id(place).map(str::to_owned)
 }

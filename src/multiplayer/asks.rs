@@ -22,7 +22,7 @@ use crate::player::hitting::Hitting;
 use crate::player::input::PlayerInput;
 use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
-use crate::player::pointing::{Pointed, PointedAt, entered_face, eye_and_view};
+use crate::player::pointing::{Pointed, PointedAt, pointed_face};
 use crate::player::screens::OpenScreen;
 use crate::player::using::Using;
 use crate::protocol::{
@@ -169,15 +169,10 @@ type Asking = (
     &'static Hitting,
 );
 
-/// The block that a player with `body` points at, and the face of it they see. From
-/// inside a block any face will do.
+/// The block that a player with `body` points at, and the face of it they see.
 fn block_and_face(pointed: &PointedAt, body: &Body) -> Option<(BlockPlace, Face)> {
-    let Pointed::Block(block) = pointed.0 else {
-        return None;
-    };
-    let (eye, view) = eye_and_view(body);
-    let face = entered_face(eye, view, block).and_then(face);
-    Some((BlockPlace::new(block)?, face.unwrap_or(Face::Up)))
+    let (block, out) = pointed_face(pointed, body)?;
+    Some((BlockPlace::new(block)?, face(out)?))
 }
 
 /// Notes what the player clicks on, drops, uses, hits and writes, and that they return

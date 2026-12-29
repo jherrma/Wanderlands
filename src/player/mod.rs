@@ -7,6 +7,7 @@ pub mod breaking;
 pub mod burning;
 pub mod cursor;
 pub mod death;
+pub mod denial;
 pub mod eating;
 pub mod events;
 pub mod eyes;
@@ -216,7 +217,8 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
             .add_systems(
                 Update,
                 (
-                    pointing::update_pointed::<G>,
+                    // Where the player looks in this frame.
+                    pointing::update_pointed::<G>.after(view::TurnsView),
                     hitting::hit_pointed::<G>.run_if(playing),
                 )
                     .chain()

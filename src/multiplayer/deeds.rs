@@ -20,6 +20,7 @@ use crate::items::list::every_item;
 use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
 use crate::player::death::{ReturnTo, ReturnToWorld};
+use crate::player::denial::Denial;
 use crate::player::eating::start_eating_for;
 use crate::player::hitting::hit_by;
 use crate::player::input::PlayerInput;
@@ -94,13 +95,25 @@ pub(super) fn answer(world: &mut World, player: Entity, message: ClientMessage) 
 }
 
 /// Runs `system` once.
-fn run<T: 'static, M, S: IntoSystem<In<T>, Answer, M> + 'static>(
+fn run<T: 'static, E: Into<DenyCode> + 'static, M, S>(
     world: &mut World,
     system: S,
     input: T,
-) -> Answer {
+) -> Answer
+where
+    S: IntoSystem<In<T>, Result<(), E>, M> + 'static,
+{
     let done = world.run_system_cached_with(system, input);
-    done.unwrap_or(Err(DenyCode::NotNow))
+    done.map_err(|_| DenyCode::NotNow)?.map_err(Into::into)
+}
+
+impl From<Denial> for DenyCode {
+    fn from(why: Denial) -> Self {
+        match why {
+            Denial::NotNow => Self::NotNow,
+            Denial::Reach => Self::Reach,
+        }
+    }
 }
 
 /// Changes what `player` has of `T`.
@@ -274,17 +287,8 @@ fn use_on(world: &mut World, player: Entity, target: UseTarget, slot: HotbarSlot
 /// `player` uses what they have in hand, on a block or on nothing.
 fn use_now(world: &mut World, player: Entity, target: UseTarget) -> Answer {
     if let UseTarget::Block { place, face } = target {
-        let place = place.get();
-        let looks = looks_at(world, player, (place, out_of(face)))?;
-        change(world, player, |pointed: &mut PointedAt| {
-            pointed.0 = Pointed::Block(place);
-        })?;
-        // The rule asks the body where the player looks.
-        let turn = |to: Body| move |body: &mut Body| std::mem::replace(body, to);
-        let before = change(world, player, turn(looks))?;
-        let used = world.run_system_cached_with(place_for::<MadeWorld>, player);
-        change(world, player, turn(before))?;
-        used.map_err(|_| DenyCode::NotNow)?;
+        let on = (place.get(), out_of(face));
+        run(world, place_for::<MadeWorld>, (player, on))?;
     }
     let ate = world.run_system_cached_with(start_eating_for, player);
     ate.map_err(|_| DenyCode::NotNow)
