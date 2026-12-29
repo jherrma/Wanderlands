@@ -9,7 +9,7 @@ use super::host::own_versions;
 use super::link::{GuestLink, Over};
 use super::visit::{Server, VisitEnd};
 use crate::protocol::{
-    ClientMessage, ErrorCode, Hello, ServerInfo, ServerMessage, State, Versions,
+    ClientMessage, ErrorCode, Hello, Identity, ServerInfo, ServerMessage, State, Versions,
 };
 
 /// A question that is on its way. Letting go of it closes the connection.
@@ -33,6 +33,9 @@ impl Query {
     /// answered.
     pub fn answer(&mut self) -> Option<Result<ServerInfo, VisitEnd>> {
         Some(match self.link.receive(State::Hello)? {
+            Ok(ServerMessage::ServerInfo(info)) if info.identity == Identity::SignIn => {
+                Err(VisitEnd::Told(ErrorCode::SignInRequired, String::new()))
+            }
             Ok(ServerMessage::ServerInfo(info)) => Ok(info),
             Ok(ServerMessage::Refused(refused)) => Err(VisitEnd::refused(&refused)),
             Ok(ServerMessage::Closing(closing)) => {
