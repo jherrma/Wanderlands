@@ -8,7 +8,7 @@
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use bevy::log::debug;
@@ -229,8 +229,19 @@ async fn first_stream(incoming: Incoming) -> Option<(Connection, SendStream, Rec
     Some((connection, to, from))
 }
 
-/// The fingerprint of the server that answered, once one has.
-pub(super) type Met = Arc<OnceLock<Digest>>;
+/// The fingerprint of the server that answered last, once one has.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Met(Arc<Mutex<Option<Digest>>>);
+
+impl Met {
+    pub fn note(&self, fingerprint: Digest) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(fingerprint);
+    }
+
+    pub fn get(&self) -> Option<Digest> {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 /// Connects to the server at `address`, which must have the fingerprint `known`
 /// if one is known. The link is there at once: what is sent before the
@@ -242,30 +253,37 @@ pub(super) fn connect(
 ) -> io::Result<(GuestLink, Met)> {
     let met = Met::default();
     let (link, carrier) = Link::new();
-    let meets = met.clone();
-    threads()?.spawn(async move {
-        let connection = match reach(&address, known, &meets).await {
-            Ok(connection) => connection,
-            Err(error) => return debug!("no connection to the server: {error}"),
-        };
-        // The player may have given up meanwhile.
-        if !carrier.outgoing.control.is_closed()
-            && let Ok((to, from)) = connection.open_bi().await
-        {
-            carry(connection, to, from, carrier, SERVER_LIMIT).await;
-        }
-    });
+    threads()?.spawn(call(address, known, met.clone(), carrier));
     Ok((link, met))
 }
 
-/// A connection to the first of the numbers of `address` that answers.
+/// Connects to the server at `address` and carries the connection to its end,
+/// unless the player gives up before it stands.
+async fn call(address: ServerAddress, known: Option<Digest>, met: Met, carrier: Carrier) {
+    let reaching = async { Some(reach(address.look_up().await?, known, &met).await).transpose() };
+    let given_up = async {
+        carrier.incoming.control.closed().await;
+        Ok(None)
+    };
+    let connection = match or(reaching, given_up).await {
+        Ok(Some(connection)) => connection,
+        Ok(None) => return,
+        Err(error) => return debug!("no connection to the server: {error}"),
+    };
+    if let Ok((to, from)) = connection.open_bi().await {
+        carry(connection, to, from, carrier, SERVER_LIMIT).await;
+    }
+}
+
+/// A connection to the first of `numbers` that answers and is the server that is
+/// `known`.
 async fn reach(
-    address: &ServerAddress,
+    numbers: Vec<SocketAddr>,
     known: Option<Digest>,
     met: &Met,
 ) -> io::Result<Connection> {
     let mut reached = Err(io::ErrorKind::NotFound.into());
-    for number in address.look_up().await? {
+    for number in numbers {
         reached = async { Ok(dial(number, known, met)?.await?) }.await;
         if reached.is_ok() {
             break;
