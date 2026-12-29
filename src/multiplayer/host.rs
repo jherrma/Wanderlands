@@ -32,6 +32,7 @@ use crate::combat::damage::Health;
 use crate::creatures::events::CreatureDid;
 use crate::day_night::{PlayTime, day};
 use crate::difficulty::Difficulty;
+use crate::messages::ToldAway;
 use crate::modes::{GameMode, WorldMode};
 use crate::player::air::PlayerAir;
 use crate::player::breaking::break_pointed;
@@ -49,7 +50,7 @@ use crate::protocol::{
     self, Admitted, Ailment, AilmentKind, Blocks, Channel, Chunk, ChunkGone, ChunkPlace,
     ClientMessage, Closing, Content, Details, Digest, Enter, EntityId, ErrorCode, HealthPoints,
     Identity, Input, Kind, KindAdded, List, OwnBody, PROTOCOL_VERSION, PackList, Present, Refused,
-    ServerInfo, ServerMessage, State, Text, Versions, Vitals, Wire, Within, WorldState,
+    ServerInfo, ServerMessage, State, Text, Versions, Vitals, Wire, Within, Words, WorldState,
 };
 use crate::save::{OpenWorld, PlayerPlace, Rest, SavedPlayer, SavedPlayers, game_version};
 use crate::sound::play::{BlockSound, UseSoundAt};
@@ -608,6 +609,18 @@ fn tell_own(mut host: ResMut<Host>, players: Query<Feeling>) {
     }
 }
 
+/// Passes the messages of the game to the guests they are for.
+fn tell_messages(host: Option<ResMut<Host>>, mut told: MessageReader<ToldAway>) {
+    let Some(mut host) = host else { return };
+    for ToldAway { player, text } in told.read() {
+        if let Some(guest) = host.guest_mut(*player) {
+            let words = Words::Plain(short(text));
+            let message = protocol::Message { from: None, words };
+            guest.link.send(&ServerMessage::Message(message));
+        }
+    }
+}
+
 /// Tells the guests the time of day, the difficulty and their game mode when they
 /// change, and now and then in any case, as a guest's game may lose ticks.
 fn tell_world(
@@ -942,13 +955,17 @@ pub struct HostPlugin;
 
 impl Plugin for HostPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<BlockSound>()
+        app.add_message::<ToldAway>()
+            .add_message::<BlockSound>()
             .add_message::<UseSoundAt>()
             .add_message::<CreatureDid>()
             .add_message::<PlayerDid>()
             .add_systems(
                 Update,
-                (serve, sounds::tell).run_if(resource_exists::<Host>),
+                (
+                    (serve, sounds::tell).run_if(resource_exists::<Host>),
+                    tell_messages,
+                ),
             )
             .add_systems(
                 FixedUpdate,

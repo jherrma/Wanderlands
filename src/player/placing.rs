@@ -75,6 +75,7 @@ use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
 use crate::items::tools::{Tool, ToolClass};
 use crate::light::open_sky_level;
+use crate::messages::ToldAway;
 use crate::modes::GameMode;
 use crate::player::eating::Eating;
 use crate::player::ground::BlockEditor;
@@ -333,6 +334,7 @@ pub(crate) struct Uses<'w, 's, G: BlockEditor> {
     wear: ToolWear<'w>,
     script: NonSendMut<'w, UseScript>,
     lighter: Lighter<'w>,
+    told_away: MessageWriter<'w, ToldAway>,
     commands: Commands<'w, 's>,
 }
 
@@ -351,6 +353,7 @@ impl<G: BlockEditor> Uses<'_, '_, G> {
             wear,
             script,
             lighter,
+            told_away,
             commands,
         } = self;
         let Pointed::Block(block) = pointed.0 else {
@@ -390,9 +393,12 @@ impl<G: BlockEditor> Uses<'_, '_, G> {
                             || bed.is_some() && bed == bed::other_half(&**world, block);
                         if !same {
                             *spawn = BedSpawn::At(block);
-                            // The messages are those of the player at this computer.
-                            if let Some(messages) = lighter.messages.as_mut().filter(|_| own) {
-                                messages.post(SPAWN_POINT_SET);
+                            let text = SPAWN_POINT_SET;
+                            // The log is that of the player at this computer.
+                            if !own {
+                                told_away.write(ToldAway { player, text });
+                            } else if let Some(messages) = &mut lighter.messages {
+                                messages.post(text);
                             }
                         }
                     }
