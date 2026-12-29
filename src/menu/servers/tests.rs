@@ -19,6 +19,7 @@ use crate::multiplayer::host::Host;
 use crate::protocol::ErrorCode;
 use crate::rules::RulesPlugins;
 use crate::save::{ChunkStore, SavePlugin};
+use crate::scripting::{ScriptMemory, ScriptMemoryInUse};
 
 /// A game with a data folder of its own, which is removed at the end.
 struct Game {
@@ -45,6 +46,9 @@ impl Game {
             .insert_resource(DataFolder::open_folder(folder.clone()))
             .insert_resource(DistanceSettings::of_view(9))
             .init_resource::<Settings>()
+            // The settings would hold the scripts of all tests in this process to the memory
+            // of one game.
+            .insert_resource(ScriptMemoryInUse(ScriptMemory::new(usize::MAX)))
             .init_resource::<ButtonInput<KeyCode>>()
             .add_plugins((ModsPlugin, RulesPlugins::<ChunkStore>::default()))
             .add_plugins((SavePlugin, MultiplayerPlugin))
