@@ -191,6 +191,20 @@ fn players_hurt_each_other_only_when_both_are_in_survival_mode() {
     }
 }
 
+// specification/TOOLS-AND-WEAPONS.md, The damage rule: a hit deals the damage of the item
+// in hand, also when it has just come into the hand. A stone sword takes 5 points.
+#[test]
+fn a_guest_hits_with_what_they_have_just_taken_in_hand() {
+    let (mut party, [anna, host]) = duel(false);
+    for id in ["wanderlands:item:sand", "wanderlands:item:stone_sword"] {
+        give(&mut party, anna, ItemStack::new(id, 1));
+    }
+    frames(&mut party, 4);
+    party.visitor.own_mut::<Inventory>().select(1);
+    let (_, least) = click_on(&mut party, false, host);
+    assert_eq!(least, MAX_HEALTH - 5.0);
+}
+
 // specification/TOOLS-AND-WEAPONS.md, Fighting: a hit player leaves the ground;
 // game-mechanics/TOOLS-AND-WEAPONS.md: by 0.4 blocks.
 #[test]

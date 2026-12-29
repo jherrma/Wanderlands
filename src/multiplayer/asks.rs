@@ -86,9 +86,8 @@ impl Asks {
         });
     }
 
-    /// Asks for what the server does not know yet of the slot in hand, the open screen
-    /// and what the player breaks and uses.
-    fn note_state(&mut self, (input, inventory, open, _, pointed, body, _): ROQueryItem<Asking>) {
+    /// Tells which hotbar slot is in hand, if the server does not know it yet.
+    fn note_slot(&mut self, inventory: &Inventory) {
         let selected = inventory.selected();
         if selected != self.selected
             && let Some(slot) = Within::new(selected as u32)
@@ -96,6 +95,12 @@ impl Asks {
         {
             self.selected = selected;
         }
+    }
+
+    /// Asks for what the server does not know yet of the slot in hand, the open screen
+    /// and what the player breaks and uses.
+    fn note_state(&mut self, (input, inventory, open, _, pointed, body, _): ROQueryItem<Asking>) {
+        self.note_slot(inventory);
         let screen = open.screen();
         if self.open != InGameOverlay::None
             && self.open != screen
@@ -175,6 +180,8 @@ pub(super) fn note(
         && let Pointed::Creature(creature) = pointed.0
         && let Some(entity) = others.number_of(creature)
     {
+        // They hit with what they have in hand by now.
+        asks.note_slot(inventory);
         asks.ask(|sequence| ClientMessage::Hit(Hit { sequence, entity }));
     }
     if using.now()
