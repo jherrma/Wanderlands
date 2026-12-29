@@ -17,6 +17,7 @@ use crate::items::icons::icon_texture;
 use crate::player::health::ShowsHurt;
 use crate::player::local::LocalPlayer;
 use crate::player::movement::{Body, HEIGHT, WALK_SPEED, WIDTH};
+use crate::player::pointing::eye_and_view;
 use crate::player::username::Username;
 use crate::player::view::PreviousFeet;
 use crate::tick::TICKS_PER_SECOND;
@@ -166,8 +167,20 @@ pub(super) fn move_players(
     }
 }
 
+/// How far from another player's body somebody's eyes are still within their figure,
+/// whose limbs swing out of it, in blocks.
+const WITHIN: f32 = 0.2;
+
+/// Whether `eyes` are within the figure of the player with `body`.
+fn is_within(eyes: Vec3, body: &Body) -> bool {
+    let from = eyes - body.feet;
+    let beside = WIDTH / 2.0 + WITHIN;
+    from.xz().abs().max_element() < beside && (0.0..body.height() + WITHIN).contains(&from.y)
+}
+
 type Shown = (
     Entity,
+    &'static Body,
     &'static Figure,
     &'static ShowsHurt,
     Option<&'static Dying>,
@@ -176,17 +189,21 @@ type Shown = (
 );
 
 /// Tints the figure of each player who was hurt, as a creature is, but for what they
-/// hold, and lets that of one who died fade away.
+/// hold, and lets that of one who died fade away. Whoever stands in the same place, as
+/// all do who come into a new world, does not see it from within.
 pub(super) fn show_states(
     mut commands: Commands,
     mut materials: ResMut<Assets<CreatureMaterial>>,
     mut players: Query<Shown>,
     children: Query<&Children>,
     mut parts: Query<Painted>,
+    own: Query<&Body, With<LocalPlayer>>,
 ) {
-    for (player, figure, hurt, dying, drawn, mut visibility) in &mut players {
+    let eyes = own.iter().next().map(|own| eye_and_view(own).0);
+    for (player, body, figure, hurt, dying, drawn, mut visibility) in &mut players {
         let gone = dying.is_some_and(|dying| dying.shows() == 0.0);
-        visibility.set_if_neq(if gone {
+        let within = eyes.is_some_and(|eyes| is_within(eyes, body));
+        visibility.set_if_neq(if gone || within {
             Visibility::Hidden
         } else {
             Visibility::Inherited
@@ -391,6 +408,21 @@ mod tests {
         assert_eq!(look(&mut app).1, Some(Visibility::Hidden));
         app.world_mut().entity_mut(player).remove::<Dying>();
         assert_eq!(look(&mut app), usual);
+    }
+
+    // Issue #1402: a player who joins a new world stands where the others do.
+    #[test]
+    fn a_player_does_not_see_the_figure_they_stand_in() {
+        let mut app = app();
+        let player = other(&mut app, Body::at(Vec3::ZERO, 0.0));
+        let own = app.world_mut().spawn(LocalPlayer).id();
+        for (beside, seen) in [(0.0, false), (0.4, false), (1.0, true)] {
+            let body = Body::at(Vec3::X * beside, 0.0);
+            app.world_mut().entity_mut(own).insert(body);
+            app.update();
+            let visibility = app.world().get::<Visibility>(player);
+            assert_eq!(visibility != Some(&Visibility::Hidden), seen, "{beside}");
+        }
     }
 
     // It is the player who was hurt, not what they hold.
