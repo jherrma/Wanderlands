@@ -176,6 +176,7 @@ fn each_player_sees_that_another_died_until_they_are_back() {
     frames(&mut party, 3);
     let host = party.app.own_entity();
     for dead in [host, anna] {
+        give_bed(&mut party, dead);
         kill(&mut party, dead);
         frames(&mut party, 26);
         let seen = (other_lies(&mut party.visitor), other_lies(&mut party.app));
@@ -185,7 +186,7 @@ fn each_player_sees_that_another_died_until_they_are_back() {
         } else {
             &mut party.visitor
         };
-        game.ask_to_return(ReturnTo::AtWorldStart);
+        game.ask_to_return(ReturnTo::AtSpawnPoint);
         frames(&mut party, 10);
         let seen = (other_lies(&mut party.visitor), other_lies(&mut party.app));
         assert_eq!(seen, (false, false));
