@@ -9,6 +9,7 @@ use crate::blocks::kinds::chest::ChestPlaces;
 use crate::blocks::kinds::stairs::Facing;
 use crate::combat::damage::Health;
 use crate::controls::Action;
+use crate::creatures::health::Dying;
 use crate::day_night::day;
 use crate::difficulty::Difficulty;
 use crate::messages::MessageLog;
@@ -197,6 +198,35 @@ fn any_time_a_server_tells_is_a_time_of_day() {
         frames(&mut party, 2);
         let wanted = i64::from(time_of_day % day().lasts);
         assert!((time_of(&party.visitor) - wanted).abs() <= 20);
+    }
+}
+
+// specification/MULTIPLAYER.md, Playing together: players see signs of others dying.
+#[test]
+fn each_player_sees_that_another_died_until_they_are_back() {
+    fn other_lies(app: &mut App) -> bool {
+        let world = app.world_mut();
+        let mut others = world.query_filtered::<&Dying, Without<LocalPlayer>>();
+        others.single(world).is_ok_and(|it| it.fallen(1.0) == 1.0)
+    }
+    let (mut party, anna) = Party::walking();
+    frames(&mut party, 3);
+    let host = party.app.own_entity();
+    for dead in [host, anna] {
+        give_bed(&mut party, dead);
+        kill(&mut party, dead);
+        frames(&mut party, 26);
+        let seen = (other_lies(&mut party.visitor), other_lies(&mut party.app));
+        assert_eq!(seen, (dead == host, dead == anna));
+        let game = if dead == host {
+            &mut party.app
+        } else {
+            &mut party.visitor
+        };
+        game.ask_to_return(ReturnTo::AtSpawnPoint);
+        frames(&mut party, 10);
+        let seen = (other_lies(&mut party.visitor), other_lies(&mut party.app));
+        assert_eq!(seen, (false, false));
     }
 }
 

@@ -17,6 +17,7 @@ use crate::combat::damage::Health;
 use crate::creatures::Asleep;
 use crate::creatures::arrows::{self, Arrow};
 use crate::creatures::body::CreatureBody;
+use crate::creatures::health::Dying;
 use crate::creatures::kinds::{CreatureKind, kind};
 use crate::creatures::told::{Signs, Told, told};
 use crate::falling::{FallingBlock, FallingBlocks};
@@ -250,7 +251,8 @@ struct Other {
 
 #[derive(Debug)]
 enum Is {
-    Player(Entity),
+    /// A player, and whether they are dead.
+    Player(Entity, bool),
     Creature(Entity, &'static CreatureKind, Signs),
     Arrow(Entity),
     /// In [`FallingBlocks`], with this serial.
@@ -274,9 +276,11 @@ pub(super) struct Others {
     tick: u64,
 }
 
-/// Turns the player at `entity` into what `username`, `holds` and `bearing` say.
+/// Turns the player at `entity` into what `username`, `holds` and `bearing` say. They
+/// lay dead before if `dies`.
 fn dress(
     entity: &mut EntityCommands,
+    dies: &mut bool,
     (username, holds, bearing): (&Text<64>, &Option<protocol::Look>, &Bearing),
     arrivals: &Arrivals,
 ) -> Result<(), BadMessage> {
@@ -287,18 +291,22 @@ fn dress(
         hotbar[0] = Some(item.with_states(holds.states.0.clone()));
     }
     let (ducking, swimming) = (bearing.ducking, bearing.swimming);
-    entity
-        .insert((
-            name,
-            Inventory::from_slots(hotbar, default(), 0),
-            KeepsFooting(bearing.keeps_footing),
-            ShowsHurt::told(bearing.hurt),
-        ))
-        .entry::<Body>()
-        .and_modify(move |mut body| {
-            body.ducking = ducking;
-            body.swimming_pose = swimming;
-        });
+    entity.insert((
+        name,
+        Inventory::from_slots(hotbar, default(), 0),
+        KeepsFooting(bearing.keeps_footing),
+        ShowsHurt::told(bearing.hurt),
+    ));
+    if !bearing.dying {
+        entity.remove::<Dying>();
+    } else if !*dies {
+        entity.insert(Dying::default());
+    }
+    *dies = bearing.dying;
+    entity.entry::<Body>().and_modify(move |mut body| {
+        body.ducking = ducking;
+        body.swimming_pose = swimming;
+    });
     Ok(())
 }
 
@@ -311,9 +319,9 @@ impl Is {
         arrivals: &Arrivals,
     ) -> Result<(), BadMessage> {
         match (self, look) {
-            (Self::Player(entity), EntityLook::Player { username, holds }) => {
+            (Self::Player(entity, dies), EntityLook::Player { username, holds }) => {
                 let looks = (username, holds, bearing);
-                dress(&mut commands.entity(*entity), looks, arrivals)
+                dress(&mut commands.entity(*entity), dies, looks, arrivals)
             }
             (
                 Self::Creature(entity, is, before),
@@ -348,7 +356,7 @@ impl Is {
 
     fn take_away(self, commands: &mut Commands) {
         match self {
-            Self::Player(entity) | Self::Creature(entity, ..) | Self::Arrow(entity) => {
+            Self::Player(entity, _) | Self::Creature(entity, ..) | Self::Arrow(entity) => {
                 commands.entity(entity).try_despawn();
             }
             Self::Falling(serial) => commands.queue(move |world: &mut World| {
@@ -376,7 +384,8 @@ impl Others {
                 let mut body = Body::at(place, yaw);
                 body.pitch = pitch;
                 let in_world = DespawnOnExit(AppState::InGame);
-                Is::Player(commands.spawn((body, PreviousFeet(place), in_world)).id())
+                let player = commands.spawn((body, PreviousFeet(place), in_world));
+                Is::Player(player.id(), false)
             }
             EntityLook::Creature {
                 kind: is, young, ..
@@ -461,7 +470,7 @@ impl Others {
         for other in self.known.values() {
             let (to, yaw, pitch) = other.at;
             match &other.is {
-                Is::Player(entity) => {
+                Is::Player(entity, _) => {
                     let Ok((mut body, mut previous)) = bodies.players.get_mut(*entity) else {
                         continue;
                     };

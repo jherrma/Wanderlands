@@ -11,17 +11,18 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
 use crate::assets::lookup::AssetLookup;
+use crate::creatures::health::Dying;
 use crate::inventory::Inventory;
 use crate::items::icons::icon_texture;
 use crate::player::health::ShowsHurt;
 use crate::player::local::LocalPlayer;
-use crate::player::movement::{Body, HEIGHT, WALK_SPEED};
+use crate::player::movement::{Body, HEIGHT, WALK_SPEED, WIDTH};
 use crate::player::username::Username;
 use crate::player::view::PreviousFeet;
 use crate::tick::TICKS_PER_SECOND;
 
 use super::block_light::CreatureMaterial;
-use super::creatures::{Painted, ReadyModel, State, matte, put_on, ready, show};
+use super::creatures::{Painted, ReadyModel, State, matte, put_on, ready, show, tipped};
 use super::loose_light::LooseBlock;
 
 const MODEL: &str = "wanderlands:model/creature/player";
@@ -122,25 +123,37 @@ fn stands(body: &Body, feet: Vec3) -> Transform {
     place.with_scale(Vec3::new(1.0, body.height() / HEIGHT, 1.0))
 }
 
+type Moving = (
+    &'static Body,
+    &'static PreviousFeet,
+    Option<&'static Dying>,
+    &'static mut Figure,
+    &'static mut Transform,
+);
+
 /// Moves every figure to where the body is, and its limbs as it walks.
 pub(super) fn move_players(
     time: Res<Time>,
     ticks: Res<Time<Fixed>>,
-    mut players: Query<(&Body, &PreviousFeet, &mut Figure, &mut Transform), Without<Limb>>,
+    mut players: Query<Moving, Without<Limb>>,
     mut limbs: Query<(&Limb, &mut Transform)>,
 ) {
     let fraction = ticks.overstep_fraction();
-    for (body, previous, mut figure, mut place) in &mut players {
+    for (body, previous, dying, mut figure, mut place) in &mut players {
         let feet = previous.0.lerp_monotonic(body.feet, fraction);
         figure.walked += feet.xz().distance(figure.feet.xz());
         figure.feet = feet;
         let pace = body.feet.xz().distance(previous.0.xz()) * TICKS_PER_SECOND as f32;
         let swing = SWING * (pace / WALK_SPEED).min(1.0);
         figure.swing += (swing - figure.swing) * (10.0 * time.delta_secs()).min(1.0);
-        place.set_if_neq(stands(body, feet));
+        let stands = stands(body, feet);
+        place.set_if_neq(match dying {
+            Some(dying) => tipped(stands, WIDTH, dying, fraction),
+            None => stands,
+        });
     }
     for (limb, mut place) in &mut limbs {
-        let Ok((body, _, figure, _)) = players.get(limb.player) else {
+        let Ok((body, _, _, figure, _)) = players.get(limb.player) else {
             continue;
         };
         let turned = if limb.swings == 0.0 {
@@ -153,17 +166,32 @@ pub(super) fn move_players(
     }
 }
 
+type Shown = (
+    Entity,
+    &'static Figure,
+    &'static ShowsHurt,
+    Option<&'static Dying>,
+    Option<&'static State>,
+    &'static mut Visibility,
+);
+
 /// Tints the figure of each player who was hurt, as a creature is, but for what they
-/// hold.
-pub(super) fn show_hurts(
+/// hold, and lets that of one who died fade away.
+pub(super) fn show_states(
     mut commands: Commands,
     mut materials: ResMut<Assets<CreatureMaterial>>,
-    players: Query<(Entity, &Figure, &ShowsHurt, Option<&State>)>,
+    mut players: Query<Shown>,
     children: Query<&Children>,
     mut parts: Query<Painted>,
 ) {
-    for (player, figure, hurt, drawn) in &players {
-        let state = (State::of_hurt(hurt.is_hurt()), drawn);
+    for (player, figure, hurt, dying, drawn, mut visibility) in &mut players {
+        let gone = dying.is_some_and(|dying| dying.shows() == 0.0);
+        visibility.set_if_neq(if gone {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
+        let state = (State::of(hurt.is_hurt(), dying), drawn);
         let all = children.iter_descendants(player);
         let parts = (&mut parts, all.filter(|part| *part != figure.held));
         show(&mut commands, &mut materials, player, state, parts);
@@ -240,7 +268,7 @@ mod tests {
             .init_resource::<AssetLookup>()
             .add_systems(
                 Update,
-                (dress_players, move_players, show_held, show_hurts).chain(),
+                (dress_players, move_players, show_held, show_states).chain(),
             );
         app
     }
@@ -336,6 +364,33 @@ mod tests {
         };
         assert_ne!(told(true), usual);
         assert_eq!(told(false), usual);
+    }
+
+    // specification/MULTIPLAYER.md, Playing together: players see signs of others dying.
+    #[test]
+    fn a_player_who_died_falls_over_fades_away_and_stands_again_once_back() {
+        let mut app = app();
+        let player = other(&mut app, Body::at(Vec3::ZERO, 0.0));
+        let look = |app: &mut App| {
+            app.update();
+            let (up, visibility) = (
+                app.world().get::<Transform>(player).map(|it| it.up().y),
+                app.world().get::<Visibility>(player).copied(),
+            );
+            (up.unwrap_or(f32::NAN), visibility)
+        };
+        let usual = look(&mut app);
+        assert_eq!(usual, (1.0, Some(Visibility::Inherited)));
+        let mut dying = Dying::half_gone();
+        app.world_mut().entity_mut(player).insert(dying);
+        let (up, visibility) = look(&mut app);
+        assert!(up.abs() < 0.001, "they lie");
+        assert_eq!(visibility, Some(Visibility::Inherited));
+        (0..40).for_each(|_| dying.tick());
+        app.world_mut().entity_mut(player).insert(dying);
+        assert_eq!(look(&mut app).1, Some(Visibility::Hidden));
+        app.world_mut().entity_mut(player).remove::<Dying>();
+        assert_eq!(look(&mut app), usual);
     }
 
     // It is the player who was hurt, not what they hold.

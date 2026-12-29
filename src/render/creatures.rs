@@ -208,13 +208,13 @@ fn raised(body: &CreatureBody, fraction: f32) -> Transform {
     Transform::from_translation(to).with_rotation(Quat::from_rotation_x(angle))
 }
 
-/// Where a creature whose body is drawn at `place` is drawn as it dies,
-/// `fraction` of the way from the last tick to this one: it tips over the lower
-/// edge of its side, faster and faster, until it lies on that side.
-fn tipped(place: Transform, form: Form, dying: &Dying, fraction: f32) -> Transform {
+/// Where somebody `width` wide whose body is drawn at `place` is drawn as they die,
+/// `fraction` of the way from the last tick to this one: they tip over the lower
+/// edge of their side, faster and faster, until they lie on that side.
+pub(super) fn tipped(place: Transform, width: f32, dying: &Dying, fraction: f32) -> Transform {
     let fallen = dying.fallen(fraction);
     let over = Quat::from_rotation_z(-FRAC_PI_2 * fallen * fallen);
-    let edge = Vec3::X * form.hit.width / 2.0;
+    let edge = Vec3::X * width / 2.0;
     place * Transform::from_translation(edge - over * edge).with_rotation(over)
 }
 
@@ -308,9 +308,10 @@ const HURT_TINT: Vec3 = Vec3::new(1.0, 0.5, 0.12);
 const HURT_GLOW: LinearRgba = LinearRgba::rgb(0.5, 0.2, 0.02);
 
 impl State {
-    /// That of somebody who is `hurt`, or not.
-    pub(super) fn of_hurt(hurt: bool) -> Self {
-        Self { hurt, ..USUAL }
+    /// That of somebody who is `hurt`, or not, and may have died.
+    pub(super) fn of(hurt: bool, dying: Option<&Dying>) -> Self {
+        let shows = dying.map_or(1.0, Dying::shows);
+        Self { shows, hurt }
     }
 
     /// `material` as it looks on a creature in this state.
@@ -356,12 +357,8 @@ pub(super) fn show_states(
     mut parts: Query<Painted>,
 ) {
     for (creature, vitals, fading, dying, drawn) in &creatures {
-        let state = State {
-            shows: fading
-                .map_or(1.0, Fading::shows)
-                .min(dying.map_or(1.0, Dying::shows)),
-            hurt: vitals.is_hurt(),
-        };
+        let mut state = State::of(vitals.is_hurt(), dying);
+        state.shows = state.shows.min(fading.map_or(1.0, Fading::shows));
         let all = children.iter_descendants(creature);
         let parts = (&mut parts, all);
         show(
@@ -439,7 +436,7 @@ pub(super) fn follow_bodies(
     for (body, dying, mut look) in &mut creatures {
         let place = drawn_place(body, fraction);
         look.set_if_neq(match dying {
-            Some(dying) => tipped(place, body.form, dying, fraction),
+            Some(dying) => tipped(place, body.form.hit.width, dying, fraction),
             None => place,
         });
     }
