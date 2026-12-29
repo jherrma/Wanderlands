@@ -183,6 +183,9 @@ pub(super) fn sleep(
         if sleeping.left == 0 {
             commands.entity(player).remove::<Sleeping>();
             screens.open(player, InGameOverlay::None);
+        } else if screens.screen(player) != InGameOverlay::Sleep {
+            // Another screen turned in the frame in which they fell asleep.
+            screens.open(player, InGameOverlay::Sleep);
         }
     }
     let Some(Sleeping {

@@ -23,7 +23,7 @@ end
 -- case.player: it is a player, not a creature
 -- case.creative: it is a player in creative mode
 -- case.protected: it took damage a moment ago, and the protection from that still lasts
--- case.safe: it is a player who returned after death a moment ago
+-- case.safe: it is a player who sleeps, or who returned after death a moment ago
 -- case.nothing: the damage is 0 points
 --
 -- It answers:

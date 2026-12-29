@@ -508,9 +508,6 @@ mod tests {
         let _ = fs::remove_dir_all(root);
     }
 
-    // specification/MENUS.md, The main menu and Debug world generation: the
-    // last played world is the one the player entered last; a world that is
-    // never saved does not take its place.
     #[test]
     fn a_world_saved_while_its_players_sleep_keeps_the_time_without_the_night() {
         // specification/PLAYER.md, Sleeping: a player who quits then has not slept yet.
@@ -541,6 +538,9 @@ mod tests {
         let _ = fs::remove_dir_all(root);
     }
 
+    // specification/MENUS.md, The main menu and Debug world generation: the
+    // last played world is the one the player entered last; a world that is
+    // never saved does not take its place.
     #[test]
     fn entering_a_saved_world_makes_it_the_last_played_one() {
         use crate::save::last_played::{last_played, scratch::Scratch};
