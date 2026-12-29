@@ -16,6 +16,7 @@ use crate::blocks::material::Material;
 use crate::creatures::events::{CreatureDid, CreatureEvent};
 use crate::player::events::{PlayerDid, PlayerEvent};
 use crate::player::local::LocalPlayer;
+use crate::player::movement::Body;
 use crate::settings::{MAX_VOLUME, Settings};
 use crate::worldgen::seed::SplitMix64;
 
@@ -130,6 +131,8 @@ impl UseSound {
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
 pub struct UseSoundAt {
     pub sound: UseSound,
+    /// The player whose own game makes this sound too, also in the world of another.
+    pub by: Option<Entity>,
     /// Where it happens, in blocks.
     pub at: Vec3,
 }
@@ -139,11 +142,26 @@ pub struct UseSoundAt {
 pub struct BlockSound {
     pub material: Material,
     pub event: BlockEvent,
+    /// The player whose own game makes this sound too, also in the world of another.
+    pub by: Option<Entity>,
+    /// Where it happens, in blocks.
+    pub at: Vec3,
+}
+
+/// A sound that the game tells of whose world it is, to play where it happens.
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct ToldSound {
+    pub sound: Sound,
     /// Where it happens, in blocks.
     pub at: Vec3,
 }
 
 impl PlayerEvent {
+    /// Whether others near the player hear it too. No spec says so.
+    pub fn is_heard_by_others(self) -> bool {
+        matches!(self, PlayerEvent::Bite | PlayerEvent::ToolBreaks)
+    }
+
     /// The part of its sounds' names that says what they are kept with, and
     /// the part that names them.
     pub fn key(self) -> &'static str {
@@ -202,16 +220,24 @@ impl Sound {
 
     /// The logical name of its variant `variant`, from 1.
     pub fn name(self, variant: u32) -> String {
+        format!("{}_{variant}", self.group())
+    }
+
+    /// What the logical names of all its variants begin with.
+    pub fn group(self) -> String {
         match self {
-            Sound::Block(material, event) => format!(
-                "wanderlands:sound/block/{}_{}_{variant}",
-                material.key(),
-                event.key()
-            ),
-            Sound::Use(sound) => format!("wanderlands:sound/block/{}_{variant}", sound.key()),
-            Sound::Player(sound) => format!("wanderlands:sound/{}_{variant}", sound.key()),
-            Sound::Creature(kind, event) => event.name(kind, variant),
+            Sound::Block(material, event) => {
+                format!("wanderlands:sound/block/{}_{}", material.key(), event.key())
+            }
+            Sound::Use(sound) => format!("wanderlands:sound/block/{}", sound.key()),
+            Sound::Player(sound) => format!("wanderlands:sound/{}", sound.key()),
+            Sound::Creature(kind, event) => event.group(kind),
         }
+    }
+
+    /// The one with this [`Self::group`], if the game has it.
+    pub fn of_group(group: &str) -> Option<Self> {
+        Self::all().find(|sound| sound.group() == group)
     }
 
     /// How many variants it has.
@@ -406,8 +432,8 @@ pub(super) fn add_ears(
 /// Starts each sound written since the last update: a sound of the world where
 /// it happens, unless it is beyond the reach of the player's ears, and one of
 /// the player's own at the same loudness wherever the player looks. The engine
-/// multiplies its loudness by the volume setting when it starts. What another
-/// player does to themselves, such as eating, is not heard here.
+/// multiplies its loudness by the volume setting when it starts. Another player is heard
+/// where they are, if others hear what they do at all.
 #[allow(
     clippy::too_many_arguments,
     reason = "a system takes each resource it reads as its own argument"
@@ -417,36 +443,50 @@ pub(super) fn play_sounds(
     mut creatures: MessageReader<CreatureDid>,
     mut blocks: MessageReader<BlockSound>,
     mut uses: MessageReader<UseSoundAt>,
-    mut own: MessageReader<PlayerDid>,
+    mut told: MessageReader<ToldSound>,
+    mut did: MessageReader<PlayerDid>,
     bank: Option<Res<SoundBank>>,
     mut variety: ResMut<Variety>,
     ears: Query<&GlobalTransform, With<SpatialListener>>,
-    player: Query<(), With<LocalPlayer>>,
+    players: Query<(Option<&Body>, Has<LocalPlayer>)>,
 ) {
     let Some(bank) = bank else {
         blocks.clear();
         uses.clear();
         creatures.clear();
-        own.clear();
+        told.clear();
+        did.clear();
         return;
     };
     let ears = ears.single().ok().map(GlobalTransform::translation);
     let blocks = (blocks.read()).map(|it| (Sound::Block(it.material, it.event), it.at));
     let uses = uses.read().map(|it| (Sound::Use(it.sound), it.at));
     let creatures = (creatures.read()).map(|it| (Sound::Creature(it.kind, it.event), it.at));
-    for (sound, at) in blocks.chain(uses).chain(creatures) {
+    let told = told.read().map(|it| (it.sound, it.at));
+    let mut own = Vec::new();
+    let mut others = Vec::new();
+    for PlayerDid { player, event } in did.read() {
+        match players.get(*player) {
+            // Whatever is picked up at once, lying items and arrows, is one sound.
+            Ok((_, true)) if !own.contains(event) || *event != PlayerEvent::Pickup => {
+                own.push(*event);
+            }
+            Ok((Some(body), false)) if event.is_heard_by_others() => {
+                let mouth = body.feet + Vec3::Y * body.eye_height();
+                others.push((Sound::Player(*event), mouth));
+            }
+            _ => {}
+        }
+    }
+    let there = blocks.chain(uses).chain(creatures).chain(told);
+    for (sound, at) in there.chain(others) {
         let gain = ears.map_or(0.0, |ears| reach_gain(ears.distance(at)));
         if gain > 0.0 {
             start(&mut commands, &bank, &mut variety, sound, gain, Some(at));
         }
     }
-    let mut picked_up = false;
-    for PlayerDid { event, .. } in own.read().filter(|did| player.contains(did.player)) {
-        // Whatever is picked up at once, lying items and arrows, is one sound.
-        if *event == PlayerEvent::Pickup && std::mem::replace(&mut picked_up, true) {
-            continue;
-        }
-        let sound = Sound::Player(*event);
+    for event in own {
+        let sound = Sound::Player(event);
         start(&mut commands, &bank, &mut variety, sound, 1.0, None);
     }
 }
@@ -521,7 +561,6 @@ mod tests {
 
     use super::*;
     use crate::app_state::{AppState, PauseState};
-    use crate::player::movement::Body;
     use crate::player::testing::OwnPlayer;
     use crate::sound::SoundPlugin;
 
@@ -796,6 +835,7 @@ mod tests {
     fn write(app: &mut App, at: Vec3) {
         app.world_mut().write_message(BlockSound {
             material: Material::Stone,
+            by: None,
             event: BlockEvent::Place,
             at,
         });
@@ -890,16 +930,24 @@ mod tests {
     }
 
     #[test]
-    fn what_another_player_does_to_themselves_is_not_heard() {
-        // specification/SOUND.md, Goals: eating and the pickup are heard as the
-        // player's own.
+    fn of_another_player_only_bites_and_a_breaking_tool_are_heard_where_they_are() {
+        // Issue #1237: sounds are the same for all players; specification/SOUND.md,
+        // Goals: the pickup is heard as the player's own.
         let mut app = app_in_a_world();
-        let player = app.world_mut().spawn(Body::at(Vec3::X, 0.0)).id();
-        for event in PlayerEvent::ALL {
+        let body = Body::at(Vec3::X, 0.0);
+        let player = app.world_mut().spawn(body).id();
+        for (event, heard) in [
+            (PlayerEvent::Bite, 1),
+            (PlayerEvent::ToolBreaks, 2),
+            (PlayerEvent::Pickup, 2),
+            (PlayerEvent::EyesUnder, 2),
+            (PlayerEvent::EyesOut, 2),
+        ] {
             app.world_mut().write_message(PlayerDid { player, event });
+            app.update();
+            let mouth = Vec3::new(1.0, body.eye_height(), 0.0);
+            assert_eq!(started(&mut app), vec![mouth; heard], "{event:?}");
         }
-        app.update();
-        assert_eq!(started_own(&mut app).len(), 0);
     }
 
     fn write_bites(app: &mut App, count: usize) {

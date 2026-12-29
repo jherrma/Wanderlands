@@ -176,10 +176,15 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                         .in_set(PlayerBurns)
                         .before(poisoning::hurt),
                     air::breathe::<G>.after(hunger::starve).before(hunger::heal),
-                    eyes::hear_the_surface::<G>,
                 )
                     .chain()
                     .run_if(playing),
+            )
+            .add_systems(
+                FixedUpdate,
+                eyes::hear_the_surface::<G>
+                    .after(PlayerMoves)
+                    .run_if(moves_on),
             )
             // The player dies when their health runs out, and returns to the
             // world from the death screen (`specification/PLAYER.md`).

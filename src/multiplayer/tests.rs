@@ -9,6 +9,7 @@ mod living;
 mod moving;
 mod seeing;
 mod slots;
+mod sounds;
 mod walking;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};

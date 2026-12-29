@@ -259,7 +259,7 @@ fn a_guest_sees_a_block_fall_and_land() {
 #[test]
 fn impossible_creatures_end_the_visit_and_no_other_crashes_it() {
     let (Some(position), Some(turn)) = (
-        Point::new(Vec3::splat(2_147_483_648.0)),
+        Point::new(Vec3::splat(-2_147_483_648.0)),
         crate::protocol::Turn::new(0.0, 0.0),
     ) else {
         unreachable!("they are in range");
@@ -351,6 +351,7 @@ fn impossible_creatures_end_the_visit_and_no_other_crashes_it() {
         ),
     ] {
         let mut party = Party::start();
+        super::sounds::make_heard(&mut party);
         let mut start = vec![content(content_digest()), world_state(vec![])];
         start.extend(flat_land());
         let host = party.server_says(start);

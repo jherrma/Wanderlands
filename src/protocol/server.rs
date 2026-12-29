@@ -193,10 +193,10 @@ record! {
         game_mode: GameMode,
     }
 
-    /// A sound at a place.
+    /// A sound at a place, or without one the player's own.
     Sound {
         name: LogicalName,
-        place: Point,
+        place: Option<Point>,
     }
 
     /// Something to see at a place.

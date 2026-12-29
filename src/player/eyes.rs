@@ -4,6 +4,7 @@
 
 use bevy::prelude::*;
 
+use crate::combat::damage::Health;
 use crate::player::events::{PlayerDid, PlayerEvent};
 
 use super::death::Returning;
@@ -21,10 +22,15 @@ pub struct EyesUnder(Option<bool>);
 /// the eye height of the body, as for breathing ([`super::air::breathe`]).
 pub(super) fn hear_the_surface<G: Ground>(
     shown: Res<G>,
-    mut players: Query<(Entity, &Body, &mut EyesUnder), Without<Returning>>,
+    mut players: Query<(Entity, &Body, Option<&Health>, &mut EyesUnder), Without<Returning>>,
     mut events: MessageWriter<PlayerDid>,
 ) {
-    for (player, body, mut eyes) in &mut players {
+    for (player, body, health, mut eyes) in &mut players {
+        if health.is_some_and(Health::is_gone) {
+            // The way from where they died is no way out of the water.
+            *eyes = EyesUnder::default();
+            continue;
+        }
         let under = shown.eye_in_water(body.feet + Vec3::Y * body.eye_height());
         match (eyes.0.replace(under), under) {
             (Some(false), true) => {

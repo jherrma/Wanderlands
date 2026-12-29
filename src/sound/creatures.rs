@@ -7,15 +7,17 @@ use std::marker::PhantomData;
 
 use bevy::prelude::*;
 
-use super::blocks::{Footing, material_under};
+use super::blocks::{Footing, material_under, over_land};
 use super::play::BlockSound;
-use crate::app_state::playing;
+use crate::app_state::moves_on;
 use crate::creatures::body::CreatureBody;
 use crate::creatures::events::{CreatureDid, CreatureEvent};
 use crate::creatures::ground::CreatureWorld;
 use crate::creatures::kinds::{all, kind};
-use crate::creatures::{self, Asleep, Creature, move_bodies};
+use crate::creatures::told::Signs;
+use crate::creatures::{self, Asleep, Creature, ToldCreatures, move_bodies};
 use crate::ids::{BASE_NAMESPACE, parse_id};
+use crate::player::movement::rests_on_something;
 
 impl CreatureEvent {
     /// How many variants each kind has of it (`game-mechanics/SOUND.md`,
@@ -42,9 +44,9 @@ impl CreatureEvent {
         }
     }
 
-    /// The logical name of the variant `variant` of the kind with the full id
-    /// `kind`.
-    pub fn name(self, kind: &str, variant: u32) -> String {
+    /// What the logical names of its variants of the kind with the full id `kind` begin
+    /// with.
+    pub fn group(self, kind: &str) -> String {
         let event = match self {
             CreatureEvent::Call => "call",
             CreatureEvent::Hurt => "hurt",
@@ -56,7 +58,7 @@ impl CreatureEvent {
         };
         let (namespace, kind) =
             parse_id(kind).map_or((BASE_NAMESPACE, kind), |id| (id.namespace, id.descriptor));
-        format!("{namespace}:sound/creature/{kind}_{event}_{variant}")
+        format!("{namespace}:sound/creature/{kind}_{event}")
     }
 }
 
@@ -95,7 +97,8 @@ impl<W: CreatureWorld> Plugin for CreatureSoundsPlugin<W> {
                 (give_footing, steps_and_landings::<W>)
                     .chain()
                     .after(move_bodies::<W>)
-                    .run_if(playing)
+                    .after(ToldCreatures)
+                    .run_if(moves_on)
                     .run_if(resource_exists::<W>),
             );
     }
@@ -111,24 +114,39 @@ fn give_footing(
     }
 }
 
+type Walker = (
+    &'static Creature,
+    &'static CreatureBody,
+    Option<&'static Signs>,
+    &'static mut Footing,
+);
+
 /// One tick of the feet of every creature of the land: a step or a landing
 /// makes the sound of the block it stands on.
 fn steps_and_landings<W: CreatureWorld>(
     world: Res<W>,
-    mut creatures: Query<(&Creature, &CreatureBody, &mut Footing), Without<Asleep>>,
+    mut creatures: Query<Walker, Without<Asleep>>,
     mut sounds: MessageWriter<BlockSound>,
 ) {
-    for (creature, body, mut footing) in &mut creatures {
+    for (creature, body, signs, mut footing) in &mut creatures {
         if kind(creature.kind).is_some_and(|kind| kind.swims) {
             continue;
         }
-        let Some(event) = footing.tick(body.feet, body.on_ground, body.climbing) else {
+        // Of the creatures of another game nobody works out whether they stand.
+        let (on_ground, climbs) = signs.map_or((body.on_ground, body.climbing), |signs| {
+            let (width, height) = (body.form.width, body.form.height);
+            let stands = over_land(&*world, body.feet)
+                && rests_on_something(body.feet, width, height, |pos| world.collision(pos));
+            (stands, signs.upright || signs.flies)
+        });
+        let Some(event) = footing.tick(body.feet, on_ground, climbs) else {
             continue;
         };
         if let Some(material) = material_under(&*world, body.feet, body.form.width) {
             sounds.write(BlockSound {
                 material,
                 event,
+                by: None,
                 at: body.feet,
             });
         }
@@ -168,7 +186,7 @@ mod tests {
                 CreatureEvent::Chitter => (0.2, 0.5),
             };
             for variant in 1..=event.variants() {
-                let name = event.name(kind, variant);
+                let name = Sound::Creature(kind, event).name(variant);
                 let sound = (bank.get(Sound::Creature(kind, event), variant))
                     .and_then(|handle| sources.get(handle));
                 assert!(sound.is_some(), "{name} is missing");

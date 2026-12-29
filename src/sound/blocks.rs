@@ -32,6 +32,9 @@ pub const LANDING_FALL: f32 = 1.0;
 /// (`game-mechanics/SOUND.md`, Reach and timing).
 pub const DIG_TAP_TICKS: u32 = 4;
 
+/// Farther than this, in blocks, nobody walks in a tick: they were put there.
+const LEAP: f32 = 4.0;
+
 /// How far below the feet the block stood on is looked for, so that the
 /// block whose top the feet rest on is found and not the one above it.
 const UNDER_FEET: f32 = 0.01;
@@ -92,6 +95,12 @@ impl Footing {
     /// otherwise a step for every `STEP_DISTANCE` walked on the ground.
     pub fn tick(&mut self, feet: Vec3, on_ground: bool, flying: bool) -> Option<BlockEvent> {
         let last = self.last.replace(feet);
+        let went = last.map_or(0.0, |last| (feet - last).xz().length());
+        if went > LEAP {
+            self.walked = 0.0;
+            self.top = None;
+            return None;
+        }
         if flying {
             // A fall counts from where flying ends.
             self.top = None;
@@ -107,15 +116,21 @@ impl Footing {
             self.walked = 0.0;
             return Some(BlockEvent::Land);
         }
-        if let Some(last) = last {
-            self.walked += Vec2::new(feet.x - last.x, feet.z - last.z).length();
-        }
+        self.walked += went;
         if self.walked >= STEP_DISTANCE {
             self.walked -= STEP_DISTANCE;
             return Some(BlockEvent::Step);
         }
         None
     }
+}
+
+/// Whether the feet at `feet` are where there may be a block to stand on: another game may
+/// tell of somebody far outside of all land. The top of the world counts, and a fence there.
+pub(super) fn over_land(world: &impl BlockAccess, feet: Vec3) -> bool {
+    let under = (feet - Vec3::Y * UNDER_FEET).floor().as_ivec3();
+    let lower = under.with_y(under.y.saturating_sub(1));
+    world.holds(under) || world.holds(lower)
 }
 
 /// The material of the block the feet at `feet` stand on, if it makes a
@@ -186,8 +201,9 @@ fn steps_and_landings<G: BlockEditor>(
     mut sounds: MessageWriter<BlockSound>,
 ) {
     for (body, mut footing) in &mut players {
-        let on_ground =
-            !body.flying && stands_on_something(body.feet, HEIGHT, |pos| world.collision(pos));
+        let on_ground = !body.flying
+            && over_land(&*world, body.feet)
+            && stands_on_something(body.feet, HEIGHT, |pos| world.collision(pos));
         let Some(event) = footing.tick(body.feet, on_ground, body.flying) else {
             continue;
         };
@@ -195,6 +211,7 @@ fn steps_and_landings<G: BlockEditor>(
             sounds.write(BlockSound {
                 material,
                 event,
+                by: None,
                 at: body.feet,
             });
         }
@@ -205,12 +222,13 @@ fn steps_and_landings<G: BlockEditor>(
 /// `DIG_TAP_TICKS` ticks, the first on the tick breaking starts.
 fn dig_taps<G: BlockEditor>(
     world: Res<G>,
-    players: Query<(&BreakProgress, &OpenScreen)>,
+    players: Query<(Entity, &BreakProgress, &OpenScreen)>,
     mut sounds: MessageWriter<BlockSound>,
 ) {
     // A break waits while its player has a screen open.
-    let digging = (players.iter()).filter(|(_, open)| open.acts());
-    for (pos, tick) in digging.filter_map(|(progress, _)| progress.digging()) {
+    let digging = (players.iter()).filter(|(.., open)| open.acts());
+    let digging = digging.filter_map(|(player, progress, _)| Some((player, progress.digging()?)));
+    for (player, (pos, tick)) in digging {
         if !tick.is_multiple_of(DIG_TAP_TICKS) {
             continue;
         }
@@ -218,6 +236,7 @@ fn dig_taps<G: BlockEditor>(
             sounds.write(BlockSound {
                 material,
                 event: BlockEvent::Dig,
+                by: Some(player),
                 at: centre(pos),
             });
         }
@@ -231,6 +250,7 @@ fn breaks(mut broken: MessageReader<BlockBroken>, mut sounds: MessageWriter<Bloc
             sounds.write(BlockSound {
                 material,
                 event: BlockEvent::Break,
+                by: None,
                 at: centre(block.pos),
             });
         }
@@ -244,6 +264,7 @@ fn placings(mut placed: MessageReader<BlockPlaced>, mut sounds: MessageWriter<Bl
             sounds.write(BlockSound {
                 material,
                 event: BlockEvent::Place,
+                by: None,
                 at: centre(block.pos),
             });
         }
@@ -260,6 +281,7 @@ fn door_uses(mut used: MessageReader<DoorUsed>, mut sounds: MessageWriter<UseSou
             } else {
                 UseSound::DoorCloses
             },
+            by: None,
             at: centre(door.pos),
         });
     }
@@ -288,7 +310,8 @@ fn chests_open_and_close(
         };
         let upper = centre(used.0.upper);
         let at = (used.0.lower).map_or(upper, |lower| upper.midpoint(centre(lower)));
-        sounds.write(UseSoundAt { sound, at });
+        let by = Some(turned.player);
+        sounds.write(UseSoundAt { sound, by, at });
     }
 }
 
@@ -313,6 +336,7 @@ mod tests {
     use crate::player::death::ReturnTo;
     use crate::player::testing::OwnPlayer;
     use crate::world::block_kinds::collision_of;
+    use crate::world::block_world::HIGHEST_LEVEL;
 
     /// A few blocks in the air, with the collision the made world gives them.
     #[derive(Resource, Default)]
@@ -346,8 +370,8 @@ mod tests {
             self.0.get(&pos).copied()
         }
 
-        fn holds(&self, _pos: IVec3) -> bool {
-            true
+        fn holds(&self, pos: IVec3) -> bool {
+            pos.y <= HIGHEST_LEVEL
         }
 
         fn remove_block(&mut self, pos: IVec3) -> bool {
@@ -384,6 +408,18 @@ mod tests {
         let steps = walk(&mut footing, 165, 0.1);
         assert_eq!(steps.len(), 10, "{steps:?}");
         assert!(steps.iter().all(|event| *event == BlockEvent::Step));
+    }
+
+    #[test]
+    fn being_put_far_away_is_no_walk() {
+        // game-mechanics/SOUND.md, Reach and timing: a step for the distance walked.
+        let mut footing = Footing::default();
+        footing.tick(Vec3::ZERO, true, false);
+        let there = Vec3::new(50.0, 0.0, 0.0);
+        let sounds: Vec<_> = (0..20)
+            .filter_map(|_| footing.tick(there, true, false))
+            .collect();
+        assert_eq!(sounds, vec![]);
     }
 
     #[test]
@@ -465,13 +501,18 @@ mod tests {
     /// What is heard of a player who gets 3 blocks farther along the ground,
     /// with `on_the_way` as what else the player has.
     fn heard_along_the_ground(on_the_way: impl Bundle) -> Vec<BlockEvent> {
+        heard_along_the_ground_at(0, on_the_way)
+    }
+
+    /// [`heard_along_the_ground`] whose blocks are at `level`.
+    fn heard_along_the_ground_at(level: i32, on_the_way: impl Bundle) -> Vec<BlockEvent> {
         let ground = (0..4).fold(Patch::default(), |ground, x| {
-            ground.with(IVec3::new(x, 0, 0), "wanderlands:block:dirt")
+            ground.with(IVec3::new(x, level, 0), "wanderlands:block:dirt")
         });
         let mut world = World::new();
         world.insert_resource(ground);
         world.init_resource::<Messages<BlockSound>>();
-        let body = Body::at(Vec3::new(0.5, 1.0, 0.5), 0.0);
+        let body = Body::at(Vec3::new(0.5, level as f32 + 1.0, 0.5), 0.0);
         let player = world.spawn((body, Footing::default(), on_the_way)).id();
         for _ in 0..4 {
             let _ = world.run_system_once(steps_and_landings::<Patch>);
@@ -490,6 +531,13 @@ mod tests {
         // one place to the next, which is no walk.
         assert_eq!(heard_along_the_ground(()), [BlockEvent::Step]);
         assert_eq!(heard_along_the_ground(Returning::ToBed(IVec3::ZERO)), []);
+    }
+
+    #[test]
+    fn steps_on_the_highest_blocks_of_the_world_are_heard() {
+        // specification/SOUND.md, Steps: on every block the player walks on.
+        let steps = heard_along_the_ground_at(HIGHEST_LEVEL, ());
+        assert_eq!(steps, [BlockEvent::Step]);
     }
 
     /// The sound of a fall from `height` blocks onto the ground at 0.
@@ -624,6 +672,7 @@ mod tests {
             vec![BlockSound {
                 material: Material::Glass,
                 event: BlockEvent::Break,
+                by: None,
                 at: Vec3::new(0.5, 3.5, 0.5),
             }]
         );
@@ -643,6 +692,7 @@ mod tests {
             vec![BlockSound {
                 material: Material::Sand,
                 event: BlockEvent::Place,
+                by: None,
                 at: Vec3::new(-0.5, 0.5, 4.5),
             }]
         );
@@ -687,11 +737,13 @@ mod tests {
             vec![
                 UseSoundAt {
                     sound: UseSound::DoorOpens,
-                    at
+                    by: None,
+                    at,
                 },
                 UseSoundAt {
                     sound: UseSound::DoorCloses,
-                    at
+                    by: None,
+                    at,
                 },
             ]
         );
@@ -734,7 +786,11 @@ mod tests {
             }
             app.update();
             let mut messages = app.world_mut().resource_mut::<Messages<UseSoundAt>>();
-            heard.extend(messages.drain().map(|sound| (step, sound)));
+            // Who opens it is not of interest here.
+            let sounds = messages
+                .drain()
+                .map(|sound| UseSoundAt { by: None, ..sound });
+            heard.extend(sounds.map(|sound| (step, sound)));
         }
         heard
     }
@@ -784,6 +840,7 @@ mod tests {
     }
 
     fn use_sound(sound: UseSound, at: Vec3) -> UseSoundAt {
-        UseSoundAt { sound, at }
+        let by = None;
+        UseSoundAt { sound, by, at }
     }
 }
