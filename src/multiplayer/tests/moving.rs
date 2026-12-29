@@ -25,7 +25,7 @@ const SAND_BLOCK: &str = "wanderlands:block:sand";
 
 /// A world with a guest and a `kind` that stands `far` blocks from both, in which
 /// nothing is left to chance and no other creature appears.
-fn with(kind: &'static CreatureKind, far: Vec3) -> (Party, Entity) {
+pub(super) fn with(kind: &'static CreatureKind, far: Vec3) -> (Party, Entity) {
     let (mut party, _) = Party::walking();
     party.app.insert_resource(Difficulty::Easy);
     let start = party.app.own::<Body>().feet;
@@ -33,7 +33,7 @@ fn with(kind: &'static CreatureKind, far: Vec3) -> (Party, Entity) {
     world.remove_resource::<CreatureDraws>();
     // Night, in which no creature fades.
     world.resource_mut::<PlayTime>().start = 18_000;
-    let its = world.spawn(creature(kind, true, start + far, 1.0)).id();
+    let its = world.spawn(creature(kind, false, start + far, 1.0)).id();
     frames(&mut party, 4);
     (party, its)
 }

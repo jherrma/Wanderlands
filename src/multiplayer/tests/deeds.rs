@@ -21,7 +21,7 @@ use crate::protocol::{BlockPlace, BreakStart, BreakStop, DenyCode, Face, Use, Us
 const SAND_BLOCK: &str = "wanderlands:block:sand";
 const BREAD: &str = "wanderlands:item:bread";
 
-fn start(app: &App) -> IVec3 {
+pub(super) fn start(app: &App) -> IVec3 {
     let start = app.world().resource::<MadeWorld>().start_feet();
     start.floor().as_ivec3()
 }
@@ -33,7 +33,7 @@ fn block(app: &App, place: IVec3) -> Option<String> {
 }
 
 /// The player at `app`'s computer looks at `point`.
-fn look_at(app: &mut App, point: Vec3) {
+pub(super) fn look_at(app: &mut App, point: Vec3) {
     let mut body = app.own_mut::<Body>();
     let to = point - eye_and_view(&body).0;
     body.yaw = ops::atan2(-to.x, -to.z);
@@ -41,7 +41,7 @@ fn look_at(app: &mut App, point: Vec3) {
 }
 
 /// They hold `action` for `ticks` frames, pressing it in the first.
-fn hold_for(party: &mut Party, action: Action, ticks: usize) {
+pub(super) fn hold_for(party: &mut Party, action: Action, ticks: usize) {
     for tick in 0..ticks {
         let mut input = PlayerInput::default();
         input.hold(action);

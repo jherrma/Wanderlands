@@ -24,10 +24,10 @@ mod tests {
     use crate::creatures::body::CreatureBody;
     use crate::creatures::fleeing::HurtBy;
     use crate::creatures::health::Vitals;
-    use crate::creatures::hunting::{Hunt, HurtByPlayer};
+    use crate::creatures::hunting::Hunt;
     use crate::creatures::kinds::{ARCHER, CACKLER, COW, CreatureKind, GLOOMER, MURKLING, WOLF};
     use crate::creatures::shooting::Shooting;
-    use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
+    use crate::creatures::tests::{Meadow, app_in_the_meadow, put, tell_of_a_hit};
     use crate::creatures::wolves::{AttacksPlayer, Fight, Tamed, tame};
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
@@ -128,10 +128,7 @@ mod tests {
         set_wolves_on(&mut app, gloomer);
         lost(&mut app, [wolf], 60);
         assert!(app.world().get::<Fight>(gloomer).is_some());
-        app.world_mut().write_message(HurtByPlayer {
-            creature: gloomer,
-            from: START + Vec3::Z * 12.0,
-        });
+        tell_of_a_hit(&mut app, gloomer, START + Vec3::Z * 12.0);
         app.update();
         assert!(app.world().get::<Fight>(gloomer).is_none());
         assert!(app.world().get::<Hunt>(gloomer).is_some());

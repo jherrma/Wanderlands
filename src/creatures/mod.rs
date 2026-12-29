@@ -488,18 +488,28 @@ pub(crate) mod tests {
     use crate::blocks::kinds::bed::BED;
     use crate::blocks::kinds::fence::FENCE;
     use crate::blocks::state::BlockStates;
+    use crate::creatures::hunting::HurtByPlayer;
     use crate::day_night::PlayTime;
     use crate::difficulty::Difficulty;
     use crate::inventory::drops::{ItemWorld, LyingItem};
     use crate::items::stack::ItemStack;
     use crate::light::place::PlaceLight;
     use crate::player::ground::Collision;
+    use crate::player::movement::Body;
     use crate::tick::{TICK, TICKS_PER_SECOND};
     use crate::world::block_kinds::collision_in;
     use crate::worldgen::Tuning;
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use std::collections::HashMap;
+
+    /// Tells `creature` that a player in the world, if there is one, hit it from `from`.
+    pub(crate) fn tell_of_a_hit(app: &mut App, creature: Entity, from: Vec3) {
+        let world = app.world_mut();
+        let mut players = world.query_filtered::<Entity, With<Body>>();
+        let by = players.iter(world).next().unwrap_or(Entity::PLACEHOLDER);
+        world.write_message(HurtByPlayer { creature, by, from });
+    }
 
     /// A world of grass blocks up to level 64, loaded within `loaded` blocks
     /// of its middle, with the blocks put into it and the same light

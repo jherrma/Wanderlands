@@ -478,9 +478,8 @@ mod tests {
     use crate::creatures::creature;
     use crate::creatures::draws::Draws;
     use crate::creatures::health::Vitals;
-    use crate::creatures::hunting::HurtByPlayer;
     use crate::creatures::kinds::{COW, CreatureKind, FISH, GLOOMER, MURKLING, all};
-    use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
+    use crate::creatures::tests::{Meadow, app_in_the_meadow, put, tell_of_a_hit};
     use crate::difficulty::Difficulty;
     use crate::player::ground::Ground;
     use crate::player::movement::{Body, CONTACT};
@@ -815,10 +814,7 @@ mod tests {
         player: Vec3,
         ticks: u32,
     ) -> (bool, Vec<CreatureBody>) {
-        app.world_mut().write_message(HurtByPlayer {
-            creature: murkling,
-            from: player,
-        });
+        tell_of_a_hit(app, murkling, player);
         let mut bodies = Vec::new();
         for _ in 0..ticks {
             app.update();
@@ -976,10 +972,7 @@ mod tests {
             let mut app = meadow_app();
             pen(&mut app, 3, 12, STONE_ID);
             let murkling = put(&mut app, &MURKLING, on_the_ground(8, 0));
-            app.world_mut().write_message(HurtByPlayer {
-                creature: murkling,
-                from: on_the_ground(0, 0),
-            });
+            tell_of_a_hit(&mut app, murkling, on_the_ground(0, 0));
             let mut ticks = 0;
             while feet(&app, murkling).y < 70.0 && ticks < 300 {
                 app.update();
@@ -1045,10 +1038,7 @@ mod tests {
                 &mut 0,
             );
             let Found::Way(places) = known else { continue };
-            app.world_mut().write_message(HurtByPlayer {
-                creature: murkling,
-                from: goal,
-            });
+            tell_of_a_hit(&mut app, murkling, goal);
             let (mut there, mut bodies) = (false, Vec::new());
             for _ in 0..1_000 {
                 app.update();

@@ -1536,8 +1536,8 @@ pub(crate) mod tests {
         click(&mut app);
         let hurts = app.world().resource::<Messages<HurtByPlayer>>();
         let told: Vec<HurtByPlayer> = hurts.get_cursor().read(hurts).copied().collect();
-        let from = Floor.start_feet();
-        assert_eq!(told, [HurtByPlayer { creature, from }]);
+        let (by, from) = (app.own_entity(), Floor.start_feet());
+        assert_eq!(told, [HurtByPlayer { creature, by, from }]);
     }
 
     #[test]

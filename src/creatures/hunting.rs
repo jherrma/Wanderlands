@@ -22,21 +22,23 @@ use super::Asleep;
 use super::apart::Room;
 use super::body::{CreatureBody, Steering, yaw_along};
 use super::leaping::Leaping;
+use super::wolves::Foe;
 use crate::scripting::creature_behaviours::Chase;
 
 /// A player has hurt a creature with a hit.
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
 pub struct HurtByPlayer {
     pub creature: Entity,
-    /// Where the player stood.
+    pub by: Entity,
+    /// Where they stood.
     pub from: Vec3,
 }
 
 /// A hostile creature that is after a player.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct Hunt {
-    /// Whether it sees the player now.
-    sees: bool,
+    /// The player it goes for, while it sees them.
+    player: Option<Entity>,
     /// The way it turns to at the end of this tick, unless it walks.
     face: Option<f32>,
     /// The direction in which an archer has to shoot to hit the player it
@@ -67,7 +69,10 @@ impl Hunt {
     /// The hunt of one that goes for the player it sees.
     pub(crate) fn after(chase: Chase) -> Self {
         Self {
-            sees: true,
+            player: match chase.foe {
+                Foe::Player(player) => Some(player),
+                Foe::Creature(_) => None,
+            },
             face: chase.face,
             aim: chase.aim,
             at_once: false,
@@ -77,7 +82,7 @@ impl Hunt {
     /// The hunt of one that does not see the player.
     pub(crate) fn searching() -> Self {
         Self {
-            sees: false,
+            player: None,
             face: None,
             aim: None,
             at_once: false,
@@ -98,7 +103,12 @@ impl Hunt {
 
     /// Whether it sees the player now.
     pub fn sees(&self) -> bool {
-        self.sees
+        self.player.is_some()
+    }
+
+    /// The player it goes for, while it sees them.
+    pub(super) fn player(&self) -> Option<Entity> {
+        self.player
     }
 
     /// The direction in which an archer has to shoot to hit the player, if it
@@ -134,7 +144,7 @@ mod tests {
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::combat::damage::Health;
     use crate::creatures::kinds::{ARCHER, CACKLER, COW, CreatureKind, GLOOMER, Nature, WOLF, all};
-    use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
+    use crate::creatures::tests::{Meadow, app_in_the_meadow, put, tell_of_a_hit};
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
     use crate::player::movement::Body;
@@ -178,6 +188,50 @@ mod tests {
 
     fn hunts(app: &App, creature: Entity) -> bool {
         app.world().get::<Hunt>(creature).is_some()
+    }
+
+    // specification/MOBS.md, Attacking: it attacks whatever attacked it.
+    #[test]
+    fn a_hostile_creature_goes_for_the_player_who_hurt_it_while_it_sees_them() {
+        let (near, far) = (Vec3::new(-2.0, 0.0, -7.0), Vec3::new(-4.0, 0.0, -12.0));
+        let (mut app, gloomer) = app_with(&GLOOMER, near);
+        let hitter = app.world_mut().spawn(Body::at(START + far, 0.0)).id();
+        wait(&mut app, 2);
+        let goes_for = |app: &App| {
+            let hunt = app.world().get::<Hunt>(gloomer);
+            hunt.and_then(Hunt::player)
+        };
+        assert!(goes_for(&app).is_some_and(|player| player != hitter));
+        app.world_mut().write_message(HurtByPlayer {
+            creature: gloomer,
+            by: hitter,
+            from: START + far,
+        });
+        wait(&mut app, 30);
+        assert_eq!(goes_for(&app), Some(hitter));
+
+        // One it does not see, as it sees another before it, it looks for.
+        let its = body(&app, gloomer);
+        let ahead = Quat::from_rotation_y(its.yaw) * Vec3::NEG_Z;
+        let mut players = app.world_mut().query::<(Entity, &mut Body)>();
+        for (player, mut body) in players.iter_mut(app.world_mut()) {
+            let way = if player == hitter { -6.0 } else { 4.0 };
+            body.feet = its.feet + ahead * way;
+        }
+        let behind = its.feet - ahead * 6.0;
+        wait(&mut app, 2);
+        assert!(goes_for(&app).is_some_and(|player| player != hitter));
+        for (mode, hunted) in [(GameMode::Creative, false), (GameMode::Survival, true)] {
+            app.world_mut().entity_mut(hitter).insert(mode);
+            app.world_mut().write_message(HurtByPlayer {
+                creature: gloomer,
+                by: hitter,
+                from: behind,
+            });
+            wait(&mut app, 3);
+            let player = goes_for(&app).filter(|player| (*player == hitter) == hunted);
+            assert!(player.is_some(), "{mode:?}");
+        }
     }
 
     /// A wall three blocks high across the way at `z` from [`START`], from `x`
@@ -331,10 +385,7 @@ mod tests {
             }
             wait(&mut app, 5);
             assert!(!hunts(&app, gloomer), "the player is behind it");
-            app.world_mut().write_message(HurtByPlayer {
-                creature: gloomer,
-                from: START + from,
-            });
+            tell_of_a_hit(&mut app, gloomer, START + from);
             if !stays {
                 move_player(&mut app, Vec3::new(0.0, 0.0, 40.0));
             }
@@ -356,10 +407,7 @@ mod tests {
             assert!(hunts(&app, gloomer));
             if creative {
                 app.play_in(GameMode::Creative);
-                app.world_mut().write_message(HurtByPlayer {
-                    creature: gloomer,
-                    from: START + player,
-                });
+                tell_of_a_hit(&mut app, gloomer, START + player);
             } else {
                 let mut players = app.world_mut().query_filtered::<Entity, With<Body>>();
                 let dead: Vec<Entity> = players.iter(app.world()).collect();
@@ -381,10 +429,7 @@ mod tests {
         // specification/MOBS.md, Sight, is for hostile creatures only.
         for kind in [&COW, &WOLF] {
             let (mut app, creature) = app_with(kind, Vec3::new(0.0, 0.0, -2.0));
-            app.world_mut().write_message(HurtByPlayer {
-                creature,
-                from: START,
-            });
+            tell_of_a_hit(&mut app, creature, START);
             wait(&mut app, 5);
             assert!(!hunts(&app, creature), "{}", kind.id);
         }

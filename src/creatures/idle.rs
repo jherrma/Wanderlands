@@ -139,8 +139,8 @@ pub(super) fn hold_heads(mut creatures: Query<Idling, Without<Asleep>>) {
 mod tests {
     use super::*;
     use crate::assets::lookup::AssetLookup;
-    use crate::creatures::hunting::HurtByPlayer;
     use crate::creatures::kinds::{COW, FISH, Nature, all};
+    use crate::creatures::tests::tell_of_a_hit;
     use crate::creatures::wandering::tests::{START, app_with, watch};
 
     #[test]
@@ -189,10 +189,7 @@ mod tests {
             right += u32::from(face.x > 0.3);
         }
         assert!(fed > 50 && left > 20 && right > 20, "{fed} {left} {right}");
-        app.world_mut().write_message(HurtByPlayer {
-            creature: cow,
-            from: START,
-        });
+        tell_of_a_hit(&mut app, cow, START);
         watch(&mut app, cow, 30);
         assert_eq!(face(&app), Vec3::NEG_Z, "it holds its head up");
     }

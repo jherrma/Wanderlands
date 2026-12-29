@@ -60,6 +60,14 @@ type Mind = (
     (Has<Goal>, Has<AtEase>, Has<Hunt>, Has<Fight>),
 );
 
+/// What the scripts are told of a player.
+type Player = (
+    Entity,
+    &'static GameMode,
+    &'static Body,
+    Option<&'static Health>,
+);
+
 /// The creatures that one may be after, or that a script asks for.
 type Others<'w, 's> = Query<'w, 's, (&'static CreatureBody, Has<Tamed>), (With<Creature>, Living)>;
 
@@ -88,7 +96,7 @@ pub(super) struct Deciding<'w, 's, W: CreatureWorld> {
     creatures: Query<'w, 's, Mind, Living>,
     others: Others<'w, 's>,
     numbers: Query<'w, 's, (Entity, &'static Number), With<Creature>>,
-    players: Query<'w, 's, (&'static GameMode, &'static Body, Option<&'static Health>)>,
+    players: Query<'w, 's, Player>,
 }
 
 /// Asks the scripts what every creature of a kind that hunts wants in this tick.
@@ -113,7 +121,8 @@ fn decide<W: CreatureWorld>(mut deciding: Deciding<W>, round: Round) {
     for hit in deciding.hits.read() {
         let its = news.entry(hit.creature).or_default();
         its.hurt_from = Some(hit.from);
-        its.hit_from = its.hit_from.or(Some(hit.from));
+        its.hit_from = Some(hit.from);
+        its.hit_by = Some(hit.by);
         foes.extend(number_of(hit.creature));
     }
     for hurt in deciding.hurts.read() {
@@ -163,18 +172,20 @@ fn decide<W: CreatureWorld>(mut deciding: Deciding<W>, round: Round) {
         .collect();
     minds.sort_unstable_by_key(|(asked, _)| asked.number);
     let (asked, its): (Vec<Asked>, Vec<Its>) = minds.into_iter().unzip();
-    let players: Vec<(&GameMode, &Body, Option<&Health>)> = deciding.players.iter().collect();
     let around = Around {
         world: &*deciding.world,
         its: &its,
-        players_now: (players.iter())
-            .map(|(mode, body, health)| PlayerNow {
+        players_now: (deciding.players.iter())
+            .map(|(id, mode, body, health)| PlayerNow {
+                id,
                 feet: body.feet,
                 dead: health.is_some_and(Health::is_gone),
                 creative: mode.is_creative(),
             })
             .collect(),
-        players: players.into_iter().map(|(_, body, _)| body).collect(),
+        players: (deciding.players.iter())
+            .map(|(id, _, body, _)| (id, body))
+            .collect(),
         others: &deciding.others,
         numbers,
         entities: OnceLock::new(),
@@ -240,7 +251,7 @@ fn decide<W: CreatureWorld>(mut deciding: Deciding<W>, round: Round) {
 struct Around<'a, 'w, 's, W> {
     world: &'a W,
     its: &'a [Its<'a>],
-    players: Vec<&'a Body>,
+    players: Vec<(Entity, &'a Body)>,
     /// The same as the scripts see them.
     players_now: Vec<PlayerNow>,
     others: &'a Others<'w, 's>,
@@ -280,7 +291,7 @@ impl<W: CreatureWorld> Surroundings for Around<'_, '_, '_, W> {
     /// with several players this has to be told apart here.
     fn owner(&self, who: usize) -> Option<usize> {
         let feet = self.its[who].body.feet;
-        let apart = |player: &&Body| player.feet.distance(feet);
+        let apart = |(_, player): &(Entity, &Body)| player.feet.distance(feet);
         let players = self.players.iter().map(apart).enumerate();
         let nearest = players.min_by(|(_, a), (_, b)| a.total_cmp(b));
         nearest.map(|(at, _)| at)
@@ -296,7 +307,7 @@ impl<W: CreatureWorld> Surroundings for Around<'_, '_, '_, W> {
 
     fn sees(&self, who: usize, player: usize, farthest: f32) -> bool {
         let player = self.players.get(player);
-        player.is_some_and(|player| {
+        player.is_some_and(|(_, player)| {
             sees(self.its[who].body, farthest, player, |pos| {
                 self.world.collision(pos)
             })
@@ -313,8 +324,12 @@ impl<W: CreatureWorld> Surroundings for Around<'_, '_, '_, W> {
         let Its { body, kind, .. } = self.its[who];
         let (foe, room, mark) = match foe {
             Whom::Player(player) => {
-                let player = *self.players.get(player)?;
-                (Foe::Player, Room::of_player(player), Mark::Player(player))
+                let (id, player) = *self.players.get(player)?;
+                (
+                    Foe::Player(id),
+                    Room::of_player(player),
+                    Mark::Player(player),
+                )
             }
             Whom::Creature(number) => {
                 let (entity, other, _) = self.body_of(number)?;

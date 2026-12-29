@@ -135,7 +135,7 @@ pub(super) fn strike<W: CreatureWorld>(
     mut script: NonSendMut<StrikingScript>,
     mut messages: Option<ResMut<MessageLog>>,
     mut creatures: Query<Striker, Living>,
-    mut players: Query<(&GameMode, &mut Body, &mut Health), Without<Creature>>,
+    mut players: Query<(Entity, &GameMode, &mut Body, &mut Health), Without<Creature>>,
     foes: Query<&CreatureBody, (With<Creature>, Living)>,
     mut events: MessageWriter<CreatureDid>,
     mut attacks: MessageWriter<AttacksPlayer>,
@@ -169,10 +169,13 @@ pub(super) fn strike<W: CreatureWorld>(
             continue;
         }
         // One that fights strikes nobody but its foe, a tamed wolf its player
-        // least of all.
-        let foe = match fight {
-            Some(fight) => Some(fight.foe()),
-            None => is_hostile(creature).then_some(Foe::Player),
+        // least of all. A hostile one strikes any player it does not ignore, but
+        // first the one it goes for.
+        let foe = fight.map(Fight::foe);
+        let hunts = hunt.and_then(Hunt::player);
+        let strikes = |player: Entity, mode: &GameMode| match foe {
+            Some(foe) => foe == Foe::Player(player),
+            None => is_hostile(creature) && !mode.is_creative(),
         };
         let hit_box = body.hit_box();
         let prey = match foe {
@@ -182,23 +185,23 @@ pub(super) fn strike<W: CreatureWorld>(
                 .filter(|other| reaches(body, other, collision)),
             _ => None,
         };
-        // The nearest player alive in reach.
+        // The player alive in reach whom it goes for, or else the nearest.
         let in_reach = players
             .iter_mut()
-            .filter(|(.., health)| foe == Some(Foe::Player) && !health.is_gone())
-            .map(|(mode, player, health)| {
+            .filter(|(player, mode, _, health)| strikes(*player, mode) && !health.is_gone())
+            .map(|(entity, mode, player, health)| {
                 let apart = hit_box.distance_to(body_box(&player));
-                (apart, *mode, player, health)
+                ((hunts != Some(entity), apart), *mode, player, health)
             })
-            .filter(|(apart, _, player, _)| {
+            .filter(|((_, apart), _, player, _)| {
                 *apart <= rules.reach && !is_behind_a_block(body, player, collision)
             })
-            .min_by(|a, b| a.0.total_cmp(&b.0));
+            .min_by(|(a, ..), (b, ..)| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
         if ready {
             let sees = fight.is_some() || hunt.is_some_and(Hunt::sees);
             let is_in_reach = in_reach.is_some() || prey.is_some();
             if !script.is_off() && rules.begins(sees, is_in_reach, leaping) {
-                if foe == Some(Foe::Player) {
+                if !matches!(foe, Some(Foe::Creature(_))) {
                     attacks.write(AttacksPlayer { creature: entity });
                 }
                 commands.entity(entity).insert(Striking {
@@ -278,6 +281,7 @@ mod tests {
     use crate::blocks::kinds::door;
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::blocks::state::{BlockStates, FACING};
+    use crate::creatures::hunting::HurtByPlayer;
     use crate::creatures::kinds::{ARCHER, CACKLER, CreatureKind, GLOOMER, MURKLING};
     use crate::creatures::tests::{Meadow, app_in_the_meadow, put};
     use crate::player::testing::OwnPlayer;
@@ -471,6 +475,52 @@ mod tests {
             let shoots = kind.id == ARCHER.id;
             assert!(shoots || hurt.is_empty(), "{} {mode:?}", kind.id);
         }
+    }
+
+    #[test]
+    fn a_hostile_creature_does_not_strike_a_player_in_creative_mode_who_is_in_its_way() {
+        // specification/MOBS.md, Sight: it ignores them, also while it goes for
+        // somebody else.
+        let mut app = app_with(&GLOOMER, Difficulty::Easy);
+        app.play_in(GameMode::Creative);
+        let hunted = Body::at(START + Vec3::NEG_Z * 10.0, 0.0);
+        let hunted = app.world_mut().spawn((hunted, Health::of(1000.0))).id();
+        app.world_mut()
+            .entity_mut(hunted)
+            .insert(GameMode::Survival);
+        let (heard, _) = watch(&mut app, 15);
+        let mut hunts = app.world_mut().query::<&Hunt>();
+        assert!(hunts.single(app.world()).is_ok_and(Hunt::sees), "it hunts");
+        assert!(heard.is_empty(), "{heard:?}");
+    }
+
+    #[test]
+    fn of_two_players_in_reach_the_one_a_creature_goes_for_is_struck() {
+        // specification/MOBS.md, Attacking: it attacks whatever attacked it.
+        let mut app = app_with(&GLOOMER, Difficulty::Easy);
+        let place = START + Vec3::new(0.9, 0.0, -0.9);
+        let hitter = (Body::at(place, 0.0), Health::of(1000.0));
+        let hitter = app.world_mut().spawn(hitter).id();
+        let mut gloomers = app.world_mut().query_filtered::<Entity, With<Creature>>();
+        let creature = gloomers.single(app.world());
+        app.world_mut().write_message(HurtByPlayer {
+            creature: creature.unwrap_or(Entity::PLACEHOLDER),
+            by: hitter,
+            from: place,
+        });
+        let mut players = app
+            .world_mut()
+            .query_filtered::<(Entity, &Health), With<Body>>();
+        for _ in 0..30 {
+            app.update();
+            let hurt = |(_, health): &(Entity, &Health)| health.points < 1000.0;
+            let hurt = players.iter(app.world()).find(hurt);
+            if let Some((player, _)) = hurt {
+                assert_eq!(player, hitter);
+                return;
+            }
+        }
+        unreachable!("somebody is hurt");
     }
 
     #[test]

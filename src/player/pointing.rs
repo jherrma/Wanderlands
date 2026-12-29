@@ -294,6 +294,28 @@ pub(crate) fn turned_to(
     })
 }
 
+/// Whether a player with `body` in `mode` can hit what has the hit box `area` from
+/// where they are: they reach it, and nothing `sight` stops at is between them and some
+/// part of it. Where they look does not count, as for [`turned_to`].
+pub(crate) fn reaches_to_hit(
+    body: &Body,
+    mode: GameMode,
+    area: HitBox,
+    sight: impl Fn(IVec3) -> Sight,
+) -> bool {
+    let (eye, _) = eye_and_view(body);
+    let nearest = area.nearest_to(eye);
+    let corners = (0..8).map(|at| area.corner(IVec3::new(at & 1, at >> 1 & 1, at >> 2)));
+    eye.distance(nearest) <= hit_reach(mode)
+        && [nearest, area.middle()]
+            .into_iter()
+            .chain(corners)
+            .any(|place| {
+                let (way, far) = ((place - eye).normalize_or_zero(), eye.distance(place));
+                first_block(eye, way, far, &sight).is_none()
+            })
+}
+
 /// What stops the line of pointing in the world `shown` of a player with this
 /// `inventory`: still water and lava too while an empty bucket is in hand.
 pub(crate) fn sight_in<G: Ground>(shown: &G, inventory: &Inventory) -> impl Fn(IVec3) -> Sight {
@@ -346,6 +368,7 @@ pub(crate) fn update_pointed<G: Ground>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::creatures::kinds::COW;
 
     /// The eyes on the west face of a block, looking along +X.
     const EYE: Vec3 = Vec3::new(0.0, 10.5, 0.5);
@@ -363,6 +386,26 @@ mod tests {
             } else {
                 Sight::Empty
             }
+        }
+    }
+
+    // specification/MOBS.md, Pointing at a creature: at any part of its body that is
+    // seen, so a player on another computer can hit it there too.
+    #[test]
+    fn a_creature_is_hit_by_whatever_part_of_it_is_seen() {
+        let cow = CreatureBody::at(COW.grown, Vec3::new(0.9, 0.0, -1.6), 0.0);
+        let wall = [IVec3::new(0, 0, -1), IVec3::new(0, 1, -1)];
+        for (x, more, sees) in [(0.9, None, true), (0.9, Some(1), false), (0.1, None, false)] {
+            let body = Body::at(Vec3::new(x, 0.0, 0.5), 0.0);
+            let beside = more.map(|x| wall.map(|at| at.with_x(x)));
+            let blocks = [&wall[..], beside.as_ref().map_or(&[], |it| &it[..])].concat();
+            let reaches = reaches_to_hit(
+                &body,
+                GameMode::Survival,
+                cow.hit_box(),
+                world(&blocks, &[]),
+            );
+            assert_eq!(reaches, sees, "from {x}, {more:?}");
         }
     }
 
