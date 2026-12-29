@@ -26,6 +26,8 @@ Each block kind states which of these properties it has.
 
 ## Breaking rules
 
+- In a world with several players, everyone who can see a block that is being broken sees its cracks, whoever is breaking it.
+
 These goals say which blocks the hand can break, which blocks need a pickaxe to give their drop, and which pickaxe material each ore needs. How long each tool takes on each block is data in `game-mechanics/BREAKING-TIMES.md` (Breaking times); which tool class is faster on which block kind is in `ITEMS.md`.
 
 - **The hand breaks every breakable block**, slowly or fast according to the block.

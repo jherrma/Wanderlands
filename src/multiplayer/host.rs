@@ -557,7 +557,9 @@ fn tell_others(
         });
         let near: Vec<_> = near.collect();
         let mut says = others::tell(&mut guest.others, &near, time.now());
-        let sees = |chunk| guest.land.contains(&chunk);
+        // One who still joins would not hear where the items move.
+        let plays = guest.state == State::Playing;
+        let sees = |chunk| plays && guest.land.contains(&chunk);
         let items = items::tell(&mut guest.items, lying, sees, kinds, time.now());
         says.extend(items);
         for message in says {
