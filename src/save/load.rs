@@ -40,6 +40,7 @@ use super::file::{Damage, LoadedChunk, OpenError, OpenedWorld, open_world};
 use super::made_world::{capture_chunk, restore_chunk};
 use super::metadata::Metadata;
 use super::open_world::OpenWorld;
+use super::packs::WorldPacks;
 use super::players::SavedPlayers;
 use super::version::FormatNotice;
 use crate::creatures::saved::SavedCreatures;
@@ -449,6 +450,15 @@ impl OpeningWorld {
     /// whatever game version last wrote the save.
     pub fn notice(&self) -> Option<&FormatNotice> {
         self.notice.as_ref()
+    }
+
+    /// The world uses `packs` from now on. Gives the names of those it was saved with that
+    /// are not among them.
+    pub fn use_packs(&mut self, packs: WorldPacks) -> Vec<String> {
+        let before = self.metadata.settings.packs.replace(packs.clone());
+        let before = before.unwrap_or_default().0.into_iter();
+        let gone = before.filter(|pack| !packs.lists(&pack.id));
+        gone.map(|pack| pack.id).collect()
     }
 
     /// The parts of the save found damaged when it was opened.

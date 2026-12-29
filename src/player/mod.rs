@@ -45,7 +45,7 @@ use std::marker::PhantomData;
 
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, OpensOverlay, moves_on, playing, rules_run_here};
+use crate::app_state::{AppState, OpensOverlay, SharedWorld, moves_on, playing, rules_run_here};
 use crate::blocks::open_screen::close_out_of_reach;
 use crate::combat::burning::{Burning, PlayerBurns};
 use crate::controls::Action;
@@ -152,7 +152,10 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
             .init_script::<ReturningScript>()
             .add_message::<treading::Trodden>()
             .add_message::<crate::creatures::hunting::HurtByPlayer>()
-            .add_systems(OnEnter(AppState::InGame), spawn_player::<G>)
+            .add_systems(
+                OnEnter(AppState::InGame),
+                spawn_player::<G>.run_if(not(resource_exists_and_equals(SharedWorld::Empty))),
+            )
             .add_systems(FixedUpdate, hitting::count_hit_ticks.run_if(playing))
             .add_systems(
                 Update,

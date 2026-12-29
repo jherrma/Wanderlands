@@ -2,7 +2,7 @@
 //! Joining): it answers each guest who comes, lets them in or says why not, and
 //! puts them into the world as they last left it.
 //!
-//! There is a host while the resource [`Host`] is there. It sends each guest the
+//! There is a host while the resource [`Host`] is there, a player's game or a server. It sends each guest the
 //! land around them and the other players there.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -19,6 +19,7 @@ use bevy::prelude::*;
 use super::address::DEFAULT_PORT;
 use super::certificate::Certificate;
 use super::deeds;
+use super::entry::{Check, Entry, Lock};
 use super::forms::{self, body_state, slots};
 use super::items;
 use super::land::{Kinds, changes, content_digest, pack};
@@ -54,7 +55,7 @@ use crate::protocol::{
     ChunkPlace, ClientMessage, Closing, Content, Denied, DenyCode, Details, Digest, Done, Enter,
     EntityId, ErrorCode, HealthPoints, Identity, Input, Kind, KindAdded, List, OwnBody,
     PROTOCOL_VERSION, PackList, Password, Players, Present, Refused, ServerInfo, ServerMessage,
-    State, Text, Versions, Vitals, Wire, Within, Words, WorldState, digest_of,
+    State, Text, Versions, Vitals, Wire, Within, Words, WorldState,
 };
 use crate::save::{OpenWorld, PlayerPlace, Rest, SavedPlayer, SavedPlayers, game_version};
 use crate::sound::play::{BlockSound, UseSoundAt};
@@ -150,10 +151,11 @@ fn short<const MAX: usize>(text: &str) -> Text<MAX> {
 #[derive(Resource, Debug)]
 #[component(on_insert = open_world, on_discard = send_everybody_away)]
 pub struct Host {
-    /// The name the player whose world it is plays under.
-    username: Username,
-    /// What others have to enter to come in, if anything.
-    password: Option<Password>,
+    /// What it is called.
+    name: String,
+    /// The name the player whose world it is plays under. A server has none.
+    username: Option<Username>,
+    entry: Entry,
     id: [u8; 16],
     door: Option<Door>,
     pub(super) guests: VecDeque<Guest>,
@@ -181,6 +183,8 @@ pub(super) struct Guest {
     reliable: Pace,
     input: Pace,
     chat: Pace,
+    /// What they ask to enter with, while their password is checked.
+    entering: Option<(Enter, Check)>,
     /// Who they are, once they are let in, and the entity that is theirs.
     player: Option<(Username, Entity)>,
     /// The view distance they wish for, in chunks.
@@ -240,8 +244,21 @@ impl Host {
     }
 
     /// The same host, who lets in only those who enter `password`, if there is one.
-    pub(super) fn asking_for(self, password: Option<Password>) -> Self {
-        Self { password, ..self }
+    pub(super) fn asking_for(mut self, password: Option<Password>) -> Self {
+        self.entry.lock = password.map(Lock::Password);
+        self
+    }
+
+    /// A server called `name` at `port`, whom everybody can reach. It lets in whom
+    /// `entry` says and has no player of its own.
+    pub fn serve(
+        name: String,
+        port: u16,
+        entry: Entry,
+        certificate: &Certificate,
+    ) -> io::Result<Self> {
+        let any = (Ipv4Addr::UNSPECIFIED, port).into();
+        Self::new(name, None, entry).behind(any, certificate, false)
     }
 
     /// Lets others into the world of `username` at `address`, who know it again by
@@ -251,17 +268,26 @@ impl Host {
         address: SocketAddr,
         certificate: &Certificate,
     ) -> io::Result<Self> {
-        let mut host = Self::closed(username);
-        host.id.copy_from_slice(&certificate.fingerprint()[..16]);
-        host.door = Some(Door::open(address, certificate)?);
-        Ok(host)
+        Self::closed(username).behind(address, certificate, true)
+    }
+
+    fn behind(mut self, at: SocketAddr, certificate: &Certificate, near: bool) -> io::Result<Self> {
+        self.id.copy_from_slice(&certificate.fingerprint()[..16]);
+        self.door = Some(Door::open(at, certificate, near)?);
+        Ok(self)
     }
 
     /// A host nobody can come to over the network.
     pub(super) fn closed(username: Username) -> Self {
+        let name = username.as_str().to_owned();
+        Self::new(name, Some(username), Entry::of_most(MOST_PLAYERS))
+    }
+
+    pub(super) fn new(name: String, username: Option<Username>, entry: Entry) -> Self {
         Self {
+            name,
             username,
-            password: None,
+            entry,
             id: [0; 16],
             door: None,
             guests: VecDeque::new(),
@@ -280,7 +306,7 @@ impl Host {
     }
 
     pub fn has_password(&self) -> bool {
-        self.password.is_some()
+        self.entry.lock.is_some()
     }
 
     /// Takes in the connection `link`, unless its address has failed too often.
@@ -292,6 +318,7 @@ impl Host {
             reliable: default(),
             input: default(),
             chat: default(),
+            entering: None,
             player: None,
             view_distance: 0,
             known_kinds: 0,
@@ -319,12 +346,21 @@ impl Host {
         self.guests.iter_mut().find(|guest| guest.is(player))
     }
 
-    /// The players who are in the world or on their way into it: the host, who has no
-    /// entity here, and then each guest.
+    /// The players who are in the world or on their way into it: the host, if one plays,
+    /// who has no entity here, and then each guest.
     pub fn players(&self) -> impl Iterator<Item = (&Username, Option<Entity>)> {
         let guests = self.guests.iter().filter_map(|guest| guest.player.as_ref());
         let guests = guests.map(|(name, player)| (name, Some(*player)));
-        [(&self.username, None)].into_iter().chain(guests)
+        let own = self.username.iter().map(|name| (name, None));
+        own.chain(guests)
+    }
+
+    /// How its world is shared now.
+    fn shared(&self) -> SharedWorld {
+        match self.names().next() {
+            Some(_) => SharedWorld::Hosted,
+            None => SharedWorld::Empty,
+        }
     }
 
     /// The guests who are in the world.
@@ -344,39 +380,28 @@ impl Host {
             protocol,
             game,
             server: self.id,
-            server_name: short(self.username.as_str()),
+            server_name: short(&self.name),
             world_name: short(world_name),
             players: self.names().count() as u16,
-            most_players: MOST_PLAYERS as u16,
+            most_players: self.entry.most_players as u16,
             password_needed: self.has_password(),
             identity: Identity::Username,
             methods: default(),
         }
     }
 
-    /// Whether `password` is the right one. How long it takes says nothing about how
-    /// much of it is right.
-    fn lets_in(&self, password: Option<&Password>) -> bool {
-        let Some(own) = &self.password else {
-            return true;
-        };
-        let print = |it: &Password| digest_of(it.0.as_str().as_bytes());
-        password.is_some_and(|password| {
-            let pairs = print(own).into_iter().zip(print(password));
-            pairs.fold(0, |differs, (a, b)| differs | (a ^ b)) == 0
-        })
-    }
-
-    /// The name a guest who asks for `enter` gets, or why they are not let in.
-    fn admit(&self, enter: &Enter) -> Result<Username, ErrorCode> {
+    /// The name a guest who asks for `enter` gets, or why they are not let in. Their
+    /// password may be the `right` one.
+    fn admit(&self, enter: &Enter, right: bool) -> Result<Username, ErrorCode> {
         let name = Username::new(enter.username.as_str()).ok_or(ErrorCode::NameInvalid)?;
-        if !self.lets_in(enter.password.as_ref()) {
+        if !right {
             return Err(ErrorCode::Password);
         }
+        self.entry.admits(&name)?;
         if self.names().any(|other| other.key() == name.key()) {
             return Err(ErrorCode::NameInUse);
         }
-        if self.names().count() >= MOST_PLAYERS {
+        if self.names().count() >= self.entry.most_players {
             return Err(ErrorCode::Full);
         }
         Ok(name)
@@ -537,7 +562,7 @@ fn world_state(
     let own = own.iter(world).next();
 
     let mut host = world.resource_mut::<Host>();
-    let own = own.map(|own| (&host.username, own));
+    let own = host.username.as_ref().zip(own);
     let entered = host.playing().filter_map(|guest| guest.player.as_ref());
     let players = entered.map(|(name, player)| (name, *player)).chain(own);
     let players = players.map(|(name, player)| Present {
@@ -606,7 +631,7 @@ fn tell_others(
         username,
         ..
     } = &mut *host;
-    let movers = movers.describe(username, kinds);
+    let movers = movers.describe(username.as_ref(), kinds);
     for guest in guests {
         // Whoever is still on the way into the world sees nobody yet.
         let Some((own, body)) = guest
@@ -692,12 +717,14 @@ fn said(name: &Username, text: &ChatText) -> ServerMessage {
 
 /// The host writes to the guests, and reads it too.
 fn talk(host: Res<Host>, mut says: MessageReader<Said>, log: Option<ResMut<MessageLog>>) {
-    let Some(mut log) = log else { return };
+    let (Some(mut log), Some(own)) = (log, &host.username) else {
+        return;
+    };
     for Said(text) in says.read() {
         if let Some(text) = ChatText::new(text) {
-            let said = said(&host.username, &text);
+            let said = said(own, &text);
             host.playing().for_each(|guest| guest.link.send(&said));
-            log.post_from(host.username.as_str(), text.as_str());
+            log.post_from(own.as_str(), text.as_str());
         }
     }
 }
@@ -915,6 +942,48 @@ impl Guest {
 }
 
 impl Host {
+    /// Lets `guest`, whose password may be the `right` one, in or tells them why not.
+    fn let_in(
+        &mut self,
+        guest: &mut Guest,
+        right: bool,
+        now: Duration,
+        game: &mut Game,
+    ) -> Result<(), Option<ErrorCode>> {
+        let Some((enter, _)) = guest.entering.take() else {
+            return Ok(());
+        };
+        let name = match self.admit(&enter, right) {
+            Ok(name) => name,
+            Err(code) => {
+                let address = guest.link.address;
+                self.failed.extend(address.map(|address| (address, now)));
+                guest.refuse(code, Details::Nothing);
+                return Ok(());
+            }
+        };
+        let ticks_per_second =
+            Within::new(TICKS_PER_SECOND as u32).ok_or(Some(ErrorCode::Internal))?;
+        let world = DespawnOnExit(AppState::InGame);
+        let player = game.commands.spawn(world).id();
+        let farthest = game.distances.view.chunks() as u16;
+        guest.link.send(&ServerMessage::Admitted(Admitted {
+            player: EntityId(player.to_bits()),
+            username: enter.username,
+            view_distance: enter.view_distance.min(farthest),
+            ticks_per_second,
+        }));
+        let packs = game.packs.as_ref();
+        let packs = packs.map_or_else(default, |packs| packs.0.clone());
+        guest
+            .link
+            .send(&ServerMessage::PackList(PackList { packs }));
+        guest.player = Some((name, player));
+        guest.view_distance = enter.view_distance;
+        guest.go_on_to(State::Packs, now);
+        Ok(())
+    }
+
     /// Answers what `guest`, who is not among the guests meanwhile, has sent. The
     /// error is that they go, with what they are still to be told.
     fn answer(
@@ -924,6 +993,10 @@ impl Host {
         game: &mut Game,
     ) -> Result<(), Option<ErrorCode>> {
         for _ in 0..MOST_WAITING {
+            if let Some((_, check)) = &mut guest.entering {
+                let Some(right) = check.answer() else { break };
+                self.let_in(guest, right, now, game)?;
+            }
             let Some(message) = guest.link.receive(guest.state) else {
                 break;
             };
@@ -965,33 +1038,8 @@ impl Host {
                     if self.fails_too_often(address, now) {
                         return Err(Some(ErrorCode::TooFast));
                     }
-                    match self.admit(&enter) {
-                        Ok(name) => {
-                            let ticks_per_second = Within::new(TICKS_PER_SECOND as u32)
-                                .ok_or(Some(ErrorCode::Internal))?;
-                            let world = DespawnOnExit(AppState::InGame);
-                            let player = game.commands.spawn(world).id();
-                            let farthest = game.distances.view.chunks() as u16;
-                            guest.link.send(&ServerMessage::Admitted(Admitted {
-                                player: EntityId(player.to_bits()),
-                                username: enter.username,
-                                view_distance: enter.view_distance.min(farthest),
-                                ticks_per_second,
-                            }));
-                            let packs = game.packs.as_ref();
-                            let packs = packs.map_or_else(default, |packs| packs.0.clone());
-                            guest
-                                .link
-                                .send(&ServerMessage::PackList(PackList { packs }));
-                            guest.player = Some((name, player));
-                            guest.view_distance = enter.view_distance;
-                            guest.go_on_to(State::Packs, now);
-                        }
-                        Err(code) => {
-                            self.failed.extend(address.map(|address| (address, now)));
-                            guest.refuse(code, Details::Nothing);
-                        }
-                    }
+                    let check = self.entry.check(enter.password.as_ref());
+                    guest.entering = Some((enter, check));
                 }
                 ClientMessage::PacksReady(_) => {
                     if let Some(place) = &guest.link.place {
@@ -1089,8 +1137,18 @@ fn serve(mut host: ResMut<Host>, mut game: Game, time: Res<Time<Real>>) {
 }
 
 /// From now on others can come to the world.
-fn open_world(mut world: DeferredWorld, _: HookContext) {
-    world.commands().insert_resource(SharedWorld::Hosted);
+fn open_world(mut world: DeferredWorld, at: HookContext) {
+    let shared = world.get::<Host>(at.entity).map(Host::shared);
+    if let Some(shared) = shared {
+        world.commands().insert_resource(shared);
+    }
+}
+
+/// The world of a server moves on only while somebody is there or on the way into it.
+fn rest_while_empty(host: Res<Host>, shared: Option<ResMut<SharedWorld>>) {
+    if let Some(mut shared) = shared {
+        shared.set_if_neq(host.shared());
+    }
 }
 
 /// Tells the guests of a [`Host`] that is no more, and takes them out of the
@@ -1126,14 +1184,18 @@ pub fn remove_player(world: &mut World, player: Entity) {
     }
 }
 
-/// The host leaves the world, so everybody has to.
+/// The host leaves the world or the server stops, so everybody has to leave.
 fn leave(world: &mut World) -> Option<Host> {
-    world.get_resource_mut::<Host>()?.ends_by = ErrorCode::HostLeft;
+    let mut host = world.get_resource_mut::<Host>()?;
+    host.ends_by = match host.username {
+        Some(_) => ErrorCode::HostLeft,
+        None => ErrorCode::Stopping,
+    };
     world.remove_resource()
 }
 
 /// The game ends: it waits for its guests to be told.
-fn end(world: &mut World) {
+pub(crate) fn end(world: &mut World) {
     if let Some(door) = leave(world).and_then(|host| host.door) {
         door.finish();
     }
@@ -1153,7 +1215,12 @@ impl Plugin for HostPlugin {
             .add_systems(
                 Update,
                 (
-                    (serve, sounds::tell, talk, tell_who_is_there.after(serve))
+                    (
+                        (serve, rest_while_empty).chain(),
+                        sounds::tell,
+                        talk,
+                        tell_who_is_there.after(serve),
+                    )
                         .distributive_run_if(resource_exists::<Host>),
                     tell_messages,
                 ),

@@ -6,6 +6,8 @@ rust-version = "1.97.1"
 license = "GPL-3.0-only"
 description = "Wanderlands, a voxel sandbox game (see README.md)"
 publish = false
+# The server is a program of its own, `wanderlands-server`.
+default-run = "wanderlands"
 
 [dependencies]
 # Pinned exactly; this line is the one place the engine version is set. A change is its own reviewed
@@ -47,6 +49,13 @@ if-addrs = "0.15"
 # Finds open worlds on the local network with DNS-SD over multicast DNS
 # (src/multiplayer/discovery.rs). Without its log, which names addresses (AGENTS.md rule 34).
 mdns-sd = { version = "0.23", default-features = false }
+
+# The settings file of the server (src/server/settings.rs), in which a password is replaced and all
+# else stays as its owner wrote it. The engine's macros already use this crate and version.
+toml_edit = "0.25"
+# Asks the server to stop when its terminal or the system does (src/server/). The engine already uses
+# it, for the first of these alone.
+ctrlc = { version = "3.5", features = ["termination"] }
 
 # Scripts (src/scripting/, issue 777): Luau, which accepts Lua 5.1 syntax, built from its bundled
 # source with a C++17 compiler, so no system library is needed. "send" lets a script run on any
@@ -100,9 +109,14 @@ debug = 0
 [profile.test]
 opt-level = 0
 
-# The game binary has no tests of its own; skipping its test build saves one
-# link of the whole engine.
+# The programs have no tests of their own; skipping their test builds saves a
+# link of the whole engine each.
 [[bin]]
 name = "wanderlands"
 path = "src/main.rs"
+test = false
+
+[[bin]]
+name = "wanderlands-server"
+path = "src/bin/server.rs"
 test = false

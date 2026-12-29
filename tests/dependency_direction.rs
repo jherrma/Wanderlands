@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 /// The areas that show the game, make it heard, store it, send it to other
 /// computers or put it together.
-const OUTER: [&str; 16] = [
+const OUTER: [&str; 17] = [
     "app",
     "debug_worldgen",
     "frame_rate",
@@ -24,6 +24,7 @@ const OUTER: [&str; 16] = [
     "protocol",
     "render",
     "save",
+    "server",
     "settings",
     "sound",
     "storage",
@@ -31,8 +32,8 @@ const OUTER: [&str; 16] = [
     "theme",
 ];
 
-/// The files at the top of `src/` that are no area.
-const NO_AREA: [&str; 2] = ["lib", "main"];
+/// What is at the top of `src/` and is no area.
+const NO_AREA: [&str; 3] = ["bin", "lib", "main"];
 
 fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {

@@ -101,12 +101,7 @@ pub(super) fn place_and_vitals(
             buried: buried.and_then(Buried::since_hit),
         })
     };
-    let place = PlayerPlace {
-        feet: body.feet,
-        yaw: body.yaw,
-        pitch: body.pitch,
-    };
-    (place, vitals())
+    (PlayerPlace::of(body), vitals())
 }
 
 /// What a save reads of a player who is not at this computer.

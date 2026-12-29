@@ -23,6 +23,7 @@ use crate::difficulty::Difficulty;
 use crate::fluids::{FluidsFlow, SpreadingFluids};
 use crate::modes::WorldMode;
 use crate::player::local::LocalPlayer;
+use crate::player::{EnterAt, EnterCarrying, EnterWith};
 use crate::storage::{DataFolder, StorageError, WorldId, write_replacing};
 use crate::world::new_world::NewWorldSettings;
 use crate::world::streaming::{KeepsChunks, MadeWorld, chunk_of_feet};
@@ -32,7 +33,7 @@ use super::file::{SaveError, write_world};
 use super::last_played::note_played;
 use super::load::{ChunkStore, go_on_spreading};
 use super::made_world::capture_chunk;
-use super::metadata::WorldSettings;
+use super::metadata::{PlayerPlace, WorldSettings};
 use super::packs::WorldPacks;
 use super::players::{
     Guests, Kept, SavedPlayers, drop_rest, keep_leaving, place_and_vitals, saved_guest,
@@ -165,6 +166,15 @@ pub fn save_chunks_to(
     write_replacing(file, |out| out.write_all(&bytes)).map_err(SaveWorldError::Write)
 }
 
+/// The player whose world it is, while they are not in it: a server opens the world
+/// without them, and its saves keep them for when they play it at their computer again.
+#[derive(SystemParam)]
+struct AbsentOwner<'w> {
+    place: Option<Res<'w, EnterAt>>,
+    vitals: Option<Res<'w, EnterWith>>,
+    carrying: Option<Res<'w, EnterCarrying>>,
+}
+
 /// Everything a save of the open world reads.
 #[derive(SystemParam)]
 pub struct WorldSaver<'w, 's> {
@@ -178,6 +188,7 @@ pub struct WorldSaver<'w, 's> {
     mode: Option<Res<'w, WorldMode>>,
     difficulty: Option<Res<'w, Difficulty>>,
     player: Query<'w, 's, Kept, With<LocalPlayer>>,
+    absent: AbsentOwner<'w>,
     guests: Guests<'w, 's>,
     players: Option<Res<'w, SavedPlayers>>,
     packs: Option<Res<'w, WorldPacks>>,
@@ -232,7 +243,23 @@ impl WorldSaver<'_, '_> {
         let id = open.id.as_ref().ok_or(SaveWorldError::NoWorld)?;
         let file = folder.world_file(id).ok_or(SaveWorldError::NoFolder)?;
         let own = self.player.single().ok();
-        let (player, vitals) = own.map(place_and_vitals).unzip();
+        let (player, vitals) = match own {
+            Some(own) => {
+                let (place, vitals) = place_and_vitals(own);
+                (Some(place), vitals)
+            }
+            None => {
+                let place = self.absent.place.as_deref();
+                let vitals = self.absent.vitals.as_deref();
+                let place = place.map(|EnterAt(body)| PlayerPlace::of(body));
+                (place, vitals.map(|EnterWith(vitals)| *vitals))
+            }
+        };
+        let carrying = self.absent.carrying.as_deref();
+        let inventory = own.map_or_else(
+            || carrying.map(|EnterCarrying(inventory)| inventory.clone()),
+            |(_, inventory, ..)| Some(inventory.clone()),
+        );
         let settings = WorldSettings {
             name: open.name.clone(),
             seed: world.seed(),
@@ -248,8 +275,8 @@ impl WorldSaver<'_, '_> {
                 .map(|place| chunk_of_feet(place.feet))
                 .unwrap_or_default(),
             player,
-            inventory: own.map(|(_, inventory, ..)| inventory.clone()),
-            vitals: vitals.flatten(),
+            inventory,
+            vitals,
             packs: self.packs.as_deref().cloned(),
         };
         let chunks = match self.store.as_deref_mut() {

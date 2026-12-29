@@ -25,6 +25,7 @@ use tokio::sync::mpsc::error::TryRecvError;
 
 use super::MultiplayerPlugin;
 use super::certificate::{Certificate, KnownServers};
+use super::entry::Entry;
 use super::host::{Host, MOST_PLAYERS, own_versions, remove_player};
 use super::link::{Carrier, GuestLink, HostLink, Over};
 use super::network::{WAITING_PER_ADDRESS, connect};
@@ -1040,6 +1041,27 @@ fn a_world_says_what_it_is_and_lets_in_who_has_its_password() {
         });
         assert_eq!(ended, end.map(|code| VisitEnd::Told(code, String::new())));
     }
+}
+
+// specification/SERVER.md: its owner can let in only players on a list, and sets how many.
+#[test]
+fn a_server_lets_in_only_those_on_its_list_and_no_more_than_it_has_room_for() {
+    let mut party = Party::start();
+    let entry = Entry {
+        listed: ["anna", "ben"].map(str::to_owned).into(),
+        ..Entry::of_most(1)
+    };
+    party
+        .app
+        .insert_resource(Host::new("Server".to_owned(), None, entry));
+    let refused = |party: &mut Party, name| {
+        let refused = refusal(party, State::Hello, &enter(name));
+        refused.map(|refused| refused.code())
+    };
+    assert_eq!(refused(&mut party, "Carl"), Some(ErrorCode::NotAllowed));
+    party.visit("ANNA");
+    assert_eq!(party.visit_state(), Some(State::Playing));
+    assert_eq!(refused(&mut party, "Ben"), Some(ErrorCode::Full));
 }
 
 // specification/MULTIPLAYER.md, Opening a world: the host sees who is in the world

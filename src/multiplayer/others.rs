@@ -119,11 +119,11 @@ pub(super) struct Movers<'w, 's> {
 }
 
 impl Movers<'_, '_> {
-    /// What a guest is told of each of them, whose host is called `host`.
-    pub fn describe(&self, host: &Username, kinds: &mut Kinds) -> Vec<(Seen, Moved)> {
+    /// What a guest is told of each of them, whose host is called `host`, if one plays.
+    pub fn describe(&self, host: Option<&Username>, kinds: &mut Kinds) -> Vec<(Seen, Moved)> {
         let mut all = Vec::new();
         for (it, name, is_own) in &self.players {
-            let name = if is_own { Some(host) } else { name };
+            let name = if is_own { host } else { name };
             all.extend(name.and_then(|name| player(name, it, kinds)));
         }
         all.extend((self.creatures.iter()).filter_map(|it| creature(it, kinds)));

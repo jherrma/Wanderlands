@@ -7,6 +7,7 @@ mod block_materials;
 mod block_textures;
 mod breaking_times;
 mod content_of_each_world;
+mod dedicated_server;
 mod mod_creatures;
 mod packs_of_the_server;
 mod rules_without_a_window;
