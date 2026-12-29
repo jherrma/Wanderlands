@@ -137,14 +137,14 @@ impl Server {
     /// Remembers it, and `world` once the player has joined it.
     fn remember(&mut self, world: Option<&str>) {
         if let Some(met) = self.met.get() {
-            self.known.remember(&self.address, *met, world);
+            self.known.remember(&self.address, met, world);
         }
     }
 
     /// Whether the one that is there is not the one the game knows.
     pub fn is_another(&self) -> bool {
         let known = self.known.fingerprint(&self.address);
-        known.is_some_and(|known| self.met.get().is_some_and(|met| *met != known))
+        known.is_some_and(|known| self.met.get().is_some_and(|met| met != known))
     }
 }
 
