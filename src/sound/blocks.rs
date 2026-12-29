@@ -633,6 +633,7 @@ mod tests {
             vec![BlockSound {
                 material: Material::Glass,
                 event: BlockEvent::Break,
+                by: None,
                 at: Vec3::new(0.5, 3.5, 0.5),
             }]
         );
@@ -652,6 +653,7 @@ mod tests {
             vec![BlockSound {
                 material: Material::Sand,
                 event: BlockEvent::Place,
+                by: None,
                 at: Vec3::new(-0.5, 0.5, 4.5),
             }]
         );
@@ -696,11 +698,13 @@ mod tests {
             vec![
                 UseSoundAt {
                     sound: UseSound::DoorOpens,
-                    at
+                    by: None,
+                    at,
                 },
                 UseSoundAt {
                     sound: UseSound::DoorCloses,
-                    at
+                    by: None,
+                    at,
                 },
             ]
         );
@@ -743,7 +747,11 @@ mod tests {
             }
             app.update();
             let mut messages = app.world_mut().resource_mut::<Messages<UseSoundAt>>();
-            heard.extend(messages.drain().map(|sound| (step, sound)));
+            // Who opens it is not of interest here.
+            let sounds = messages
+                .drain()
+                .map(|sound| UseSoundAt { by: None, ..sound });
+            heard.extend(sounds.map(|sound| (step, sound)));
         }
         heard
     }
@@ -793,6 +801,7 @@ mod tests {
     }
 
     fn use_sound(sound: UseSound, at: Vec3) -> UseSoundAt {
-        UseSoundAt { sound, at }
+        let by = None;
+        UseSoundAt { sound, by, at }
     }
 }

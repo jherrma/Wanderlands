@@ -75,14 +75,19 @@ pub(super) fn hear(commands: &mut Commands, told: &protocol::Sound) {
                 at: at.get(),
             });
         }
-        (Some(Sound::Player(event)), None) => {
-            let own_did = move |own: Single<Entity, With<LocalPlayer>>,
-                                mut did: MessageWriter<PlayerDid>| {
-                let player = *own;
-                did.write(PlayerDid { player, event });
-            };
-            commands.run_system_cached(own_did);
-        }
+        (Some(Sound::Player(event)), None) => commands.run_system_cached_with(own_did, event),
         _ => {}
     }
+}
+
+/// The player at this computer did `event`, as the host tells.
+fn own_did(
+    In(event): In<PlayerEvent>,
+    own: Option<Single<Entity, With<LocalPlayer>>>,
+    mut did: MessageWriter<PlayerDid>,
+) {
+    did.write_batch(own.map(|player| PlayerDid {
+        player: *player,
+        event,
+    }));
 }

@@ -10,6 +10,7 @@ use bevy::prelude::*;
 use super::blocks::{Footing, material_under};
 use super::play::BlockSound;
 use crate::app_state::moves_on;
+use crate::blocks::access::BlockAccess;
 use crate::creatures::body::CreatureBody;
 use crate::creatures::events::{CreatureDid, CreatureEvent};
 use crate::creatures::ground::CreatureWorld;
@@ -136,7 +137,7 @@ fn steps_and_landings<W: CreatureWorld>(
         let (on_ground, climbs) = signs.map_or((body.on_ground, body.climbing), |signs| {
             let (width, height) = (body.form.width, body.form.height);
             // Another game may tell of one far outside of all land.
-            let stands = world.holds(body.feet.floor().as_ivec3())
+            let stands = BlockAccess::holds(&*world, body.feet.floor().as_ivec3())
                 && rests_on_something(body.feet, width, height, |pos| world.collision(pos));
             (stands, signs.upright || signs.flies)
         });
@@ -187,7 +188,7 @@ mod tests {
                 CreatureEvent::Chitter => (0.2, 0.5),
             };
             for variant in 1..=event.variants() {
-                let name = event.name(kind, variant);
+                let name = Sound::Creature(kind, event).name(variant);
                 let sound = (bank.get(Sound::Creature(kind, event), variant))
                     .and_then(|handle| sources.get(handle));
                 assert!(sound.is_some(), "{name} is missing");

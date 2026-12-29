@@ -930,16 +930,24 @@ mod tests {
     }
 
     #[test]
-    fn what_another_player_does_to_themselves_is_not_heard() {
-        // specification/SOUND.md, Goals: eating and the pickup are heard as the
-        // player's own.
+    fn of_another_player_only_bites_and_a_breaking_tool_are_heard_where_they_are() {
+        // Issue #1237: sounds are the same for all players; specification/SOUND.md,
+        // Goals: the pickup is heard as the player's own.
         let mut app = app_in_a_world();
-        let player = app.world_mut().spawn(Body::at(Vec3::X, 0.0)).id();
-        for event in PlayerEvent::ALL {
+        let body = Body::at(Vec3::X, 0.0);
+        let player = app.world_mut().spawn(body).id();
+        for (event, heard) in [
+            (PlayerEvent::Bite, 1),
+            (PlayerEvent::ToolBreaks, 2),
+            (PlayerEvent::Pickup, 2),
+            (PlayerEvent::EyesUnder, 2),
+            (PlayerEvent::EyesOut, 2),
+        ] {
             app.world_mut().write_message(PlayerDid { player, event });
+            app.update();
+            let mouth = Vec3::new(1.0, body.eye_height(), 0.0);
+            assert_eq!(started(&mut app), vec![mouth; heard], "{event:?}");
         }
-        app.update();
-        assert_eq!(started_own(&mut app).len(), 0);
     }
 
     fn write_bites(app: &mut App, count: usize) {
