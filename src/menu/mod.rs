@@ -10,6 +10,7 @@ pub mod new_world;
 pub(crate) mod on_screen_keyboard;
 pub mod pause_difficulty;
 pub mod pause_menu;
+pub mod pause_network;
 pub mod scene;
 pub(crate) mod scrollbar;
 pub mod settings_page;

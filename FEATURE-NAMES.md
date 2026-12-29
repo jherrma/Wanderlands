@@ -332,3 +332,4 @@ These names were invented in Meowlands. Each needs a new name of ours before it 
 
 - Multiplayer, Open to network, Players, Leave, username
 - Player (the section of the settings that holds the username), Username, None set
+- Password, Open, Close to network, Remove (the buttons and the field of the screen that opens a world and lists its players)
