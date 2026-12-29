@@ -8,7 +8,7 @@ use bevy::prelude::*;
 
 use super::forms::{item, stack};
 use super::land::{Arrivals, Kinds};
-use super::others::{REPEATS, STILL, positions};
+use super::others::{AGAIN, REPEATS, STILL, positions};
 use crate::inventory::drops::LyingItem;
 use crate::protocol::{
     Appear, BadMessage, Change, EntityId, EntityLook, Moved, Point, Positions, ServerMessage, Turn,
@@ -99,8 +99,10 @@ pub(super) fn tell(
             told.position = lies.position;
             told.repeats = REPEATS;
         }
-        if told.repeats > 0 {
-            told.repeats -= 1;
+        // Not all of them in the same tick.
+        let again = tick.wrapping_add(lies.key).is_multiple_of(AGAIN);
+        if told.repeats > 0 || again {
+            told.repeats = told.repeats.saturating_sub(1);
             moved.push(Moved {
                 entity,
                 position,
