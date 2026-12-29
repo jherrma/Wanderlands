@@ -186,6 +186,17 @@ fn a_guest_who_lacks_packs_of_the_server_is_told_which_and_does_not_join() {
 }
 
 #[test]
+fn a_pack_of_the_server_that_cannot_be_read_here_differs() {
+    let _alone = crate::content_to_itself();
+    let too_large = "-".repeat(300 * 1024);
+    let (_host, _guest, end) = visit(&[("lamps", LAMP)], &[("lamps", &too_large)], None);
+    let Some(VisitEnd::Packs(packs)) = &end else {
+        unreachable!("{end:?}");
+    };
+    assert_eq!(packs[0].here, Here::Differs);
+}
+
+#[test]
 fn a_pack_that_fails_never_stops_the_game_and_is_named() {
     let _alone = crate::content_to_itself();
     // It fails on both sides, so both have the same content.
@@ -199,8 +210,8 @@ fn a_pack_that_fails_never_stops_the_game_and_is_named() {
     }
     drop((host, guest));
 
-    // It fails only here.
-    let packs = [("bells", BELL), ("large", LARGE)];
+    // This one fails only here, unlike the other.
+    let packs = [("bells", BELL), ("cracked", BROKEN), ("large", LARGE)];
     let (_host, _guest, end) = visit(&packs, &packs, Some(16));
     let failed = VisitEnd::Told(ErrorCode::PackFailed, "large".to_owned());
     assert_eq!(end, Some(failed.clone()));

@@ -84,6 +84,11 @@ fn read_mods(
     let mut scripts: Vec<ScriptSource> = Vec::new();
     for path in files {
         let name = script_name(&path);
+        // Names that are no proper text can read as the same.
+        if scripts.iter().any(|(other, _)| *other == name) {
+            errors.push(ScriptError::new(&name, "another mod has the same name"));
+            continue;
+        }
         let too_big = fs::metadata(&path).is_ok_and(|meta| meta.len() > MAX_MOD_BYTES);
         if too_big {
             errors.push(ScriptError::new(
@@ -215,7 +220,7 @@ impl Mods<'_> {
         // What was compared is what runs: no file is read again.
         let named = |name: &str| packs.iter().any(|pack| pack.id.as_str() == name);
         let folder = self.folder();
-        let here = folder.map_or_else(Vec::new, |folder| read_mods(&folder, named).0);
+        let (here, unread) = folder.map_or_else(default, |folder| read_mods(&folder, named));
         let here: Vec<_> = (here.into_iter())
             .map(|script| (pack_of(&script), script))
             .collect();
@@ -225,6 +230,13 @@ impl Mods<'_> {
                 Here::Same
             }
             Some(_) => Here::Differs,
+            // It is here, but too large or not readable.
+            None if unread
+                .iter()
+                .any(|it| mod_of(&it.script) == Some(pack.id.as_str())) =>
+            {
+                Here::Differs
+            }
             None => Here::Missing,
         };
         if packs.iter().any(|pack| state(pack) != Here::Same) {
@@ -420,6 +432,22 @@ mod tests {
                 .iter()
                 .any(|item| item.id == "good:item:thing")
         );
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn two_files_that_read_as_the_same_name_do_not_both_count() {
+        // specification/PACKS.md, Every pack: no two packs count under the same id.
+        use std::os::unix::ffi::OsStrExt;
+        let folder = folder("same-name");
+        for (file, item) in [(b"a\xfe.lua", "one"), (b"a\xff.lua", "two")] {
+            let source = format!(r#"item {{ id = "good:item:{item}" }}"#);
+            fs::write(folder.join(std::ffi::OsStr::from_bytes(file)), source)
+                .expect("the file can be written");
+        }
+        let (scripts, errors) = read_mods(&folder, |_| true);
+        let _ = fs::remove_dir_all(&folder);
+        assert_eq!((scripts.len(), errors.len()), (1, 1), "{errors:?}");
     }
 
     #[test]
