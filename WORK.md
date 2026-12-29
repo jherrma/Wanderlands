@@ -132,7 +132,7 @@ Menu and interface art, the logo, HUD icons, item icons and the interface fonts 
 
 ## 8. SND: sounds
 
-Sound effects and music tracks, made with SoundCraft. Files are WAV until the operator settles OGG encoding (`TOOLS.md`). Needs `ATTRIBUTION.md` (LIC-01). Creature and item sounds need SPC-05 and SPC-03.
+Sound effects, made with SoundCraft, and music tracks, made by our own script (`TOOLS.md`, Music). Sound effects are WAV until the game loads OGG (`TOOLS.md`, FFmpeg); music is OGG. Needs `ATTRIBUTION.md` (LIC-01). Creature and item sounds need SPC-05 and SPC-03.
 
 | ID | Title | Role | Depends on | Blocked by | Parallel with | Paths |
 | --- | --- | --- | --- | --- | --- | --- |
