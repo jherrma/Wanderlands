@@ -26,7 +26,7 @@ use bevy::{
 
 use std::time::SystemTime;
 
-use crate::mods::{Here, lacking};
+use crate::mods::{Here, MAX_MOD_FILES, lacking};
 use crate::save::{
     UsedPack, Version, WorldPacks, checked_world_name, delete_saved_world, fits_world_name,
     last_saved, open_saved_world, rename_saved_world,
@@ -135,35 +135,27 @@ fn shown(text: &str, most: usize) -> String {
     text.map(|c| if c.is_control() { ' ' } else { c }).collect()
 }
 
-/// The most characters the dialog names mods with, so that it fits the smallest window even when
-/// all of them are wide.
-const MOST_NAMED: usize = 400;
-
 /// What the dialog says of the mods the player lacks before a world opens.
 fn lacking_text(mods: &[(UsedPack, Here)]) -> String {
-    let mut room = MOST_NAMED;
-    let named: Vec<_> = mods
-        .iter()
-        // The version of a mod that is one file is long (`crate::mods`); its start will do.
-        .map(|(pack, _)| format!("{} ({})", shown(&pack.id, 32), shown(&pack.version, 8)))
-        .map_while(|name| {
-            room = room.checked_sub(name.chars().count())?;
-            Some(name)
-        })
-        .collect();
     let mut text = "Your mods are not those the world was last saved with.".to_owned();
+    if mods.iter().any(|(_, here)| *here == Here::Missing) {
+        text += " What a missing mod added cannot be used until the mod is back.";
+    }
+    // A damaged save can list more mods than a world can have.
+    let named = &mods[..mods.len().min(MAX_MOD_FILES)];
     for (here, what) in [(Here::Missing, "Missing"), (Here::Differs, "Changed")] {
-        let of_these = named.iter().zip(mods).filter(|(_, (_, own))| *own == here);
-        let of_these: Vec<_> = of_these.map(|(name, _)| name.as_str()).collect();
+        let of_these = named.iter().filter(|(_, own)| *own == here);
+        // No file has a longer name. The version of a mod that is one file is long
+        // (`crate::mods`); its start will do.
+        let of_these = of_these
+            .map(|(pack, _)| format!("{} ({})", shown(&pack.id, 255), shown(&pack.version, 8)));
+        let of_these: Vec<_> = of_these.collect();
         if !of_these.is_empty() {
             text += &format!("\n{what}: {}.", of_these.join(", "));
         }
     }
     if mods.len() > named.len() {
         text += &format!("\nAnd {} more.", mods.len() - named.len());
-    }
-    if mods.iter().any(|(_, here)| *here == Here::Missing) {
-        text += "\nWhat a missing mod added cannot be used until the mod is back.";
     }
     text
 }
@@ -591,6 +583,12 @@ const UNDER_LINE: f32 = 6.0;
 /// Between a question of the delete dialog that takes two lines and the line under it.
 const UNDER_QUESTION: f32 = 10.0;
 
+/// The most height of the text about the mods the player lacks; a longer one scrolls. With it the
+/// dialog fits the smallest window.
+const LACKING_HEIGHT: f32 = 240.0;
+/// How far one step of the mouse wheel scrolls that text.
+const LACKING_STEP: f32 = 24.0;
+
 /// Between the line that says why a world was not renamed and the buttons.
 const UNDER_PROBLEM: f32 = 16.0;
 
@@ -615,6 +613,7 @@ impl Plugin for WorldListPlugin {
                     show_play_button,
                     show_texts,
                     scroll_list,
+                    scroll_lacking,
                 )
                     .chain()
                     .run_if(in_state(MenuScreen::WorldList)),
@@ -906,7 +905,7 @@ fn show_dialog(
                 if let Some(world) = list.world(*id) {
                     let question = question_and_buttons(
                         delete_question(&world.title()),
-                        DELETE_WARNING.to_owned(),
+                        question_text(DELETE_WARNING.to_owned()),
                         dialog_button(WorldListAction::CancelDelete, KEEP_LABEL, ButtonKind::Plain),
                         dialog_button(
                             WorldListAction::ConfirmDelete,
@@ -922,7 +921,7 @@ fn show_dialog(
                     let plain = ButtonKind::Plain;
                     let question = question_and_buttons(
                         format!("Open {}?", world.title()),
-                        lacking_text(mods),
+                        scrolling_text(lacking_text(mods)),
                         dialog_button(WorldListAction::CancelOpen, CANCEL_LABEL, plain),
                         dialog_button(WorldListAction::OpenAnyway, OPEN_ANYWAY_LABEL, plain),
                     );
@@ -963,13 +962,13 @@ pub(super) fn dialog(marker: impl Bundle, size: Vec2, contents: impl Bundle) -> 
     )
 }
 
-/// What a dialog that asks `question` holds, with the line `about` under it.
-fn question_and_buttons<A: Bundle, B: Bundle>(
+/// What a dialog that asks `question` holds, with `about` under it.
+fn question_and_buttons<T: Bundle, A: Bundle, B: Bundle>(
     question: String,
-    about: String,
+    about: T,
     no: A,
     yes: B,
-) -> impl Bundle + use<A, B> {
+) -> impl Bundle + use<T, A, B> {
     children![
         (
             Text::new(question),
@@ -983,13 +982,56 @@ fn question_and_buttons<A: Bundle, B: Bundle>(
                 ..default()
             },
         ),
-        (
-            Text::new(about),
-            painted_text(TextStyle::Label, Paint::SecondaryText),
-            TextLayout::linebreak(LineBreak::WordOrCharacter),
-        ),
+        about,
         panel_foot(no, yes),
     ]
+}
+
+/// The text under the question of a dialog.
+fn question_text(text: String) -> impl Bundle {
+    (
+        Text::new(text),
+        painted_text(TextStyle::Label, Paint::SecondaryText),
+        TextLayout::linebreak(LineBreak::WordOrCharacter),
+    )
+}
+
+/// The area in which the text about the mods the player lacks scrolls.
+#[derive(Component)]
+struct LackingArea;
+
+/// As [`question_text`], scrolling when it is longer than the dialog has room for.
+fn scrolling_text(text: String) -> impl Bundle {
+    (
+        Node {
+            margin: UiRect::bottom(px(UNDER_PROBLEM)),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        Children::spawn(SpawnWith(move |place: &mut ChildSpawner| {
+            let area = place
+                .spawn((
+                    LackingArea,
+                    ScrollPosition::default(),
+                    Node {
+                        width: percent(100),
+                        max_height: px(LACKING_HEIGHT),
+                        flex_direction: FlexDirection::Column,
+                        overflow: Overflow::scroll_y(),
+                        ..default()
+                    },
+                    children![(
+                        Node {
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        question_text(text),
+                    )],
+                ))
+                .id();
+            place.spawn(scrollbar(area, -SCROLLBAR_ROOM, 0.0));
+        })),
+    )
 }
 
 /// The line of the rename dialog that says why the world was not renamed.
@@ -1251,6 +1293,29 @@ fn scroll_list(
     // A row to reveal waits for the list to be laid out.
     if list.reveal && laid_out {
         list.reveal = false;
+    }
+}
+
+/// Scrolls the text about the mods the player lacks with the mouse wheel, and by a viewful with the
+/// keys and the controller's directions that move up and down: the dialog has one row of buttons,
+/// so they move nothing else there.
+fn scroll_lacking(
+    mut wheel: MessageReader<MouseWheel>,
+    controls: Controls,
+    mut areas: Query<(&mut ScrollPosition, &ComputedNode), With<LackingArea>>,
+) {
+    let turned = wheel_scroll(&mut wheel, LACKING_STEP);
+    let up = f32::from(controls.just_pressed(Action::MenuUp))
+        - f32::from(controls.just_pressed(Action::MenuDown));
+    for (mut scroll, node) in &mut areas {
+        let view = node.size().y * node.inverse_scale_factor();
+        let content = node.content_size().y * node.inverse_scale_factor();
+        // A line stays in view, to read on from.
+        let viewful = (view - LACKING_STEP).max(LACKING_STEP);
+        let wanted = rows_offset(scroll.y, turned + up * viewful, None, content, view);
+        if scroll.y != wanted {
+            scroll.y = wanted;
+        }
     }
 }
 
@@ -1687,7 +1752,7 @@ mod tests {
         use crate::menu::ControlsPlugin;
         use crate::menu::new_world::{NewWorldAction, NewWorldPlugin};
         use crate::menu::text_field::FieldHint;
-        use crate::menu::{inside, laid_out_menu, place_of};
+        use crate::menu::{inside, laid_out_menu, place_of, tap_in_window};
         use crate::modes::GameMode;
         use crate::save::file::write_land;
         use crate::save::metadata::WorldSettings;
@@ -1948,6 +2013,75 @@ mod tests {
             assert!(asks(&mut app) && !is_open(&app));
             activate(&mut app, WorldListAction::OpenAnyway);
             assert!(is_open(&app));
+        }
+
+        // specification/INTERFACE.md, Controls and their states: a scrollbar shows whenever an area
+        // holds more than fits. The operator wants every mod to be readable.
+        #[test]
+        fn the_dialog_scrolls_to_the_last_missing_mod_with_the_keys_and_the_wheel() {
+            use bevy::input::keyboard::Key;
+            let (folder, _guard) = scratch();
+            // As many mods as a world can have, with the longest names of a file.
+            let mods: Vec<_> = (0..64)
+                .map(|at| format!("{at:02}{}", "W".repeat(253)))
+                .collect();
+            let Some(id) = save_world_with(&folder, "aaaaaaaa", "World", &mods) else {
+                unreachable!("the world is saved");
+            };
+            let size = crate::app::SMALLEST_WINDOW;
+            let mut app = laid_out_menu(1.0, size, folder.clone());
+            app.add_plugins(crate::menu::ControlsPlugin);
+            activate(&mut app, MenuAction::SavedWorlds);
+            app.update();
+            activate(&mut app, WorldListAction::Open(id));
+            for _ in 0..3 {
+                app.update();
+            }
+            let texts = texts_in_submenus(&mut app);
+            for name in &mods {
+                assert!(texts.iter().any(|text| text.contains(name)), "{name}");
+            }
+            // How far the text is scrolled, and how far it can be.
+            let scrolled = |app: &mut App| {
+                let mut areas = app
+                    .world_mut()
+                    .query_filtered::<(&ScrollPosition, &ComputedNode), With<LackingArea>>();
+                let (scroll, node) = areas.single(app.world()).ok()?;
+                let hidden = node.content_size().y - node.size().y;
+                Some((scroll.y, hidden * node.inverse_scale_factor()))
+            };
+            let Some((start, end)) = scrolled(&mut app) else {
+                unreachable!("the dialog has an area that scrolls");
+            };
+            assert!(start == 0.0 && end > 0.0, "{start} of {end}");
+            let mut bars = app
+                .world_mut()
+                .query::<(&bevy::ui_widgets::Scrollbar, &Visibility)>();
+            let shown = bars.iter(app.world()).any(|(bar, visibility)| {
+                app.world().get::<LackingArea>(bar.target).is_some()
+                    && *visibility != Visibility::Hidden
+            });
+            assert!(shown, "the scrollbar shows");
+
+            let is_at = |app: &mut App, wanted: f32| {
+                scrolled(app).is_some_and(|(at, _)| (at - wanted).abs() < 1.0)
+            };
+            for _ in 0..200 {
+                tap_in_window(&mut app, KeyCode::ArrowDown, Key::ArrowDown);
+            }
+            assert!(is_at(&mut app, end), "the keys reach the end");
+            assert_eq!(selection(&app), WorldListAction::CancelOpen);
+            for (turn, wanted) in [(1000.0, 0.0), (-1000.0, end)] {
+                app.world_mut().write_message(MouseWheel {
+                    unit: bevy::input::mouse::MouseScrollUnit::Line,
+                    x: 0.0,
+                    y: turn,
+                    window: Entity::PLACEHOLDER,
+                    phase: bevy::input::touch::TouchPhase::Moved,
+                });
+                app.update();
+                assert!(is_at(&mut app, wanted), "the wheel reaches {wanted}");
+            }
         }
 
         fn files(folder: &DataFolder) -> Vec<String> {
@@ -2585,10 +2719,9 @@ mod tests {
             // Interface: screens: five rows are visible, so the sixth of
             // eight worlds is the first the list has to scroll for.
             let (folder, _guard) = scratch();
-            // As many mods as a world can have, all missing, with names of wide letters that each
-            // take a line and leave no room for the version beside them.
+            // As many mods as a world can have, all missing, with names of wide letters.
             let mods: Vec<_> = (0..64)
-                .map(|at| format!("{at:02}{}", "W".repeat(22)))
+                .map(|at| format!("{at:02}{}", "W".repeat(253)))
                 .collect();
             for at in 0..8 {
                 let id = format!("aaaaaaa{at}");

@@ -118,6 +118,28 @@ pub(crate) fn laid_out_menu(scale: f32, size: Vec2, folder: crate::storage::Data
     app
 }
 
+/// Taps a key as the window sends it, for the engine's own input plugin.
+#[cfg(test)]
+pub(crate) fn tap_in_window(
+    app: &mut App,
+    key_code: KeyCode,
+    logical_key: bevy::input::keyboard::Key,
+) {
+    use bevy::input::{ButtonState, keyboard::KeyboardInput};
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        app.world_mut().write_message(KeyboardInput {
+            key_code,
+            logical_key: logical_key.clone(),
+            state,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+        app.update();
+    }
+    app.update();
+}
+
 /// Where the first node laid out that has `C` and matches `wanted` lies in
 /// the window, in physical pixels, and its height in interface units.
 #[cfg(test)]
