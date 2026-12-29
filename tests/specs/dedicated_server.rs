@@ -102,6 +102,7 @@ fn start(folder: &Folder, settings: &str) -> Result<(App, SocketAddr), String> {
 }
 
 /// Runs frames until `done` gives something.
+#[track_caller]
 fn until<T>(apps: [&mut App; 2], mut done: impl FnMut([&mut App; 2]) -> Option<T>) -> T {
     let [one, other] = apps;
     let began = Instant::now();
@@ -117,6 +118,7 @@ fn until<T>(apps: [&mut App; 2], mut done: impl FnMut([&mut App; 2]) -> Option<T
 }
 
 /// Anna comes to the server with `password`. Gives why she could not join, if so.
+#[track_caller]
 fn visit(
     guest: &mut App,
     server: &mut App,
@@ -205,19 +207,29 @@ fn the_owner_of_a_server_gives_orders() {
     guest.update();
     let told = |code| Some(VisitEnd::Told(code, String::new()));
     let end = |guest: &mut App, server: &mut App| {
-        until([guest, server], |[guest, _]| {
+        let end = until([guest, server], |[guest, _]| {
             let mut ends = guest.world_mut().resource_mut::<Messages<VisitEnd>>();
             ends.drain().next()
-        })
+        });
+        // Her game goes back to the main menu, from where she can come again.
+        (0..2).for_each(|_| guest.update());
+        end
     };
 
     assert_eq!(visit(&mut guest, &mut server, address, ""), None);
     assert_eq!(order(&mut server, "players\n"), "1 here: Anna");
+    let reads = |app: &App, text: &str| {
+        let log = app.world().resource::<MessageLog>();
+        let says = |it: &Message| it.text.ends_with(text) && it.from.is_none();
+        log.messages().any(says).then_some(())
+    };
+    // Her game is in the world a moment before the server has heard of it.
+    until([&mut guest, &mut server], |[_, server]| {
+        reads(server, "Anna joined the world.")
+    });
     order(&mut server, "say  Hello, all ");
     until([&mut guest, &mut server], |[guest, _]| {
-        let log = guest.world().resource::<MessageLog>();
-        let says = |it: &Message| it.text.ends_with("Hello, all") && it.from.is_none();
-        log.messages().any(says).then_some(())
+        reads(guest, "Hello, all")
     });
     order(&mut server, "remove anna");
     assert_eq!(Some(end(&mut guest, &mut server)), told(ErrorCode::Kicked));
