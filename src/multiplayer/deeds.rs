@@ -9,6 +9,7 @@ use super::host::Host;
 use super::slots::{self, screen_slot};
 use crate::app_state::InGameOverlay;
 use crate::controls::Action;
+use crate::creatures::arrows::body_box;
 use crate::creatures::body::CreatureBody;
 use crate::creatures::health::Dying;
 use crate::inventory::clicks::{AllSlots, Click, ScreenSlot, SlotClicked};
@@ -282,21 +283,18 @@ fn use_now(world: &mut World, player: Entity, target: UseTarget) -> Answer {
 fn hit(world: &mut World, player: Entity, entity: EntityId) -> Answer {
     acts(world, player)?;
     let hit = Entity::try_from_bits(entity.0).ok_or(DenyCode::Gone)?;
-    // At first players cannot hurt each other (`specification/MULTIPLAYER.md`, Playing
-    // together). Nothing sets the rule of the world that lets them yet.
-    if world.get::<Body>(hit).is_some() {
-        return Err(DenyCode::Permission);
+    if hit == player || world.get::<Dying>(hit).is_some() {
+        return Err(DenyCode::Gone);
     }
-    let area = world
-        .get::<CreatureBody>(hit)
-        .filter(|_| world.get::<Dying>(hit).is_none())
-        .ok_or(DenyCode::Gone)?;
+    let creature = world.get::<CreatureBody>(hit).map(CreatureBody::hit_box);
+    let other = || Some(body_box(world.get::<Body>(hit)?).into());
+    let area = creature.or_else(other).ok_or(DenyCode::Gone)?;
     let guest = world
         .entity(player)
         .get_components::<(&Body, &GameMode, &Inventory)>();
     let (body, mode, inventory) = guest.map_err(|_| DenyCode::NotNow)?;
     let land = world.get_resource::<MadeWorld>().ok_or(DenyCode::NotNow)?;
-    if !reaches_to_hit(body, *mode, area.hit_box(), sight_in(land, inventory)) {
+    if !reaches_to_hit(body, *mode, area, sight_in(land, inventory)) {
         return Err(DenyCode::Reach);
     }
     let done = world.run_system_cached_with(hit_by::<MadeWorld>, (player, hit));

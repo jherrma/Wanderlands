@@ -419,7 +419,7 @@ impl Others {
 
     /// The number of the creature `entity` in the messages.
     pub fn number_of(&self, entity: Entity) -> Option<EntityId> {
-        let is = |other: &Other| matches!(other.is, Is::Creature(its, ..) if its == entity);
+        let is = |other: &Other| matches!(other.is, Is::Creature(its, ..) | Is::Player(its, _) if its == entity);
         let mut found = self.known.iter().filter(|(_, other)| is(other));
         found.next().map(|(number, _)| *number)
     }

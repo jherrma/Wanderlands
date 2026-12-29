@@ -80,6 +80,8 @@ pub struct HitDoes {
     pub protects: u32,
     /// A hit or a blast pushes its target.
     pub pushes: bool,
+    /// Its target hops, if it stands on the ground.
+    pub hops: bool,
 }
 
 /// The damage rule. By default, as when the script fails, nothing hurts anybody.
@@ -89,6 +91,8 @@ pub struct Hits {
     pub hand: f32,
     /// How far a hit pushes, in blocks.
     pub push_back: f32,
+    /// How high a player whom another hits hops, in blocks.
+    pub hop: f32,
     /// What damage does in each case, by [`HitCase::index`]; empty while no script said it.
     does: Vec<HitDoes>,
 }
@@ -102,9 +106,10 @@ impl Hits {
         let rule = |key: &str, most: f64| {
             real(&given, key, most).map_err(|error| script.error(&format!("rules: {error}")))
         };
-        let (hand, push_back) = (
+        let (hand, push_back, hop) = (
             rule("hand", MOST_POINTS)?,
             rule("push_back", MOST_DISTANCE)?,
+            rule("hop", MOST_DISTANCE)?,
         );
         let mut does = Vec::with_capacity(CASES);
         for case in HitCase::all() {
@@ -116,6 +121,7 @@ impl Hits {
         Ok(Hits {
             hand,
             push_back,
+            hop,
             does,
         })
     }
@@ -150,7 +156,7 @@ fn told(script: &Script, case: HitCase) -> mlua::Result<Table> {
 }
 
 fn does_in(given: &Table) -> mlua::Result<HitDoes> {
-    for key in ["hurts", "protects", "pushes"] {
+    for key in ["hurts", "protects", "pushes", "hops"] {
         if !given.contains_key(key)? {
             return Err(bad(format!("{key} is missing")));
         }
@@ -159,6 +165,7 @@ fn does_in(given: &Table) -> mlua::Result<HitDoes> {
         hurts: optional_bool(given, "hurts", false)?,
         protects: whole_number(given, "protects", "protects", 0, (0, MOST_TICKS))?,
         pushes: optional_bool(given, "pushes", false)?,
+        hops: optional_bool(given, "hops", false)?,
     })
 }
 
@@ -236,8 +243,8 @@ impl StrikeRules {
 mod tests {
     use super::*;
 
-    const RULES: &str = "hand = 2, push_back = 3";
-    const DOES: &str = "hurts = true, protects = 5, pushes = false";
+    const RULES: &str = "hand = 2, push_back = 3, hop = 4";
+    const DOES: &str = "hurts = true, protects = 5, pushes = false, hops = false";
 
     fn ask(rules: &str, does: &str) -> Result<Hits, ScriptError> {
         let source = format!(
@@ -254,10 +261,10 @@ mod tests {
         let does = "hurts = case.source == 'lava' and not case.player, \
              protects = (case.protected and 1 or 0) + (case.safe and 2 or 0) \
                  + (case.nothing and 4 or 0), \
-             pushes = case.creative";
+             pushes = case.creative, hops = case.source == 'player_hit'";
         let hits = ask(RULES, does).unwrap_or_default();
         assert!(hits.is_known());
-        assert_eq!((hits.hand, hits.push_back), (2.0, 3.0));
+        assert_eq!((hits.hand, hits.push_back, hits.hop), (2.0, 3.0, 4.0));
         for (_, source) in Source::ALL {
             for target in TARGETS {
                 for (protected, safe, nothing, protects) in [
@@ -278,6 +285,7 @@ mod tests {
                         hurts: source == Source::Lava && target == Target::Creature,
                         protects,
                         pushes: target == Target::Player(GameMode::Creative),
+                        hops: source == Source::PlayerHit,
                     };
                     assert_eq!(hits.does(case), expected, "{case:?}");
                 }
@@ -296,6 +304,7 @@ mod tests {
             ("hand = 2", "hand = 0 / 0"),
             ("push_back = 3", "push_back = 1 / 0"),
             ("push_back = 3", "push_back = 'far'"),
+            ("hop = 4", "hop = -1"),
         ] {
             assert!(ask(&RULES.replace(part, wrong), DOES).is_err(), "{wrong}");
         }
@@ -306,6 +315,7 @@ mod tests {
             ("protects = 5", "protects = 0.5"),
             ("protects = 5", "protects = 1 / 0"),
             ("pushes = false", "pushes = nil"),
+            ("hops = false", "hops = 1"),
         ] {
             assert!(ask(RULES, &DOES.replace(part, wrong)).is_err(), "{wrong}");
         }

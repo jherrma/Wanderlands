@@ -10,13 +10,15 @@ local PROTECTION = 10
 --
 -- hand: what a hit takes with the bare hand, or with an item that says nothing of it
 -- push_back: how far a hit pushes its target away from what hit it. A block stops it
+-- hop: how high a player whom another player hits hops off the ground
 function rules()
-  return { hand = 1, push_back = 1 }
+  return { hand = 1, push_back = 1, hop = 0.4 }
 end
 
 -- Asked for each case there is: what does damage do to a living thing?
 --
--- case.source: "hit" (a blow, a bite or an arrow), "blast", "landed_block", "fall", "starving",
+-- case.source: "player_hit" (by a player in survival mode), "creative_player_hit" (by one in
+--   creative mode), "hit" (by a creature or an arrow), "blast", "landed_block", "fall", "starving",
 --   "drowning", "poisoning", "lava", "fire" or "burning"
 -- case.player: it is a player, not a creature
 -- case.creative: it is a player in creative mode
@@ -28,14 +30,17 @@ end
 -- hurts: does it lose the points?
 -- protects: for how many ticks is it protected from now on? 0 leaves the protection it has
 -- pushes: does a hit or a blast push it away?
+-- hops: does it hop, if it stands on the ground?
 function hit(case)
   local poisoning = case.source == "poisoning"
-  local hurts = not (case.creative or case.safe or case.nothing)
+  local from_creative = case.player and case.source == "creative_player_hit"
+  local hurts = not (case.creative or from_creative or case.safe or case.nothing)
     and (poisoning or not case.protected)
   return {
     hurts = hurts,
     protects = if hurts and not poisoning then PROTECTION else 0,
     -- In creative mode a blast does not hurt, but still pushes.
     pushes = hurts or (case.creative and case.source == "blast"),
+    hops = hurts and case.player and case.source == "player_hit",
   }
 end

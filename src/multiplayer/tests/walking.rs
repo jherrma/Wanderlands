@@ -64,7 +64,7 @@ impl Party {
     }
 
     /// Where the host has `player`.
-    fn body_of(&self, player: Entity) -> Body {
+    pub(super) fn body_of(&self, player: Entity) -> Body {
         let body = self.app.world().get::<Body>(player);
         *body.unwrap_or_else(|| unreachable!("they are in the world"))
     }

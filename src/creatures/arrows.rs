@@ -271,7 +271,7 @@ pub(super) fn first_block(
 }
 
 /// The player's body as a box.
-pub(super) fn body_box(body: &Body) -> CreatureBox {
+pub(crate) fn body_box(body: &Body) -> CreatureBox {
     let half = Vec3::new(WIDTH / 2.0, 0.0, WIDTH / 2.0);
     CreatureBox {
         min: body.feet - half,

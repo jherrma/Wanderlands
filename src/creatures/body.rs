@@ -140,8 +140,7 @@ impl HitBox {
     }
 }
 
-/// The hit box of the tests: the box itself, unturned.
-#[cfg(test)]
+/// The hit box of what does not turn, as a player: the box itself.
 impl From<CreatureBox> for HitBox {
     fn from(area: CreatureBox) -> Self {
         let size = area.max - area.min;

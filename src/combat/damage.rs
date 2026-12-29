@@ -43,7 +43,7 @@ pub struct Health {
 /// of damage). Only the sources the game has so far.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
-    /// A hit: the player hitting a creature, a creature striking, or an arrow.
+    /// A creature striking, or an arrow.
     Hit,
     /// The cackler's blast, for the player and creatures.
     Blast,
@@ -77,11 +77,15 @@ pub enum Source {
     /// (`specification/TOOLS-AND-WEAPONS.md`, Sources of damage;
     /// `specification/FLUIDS.md`, Lava).
     Burning,
+    /// A player in survival mode hitting a creature or another player.
+    PlayerHit,
+    /// The same by a player in creative mode.
+    CreativePlayerHit,
 }
 
 impl Source {
     /// All of them, with their names in the scripts, in their order.
-    pub const ALL: [(&'static str, Source); 10] = [
+    pub const ALL: [(&'static str, Source); 12] = [
         ("hit", Source::Hit),
         ("blast", Source::Blast),
         ("landed_block", Source::LandedBlock),
@@ -92,6 +96,8 @@ impl Source {
         ("lava", Source::Lava),
         ("fire", Source::Fire),
         ("burning", Source::Burning),
+        ("player_hit", Source::PlayerHit),
+        ("creative_player_hit", Source::CreativePlayerHit),
     ];
 }
 
@@ -215,7 +221,7 @@ mod tests {
 
     use super::*;
 
-    const SOURCES: [Source; 10] = [
+    const SOURCES: [Source; 11] = [
         Source::Hit,
         Source::Blast,
         Source::LandedBlock,
@@ -226,6 +232,7 @@ mod tests {
         Source::Lava,
         Source::Fire,
         Source::Burning,
+        Source::PlayerHit,
     ];
 
     fn damage(amount: f32) -> Damage {
