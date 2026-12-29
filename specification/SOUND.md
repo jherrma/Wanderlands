@@ -15,7 +15,37 @@ This file states what the player hears in the MVP: which events make a sound, ho
 - Interface sounds, the pickup, eating and the player being hurt are heard as the player's own: at the same loudness wherever the player looks.
 - While the game is paused, no new sound starts in the world. Sounds of the interface still play.
 - The player can set the loudness of all sounds in the settings, from silent to full (`MENUS.md`). The starting value is in `game-mechanics/SOUND.md`. A change applies at once.
-- The MVP has no music and no background sound of wind, water or caves.
+- The MVP has no background sound of wind, water or caves.
+
+## Music
+
+### The game's music
+
+- The game comes with a small soundtrack of its own: one theme for the main menu and a few calm tracks for play in the world.
+- The main menu theme is played in the main menu and its submenus, and nowhere else. No other track is played there. It plays again and again without silence between.
+- In the world, tracks play one after another with a stretch of silence between them. Music goes on while the game is paused.
+
+### The player's own music
+
+- The data folder (`WORLD.md`, Saves) holds a music folder. The player puts music files into it, also in folders within it, and the game plays them in the world among its tracks.
+- The game plays files in the OGG Vorbis, MP3, FLAC and WAV formats.
+- The game reads the music folder when it starts and when the player chooses **Refresh music** in the settings.
+- A file that cannot be played, because it is broken, too large or of another kind, is passed over and never crashes the game.
+- The player's music is heard only by the player, also in a world with others.
+
+### Shuffle
+
+- Tracks in the world are always played shuffled. The game's tracks and the player's tracks, those of the two that are on, form one pool.
+- Every track of the pool is played once before any track is played again, and no track is played twice in a row. A track added by a refresh joins the tracks still to be played. A track that is gone or switched off is left out.
+
+### Settings
+
+- In the **Sound** section (`MENUS.md`, Settings), the player can switch the game's music and their own music on or off, each on its own. Both are on for a new player.
+- The game's music includes the main menu theme. With the game's music off, the main menu is silent. With nothing in the pool, the world has no music.
+- The player sets the loudness of music apart from the loudness of sounds.
+- The section names the music folder and holds **Refresh music**.
+- A change applies at once: a track whose source is switched off stops.
+- Music that an asset pack adds counts as the game's music (`PACKS.md`).
 
 ## Which events make a sound
 
