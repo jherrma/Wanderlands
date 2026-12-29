@@ -205,6 +205,19 @@ fn a_player_hit_by_another_makes_a_small_hop() {
     }
 }
 
+// game-mechanics/TOOLS-AND-WEAPONS.md: the hop is off the ground, so there is none in the
+// air. No spec says more of who falls.
+#[test]
+fn a_player_hit_in_the_air_falls_on() {
+    let (mut party, [_, hit]) = duel(true);
+    let ground = party.body_of(hit).feet;
+    put(&mut party, hit, ground + Vec3::Y * 2.0);
+    let (feet, least) = click_on(&mut party, true, hit);
+    assert!(least < MAX_HEALTH, "they are hit");
+    let rises = feet.windows(2).any(|two| two[1].y > two[0].y);
+    assert!(!rises, "{feet:?}");
+}
+
 // specification/TOOLS-AND-WEAPONS.md, Fighting: neither ducking nor the key that keeps
 // from walking off an edge holds a hit player back.
 #[test]
