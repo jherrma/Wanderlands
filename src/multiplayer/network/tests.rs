@@ -16,7 +16,11 @@ fn door() -> (Door, SocketAddr) {
     let Ok(certificate) = Certificate::new() else {
         unreachable!("a certificate can be made");
     };
-    let opened = Door::open((Ipv4Addr::LOCALHOST, 0).into(), &certificate);
+    door_of(&certificate)
+}
+
+fn door_of(certificate: &Certificate) -> (Door, SocketAddr) {
+    let opened = Door::open((Ipv4Addr::LOCALHOST, 0).into(), certificate);
     match opened.map(|door| (door.address(), door)) {
         Ok((Ok(address), door)) => (door, address),
         failed => unreachable!("a port of this computer is free: {failed:?}"),
@@ -79,6 +83,39 @@ fn a_whole_motion_message_fits_into_a_datagram() {
     let connection = connection(address).ok();
     let fits = connection.and_then(|connection| connection.max_datagram_size());
     assert!(fits.is_some_and(|fits| fits >= MOTION_LIMIT), "{fits:?}");
+}
+
+// PROTOCOL.md, Connection, Server certificate: a name may stand for several
+// computers. Each is judged by the certificate it shows itself.
+#[test]
+fn another_server_at_a_number_does_not_stand_for_the_one_at_the_next() {
+    let (_other_door, other) = door();
+    let Ok(certificate) = Certificate::new() else {
+        unreachable!("a certificate can be made");
+    };
+    let (_own_door, own) = door_of(&certificate);
+    let known = certificate.fingerprint();
+    for (numbers, reached) in [
+        (vec![other, own], true),
+        (vec![own, other], true),
+        (vec![other], false),
+    ] {
+        let met = Met::default();
+        let connection = wait_for(reach(numbers, Some(known), &met)).ok();
+        let at = connection.map(|connection| connection.remote_address());
+        assert_eq!(at, reached.then_some(own));
+        assert_eq!(met.get() == Some(known), reached);
+    }
+}
+
+// Whoever closes the screen that asks a server waits for no answer any more.
+#[test]
+fn a_server_is_not_called_for_somebody_who_has_given_up() {
+    let (_door, address) = door();
+    let (guest, carrier) = GuestLink::new();
+    drop(guest);
+    let calling = call(address.into(), None, Met::default(), carrier);
+    assert_eq!(wait_for(poll_once(calling)), Some(()));
 }
 
 // PROTOCOL.md, Connection. It is more than can be on its way at once.
