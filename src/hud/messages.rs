@@ -16,6 +16,8 @@
 //! bars, so it covers none of the controls the player needs. While a screen such as the inventory
 //! is open, the messages are hidden so they cover nothing on it.
 
+use bevy::ecs::message::Messages;
+use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::MouseWheel;
 use bevy::prelude::*;
 use bevy::text::{LineBreak, LineHeight};
@@ -213,7 +215,13 @@ fn spawn_area(mut commands: Commands) {
 }
 
 /// Spawns the opened area, scrolled to its newest message; it goes when the area closes.
-fn spawn_panel(mut commands: Commands, shared: Option<Res<SharedWorld>>) {
+fn spawn_panel(
+    mut commands: Commands,
+    shared: Option<Res<SharedWorld>>,
+    mut typed: ResMut<Messages<KeyboardInput>>,
+) {
+    // The key that opened the area types nothing into its field.
+    typed.clear();
     commands
         .spawn((
             DespawnOnExit(InGameOverlay::Messages),
@@ -352,8 +360,9 @@ fn message_row(message: &Message) -> impl Bundle {
     )
 }
 
-/// Enter, or the view button of a controller, opens the area during play while no other screen is open. It does not close it: the
-/// in-game menu's Escape handler does (`crate::menu::pause_menu`).
+/// Enter, or the view button of a controller, opens the area during play while no other
+/// screen is open. It does not close it: the in-game menu's Escape handler does
+/// (`crate::menu::pause_menu`).
 fn open_area(
     controls: Controls,
     overlay: Option<Res<State<InGameOverlay>>>,
@@ -537,7 +546,6 @@ mod tests {
         assert_eq!(opacity(60.0), 0.0);
     }
 
-    use bevy::ecs::message::Messages;
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use std::time::Duration;
@@ -659,6 +667,38 @@ mod tests {
         assert!(shown(&mut app, "older"), "the open area shows it again");
         tap(&mut app, KeyCode::Enter);
         assert!(shown(&mut app, "older"), "Enter leaves it open");
+    }
+
+    // specification/CONTROLS.md, Changing the keys: a letter can open the area too.
+    #[test]
+    fn the_key_that_opens_the_area_types_nothing() {
+        use bevy::input::{ButtonState, keyboard::Key};
+        let mut app = app_on_the_main_menu();
+        app.insert_resource(SharedWorld::Hosted);
+        enter_the_world(&mut app);
+        // At a high frame rate a key can be read for some frames.
+        let frame = Duration::from_millis(1);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(frame));
+        let press = |app: &mut App| {
+            app.world_mut().write_message(KeyboardInput {
+                key_code: KeyCode::KeyT,
+                logical_key: Key::Character("t".into()),
+                state: ButtonState::Pressed,
+                text: Some("t".into()),
+                repeat: false,
+                window: Entity::PLACEHOLDER,
+            });
+        };
+        let typed = |app: &mut App| {
+            let mut fields = app.world_mut().query::<&TextField>();
+            fields.single(app.world()).map(|it| it.typed.clone()).ok()
+        };
+        press(&mut app);
+        tap(&mut app, KeyCode::Enter);
+        assert_eq!(typed(&mut app).as_deref(), Some(""));
+        press(&mut app);
+        app.update();
+        assert_eq!(typed(&mut app).as_deref(), Some("t"), "the next one does");
     }
 
     // Issue #1239; specification/MULTIPLAYER.md, Playing together; specification/CONTROLS.md.
