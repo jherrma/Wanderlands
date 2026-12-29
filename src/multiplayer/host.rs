@@ -324,7 +324,8 @@ impl Host {
         self.players().map(|(name, _)| name)
     }
 
-    fn info(&self, world_name: &str) -> ServerInfo {
+    /// What it says of its world, which is called `world_name`.
+    pub(super) fn info(&self, world_name: &str) -> ServerInfo {
         let Versions { protocol, game } = own_versions();
         ServerInfo {
             protocol,

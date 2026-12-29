@@ -33,7 +33,8 @@ const ADDRESS_HINT: &str = "192.168.1.20";
 const NO_USERNAME: &str = "None set. Other players see it";
 const JOIN_LABEL: &str = "Join";
 const JOIN_ANYWAY_LABEL: &str = "Join anyway";
-const NO_SERVERS: &str = "You have joined no servers yet.";
+pub(super) const NO_SERVERS: &str = "No open worlds are found on your network.";
+const ON_YOUR_NETWORK: &str = "On your network";
 const ASKING: &str = "Asking the server...";
 
 // Placeholders: the game spec gives no sizes for this screen. It is as large as the
@@ -64,7 +65,10 @@ struct Row {
     number: u32,
     name: String,
     about: String,
-    address: String,
+    place: String,
+    near: bool,
+    /// Whether the player can remove it.
+    joined: bool,
 }
 
 impl Row {
@@ -78,7 +82,13 @@ impl Row {
             number: listed.number,
             name: listed.name.clone(),
             about,
-            address: listed.address.to_string(),
+            place: if listed.near {
+                ON_YOUR_NETWORK.to_owned()
+            } else {
+                listed.address.to_string()
+            },
+            near: listed.near,
+            joined: listed.joined,
         }
     }
 }
@@ -162,7 +172,7 @@ pub(super) fn show_list(
     mut lists: Query<(Entity, &mut ServerRows)>,
     mut pictures: PictureLoader,
 ) {
-    let wanted: Vec<_> = servers.list.iter().map(Row::of).collect();
+    let wanted: Vec<_> = servers.shown().map(Row::of).collect();
     for (list, mut rows) in &mut lists {
         if rows.0 == wanted {
             continue;
@@ -170,14 +180,21 @@ pub(super) fn show_list(
         let mut list = commands.entity(list);
         list.despawn_related::<Children>();
         list.with_children(|list| {
-            if wanted.is_empty() {
+            for row in &wanted {
+                let mut spawned = list.spawn(server_row(row));
+                if row.joined {
+                    spawned.with_child(round_button(
+                        ServerAction::Forget(row.number),
+                        pictures.load().trash_can,
+                        ButtonKind::DangerText,
+                    ));
+                }
+            }
+            if !wanted.iter().any(|row| row.near) {
                 list.spawn(no_servers());
             }
-            for row in &wanted {
-                list.spawn(server_row(row, pictures.load().trash_can));
-            }
         });
-        rows.0 = servers.list.iter().map(Row::of).collect();
+        rows.0 = servers.shown().map(Row::of).collect();
     }
 }
 
@@ -210,7 +227,7 @@ fn name(text: &str) -> impl Bundle + use<> {
     )
 }
 
-fn server_row(row: &Row, trash_can: Handle<Image>) -> impl Bundle + use<> {
+fn server_row(row: &Row) -> impl Bundle + use<> {
     (
         ServerAction::Choose(row.number),
         Button,
@@ -218,17 +235,10 @@ fn server_row(row: &Row, trash_can: Handle<Image>) -> impl Bundle + use<> {
         row_node(),
         ButtonKind::Row,
         ControlState::default(),
-        children![
-            (
-                lines(),
-                children![name(&row.name), line(&row.about), line(&row.address)],
-            ),
-            round_button(
-                ServerAction::Forget(row.number),
-                trash_can,
-                ButtonKind::DangerText,
-            ),
-        ],
+        children![(
+            lines(),
+            children![name(&row.name), line(&row.about), line(&row.place)],
+        )],
     )
 }
 
@@ -506,7 +516,7 @@ pub(super) fn scroll_list(
     let turned = wheel_scroll(&mut wheel, ROW_STEP);
     let up = f32::from(controls.just_pressed(Action::MenuUp))
         - f32::from(controls.just_pressed(Action::MenuDown));
-    let row = servers.list.iter().position(|listed| {
+    let row = servers.shown().position(|listed| {
         let actions = [ServerAction::Choose, ServerAction::Forget].map(|it| it(listed.number));
         actions.contains(&servers.selected)
     });

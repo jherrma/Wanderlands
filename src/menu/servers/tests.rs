@@ -7,7 +7,7 @@ use std::time::Instant;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 
-use super::look::ServersScreen;
+use super::look::{NO_SERVERS, ServersScreen};
 use super::*;
 use crate::glass::{Glass, GlassKind};
 use crate::menu::main_menu::MainMenuPlugin;
@@ -157,14 +157,14 @@ fn a_player_joins_by_address_and_reads_why_they_are_back() {
     game.wait(&mut host, |game| game.shows(&closed));
     assert!(!game.plays());
     game.press(ServerAction::Cancel);
-    let row = game.app.world().resource::<Servers>().list.first();
+    let row = game.app.world().resource::<Servers>().shown().next();
     let row = row.map(|listed| (listed.number, listed.address.clone()));
     let Some((number, remembered)) = row else {
         unreachable!("the server is remembered");
     };
     assert_eq!(remembered, address.into());
     game.press(ServerAction::Forget(number));
-    assert!(game.app.world().resource::<Servers>().list.is_empty());
+    assert_eq!(servers_shown(&game), 0);
     let known = KnownServers::kept_in(Some(&game.folder));
     assert_eq!(known.joined().count(), 0);
 }
@@ -232,7 +232,7 @@ fn a_player_gives_up_a_server_that_does_not_answer() {
 
     // One that has said what it is, and then nothing more.
     let mut servers = game.app.world_mut().resource_mut::<Servers>();
-    servers.add(address.into(), "Hills".to_owned());
+    servers.add(address.into(), "Hills".to_owned(), true);
     let number = servers.count;
     if let Some(listed) = servers.list.last_mut() {
         listed.answer = Some(Ok(Seen {
@@ -354,4 +354,40 @@ fn the_screen_and_its_longest_dialogs_fit_the_smallest_window() {
             anyway: false,
         });
     assert_eq!(fits(&mut app), without_dialog + 1);
+}
+
+// Issue #1239; specification/MENUS.md, Multiplayer: the list fills and changes by itself;
+// PROTOCOL.md, Discovery on the local network: only a server that answers is shown.
+#[test]
+fn a_world_on_the_network_is_listed_while_it_is_open() {
+    let (mut host, address) = Game::host("near-host");
+    let mut game = Game::on_the_screen("near-guest");
+    let found = |port| Found {
+        address: (Ipv4Addr::LOCALHOST, port).into(),
+        name: "Hills".to_owned(),
+    };
+    let meet = |game: &mut Game, worlds: &[Found]| {
+        let mut servers = game.app.world_mut().resource_mut::<Servers>();
+        servers.meet(worlds.iter());
+        game.app.update();
+        servers_shown(game)
+    };
+    // Somebody may tell of a world more than once, and nobody listens at the last.
+    let worlds = [found(address.port()), found(address.port()), found(1)];
+    assert_eq!(meet(&mut game, &worlds), 0, "it has not answered yet");
+    game.wait(&mut host, |game| game.shows("World of Host"));
+    assert_eq!(meet(&mut game, &worlds), 1);
+    assert!(game.shows("On your network") && !game.shows(NO_SERVERS));
+    let mut servers = game.app.world_mut().resource_mut::<Servers>();
+    servers.add(
+        SocketAddr::from((Ipv4Addr::LOCALHOST, 2)).into(),
+        "Joined".to_owned(),
+        true,
+    );
+    assert_eq!(meet(&mut game, &[]), 1, "it was closed");
+    assert!(game.shows("Joined") && game.shows(NO_SERVERS));
+}
+
+fn servers_shown(game: &Game) -> usize {
+    game.app.world().resource::<Servers>().shown().count()
 }

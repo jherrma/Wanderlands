@@ -1,7 +1,7 @@
 //! The Multiplayer screen (`specification/MENUS.md`, Multiplayer), a submenu that
-//! **Multiplayer** opens from the main menu's column: the servers the game knows, each
-//! with what it says of its world, a field for the address of another one, and the
-//! player's username.
+//! **Multiplayer** opens from the main menu's column: the open worlds of the local
+//! network and the servers the player has joined, each with what it says of its world, a
+//! field for the address of another one, and the player's username.
 //!
 //! Before the player joins they see what the world is, and give its password if it has
 //! one. A dialog then says how far joining has got, and why it ended if it did
@@ -9,6 +9,7 @@
 
 mod look;
 
+use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -36,6 +37,7 @@ use crate::app_state::AppState;
 use crate::controls::{Action, Controls};
 use crate::multiplayer::address::ServerAddress;
 use crate::multiplayer::certificate::KnownServers;
+use crate::multiplayer::discovery::{Found, Nearby};
 use crate::multiplayer::query::Query as Question;
 use crate::multiplayer::visit::{Visit, VisitEnd};
 use crate::player::username::Username;
@@ -110,11 +112,24 @@ struct Listed {
     address: ServerAddress,
     /// The name its world had when it was last heard of.
     name: String,
+    /// Whether the player has joined it before.
+    joined: bool,
+    /// Whether it is found on the local network.
+    near: bool,
     /// What it answered last, or why it cannot be joined.
     answer: Option<Result<Seen, VisitEnd>>,
     question: Option<Question>,
     /// How long ago it answered.
     waited: Duration,
+}
+
+impl Listed {
+    /// Whether the player sees it: what is only found first has to answer itself
+    /// (`PROTOCOL.md`, Discovery on the local network).
+    fn is_shown(&self) -> bool {
+        let silent = matches!(self.answer, None | Some(Err(VisitEnd::Unreachable)));
+        self.joined || (self.near && !silent)
+    }
 }
 
 /// What lies over the list.
@@ -161,17 +176,45 @@ struct Servers {
 }
 
 impl Servers {
-    /// Puts a server into the list.
-    fn add(&mut self, address: ServerAddress, name: String) {
+    /// Puts a server into the list, which the player has `joined` or which is near.
+    fn add(&mut self, address: ServerAddress, name: String, joined: bool) {
         self.count += 1;
         self.list.push(Listed {
             number: self.count,
             address,
             name,
+            joined,
+            near: !joined,
             answer: None,
             question: None,
             waited: ASK_AGAIN,
         });
+    }
+
+    /// Brings the list in line with the worlds found on the local network, which come
+    /// first. However many entries name an address, it is one server, which is asked once.
+    fn meet<'a>(&mut self, found: impl Iterator<Item = &'a Found>) {
+        let found = found.map(|it| (ServerAddress::from(it.address), &it.name));
+        let mut found: BTreeMap<_, _> = found.collect();
+        for listed in &mut self.list {
+            let is_near = found.remove(&listed.address).is_some();
+            if is_near && !listed.near {
+                // It has just been opened.
+                listed.waited = ASK_AGAIN;
+            }
+            listed.near = is_near;
+        }
+        self.list.retain(|listed| listed.near || listed.joined);
+        for (address, name) in found {
+            self.add(address, shown(name, 64), false);
+        }
+        self.list
+            .sort_by_key(|listed| (!listed.near, listed.number));
+    }
+
+    /// The servers the player sees.
+    fn shown(&self) -> impl Iterator<Item = &Listed> {
+        self.list.iter().filter(|listed| listed.is_shown())
     }
 
     fn listed(&self, number: u32) -> Option<&Listed> {
@@ -194,8 +237,10 @@ impl Servers {
             let field = field.then(|| vec![Password]);
             return field.into_iter().chain([buttons.collect()]).collect();
         }
-        let servers = self.list.iter();
-        let servers = servers.map(|it| vec![Choose(it.number), Forget(it.number)]);
+        let servers = self.shown().map(|it| {
+            let forget = it.joined.then_some(Forget(it.number));
+            [Choose(it.number)].into_iter().chain(forget).collect()
+        });
         [vec![Username]]
             .into_iter()
             .chain(servers)
@@ -343,7 +388,9 @@ impl Servers {
                     known.forget(&listed.address.to_string());
                 }
                 self.move_selection(1, 0);
-                self.list.retain(|listed| listed.number != number);
+                for listed in self.list.iter_mut().filter(|it| it.number == number) {
+                    listed.joined = false;
+                }
             }
             ServerAction::Join => match ServerAddress::parse(&self.address) {
                 Some(address) => {
@@ -498,7 +545,11 @@ fn open_screen(
     settings: Option<Res<Settings>>,
     folder: Option<Res<DataFolder>>,
     mut typed: ResMut<Messages<KeyboardInput>>,
+    nearby: Option<ResMut<Nearby>>,
 ) {
+    if let Some(mut nearby) = nearby {
+        nearby.start();
+    }
     // The key that opened the screen types nothing into its fields.
     typed.clear();
     let username = settings.and_then(|settings| settings.username.clone());
@@ -511,7 +562,7 @@ fn open_screen(
     let known = KnownServers::kept_in(folder.as_ref().and_then(|folder| folder.folder()));
     for (address, name) in known.joined() {
         if let Some(address) = ServerAddress::parse(address) {
-            servers.add(address, shown(name, 64));
+            servers.add(address, shown(name, 64), true);
         }
     }
     servers.selected = match servers.list.first() {
@@ -532,7 +583,15 @@ fn open_screen(
 }
 
 /// Whoever leaves the screen but for the world does not join any more.
-fn close_screen(mut commands: Commands, mut servers: ResMut<Servers>, state: Res<State<AppState>>) {
+fn close_screen(
+    mut commands: Commands,
+    mut servers: ResMut<Servers>,
+    state: Res<State<AppState>>,
+    nearby: Option<ResMut<Nearby>>,
+) {
+    if let Some(mut nearby) = nearby {
+        nearby.stop();
+    }
     *servers = Servers {
         count: servers.count,
         ..default()
@@ -555,9 +614,21 @@ fn show_end(servers: Res<Servers>, next: Option<ResMut<NextState<MenuScreen>>>) 
     }
 }
 
-fn ask_all(mut servers: ResMut<Servers>, time: Res<Time<Real>>, folder: Option<Res<DataFolder>>) {
+fn ask_all(
+    mut servers: ResMut<Servers>,
+    time: Res<Time<Real>>,
+    folder: Option<Res<DataFolder>>,
+    nearby: Option<Res<Nearby>>,
+) {
+    if let Some(nearby) = nearby {
+        servers.meet(nearby.worlds());
+    }
     let folder = folder.as_ref().and_then(|folder| folder.folder());
     servers.ask_all(time.delta(), folder);
+    // The row of a world that was closed is gone.
+    if !servers.rows().concat().contains(&servers.selected) {
+        servers.selected = default();
+    }
 }
 
 /// Pointing at a control selects it, but takes no keys away from a field.
