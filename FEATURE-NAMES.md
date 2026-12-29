@@ -106,7 +106,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 
 - compass (plain word; a crafted item that opens the list of waypoints; origin: reference)
 - waypoint (plain word; a named place a player keeps; origin: original); the title of the compass screen: Waypoints
-- tracking (the one waypoint whose marker shows at every distance); its buttons: Track, Stop tracking; the button that adds one: New waypoint
+- tracking (the one waypoint whose marker shows at every distance); its buttons: Track, Stop tracking; the button that adds one: New waypoint; the inventory's button for the markers: Show waypoints
 
 ## Menus (MVP, plain words)
 
