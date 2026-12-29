@@ -8,7 +8,8 @@ use crate::multiplayer::land::content_digest;
 use crate::player::input::PlayerInput;
 use crate::player::testing::OwnPlayer;
 use crate::protocol::{
-    Appear, Bearing, Change, EntityLook, Moved, Point, Positions, Stack, Vanish,
+    Appear, Bearing, Change, ChunkGone, ChunkPlace, EntityLook, Moved, Point, Positions, Stack,
+    Vanish,
 };
 
 impl Party {
@@ -157,6 +158,54 @@ fn a_guest_is_told_of_the_items_on_their_land_and_of_not_too_many() {
     frames(&mut party, 40);
     assert_eq!(party.visit_state(), Some(State::Playing));
     assert_eq!(lying(&party.visitor), vec![(3, start); 1024]);
+}
+
+// PROTOCOL.md, Playing: an item is there until the server says that it is gone. The
+// message of its place can come after the land it lay on is gone.
+#[test]
+fn an_item_that_leaves_a_chunk_as_the_guest_loses_it_stays() {
+    let mut party = Party::start();
+    let mut start = vec![content(content_digest()), world_state(vec![])];
+    start.extend(flat_land());
+    let host = party.server_says(start);
+    frames(&mut party, 20);
+    let at = |x| {
+        let place = Point::new(Vec3::new(x, 1.0, 8.0));
+        place.unwrap_or_else(|| unreachable!("it is near"))
+    };
+    let turn = Turn::new(0.0, 0.0).unwrap_or_else(|| unreachable!("it is in range"));
+    host.send(&ServerMessage::Appear(Appear {
+        entity: EntityId(1),
+        look: EntityLook::LyingItem(Stack {
+            kind: look(1).kind,
+            count: Within::new(5).unwrap_or_else(|| unreachable!("a stack is as large")),
+            states: default(),
+            wear: 0,
+        }),
+        bearing: Bearing {
+            hurt: false,
+            dying: false,
+            ducking: false,
+            swimming: false,
+            keeps_footing: false,
+        },
+        position: at(17.0),
+        turn,
+    }));
+    let chunk = ChunkPlace::new(IVec2::X).unwrap_or_else(|| unreachable!("it is near"));
+    host.send(&ServerMessage::ChunkGone(ChunkGone { chunk, revision: 2 }));
+    frames(&mut party, 3);
+    let moved = Moved {
+        entity: EntityId(1),
+        position: at(15.0),
+        turn,
+    };
+    host.send(&ServerMessage::Positions(Positions {
+        tick: u64::MAX,
+        moved: List::new(vec![moved]).unwrap_or_default(),
+    }));
+    frames(&mut party, 3);
+    assert_eq!(lying(&party.visitor), [(5, at(15.0).get())]);
 }
 
 // AGENTS.md rules 28 and 35: a bad server must not crash a game.

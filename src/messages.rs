@@ -21,6 +21,13 @@ pub struct Message {
     pub shown_at: Option<f64>,
 }
 
+/// The `player`, who plays at another computer, gets a message from the game.
+#[derive(bevy::prelude::Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ToldAway {
+    pub player: Entity,
+    pub text: &'static str,
+}
+
 /// The messages of the session, oldest first, at most [`KEPT_MESSAGES`].
 #[derive(Resource, Debug, Default)]
 pub struct MessageLog {
