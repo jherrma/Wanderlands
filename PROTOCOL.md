@@ -194,7 +194,8 @@ Codes are stable text, shown through translation keys. The server's own text is 
 ## 9. Discovery on the local network
 
 - DNS-SD over multicast DNS, service `_wanderlands._udp.local`.
-- Properties: record version, protocol version, game version, server id, world name, host username or server name, players now and at most, sign-in needed, password needed.
+- Properties: `record` (the version of these properties, 1), `protocol`, `game` (versions), `id` (server id in hexadecimal digits), `world` and `host` (names, each cut after 48 characters), `players` and `most` (players now and at most), `sign_in` and `password` (whether each is needed, `true` or `false`).
+- The name of the entry is the server id, and that of its computer `wanderlands-` and the server id, as the real name of a computer may be personal.
 - A host announces only while the world is open and withdraws the entry on closing. A dedicated server announces if its configuration says so; default: off.
 - Everything in an entry is untrusted text: checked, shortened and never used for trust. The client asks the server itself (`Hello`) before it shows an entry as joinable.
 - Entries are keyed by server id, since one server may appear on several network interfaces. At most 64 are shown.

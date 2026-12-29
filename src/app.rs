@@ -63,6 +63,7 @@ impl PluginGroup for GamePlugins {
             // The save keeps the chunks that are unloaded.
             .add_group(RulesPlugins::<save::ChunkStore>::default())
             .add(multiplayer::MultiplayerPlugin)
+            .add(multiplayer::discovery::DiscoveryPlugin)
             .add(sound::SoundPlugin)
             .add(ShownWorldPlugin);
         with_debug_tools(group)
