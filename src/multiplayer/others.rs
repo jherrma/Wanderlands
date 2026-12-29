@@ -156,6 +156,9 @@ pub(super) struct Known {
 /// For how many ticks after somebody has moved their place is told, as a message that
 /// tells it can be lost.
 pub(super) const REPEATS: u32 = 20;
+/// After how many ticks the place of each is told again, for a guest whose game got none
+/// of the messages for a while.
+pub(super) const AGAIN: u64 = 100;
 /// The most of them a guest is told of. Of more, the nearest are.
 const MOST: usize = 1024;
 
@@ -213,8 +216,10 @@ pub(super) fn tell(
             known.moved = moved.clone();
             known.repeats = REPEATS;
         }
-        if known.repeats > 0 {
-            known.repeats -= 1;
+        // Not all of them in the same tick.
+        let again = tick.wrapping_add(entity.0).is_multiple_of(AGAIN);
+        if known.repeats > 0 || again {
+            known.repeats = known.repeats.saturating_sub(1);
             all_moved.push(moved.clone());
         }
     }
