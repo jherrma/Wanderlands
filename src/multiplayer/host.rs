@@ -22,7 +22,7 @@ use super::items;
 use super::land::{Kinds, changes, content_digest, pack};
 use super::link::{HostLink, MOST_WAITING, Over};
 use super::network::Door;
-use super::others::{self, Seen};
+use super::others::{self, Movers};
 use super::slots::{Told, tell_slots};
 use crate::app_state::{AppState, SharedWorld, playing};
 use crate::blocks::contents::BlockContents;
@@ -30,19 +30,17 @@ use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
-use crate::inventory::Inventory;
 use crate::modes::{GameMode, WorldMode};
 use crate::player::air::PlayerAir;
 use crate::player::breaking::break_pointed;
 use crate::player::eating::Eating;
-use crate::player::health::ShowsHurt;
 use crate::player::hunger::PlayerHunger;
 use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
 use crate::player::poisoning::Poisoning;
 use crate::player::spawn::BedSpawn;
 use crate::player::username::Username;
-use crate::player::{KeepsFooting, Moves, PlayerMoves, SentMoves, enter_world};
+use crate::player::{Moves, PlayerMoves, SentMoves, enter_world};
 use crate::protocol::{
     self, Admitted, Ailment, AilmentKind, Blocks, Channel, Chunk, ChunkGone, ChunkPlace,
     ClientMessage, Closing, Content, Details, Digest, Enter, EntityId, ErrorCode, HealthPoints,
@@ -185,8 +183,8 @@ pub(super) struct Guest {
     vitals: Option<Vitals>,
     /// What they were told holds for the world and for them in it.
     world: Option<(Difficulty, GameMode)>,
-    /// The other players they were told of.
-    others: HashMap<EntityId, Seen>,
+    /// The others and what moves, as far as they were told of it.
+    others: HashMap<EntityId, others::Known>,
     /// The lying items they were told of.
     items: HashMap<EntityId, items::Told>,
     /// What they were told of their slots.
@@ -514,28 +512,12 @@ fn steer(mut host: ResMut<Host>, mut bodies: Query<(&Body, &mut SentMoves)>) {
     }
 }
 
-type Others<'w, 's> = Query<
-    'w,
-    's,
-    (
-        (
-            Entity,
-            &'static Body,
-            &'static Inventory,
-            &'static Health,
-            &'static KeepsFooting,
-            &'static ShowsHurt,
-        ),
-        Option<&'static Username>,
-        Has<LocalPlayer>,
-    ),
->;
-
-/// Tells each guest of the other players and the lying items on the land they have.
+/// Tells each guest of who and what moves and lies on the land they have.
 fn tell_others(
     mut host: ResMut<Host>,
     time: Res<PlayTime>,
-    players: Others,
+    movers: Movers,
+    bodies: Query<&Body>,
     world: Option<Res<MadeWorld>>,
 ) {
     let lying = world.as_ref().map_or(&[][..], |world| world.items());
@@ -545,20 +527,22 @@ fn tell_others(
         username,
         ..
     } = &mut *host;
-    let players: Vec<_> = (players.iter())
-        .filter_map(|(player, name, is_own)| {
-            let name = if is_own { Some(&*username) } else { name };
-            others::describe(name?, player, kinds)
-        })
-        .collect();
+    let movers = movers.describe(username, kinds);
     for guest in guests {
-        let own = guest.entity().map(|own| EntityId(own.to_bits()));
-        let near = players.iter().filter(|(_, moved)| {
+        // Whoever is still on the way into the world sees nobody yet.
+        let Some((own, body)) = guest
+            .entity()
+            .and_then(|own| Some((own, bodies.get(own).ok()?)))
+        else {
+            continue;
+        };
+        let own = EntityId(own.to_bits());
+        let near = movers.iter().filter(|(_, moved)| {
             let chunk = chunk_of_feet(moved.position.get());
-            own != Some(moved.entity) && guest.land.contains(&chunk)
+            own != moved.entity && guest.land.contains(&chunk)
         });
-        let near: Vec<_> = near.collect();
-        let mut says = others::tell(&mut guest.others, &near, time.now());
+        let near = near.collect();
+        let mut says = others::tell(&mut guest.others, near, body.feet, time.now());
         let sees = |chunk| guest.land.contains(&chunk);
         let items = items::tell(&mut guest.items, lying, sees, kinds, time.now());
         says.extend(items);

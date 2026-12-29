@@ -48,7 +48,7 @@ pub mod hunting;
 pub mod idle;
 pub mod kinds;
 mod leaping;
-mod minds;
+pub mod minds;
 pub mod places;
 pub mod saved;
 mod search;
@@ -57,6 +57,7 @@ mod sight;
 mod steps;
 pub mod strikes;
 pub mod summon;
+pub mod told;
 pub mod vanishing;
 pub mod wandering;
 pub mod ways;
@@ -68,7 +69,7 @@ use bevy::ecs::lifecycle::HookContext;
 use bevy::ecs::world::DeferredWorld;
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, playing};
+use crate::app_state::{AppState, moves_on, playing, rules_run_here};
 use crate::combat::burning::{Burning, Burns, Touching};
 use crate::combat::damage::{Health, Target};
 use crate::inventory::drops::tick_items;
@@ -190,6 +191,10 @@ pub fn creature(kind: &CreatureKind, young: bool, feet: Vec3, yaw: f32) -> Creat
     )
 }
 
+/// The creatures of the world of another game show what they do ([`told`]).
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ToldCreatures;
+
 /// Creatures show that they are hurt, heal, and die when their health is gone,
 /// during play: while the in-game menu is open the world is paused.
 pub struct CreaturesPlugin;
@@ -199,7 +204,14 @@ impl Plugin for CreaturesPlugin {
         app.init_resource::<NextNumber>()
             .init_script::<CreatureLifeScript>()
             .add_message::<CreatureDid>()
-            .add_systems(FixedUpdate, (live, remove_dead).chain().run_if(playing));
+            .add_systems(FixedUpdate, (live, remove_dead).chain().run_if(playing))
+            .add_systems(
+                FixedUpdate,
+                (told::show_on, idle::hold_heads)
+                    .in_set(ToldCreatures)
+                    .run_if(moves_on)
+                    .run_if(not(rules_run_here)),
+            );
     }
 }
 
@@ -333,13 +345,17 @@ impl<W: CreatureWorld> Plugin for CreatureLifePlugin<W> {
             .add_systems(OnExit(AppState::InGame), forget_draws)
             .add_systems(
                 Update,
-                vanishing::vanish_on_difficulty.run_if(in_state(AppState::InGame)),
+                vanishing::vanish_on_difficulty
+                    .run_if(in_state(AppState::InGame))
+                    .run_if(rules_run_here),
             )
             // In the frame in which the player arrives, and once nothing in it
             // changes a creature any more, as one that is gone cannot be.
             .add_systems(
                 Last,
-                vanishing::vanish_on_return.run_if(in_state(AppState::InGame)),
+                vanishing::vanish_on_return
+                    .run_if(in_state(AppState::InGame))
+                    .run_if(rules_run_here),
             );
     }
 }

@@ -292,6 +292,16 @@ impl CreatureBody {
         }
     }
 
+    /// One tick of getting `upright` against a wall, or level again.
+    pub(super) fn raise(&mut self, upright: bool) {
+        let by = if upright {
+            RAISED_PER_TICK
+        } else {
+            -RAISED_PER_TICK
+        };
+        self.raised = (self.raised.1, (self.raised.1 + by).clamp(0.0, 1.0));
+    }
+
     /// One tick of climbing as `steering` says: it goes up, then across,
     /// as far as blocks let it, and faces the wall.
     fn climb(&mut self, climb: Climb, steering: Steering, collision: impl Fn(IVec3) -> Collision) {
@@ -326,13 +336,7 @@ impl CreatureBody {
         self.before = self.feet;
         self.yaw_before = self.yaw;
         self.climbing = steering.climb.is_some();
-        let upright = steering.climb.is_some_and(|climb| climb.rise != 0.0);
-        let by = if upright {
-            RAISED_PER_TICK
-        } else {
-            -RAISED_PER_TICK
-        };
-        self.raised = (self.raised.1, (self.raised.1 + by).clamp(0.0, 1.0));
+        self.raise(steering.climb.is_some_and(|climb| climb.rise != 0.0));
         if let Some(climb) = steering.climb {
             self.climb(climb, steering, collision);
             return false;

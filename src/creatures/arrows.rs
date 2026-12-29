@@ -16,11 +16,12 @@
 //!
 //! Not here yet: the sound of an arrow that hits.
 
+use bevy::math::ops;
 use bevy::prelude::*;
 
 use super::Creature;
 use super::appearing::difficulty_of;
-use super::body::{CreatureBody, CreatureBox};
+use super::body::{CreatureBody, CreatureBox, yaw_along};
 use super::fleeing::HurtBy;
 use super::ground::CreatureWorld;
 use super::health::Living;
@@ -115,7 +116,35 @@ pub fn arrow(
     Some((arrow, DespawnOnExit(AppState::InGame)))
 }
 
+/// An arrow with its tip at `place` that points where somebody turned by `yaw` and
+/// `pitch` looks, as a game shows it whose rules do not move it.
+pub fn told(place: Vec3, (yaw, pitch): (f32, f32)) -> Option<(Arrow, DespawnOnExit<AppState>)> {
+    let still = Flight {
+        speed: 0.0,
+        drop: 0.0,
+    };
+    arrow(place, ahead(yaw, pitch), still)
+}
+
+/// Where somebody turned by `yaw` and `pitch` looks.
+fn ahead(yaw: f32, pitch: f32) -> Vec3 {
+    Quat::from_euler(EulerRot::YXZ, yaw, pitch, 0.0) * Vec3::NEG_Z
+}
+
 impl Arrow {
+    /// Moves it from `before` to `place`, and turns it as [`told`] does.
+    pub fn go_to(&mut self, before: Vec3, place: Vec3, (yaw, pitch): (f32, f32)) {
+        (self.before, self.place) = (before, place);
+        self.direction = ahead(yaw, pitch);
+    }
+
+    /// How somebody is turned who looks where it points.
+    pub fn turn(&self) -> (f32, f32) {
+        let ahead = self.direction;
+        let yaw = ahead.xz().try_normalize().map_or(0.0, yaw_along);
+        (yaw, ops::asin(ahead.y.clamp(-1.0, 1.0)))
+    }
+
     /// The same arrow, which takes the health points `damages`
     /// (`game-mechanics/CREATURES.md`, Hostile creatures: damage).
     pub(super) fn dealing(self, damages: Damages) -> Self {

@@ -24,12 +24,13 @@ use super::items;
 use super::land::{Arrivals, content_digest};
 use super::link::{GuestLink, MOST_WAITING, Over};
 use super::network::{Met, connect};
-use super::others::{LEAP, Others};
+use super::others::{Bodies, LEAP, Others};
 use super::slots::{Shown, block_screen, show};
 use super::walk::Walk;
 use crate::app_state::{AppState, InGameOverlay, SharedWorld, moves_on};
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
+use crate::creatures::ToldCreatures;
 use crate::day_night::{PlayTime, StartsAt};
 use crate::inventory::Inventory;
 use crate::modes::{GameMode, WorldMode};
@@ -273,16 +274,14 @@ impl Visit {
                     commands.run_system_cached_with(hear_world, world);
                 }
                 ServerMessage::Appear(appear) => match appear.look {
-                    EntityLook::Player { .. } => {
-                        let appears = self.others.appear(commands, &appear, &self.land);
-                        appears.map_err(bad)?;
-                    }
                     EntityLook::LyingItem(_) => {
                         let world = lying(&mut world).ok_or_else(bad_message)?;
                         items::appear(world, &appear, &self.land).map_err(bad)?;
                     }
-                    // Creatures and what else moves come later (#1237).
-                    _ => {}
+                    _ => {
+                        let appears = self.others.appear(commands, &appear, &self.land);
+                        appears.map_err(bad)?;
+                    }
                 },
                 ServerMessage::Change(change) => {
                     let changes = self.others.change(commands, &change, &self.land);
@@ -531,11 +530,8 @@ fn walk(
     }
 }
 
-/// The other players walk to where the server has them.
-fn walk_others(
-    visit: Res<Visit>,
-    mut bodies: Query<(&mut Body, &mut PreviousFeet), Without<LocalPlayer>>,
-) {
+/// Whoever else is there moves to where the server has them.
+fn walk_others(visit: Res<Visit>, mut bodies: Bodies) {
     visit.others.walk(&mut bodies);
 }
 
@@ -661,7 +657,7 @@ impl Plugin for VisitPlugin {
                 FixedUpdate,
                 (
                     walk.in_set(PlayerMoves),
-                    walk_others,
+                    walk_others.before(ToldCreatures),
                     asks::send.after(walk),
                     seem_to_break::<MadeWorld>,
                 )

@@ -61,6 +61,16 @@ pub struct Striking {
 }
 
 impl Striking {
+    pub(super) fn tick(&mut self) {
+        self.ticks += 1;
+    }
+
+    /// Whether it still goes on in the next tick, if the next strike begins `every` ticks
+    /// after this one.
+    pub(super) fn goes_on_after(&self, every: u32) -> bool {
+        self.ticks + 1 < every
+    }
+
     /// The ticks since the strike began, `fraction` of the way from the last
     /// tick to this one.
     pub fn since(&self, fraction: f32) -> f32 {
@@ -142,7 +152,7 @@ pub(super) fn strike<W: CreatureWorld>(
         };
         let began = striking.is_some();
         let goes = striking.map_or(StrikeGoes::Ready, |mut striking| {
-            striking.ticks += 1;
+            striking.tick();
             let now = StrikeNow {
                 since: striking.ticks,
                 every: strike.every,

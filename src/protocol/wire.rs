@@ -246,12 +246,14 @@ macro_rules! record {
 macro_rules! choice {
     ($($(#[$about:meta])* $name:ident {
         $($(#[$variant_about:meta])* $variant:ident
-            $(($inner:ty))? $({ $($field:ident: $type:ty,)* })?,)*
+            $(($inner:ty))?
+            $({ $($(#[$field_about:meta])* $field:ident: $type:ty,)* })?,)*
     })*) => {$(
         $(#[$about])*
         #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
         pub enum $name {
-            $($(#[$variant_about])* $variant $(($inner))? $({ $($field: $type,)* })?,)*
+            $($(#[$variant_about])* $variant $(($inner))?
+                $({ $($(#[$field_about])* $field: $type,)* })?,)*
         }
 
         #[cfg(test)]
