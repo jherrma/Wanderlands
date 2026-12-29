@@ -6,7 +6,9 @@ use super::slots::{all_sand, answer, frames, give, open, overlay, put_chest, san
 use super::*;
 use crate::app_state::InGameOverlay;
 use crate::blocks::kinds::chest::{CHEST_ID, ChestPlaces};
+use crate::blocks::kinds::workbench::WORKBENCH_ID;
 use crate::controls::Action;
+use crate::inventory::Slot;
 use crate::modes::GameMode;
 use crate::player::eating::{EATING_TICKS, Eating};
 use crate::player::hunger::PlayerHunger;
@@ -216,6 +218,38 @@ fn a_guest_opens_a_chest_and_it_closes_when_they_get_out_of_reach() {
     assert_eq!(overlay(&party.visitor), InGameOverlay::None);
     let open = party.app.world().get::<OpenScreen>(anna);
     assert!(open.is_some_and(OpenScreen::acts));
+}
+
+// specification/INTERFACE.md, Screens with slots; issue #1371: it closes for the
+// host too, and as at any other closing the grid goes back and the pointer drops.
+#[test]
+fn a_hosts_workbench_out_of_reach_closes_as_when_they_close_it() {
+    let (mut party, anna) = Party::walking();
+    let host = party.app.own_entity();
+    let place = start(&party.app) + IVec3::X * 2;
+    set_block(&mut party.app, place, WORKBENCH_ID);
+    let places = ChestPlaces::single(place);
+    open(&mut party.app, host, InGameOverlay::Workbench, places);
+    frames(&mut party, 3);
+    assert_eq!(overlay(&party.app), InGameOverlay::Workbench);
+    let mut inventory = party.app.own_mut::<Inventory>();
+    inventory.show(Slot::Craft(8), Some(sand(3)));
+    party.app.own_mut::<HeldStack>().0 = Some(sand(2));
+    // Anna stays beside the host: an item that a player is further from can be
+    // picked up by everyone.
+    for player in [host, anna] {
+        if let Some(mut body) = party.app.world_mut().get_mut::<Body>(player) {
+            body.feet.x -= 6.0;
+        }
+    }
+    frames(&mut party, 3);
+    assert_eq!(overlay(&party.app), InGameOverlay::None);
+    let inventory = party.app.own::<Inventory>();
+    assert_eq!(inventory.get(Slot::Hotbar(0)), Some(&sand(3)), "given back");
+    assert_eq!(party.app.own::<HeldStack>().0, None);
+    let lying = party.app.world().resource::<MadeWorld>().items();
+    let lying: Vec<_> = lying.iter().map(|item| &item.stack).collect();
+    assert_eq!(lying, [&sand(2)], "dropped");
 }
 
 // specification/MULTIPLAYER.md, Playing together: when two players want the same
