@@ -418,7 +418,8 @@ fn read_u32(bytes: &[u8], at: usize) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::super::built_in::{
-        BUILT_IN, BUILT_IN_FONTS, BUILT_IN_ICONS, BUILT_IN_MODELS, BUILT_IN_SOUNDS, PIXEL_FONT,
+        BUILT_IN, BUILT_IN_FONTS, BUILT_IN_ICONS, BUILT_IN_MODELS, BUILT_IN_MUSIC, BUILT_IN_SOUNDS,
+        PIXEL_FONT,
     };
     use super::*;
 
@@ -1162,6 +1163,34 @@ mod tests {
         for (name, _) in BUILT_IN_SOUNDS {
             let (sound, problems) = lookup.find_sound(name);
             assert!(sound.is_some(), "{name}: {problems:?}");
+        }
+    }
+
+    /// How long an Ogg Vorbis file plays, in seconds: the position its last
+    /// page ends at, by the sample rate in its first packet.
+    fn ogg_vorbis_seconds(bytes: &[u8]) -> Option<u64> {
+        let (header, rate) = (bytes.get(28..35)?, bytes.get(40..44)?);
+        if !bytes.starts_with(b"OggS") || header != b"\x01vorbis" {
+            return None;
+        }
+        let last = bytes.windows(4).rposition(|at| at == b"OggS")?;
+        let end = u64::from_le_bytes(bytes.get(last + 6..last + 14)?.try_into().ok()?);
+        end.checked_div(u32::from_le_bytes(rate.try_into().ok()?).into())
+    }
+
+    /// `game-mechanics/SOUND.md`, Music: nine tracks for the world besides the
+    /// main menu theme, each two to three minutes long.
+    #[test]
+    fn the_soundtrack_is_a_menu_theme_and_nine_tracks_of_two_to_three_minutes() {
+        let is_menu = |(name, _): &&(&str, _)| *name == "wanderlands:music/menu";
+        let menu = BUILT_IN_MUSIC.iter().filter(is_menu).count();
+        assert_eq!((menu, BUILT_IN_MUSIC.len() - menu), (1, 9));
+        for (name, bytes) in BUILT_IN_MUSIC {
+            let seconds = ogg_vorbis_seconds(bytes);
+            assert!(
+                seconds.is_some_and(|seconds| (120..180).contains(&seconds)),
+                "{name} is Ogg Vorbis of two to three minutes, got {seconds:?} seconds"
+            );
         }
     }
 

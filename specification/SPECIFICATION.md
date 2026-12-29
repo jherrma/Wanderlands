@@ -29,7 +29,7 @@ The specification is limited to a Minecraft-like MVP. The MVP contains exactly:
 - Simple recipes, the workbench, buckets, and the furnace, which smelts ore into ingots, burns wood into charcoal, turns sand into glass, bakes bread and cooks food.
 - Signals: copper wire that carries a signal, levers, buttons and pressure plates that send it, and wooden doors and fence gates that answer it (`SIGNALS.md`).
 - Glass: the glass block, made from sand in the furnace, and the glass pane, made from glass blocks (`BLOCKS.md`).
-- Compass and waypoints: a crafted compass that opens the list of the player's named waypoints, to add, track and delete them, and, while the compass is in hand, markers in the HUD that show where they are (`WAYPOINTS.md`).
+- Compass and waypoints: a crafted compass that opens the list of the player's named waypoints, to add, track and delete them, and markers in the HUD that show where they are, switched on and off in the inventory (`WAYPOINTS.md`).
 - Menus: the main menu over a drawn scene, with Continue (or New world when no world has been played), Saved worlds, Settings and Quit, and submenus whose frosted panels lie over the softened scene (`MENUS.md`).
 - Interface: the frosted glass look in a light and a dark colour scheme, the controls, the hotbar and the status bars, the screens with slots, the message area and the icons (`INTERFACE.md`).
 - Controls and the block highlight: the keys and mouse buttons, the controller layout, the on-screen keyboard for typing with a controller, the crosshair and the outline of the block the player points at (`CONTROLS.md`).

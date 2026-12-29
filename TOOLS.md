@@ -4,7 +4,7 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119
 
 This guide says which tool makes which kind of asset, how an agent drives it, and where the
 result goes. The approved tools are TextureCraft, VectorCraft, MaterialCraft, SoundCraft, PhotoCraft
-and FigCraft (the ArtCraft apps by storytold) and Blender, with FFmpeg to encode OGG. The rules in `AGENTS.md` still apply, above all rules 19
+and FigCraft (the ArtCraft apps by storytold) and Blender, FluidSynth to play the music, and FFmpeg to mix it and to encode OGG. The rules in `AGENTS.md` still apply, above all rules 19
 to 22.
 
 - Every asset MUST have its provenance recorded in the same change, as rule 21 and
@@ -26,7 +26,7 @@ to 22.
 | Creature models with their textures | Our own script (Python 3, standard library only) | boxes and their pixel pictures in `assets-src/creatures/creature_art.py`, tones from `block_art.py` | GLB (glTF 2.0 binary) with the texture inside | `python3 assets-src/creatures/make_creature_models.py`; see `## Creature models` |
 | Textures painted on a model | TextureCraft | GLB from Blender, `.mcmat` from MaterialCraft | PNG texture set, optional textured GLB | `texturecraft-cli` CLI or MCP |
 | Sound effects | SoundCraft | WAV/FLAC/MP3/OGG recordings we made, built-in synths | WAV, then OGG through FFmpeg (see the OGG row below) | `soundcraft-cli run … --bounce out.wav`, or `soundcraft-cli mcp` |
-| Music | SoundCraft | MIDI we wrote, built-in instruments | WAV | `soundcraft-cli` as above |
+| Music | Our own script (Python 3, standard library only), FluidSynth and FFmpeg | notes in `assets-src/sounds/music/first_tracks.py` and `world_tracks.py`, instruments of the SoundFont FluidR3 | OGG Vorbis, 48 kHz, stereo | `python3 assets-src/sounds/music/make_music.py`; see `## Music` |
 | Other 3D models, such as items | Blender | `.blend` | GLB (glTF 2.0 binary) | `blender -b file.blend --python export.py` (see Blender) |
 | Fonts | Inter (OFL-1.1) for the interface, Liberation Mono (OFL-1.1) for the debug overlay; Ark Pixel Font kept in the repository for now; English only for now, Noto Sans fallbacks only for later languages | TTF/OTF from the font's release | TTF/OTF in `assets/fonts/<name>/` with `OFL.txt` | Not a tool job: see `## Fonts` |
 | Mockups | FigCraft, Blender | our own scripts | pictures for the operator to approve, kept in the git-ignored `plan/`, never committed | no mockups go into the repository |
@@ -143,8 +143,8 @@ to 22.
 
 ## SoundCraft
 
-- **For:** recording, editing, layering and mixing sound effects; arranging simple music with its
-  built-in synths and MIDI editor.
+- **For:** recording, editing, layering and mixing sound effects. It can also arrange simple music, but our
+  music is made another way (see `## Music`).
 - **Repository:** https://github.com/storytold/soundcraft. Latest release v0.21.0
   (2026-11-29), last commit 2026-12-09. The README says **pre-alpha** (record, edit, mix and
   bounce work end to end).
@@ -156,8 +156,7 @@ to 22.
 - **Formats:** session file `.scraft`; reads WAV, AIFF, FLAC, MP3, AAC, Ogg Vorbis, Opus and
   MIDI; writes WAV (PCM or float) and FLAC, and Standard MIDI Files. It does **not** write OGG.
 - **Our layout:** `assets/sounds/<group>/<name>.wav` for the sounds the game loads today, `.ogg` once it loads OGG
-  (see `## FFmpeg`);
-  `assets/music/<track>.wav`; sessions in `assets-src/sounds/<name>.scraft`. The block sounds
+  (see `## FFmpeg`); sessions in `assets-src/sounds/<name>.scraft`. The block sounds
   (`assets/sounds/blocks/<material>_<event>_<n>.wav`) have no session: our script
   `scripts/make_block_sounds.py` synthesises them with numpy and scipy, and `soundcraft-cli convert`
   turns each take into the finished 16-bit WAV. Run it from the repository root:
@@ -180,6 +179,33 @@ to 22.
   file is in `scripts/export_sounds.py`.
 - **Limits:** pre-alpha. Recordings we import MUST be made by us (or allowed licence, recorded).
 
+## Music
+
+The soundtrack is the main menu theme, `assets/music/menu.ogg`, and the tracks for play in the
+world, the other files `assets/music/<track>.ogg` (`game-mechanics/SOUND.md`, Music). Our script
+`assets-src/sounds/music/make_music.py` makes them:
+
+```
+python3 assets-src/sounds/music/make_music.py [--wav <folder>] [track ...]
+```
+
+- **Notes:** written in code by us, in `first_tracks.py` (menu, breeze, stillness) and
+  `world_tracks.py` (the other seven). The script checks them against the chords and the ranges of
+  the instruments and stops on a problem.
+- **Tuning:** A = 444 Hz.
+- **Instruments:** the General MIDI SoundFont FluidR3 (`FluidR3_GM.sf2` version 3.1, SHA-256
+  `74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0`), MIT. Install it from the
+  system's packages (`soundfont-fluid` on Arch Linux, `fluid-soundfont-gm` on Debian), or name the
+  file in `$SOUNDFONT`. It is not in the repository. The music holds its sampled instruments, so its
+  copyright and permission notice, `assets/music/FluidR3-MIT.txt`, MUST stay next to the tracks and
+  go with every copy of them.
+- **Sound:** FluidSynth (https://www.fluidsynth.org) plays each instrument alone, and FFmpeg mixes,
+  levels and encodes. FluidSynth is LGPL-2.1-or-later, a tool we run, not a dependency, like FFmpeg.
+- **The same again:** with FluidSynth 2.6.4 and FFmpeg 9.1 the script writes the committed files again, bit for
+  bit. Other versions may differ in details nobody hears.
+- **Loop:** what still rings at the end of the menu theme is laid over its start, so it repeats
+  without a seam. The other tracks fade out.
+
 ## FFmpeg
 
 - **For:** encoding finished sounds and music as OGG Vorbis, which is far smaller than WAV. The
@@ -189,7 +215,8 @@ to 22.
   dependency, so `AGENTS.md` rule 22 does not apply to it, and the files it writes carry none of
   its licence.
 - **Command:** `ffmpeg -i in.wav -c:a libvorbis -q:a 5 out.ogg`.
-- **Not yet done:** the game loads WAV only. Sounds move to OGG in the change that teaches it to.
+- **Not yet done:** the lookup reads sounds as WAV only. Sounds move to OGG in the change that teaches it to.
+  The music is OGG already; the game does not play it yet.
 
 ## Python packages for the sound scripts
 
@@ -342,7 +369,7 @@ The game and the server speak our own protocol, written down in `PROTOCOL.md`, o
 
 ## Asset lookup
 
-The lookup is in `src/assets/`: code asks for every asset by its logical name, `namespace:kind/name` (for example `wanderlands:block/grass_block`, `wanderlands:sound/block/stone_step_1`, `wanderlands:font/latin`), never by file. Only the lookup's tables of built-in assets (textures, fonts, sounds) name files in `assets/`, so a new asset file gets a line there; `tests/no_built_in_asset_paths.rs` enforces this. A broken asset is reported by name and the next source is asked; a missing one never crashes (placeholder texture, silent sound, the engine's built-in font kept), and logs a warning that names it. The interface font takes the place of the engine's built-in font; a font of another script is accepted. Text gets its look from `interface_text`. Font files need their licence and attribution (`TOOLS.md`, Fonts; `tests/fonts_ship_with_their_licence.rs`). What counts as a broken sound or font is in the doc comments of `src/assets/` and `src/text/`.
+The lookup is in `src/assets/`: code asks for every asset by its logical name, `namespace:kind/name` (for example `wanderlands:block/grass_block`, `wanderlands:sound/block/stone_step_1`, `wanderlands:font/latin`), never by file. Only the lookup's tables of built-in assets (textures, fonts, models, sounds, music) name files in `assets/`, so a new asset file gets a line there; `tests/no_built_in_asset_paths.rs` enforces this. A broken asset is reported by name and the next source is asked; a missing one never crashes (placeholder texture, silent sound, the engine's built-in font kept), and logs a warning that names it. The interface font takes the place of the engine's built-in font; a font of another script is accepted. Text gets its look from `interface_text`. Font files need their licence and attribution (`TOOLS.md`, Fonts; `tests/fonts_ship_with_their_licence.rs`). What counts as a broken sound or font is in the doc comments of `src/assets/` and `src/text/`.
 
 ## Game tick and movement
 
@@ -653,7 +680,7 @@ The goals are in `specification/PACKS.md`. Not built yet, except that loose scri
   apps (MIT OR Apache-2.0), latest releases and last commits, the CLI and MCP commands and the
   formats as their READMEs and docs describe them; Blender's command-line flags, the glTF export
   operator and the GPL note, from the Blender manual and API docs.
-- **Not verified:** none of the tools but FigCraft (see `## Main menu scenes`) was installed or run. Whether each CLI and headless MCP
+- **Not verified:** of the ArtCraft apps and Blender, only FigCraft (see `## Main menu scenes`) was installed or run. Whether each CLI and headless MCP
   server works as documented, export quality at 16 or 32 px, the exact
   `export_format` value list in Blender, and the Blender Foundation's exact position on scripts
   that use `bpy` (blender.org's licence page could not be fetched) are unchecked.
