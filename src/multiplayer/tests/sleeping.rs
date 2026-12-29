@@ -113,12 +113,14 @@ fn a_player_alone_sleeps_through_the_night_and_nothing_hurts_them() {
         let mut woke = None;
         for _ in 0..20 {
             party.frame();
-            if woke.is_none() && !sleeps(&party.app) {
+            // The screen closes in the frame after.
+            if woke.is_none() && party.app.own_if_any::<Sleeping>().is_none() {
                 woke = Some(time(&party.app).time_of_day());
             }
         }
-        // They wake at the first tick of the day; the screen closes in the next frame.
-        assert!(woke.is_some_and(|woke| woke <= 2), "{woke:?}");
+        assert!(!sleeps(&party.app));
+        // game-mechanics/MISC.md, Sleeping: at the first tick of the next day.
+        assert_eq!(woke, Some(0));
         let after = time(&party.app);
         assert_eq!(after.awake(), after.time_of_day());
         let ticks = after.now() - before.now();

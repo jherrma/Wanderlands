@@ -1039,6 +1039,22 @@ mod tests {
     }
 
     #[test]
+    fn escape_opens_the_menu_over_sleep_and_wakes_nobody() {
+        // specification/PLAYER.md, Sleeping: the player can open the in-game menu, and
+        // sleep cannot be interrupted.
+        let mut app = app_in_the_world();
+        app.world_mut()
+            .resource_mut::<NextState<InGameOverlay>>()
+            .set(InGameOverlay::Sleep);
+        app.update();
+        tap(&mut app, KeyCode::Escape);
+        assert!(menu_open(&mut app));
+        assert_eq!(overlay(&app), Some(InGameOverlay::Sleep));
+        tap(&mut app, KeyCode::Escape);
+        assert_eq!(overlay(&app), Some(InGameOverlay::Sleep));
+    }
+
+    #[test]
     fn escape_closes_the_menu_and_returns_to_play() {
         let mut app = app_with_the_menu_open();
         tap(&mut app, KeyCode::Escape);

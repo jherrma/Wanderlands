@@ -41,10 +41,10 @@ pub struct PlayTime {
     pub ticks: u64,
     /// The ticks of the nights that players have slept through. Only the time of day has
     /// gone on by them.
-    slept: u32,
+    pub slept: u32,
     /// Those of the night they sleep through now. Until they wake they have not slept yet
     /// (`specification/PLAYER.md`, Sleeping).
-    tonight: u32,
+    pub tonight: u32,
 }
 
 impl PlayTime {

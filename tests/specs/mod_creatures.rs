@@ -56,7 +56,9 @@ fn app(player: Vec3) -> App {
         .insert_resource(CreatureDraws::of(WorldSeed::chosen(7)))
         .insert_resource(PlayTime {
             start: 18_000,
-            ticks: 0, ..default() })
+            ticks: 0,
+            ..default()
+        })
         .insert_resource(Difficulty::Easy)
         .add_plugins((
             DamagePlugin,

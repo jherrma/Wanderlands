@@ -512,6 +512,36 @@ mod tests {
     // last played world is the one the player entered last; a world that is
     // never saved does not take its place.
     #[test]
+    fn a_world_saved_while_its_players_sleep_keeps_the_time_without_the_night() {
+        // specification/PLAYER.md, Sleeping: a player who quits then has not slept yet.
+        use bevy::ecs::system::RunSystemOnce;
+        let root = scratch("asleep");
+        let folder = DataFolder::open_folder(root.clone());
+        let open = OpenWorld::new(&folder);
+        assert!(open.is_ok(), "the world has an id");
+        let mut world = World::new();
+        world.insert_resource(folder);
+        world.insert_resource(open.unwrap_or_else(|_| OpenWorld::without_id()));
+        world.insert_resource(MadeWorld::new(WorldSeed::chosen(9)));
+        let mut time = PlayTime {
+            start: 15_000,
+            ..default()
+        };
+        let mut saved = |time: PlayTime| {
+            world.insert_resource(time);
+            let job = world.run_system_once(|mut saver: WorldSaver| saver.snapshot());
+            let job = job.ok().and_then(Result::ok);
+            job.map(|job| job.target.1.time_of_day)
+        };
+        time.sleep_to(0, 100);
+        assert_ne!(time.time_of_day(), 15_000);
+        assert_eq!(saved(time), Some(15_000));
+        time.wake();
+        assert_eq!(saved(time), Some(23_900));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn entering_a_saved_world_makes_it_the_last_played_one() {
         use crate::save::last_played::{last_played, scratch::Scratch};
         use bevy::state::app::StatesPlugin;
