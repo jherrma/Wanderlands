@@ -8,6 +8,7 @@ use bevy::ecs::query::ROQueryItem;
 use bevy::prelude::*;
 
 use super::forms::face;
+use super::land::Arrivals;
 use super::slots::slot_place;
 use super::visit::Visit;
 use crate::app_state::InGameOverlay;
@@ -26,8 +27,9 @@ use crate::player::using::Using;
 use crate::protocol::{
     self, BlockPlace, BreakStart, BreakStop, ClientMessage, Drop, Face, Hit, Look, Return,
     ReturnPlace, ScreenClose, ScreenOpen, SelectSlot, SlotClick, SlotPlace, States, Use, UseStop,
-    UseTarget, Within,
+    UseTarget, ViewDistance, Within,
 };
+use crate::world::simulation::DistanceSettings;
 
 /// How many wishes are sent in a second, as the server listens to 64.
 const RATE: f32 = 60.0;
@@ -54,9 +56,18 @@ pub(super) struct Asks {
     break_wish: u32,
     /// Whether they hold the use button.
     uses: bool,
+    /// How far the player wishes to see, in chunks.
+    pub view_distance: u16,
 }
 
 impl Asks {
+    pub fn with_view_distance(view_distance: u16) -> Self {
+        Self {
+            view_distance,
+            ..default()
+        }
+    }
+
     /// Asks for what `wish` makes with its number, unless too many wait. Says
     /// whether it does.
     fn ask(&mut self, wish: impl FnOnce(u32) -> ClientMessage) -> bool {
@@ -94,6 +105,16 @@ impl Asks {
             && self.ask(|sequence| ClientMessage::SelectSlot(SelectSlot { sequence, slot }))
         {
             self.selected = selected;
+        }
+    }
+
+    /// Asks for another view distance once the player has chosen one.
+    fn note_view_distance(&mut self, chunks: u16, land: &mut Arrivals) {
+        if chunks != self.view_distance
+            && self.ask(|sequence| ClientMessage::ViewDistance(ViewDistance { sequence, chunks }))
+        {
+            self.view_distance = chunks;
+            land.expect(chunks);
         }
     }
 
@@ -246,19 +267,23 @@ pub(super) fn note(
     }
 }
 
-/// Tells the server which hotbar slot is in hand, whether a screen is open and what
-/// the player breaks, when that has changed, and what they have asked for.
+/// Tells the server which hotbar slot is in hand, whether a screen is open, what the
+/// player breaks and how far they wish to see, when that has changed, and what they have asked for.
 pub(super) fn send(
     mut visit: ResMut<Visit>,
     time: Res<Time<Real>>,
     own: Option<Single<Asking, With<LocalPlayer>>>,
+    distances: Res<DistanceSettings>,
 ) {
     let Some(own) = own else { return };
-    let Visit { asks, link, .. } = &mut *visit;
+    let Visit {
+        asks, link, land, ..
+    } = &mut *visit;
     asks.allowed = (asks.allowed + RATE * time.delta_secs()).min(BURST);
     // What passes while the server cannot be told, as on a fast wheel, is left out.
     if (asks.waiting.len() as f32) < asks.allowed.floor() {
         asks.note_state(*own);
+        asks.note_view_distance(distances.view.chunks() as u16, land);
     }
     while asks.allowed >= 1.0
         && let Some(wish) = asks.waiting.pop_front()

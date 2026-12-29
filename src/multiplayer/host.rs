@@ -7,7 +7,8 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::io;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::Path;
 use std::time::Duration;
 
 use bevy::ecs::lifecycle::HookContext;
@@ -15,6 +16,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::ecs::world::DeferredWorld;
 use bevy::prelude::*;
 
+use super::address::DEFAULT_PORT;
 use super::certificate::Certificate;
 use super::deeds;
 use super::forms::{self, body_state, slots};
@@ -50,8 +52,9 @@ use crate::player::{Moves, PlayerMoves, SentMoves, enter_world};
 use crate::protocol::{
     self, Admitted, Ailment, AilmentKind, Blocks, Channel, Chunk, ChunkGone, ChunkPlace,
     ClientMessage, Closing, Content, Details, Digest, Enter, EntityId, ErrorCode, HealthPoints,
-    Identity, Input, Kind, KindAdded, List, OwnBody, PROTOCOL_VERSION, PackList, Present, Refused,
-    ServerInfo, ServerMessage, State, Text, Versions, Vitals, Wire, Within, Words, WorldState,
+    Identity, Input, Kind, KindAdded, List, OwnBody, PROTOCOL_VERSION, PackList, Password, Present,
+    Refused, ServerInfo, ServerMessage, State, Text, Versions, Vitals, Wire, Within, Words,
+    WorldState, digest_of,
 };
 use crate::save::{OpenWorld, PlayerPlace, Rest, SavedPlayer, SavedPlayers, game_version};
 use crate::sound::play::{BlockSound, UseSoundAt};
@@ -146,6 +149,8 @@ fn short<const MAX: usize>(text: &str) -> Text<MAX> {
 pub struct Host {
     /// The name the player whose world it is plays under.
     username: Username,
+    /// What others have to enter to come in, if anything.
+    password: Option<Password>,
     id: [u8; 16],
     door: Option<Door>,
     pub(super) guests: VecDeque<Guest>,
@@ -173,7 +178,7 @@ pub(super) struct Guest {
     /// Who they are, once they are let in, and the entity that is theirs.
     player: Option<(Username, Entity)>,
     /// The view distance they wish for, in chunks.
-    view_distance: u16,
+    pub(super) view_distance: u16,
     /// How many of the host's kinds they know.
     known_kinds: usize,
     /// The chunks they were sent.
@@ -209,6 +214,30 @@ struct Newcomer {
 }
 
 impl Host {
+    /// Lets others on the local network into the world of `username`, who have to
+    /// enter `password` if there is one. The game's certificate is kept in the data
+    /// folder `folder`.
+    pub fn open_to_network(
+        username: Username,
+        password: Option<Password>,
+        folder: Option<&Path>,
+    ) -> io::Result<Self> {
+        let kept = folder.map(Certificate::kept_in).and_then(Result::ok);
+        let certificate = kept.map_or_else(Certificate::new, Ok)?;
+        let at = |port| {
+            let any = (Ipv4Addr::UNSPECIFIED, port).into();
+            Self::open(username.clone(), any, &certificate)
+        };
+        // Another game on this computer may have taken the port.
+        let host = at(DEFAULT_PORT).or_else(|_| at(0))?;
+        Ok(host.asking_for(password))
+    }
+
+    /// The same host, who lets in only those who enter `password`, if there is one.
+    pub(super) fn asking_for(self, password: Option<Password>) -> Self {
+        Self { password, ..self }
+    }
+
     /// Lets others into the world of `username` at `address`, who know it again by
     /// `certificate`.
     pub fn open(
@@ -226,6 +255,7 @@ impl Host {
     pub(super) fn closed(username: Username) -> Self {
         Self {
             username,
+            password: None,
             id: [0; 16],
             door: None,
             guests: VecDeque::new(),
@@ -277,10 +307,17 @@ impl Host {
         self.guests.iter_mut().find(|guest| guest.is(player))
     }
 
+    /// The players who are in the world or on their way into it: the host, who has no
+    /// entity here, and then each guest.
+    pub fn players(&self) -> impl Iterator<Item = (&Username, Option<Entity>)> {
+        let guests = self.guests.iter().filter_map(|guest| guest.player.as_ref());
+        let guests = guests.map(|(name, player)| (name, Some(*player)));
+        [(&self.username, None)].into_iter().chain(guests)
+    }
+
     /// The names nobody else can have now.
     fn names(&self) -> impl Iterator<Item = &Username> {
-        let guests = self.guests.iter().filter_map(|guest| guest.player.as_ref());
-        guests.map(|(name, _)| name).chain([&self.username])
+        self.players().map(|(name, _)| name)
     }
 
     fn info(&self, world_name: &str) -> ServerInfo {
@@ -293,15 +330,31 @@ impl Host {
             world_name: short(world_name),
             players: self.names().count() as u16,
             most_players: MOST_PLAYERS as u16,
-            password_needed: false,
+            password_needed: self.password.is_some(),
             identity: Identity::Username,
             methods: default(),
         }
     }
 
+    /// Whether `password` is the right one. How long it takes says nothing about how
+    /// much of it is right.
+    fn lets_in(&self, password: Option<&Password>) -> bool {
+        let Some(own) = &self.password else {
+            return true;
+        };
+        let print = |it: &Password| digest_of(it.0.as_str().as_bytes());
+        password.is_some_and(|password| {
+            let pairs = print(own).into_iter().zip(print(password));
+            pairs.fold(0, |differs, (a, b)| differs | (a ^ b)) == 0
+        })
+    }
+
     /// The name a guest who asks for `enter` gets, or why they are not let in.
     fn admit(&self, enter: &Enter) -> Result<Username, ErrorCode> {
         let name = Username::new(enter.username.as_str()).ok_or(ErrorCode::NameInvalid)?;
+        if !self.lets_in(enter.password.as_ref()) {
+            return Err(ErrorCode::Password);
+        }
         if self.names().any(|other| other.key() == name.key()) {
             return Err(ErrorCode::NameInUse);
         }
@@ -948,6 +1001,19 @@ fn send_everybody_away(mut world: DeferredWorld, at: HookContext) {
         if let Some((_, player)) = guest.player {
             world.commands().entity(player).try_despawn();
         }
+    }
+}
+
+/// Sends the guest who is `player` away. They can come again.
+pub fn remove_player(world: &mut World, player: Entity) {
+    let Some(mut host) = world.get_resource_mut::<Host>() else {
+        return;
+    };
+    if let Some(at) = host.guests.iter().position(|guest| guest.is(player))
+        && let Some(guest) = host.guests.remove(at)
+    {
+        guest.tell_the_end(ErrorCode::Kicked);
+        world.commands().entity(player).try_despawn();
     }
 }
 

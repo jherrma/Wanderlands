@@ -16,7 +16,11 @@ fn door() -> (Door, SocketAddr) {
     let Ok(certificate) = Certificate::new() else {
         unreachable!("a certificate can be made");
     };
-    let opened = Door::open((Ipv4Addr::LOCALHOST, 0).into(), &certificate);
+    door_of(&certificate)
+}
+
+fn door_of(certificate: &Certificate) -> (Door, SocketAddr) {
+    let opened = Door::open((Ipv4Addr::LOCALHOST, 0).into(), certificate);
     match opened.map(|door| (door.address(), door)) {
         Ok((Ok(address), door)) => (door, address),
         failed => unreachable!("a port of this computer is free: {failed:?}"),
@@ -33,8 +37,8 @@ fn wait_for<T>(work: impl Future<Output = T>) -> T {
 
 /// A connection to `address` in the hands of the test.
 fn connection(address: SocketAddr) -> Result<Connection, quinn::ConnectionError> {
-    match dial(address, None) {
-        Ok((connecting, _)) => wait_for(connecting),
+    match dial(address, None, &Met::default()) {
+        Ok(connecting) => wait_for(connecting),
         Err(error) => unreachable!("{error}"),
     }
 }
@@ -81,12 +85,45 @@ fn a_whole_motion_message_fits_into_a_datagram() {
     assert!(fits.is_some_and(|fits| fits >= MOTION_LIMIT), "{fits:?}");
 }
 
+// PROTOCOL.md, Connection, Server certificate: a name may stand for several
+// computers. Each is judged by the certificate it shows itself.
+#[test]
+fn another_server_at_a_number_does_not_stand_for_the_one_at_the_next() {
+    let (_other_door, other) = door();
+    let Ok(certificate) = Certificate::new() else {
+        unreachable!("a certificate can be made");
+    };
+    let (_own_door, own) = door_of(&certificate);
+    let known = certificate.fingerprint();
+    for (numbers, reached) in [
+        (vec![other, own], true),
+        (vec![own, other], true),
+        (vec![other], false),
+    ] {
+        let met = Met::default();
+        let connection = wait_for(reach(numbers, Some(known), &met)).ok();
+        let at = connection.map(|connection| connection.remote_address());
+        assert_eq!(at, reached.then_some(own));
+        assert_eq!(met.get() == Some(known), reached);
+    }
+}
+
+// Whoever closes the screen that asks a server waits for no answer any more.
+#[test]
+fn a_server_is_not_called_for_somebody_who_has_given_up() {
+    let (_door, address) = door();
+    let (guest, carrier) = GuestLink::new();
+    drop(guest);
+    let calling = call(address.into(), None, Met::default(), carrier);
+    assert_eq!(wait_for(poll_once(calling)), Some(()));
+}
+
 // PROTOCOL.md, Connection. It is more than can be on its way at once.
 #[test]
 fn what_was_sent_arrives_although_the_guest_lets_go_at_once() {
     const MESSAGES: usize = 200;
     let (mut door, address) = door();
-    let Ok((guest, _)) = connect(address, None) else {
+    let Ok((guest, _)) = connect(address.into(), None) else {
         unreachable!("the address is one to connect to");
     };
     let reason = Some(LeaveReason {
@@ -113,7 +150,7 @@ fn wait_for_any<S: Wire, R: Wire>(link: &mut Link<S, R>) -> Option<R> {
 #[test]
 fn each_channel_carries_its_messages_and_waits_for_no_other() {
     let (mut door, address) = door();
-    let Ok((mut guest, _)) = connect(address, None) else {
+    let Ok((mut guest, _)) = connect(address.into(), None) else {
         unreachable!("the address is one to connect to");
     };
     let leave = ClientMessage::Leave(Leave { reason: None });
@@ -166,7 +203,7 @@ fn nobody_takes_connections_for_a_closed_door() {
 #[test]
 fn the_game_ends_after_its_connections() {
     let (mut door, address) = door();
-    let Ok((guest, _)) = connect(address, None) else {
+    let Ok((guest, _)) = connect(address.into(), None) else {
         unreachable!("the address is one to connect to");
     };
     guest.send(&ClientMessage::Leave(Leave { reason: None }));

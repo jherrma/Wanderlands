@@ -173,7 +173,8 @@ fn visit(host: Files, guest: Files, memory: Option<u64>) -> (Game, Game, Option<
     // Both games are in this program, which has one content. The host has its
     // own already; the guest has to bring theirs.
     install(core());
-    let visit = Visit::to(address, name("Anna"), 9, None).expect("the address can be asked");
+    let visit =
+        Visit::to(&address.into(), name("Anna"), 9, None).expect("the address can be asked");
     guest.app.insert_resource(visit);
     loop {
         host.app.update();

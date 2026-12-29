@@ -31,7 +31,7 @@ use crate::player::using::Using;
 use crate::protocol::{
     self, BreakStart, BreakStop, ClientMessage, Denied, DenyCode, Done, Drop, EntityId, Hit,
     HotbarSlot, Look, Return, ReturnPlace, ScreenClose, ScreenOpen, SelectSlot, ServerMessage,
-    SlotClick, SlotPlace, Use, UseStop, UseTarget,
+    SlotClick, SlotPlace, Use, UseStop, UseTarget, ViewDistance,
 };
 use crate::scripting::content::active;
 use crate::world::streaming::MadeWorld;
@@ -76,7 +76,10 @@ pub(super) fn answer(world: &mut World, player: Entity, message: ClientMessage) 
             (sequence, change(world, player, stop))
         }
         ClientMessage::Return(Return { sequence, to }) => (sequence, come_back(world, player, to)),
-        // The rest comes later (#1237, #1239).
+        ClientMessage::ViewDistance(ViewDistance { sequence, chunks }) => {
+            (sequence, look_as_far_as(world, player, chunks))
+        }
+        // The rest comes later (#1239).
         _ => return,
     };
     let Some(mut host) = world.get_resource_mut::<Host>() else {
@@ -122,6 +125,13 @@ fn screen_with_slots(world: &World, player: Entity) -> Result<InGameOverlay, Den
     let screen = world.get::<OpenScreen>(player).map(OpenScreen::coming);
     let screen = screen.filter(|screen| InGameOverlay::WITH_SLOTS.contains(screen));
     screen.ok_or(DenyCode::NotNow)
+}
+
+/// They get as much land as they wish for, up to what the host sees.
+fn look_as_far_as(world: &mut World, player: Entity, chunks: u16) -> Answer {
+    let guest = world.resource_mut::<Host>().into_inner().guest_mut(player);
+    guest.ok_or(DenyCode::NotNow)?.view_distance = chunks;
+    Ok(())
 }
 
 fn turn(In((player, to)): In<(Entity, InGameOverlay)>, mut screens: Screens) -> Answer {

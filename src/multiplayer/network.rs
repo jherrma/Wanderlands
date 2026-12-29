@@ -8,7 +8,7 @@
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use bevy::log::debug;
@@ -22,6 +22,7 @@ use tokio::runtime::{Builder, Runtime};
 use tokio::sync::mpsc::{Receiver, Sender, UnboundedReceiver, channel};
 use tokio::time::timeout;
 
+use super::address::{ServerAddress, is_near};
 use super::certificate::{Certificate, Recognise};
 use super::link::{Carrier, Each, GuestLink, HostLink, Link, Unsent};
 use crate::protocol::{CLIENT_LIMIT, Digest, MOTION_LIMIT, SERVER_LIMIT};
@@ -180,13 +181,18 @@ async fn let_in(endpoint: Endpoint, arrives: Sender<Arrival>) {
     let waiting = Waiting::default();
     let taking = async {
         while let Some(incoming) = endpoint.accept().await {
+            // A host's world is for the local network only.
+            let address = incoming.remote_address().ip().to_canonical();
+            if !is_near(address) {
+                incoming.refuse();
+                continue;
+            }
             // An address counts only once it is proven, or somebody could take
             // the places of another one.
             if !incoming.remote_address_validated() {
                 _ = incoming.retry();
                 continue;
             }
-            let address = incoming.remote_address().ip().to_canonical();
             match Place::take(&waiting, address) {
                 Some(place) => _ = tokio::spawn(bring(incoming, place, arrives.clone())),
                 None => incoming.refuse(),
@@ -223,34 +229,72 @@ async fn first_stream(incoming: Incoming) -> Option<(Connection, SendStream, Rec
     Some((connection, to, from))
 }
 
-/// The fingerprint of the server that answered, once one has.
-pub(super) type Met = Arc<OnceLock<Digest>>;
+/// The fingerprint of the server that answered last, once one has.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Met(Arc<Mutex<Option<Digest>>>);
+
+impl Met {
+    pub fn note(&self, fingerprint: Digest) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(fingerprint);
+    }
+
+    pub fn get(&self) -> Option<Digest> {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 /// Connects to the server at `address`, which must have the fingerprint `known`
 /// if one is known. The link is there at once: what is sent before the
 /// connection stands follows then, and if it never does the link is
 /// [`super::link::Over::Gone`].
-pub(super) fn connect(address: SocketAddr, known: Option<Digest>) -> io::Result<(GuestLink, Met)> {
-    let (connecting, met) = dial(address, known)?;
+pub(super) fn connect(
+    address: ServerAddress,
+    known: Option<Digest>,
+) -> io::Result<(GuestLink, Met)> {
+    let met = Met::default();
     let (link, carrier) = Link::new();
-    threads()?.spawn(async move {
-        let connection = match connecting.await {
-            Ok(connection) => connection,
-            Err(error) => return debug!("no connection to the server: {error}"),
-        };
-        // The player may have given up meanwhile.
-        if !carrier.outgoing.control.is_closed()
-            && let Ok((to, from)) = connection.open_bi().await
-        {
-            carry(connection, to, from, carrier, SERVER_LIMIT).await;
-        }
-    });
+    threads()?.spawn(call(address, known, met.clone(), carrier));
     Ok((link, met))
 }
 
-/// Starts to connect to the server at `address`, as [`connect`] does.
-fn dial(address: SocketAddr, known: Option<Digest>) -> io::Result<(Connecting, Met)> {
-    let met = Met::default();
+/// Connects to the server at `address` and carries the connection to its end,
+/// unless the player gives up before it stands.
+async fn call(address: ServerAddress, known: Option<Digest>, met: Met, carrier: Carrier) {
+    let reaching = async { Some(reach(address.look_up().await?, known, &met).await).transpose() };
+    let given_up = async {
+        carrier.incoming.control.closed().await;
+        Ok(None)
+    };
+    let connection = match or(reaching, given_up).await {
+        Ok(Some(connection)) => connection,
+        Ok(None) => return,
+        Err(error) => return debug!("no connection to the server: {error}"),
+    };
+    if let Ok((to, from)) = connection.open_bi().await {
+        carry(connection, to, from, carrier, SERVER_LIMIT).await;
+    }
+}
+
+/// A connection to the first of `numbers` that answers and is the server that is
+/// `known`.
+async fn reach(
+    numbers: Vec<SocketAddr>,
+    known: Option<Digest>,
+    met: &Met,
+) -> io::Result<Connection> {
+    let mut reached = Err(io::ErrorKind::NotFound.into());
+    for number in numbers {
+        reached = async { Ok(dial(number, known, met)?.await?) }.await;
+        if reached.is_ok() {
+            break;
+        }
+    }
+    reached
+}
+
+/// Starts to connect to the server at `address`, as [`connect`] does, and notes
+/// which it `met`.
+fn dial(address: SocketAddr, known: Option<Digest>, met: &Met) -> io::Result<Connecting> {
     #[expect(
         deprecated,
         reason = "it has no exchange of keys that a quantum computer cannot break; the library \
@@ -281,10 +325,9 @@ fn dial(address: SocketAddr, known: Option<Digest>) -> io::Result<(Connecting, M
         SocketAddr::V4(_) => Ipv4Addr::UNSPECIFIED.into(),
         SocketAddr::V6(_) => Ipv6Addr::UNSPECIFIED.into(),
     };
-    let connecting = Endpoint::client((any, 0).into())?
+    Endpoint::client((any, 0).into())?
         .connect_with(config, address, &address.ip().to_string())
-        .map_err(io::Error::other)?;
-    Ok((connecting, met))
+        .map_err(io::Error::other)
 }
 
 /// Carries frames of at most `limit` bytes in and any out, until the other side

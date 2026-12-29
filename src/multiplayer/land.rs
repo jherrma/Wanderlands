@@ -15,7 +15,8 @@ use crate::protocol::{
 use crate::scripting::content::active;
 use crate::world::block_world::{BlockWorld, CHUNK_PLACES};
 use crate::world::registry::AIR;
-use crate::world::streaming::{MadeWorld, place_in_chunk};
+use crate::world::simulation::DistanceSettings;
+use crate::world::streaming::{MadeWorld, chunks_around, place_in_chunk};
 
 /// The numbers a host gives to ids. They are the same for all its guests.
 #[derive(Debug, Default)]
@@ -149,6 +150,14 @@ pub(super) struct Arrivals {
 }
 
 impl Arrivals {
+    /// The player wishes to see `view` chunks. Where they come to somewhere else, the
+    /// new land may be there before the old land is gone; so may the land of a wider
+    /// wish before.
+    pub fn expect(&mut self, view: u16) {
+        let needs = chunks_around(IVec2::ZERO, DistanceSettings::of_view(view.into())).len();
+        self.most = self.most.max(2 * needs);
+    }
+
     /// The id that `kind` stands for.
     pub fn name(&self, kind: Kind) -> Result<&str, BadMessage> {
         let name = self.names.get(usize::from(kind.0));

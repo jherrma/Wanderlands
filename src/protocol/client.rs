@@ -8,6 +8,9 @@ use super::parts::{
 use super::values::{Face, GameVersion, HotbarSlot, PackId, SlotPlace, Username, WaypointName};
 use super::wire::{CLIENT_LIMIT, State, choice, messages, record};
 
+/// The password of a world.
+pub type Password = Secret<Text<128>>;
+
 record! {
     /// The first message.
     Hello {
@@ -23,7 +26,7 @@ record! {
     /// The player wants in.
     Enter {
         username: Username,
-        password: Option<Secret<Text<128>>>,
+        password: Option<Password>,
         /// In chunks around the player; the server gives at most its own.
         view_distance: u16,
     }
