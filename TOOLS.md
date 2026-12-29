@@ -359,7 +359,11 @@ built-in sandbox and an interrupt hook that stops a script that never ends.
 - Building it needs a C++17 compiler (Linux: `gcc-c++` or `g++`; Windows: MSVC; macOS: Xcode tools).
 - Each script has its own Lua state, a sandbox, a work budget and a memory limit. The budget and
   the limit are first guesses; no spec sets them yet (`src/scripting/`). A script that runs too
-  long or asks for too much memory is stopped, and the error names the script.
+  long or asks for too much memory is stopped, and the error names the script. One call of a library
+  function is one step, but a search in a text counts by the length of both texts and a sort by its
+  comparisons (`src/scripting/measured.rs`). The top level of a script may also run for 2 seconds at
+  most, and `loadstring` takes 256 KiB. What is left: a script of 256 KiB that joins or compares
+  very long texts again and again without a loop or a call can still take minutes.
 - A script gives the same result every time and on every computer (`src/scripting/steady.rs`).
   `math.random`, `math.randomseed`, `math.noise`, `math.lerp`, `math.map`, `collectgarbage`,
   `gcinfo` and `require` are not available, and using one is an error that names it. Sine,

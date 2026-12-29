@@ -4,6 +4,8 @@
 
 use mlua::{Function, Lua, MultiValue, Value};
 
+use super::measured::LONGEST_SOURCE;
+
 /// Why the script `source`, which the compiler accepts, is refused: it uses `^`.
 pub(super) fn refusal(source: &str) -> Option<String> {
     let line = first_line_with_it(source.as_bytes())?;
@@ -17,6 +19,10 @@ pub(super) fn refusal(source: &str) -> Option<String> {
 pub(super) fn refuse_in_loadstring(lua: &Lua) -> mlua::Result<()> {
     let load: Function = lua.globals().get("loadstring")?;
     let checked = lua.create_function(move |_, (text, name): (String, Option<String>)| {
+        if text.len() > LONGEST_SOURCE {
+            let message = format!("loadstring takes at most {LONGEST_SOURCE} bytes");
+            return Err(mlua::Error::runtime(message));
+        }
         let loaded: MultiValue = load.call((text.as_str(), name))?;
         match (loaded.front(), refusal(&text)) {
             (Some(Value::Function(_)), Some(refusal)) => Err(mlua::Error::runtime(refusal)),
