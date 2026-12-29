@@ -272,6 +272,10 @@ impl Host {
         self.door.as_ref()?.address().ok()
     }
 
+    pub fn has_password(&self) -> bool {
+        self.password.is_some()
+    }
+
     /// Takes in the connection `link`, unless its address has failed too often.
     pub(super) fn welcome(&mut self, link: HostLink, now: Duration) {
         let guest = Guest {
@@ -330,7 +334,7 @@ impl Host {
             world_name: short(world_name),
             players: self.names().count() as u16,
             most_players: MOST_PLAYERS as u16,
-            password_needed: self.password.is_some(),
+            password_needed: self.has_password(),
             identity: Identity::Username,
             methods: default(),
         }

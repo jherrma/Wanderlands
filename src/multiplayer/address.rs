@@ -2,7 +2,7 @@
 
 use std::fmt;
 use std::io;
-use std::net::{IpAddr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use tokio::net::lookup_host;
 
@@ -89,6 +89,21 @@ pub(super) fn is_near(address: IpAddr) -> bool {
         IpAddr::V4(it) => it.is_private() || it.is_link_local() || it.is_loopback(),
         IpAddr::V6(it) => it.is_unique_local() || it.is_unicast_link_local() || it.is_loopback(),
     }
+}
+
+/// The numbers this computer has on its local networks.
+pub fn own_addresses() -> Vec<Ipv4Addr> {
+    let all = if_addrs::get_if_addrs().unwrap_or_default().into_iter();
+    let mut near: Vec<_> = all
+        .filter_map(|own| match own.ip() {
+            IpAddr::V4(it) => Some(it).filter(|it| !it.is_loopback() && is_near((*it).into())),
+            IpAddr::V6(_) => None,
+        })
+        .collect();
+    // Those that programs on this computer make for themselves are most often of
+    // this kind, and few home networks are.
+    near.sort_by_key(|it| it.octets()[0] == 172);
+    near
 }
 
 #[cfg(test)]

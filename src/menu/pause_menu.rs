@@ -6,9 +6,11 @@
 //! play, **Save**, which saves the world and keeps the menu open (issue
 //! #32), **Difficulty**, which opens the difficulty screen, where the player
 //! changes the world's difficulty (issue #854, [`super::pause_difficulty`])
-//! and whose button names the current level, **Settings**, which opens the
+//! and whose button names the current level, **Open to network** or, once the world is
+//! open, **Players** ([`super::pause_network`]), **Settings**, which opens the
 //! settings page (issue #497), and **Save and quit**, which saves the world,
-//! leaves it and returns to the main menu. When a save fails, the world stays
+//! leaves it and returns to the main menu. A guest is offered neither what only the
+//! host may do nor a save: they **Leave**. When a save fails, the world stays
 //! open, the red error text shows at the bottom of the menu, and the player
 //! can resume or try again. Escape also closes the menu, as it closes every
 //! submenu.
@@ -30,13 +32,14 @@
 use bevy::tasks::{AsyncComputeTaskPool, Task, futures::check_ready};
 use bevy::{prelude::*, ui_widgets::Activate};
 
-use super::buttons::{ButtonLabel, pause_button};
+use super::buttons::pause_button;
 use super::navigation::{
     MenuSelection, press_selected_on_confirm, select_hovered, selection_step, show_button_state,
     stepped,
 };
 use super::new_world::{DIFFICULTY_LABEL, difficulty_name};
 use super::pause_difficulty::{PauseDifficultyPlugin, current_level};
+use super::pause_network::{OPEN_TO_NETWORK_LABEL, PLAYERS_LABEL, PauseNetworkPlugin};
 use super::settings_page::SETTINGS_LABEL;
 use super::submenu::{NAME_HEIGHT, panel_over, world_screen};
 use crate::app_state::{
@@ -61,6 +64,8 @@ pub const SAVE_LABEL: &str = "Save";
 /// The label of the button that saves the world and leaves it for the main
 /// menu.
 pub const SAVE_AND_QUIT_LABEL: &str = "Save and quit";
+/// The same button in the world of another player, whose game saves it.
+pub const LEAVE_LABEL: &str = "Leave";
 
 /// The red error text at the bottom of the menu when the data folder cannot
 /// be written or a save failed (`specification/MENUS.md`, The in-game menu;
@@ -118,23 +123,55 @@ pub enum PauseAction {
     Resume,
     Save,
     Difficulty,
+    /// Opens the world to the network, or shows who is there.
+    Network,
     Settings,
     SaveAndQuit,
 }
 
 /// The buttons, in the order the selection moves through them: the order
 /// `specification/MENUS.md` (The in-game menu) lists them in.
-const PAUSE_BUTTONS: [PauseAction; 5] = [
+const PAUSE_BUTTONS: [PauseAction; 6] = [
     PauseAction::Resume,
     PauseAction::Save,
     PauseAction::Difficulty,
+    PauseAction::Network,
+    PauseAction::Settings,
+    PauseAction::SaveAndQuit,
+];
+/// Those of a guest.
+const GUEST_BUTTONS: [PauseAction; 3] = [
+    PauseAction::Resume,
     PauseAction::Settings,
     PauseAction::SaveAndQuit,
 ];
 
+fn buttons(shared: Option<&SharedWorld>) -> &'static [PauseAction] {
+    match shared {
+        Some(SharedWorld::Visited) => &GUEST_BUTTONS,
+        _ => &PAUSE_BUTTONS,
+    }
+}
+
+impl PauseAction {
+    fn label(self, difficulty: Difficulty, shared: Option<&SharedWorld>) -> String {
+        let label = match self {
+            Self::Resume => RESUME_LABEL,
+            Self::Save => SAVE_LABEL,
+            Self::Difficulty => return difficulty_label(difficulty),
+            Self::Network if shared.is_some() => PLAYERS_LABEL,
+            Self::Network => OPEN_TO_NETWORK_LABEL,
+            Self::Settings => SETTINGS_LABEL,
+            Self::SaveAndQuit if shared == Some(&SharedWorld::Visited) => LEAVE_LABEL,
+            Self::SaveAndQuit => SAVE_AND_QUIT_LABEL,
+        };
+        label.to_owned()
+    }
+}
+
 /// Which screen of the in-game menu is open: the menu itself, or the
-/// settings page or the difficulty screen on top of it. The world stays
-/// paused behind them.
+/// settings page, the difficulty screen or the one of the network on top of it. The
+/// world stays paused behind them.
 #[derive(SubStates, Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[source(PauseState = PauseState::Paused)]
 pub enum PauseScreen {
@@ -144,6 +181,7 @@ pub enum PauseScreen {
     /// The keys and buttons, which the settings open (`super::bindings_page`).
     KeysAndButtons,
     Difficulty,
+    Network,
 }
 
 /// The selected button of the in-game menu: the one a confirm key presses.
@@ -157,9 +195,9 @@ impl Default for PauseSelection {
 }
 
 impl PauseSelection {
-    /// The selection moved `step` buttons on, wrapping round.
-    fn moved(self, step: isize) -> Self {
-        Self(stepped(&PAUSE_BUTTONS, self.0, step))
+    /// The selection moved `step` of the `buttons` on, wrapping round.
+    fn moved(self, buttons: &[PauseAction], step: isize) -> Self {
+        Self(stepped(buttons, self.0, step))
     }
 }
 
@@ -191,12 +229,14 @@ impl Plugin for PauseMenuPlugin {
             .add_sub_state::<PauseScreen>()
             .add_sub_state::<InGameOverlay>()
             .init_resource::<PauseSelection>()
-            .add_plugins(PauseDifficultyPlugin)
+            .add_plugins((PauseDifficultyPlugin, PauseNetworkPlugin))
             .add_systems(
                 Update,
                 open_on_escape.after(OpensOverlay).run_if(menu_closed),
             )
-            .add_systems(OnEnter(PauseState::Paused), spawn_pause_menu)
+            .add_systems(OnEnter(PauseState::Paused), |mut commands: Commands| {
+                commands.insert_resource(PauseSelection::default());
+            })
             // Also when the player leaves the world from the menu.
             .add_systems(
                 RunFixedMainLoop,
@@ -204,11 +244,8 @@ impl Plugin for PauseMenuPlugin {
             )
             // The world stays sharp behind the difficulty screen, so the menu
             // must not be seen there.
-            .add_systems(OnExit(PauseScreen::Menu), show_menu(Visibility::Hidden))
-            .add_systems(
-                OnEnter(PauseScreen::Menu),
-                (show_menu(Visibility::Inherited), show_level),
-            )
+            .add_systems(OnExit(PauseScreen::Menu), hide_menu)
+            .add_systems(OnEnter(PauseScreen::Menu), spawn_pause_menu)
             .add_systems(
                 Update,
                 (
@@ -299,14 +336,20 @@ fn stop_and_run_game_time(
     }
 }
 
+/// Lays the menu out, anew when the player comes back from a screen on top of it, which
+/// may have changed what its buttons say.
 fn spawn_pause_menu(
     mut commands: Commands,
-    mut selection: ResMut<PauseSelection>,
     data_folder: Option<Res<DataFolder>>,
     world: Option<Res<Difficulty>>,
+    shared: Option<Res<SharedWorld>>,
+    old: Query<Entity, With<PauseMenu>>,
 ) {
-    *selection = PauseSelection::default();
-    let difficulty = difficulty_label(current_level(world));
+    for old in &old {
+        commands.entity(old).despawn();
+    }
+    let (difficulty, shared) = (current_level(world), shared.as_deref());
+    let visits = shared == Some(&SharedWorld::Visited);
     commands
         .spawn((
             PauseMenu,
@@ -321,22 +364,20 @@ fn spawn_pause_menu(
                 ))
                 .with_children(|panel| {
                     panel.spawn(title());
-                    panel.spawn((
-                        Node {
+                    panel
+                        .spawn(Node {
                             flex_direction: FlexDirection::Column,
                             align_items: AlignItems::Center,
                             row_gap: px(BUTTON_GAP),
                             ..default()
-                        },
-                        children![
-                            pause_button(PauseAction::Resume, RESUME_LABEL),
-                            pause_button(PauseAction::Save, SAVE_LABEL),
-                            pause_button(PauseAction::Difficulty, &difficulty),
-                            pause_button(PauseAction::Settings, SETTINGS_LABEL),
-                            pause_button(PauseAction::SaveAndQuit, SAVE_AND_QUIT_LABEL),
-                        ],
-                    ));
-                    if data_folder.is_some_and(|folder| !folder.can_save()) {
+                        })
+                        .with_children(|column| {
+                            for action in buttons(shared) {
+                                let label = action.label(difficulty, shared);
+                                column.spawn(pause_button(*action, &label));
+                            }
+                        });
+                    if !visits && data_folder.is_some_and(|folder| !folder.can_save()) {
                         panel.spawn(cannot_save_text());
                     }
                 });
@@ -359,32 +400,9 @@ fn title() -> impl Bundle {
     )
 }
 
-/// Shows or hides the menu while the pause goes on.
-fn show_menu(wanted: Visibility) -> impl Fn(Query<&mut Visibility, With<PauseMenu>>) {
-    move |mut menus| {
-        for mut visibility in &mut menus {
-            visibility.set_if_neq(wanted);
-        }
-    }
-}
-
-/// The Difficulty button names the level the world has now, which the
-/// difficulty screen may have changed.
-fn show_level(
-    world: Option<Res<Difficulty>>,
-    buttons: Query<(&PauseAction, &Children)>,
-    mut labels: Query<&mut Text, With<ButtonLabel>>,
-) {
-    let wanted = difficulty_label(current_level(world));
-    for (_, children) in buttons
-        .iter()
-        .filter(|(action, _)| **action == PauseAction::Difficulty)
-    {
-        for child in children {
-            if let Ok(mut label) = labels.get_mut(*child) {
-                label.set_if_neq(Text::new(wanted.clone()));
-            }
-        }
+fn hide_menu(mut menus: Query<&mut Visibility, With<PauseMenu>>) {
+    for mut visibility in &mut menus {
+        *visibility = Visibility::Hidden;
     }
 }
 
@@ -519,7 +537,8 @@ fn navigate_with_keys(
     mut commands: Commands,
     controls: Controls,
     mut selection: ResMut<PauseSelection>,
-    buttons: Query<(Entity, &PauseAction)>,
+    shown: Query<(Entity, &PauseAction)>,
+    shared: Option<Res<SharedWorld>>,
     mut next: ResMut<NextState<PauseState>>,
 ) {
     if controls.just_pressed(Action::Cancel)
@@ -530,9 +549,9 @@ fn navigate_with_keys(
     }
     let step = selection_step(&controls, true);
     if step != 0 {
-        *selection = selection.moved(step);
+        *selection = selection.moved(buttons(shared.as_deref()), step);
     }
-    press_selected_on_confirm(&mut commands, &controls, &buttons, &selection.0);
+    press_selected_on_confirm(&mut commands, &controls, &shown, &selection.0);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -566,6 +585,7 @@ fn on_pause_action(
         PauseAction::Resume => next_pause.set(PauseState::Playing),
         PauseAction::Settings => next_screen.set(PauseScreen::Settings),
         PauseAction::Difficulty => next_screen.set(PauseScreen::Difficulty),
+        PauseAction::Network => next_screen.set(PauseScreen::Network),
         // The world is copied now, quickly; it is packed and written on
         // another thread, and the main menu opens once that is done.
         // A world that is never saved is left without saving it
@@ -799,10 +819,10 @@ mod tests {
         simulated::tap(&mut app, pad, Pad::Start);
         let screen = |app: &App| *app.world().resource::<State<PauseScreen>>().get();
         // Up from Resume wraps round to Save and quit, the last button; the
-        // settings and then the difficulty are above it.
+        // settings are above it, and the difficulty two above those.
         simulated::tap(&mut app, pad, Pad::DPadUp);
-        for wanted in [PauseScreen::Settings, PauseScreen::Difficulty] {
-            simulated::tap(&mut app, pad, Pad::DPadUp);
+        for (wanted, up) in [(PauseScreen::Settings, 1), (PauseScreen::Difficulty, 2)] {
+            (0..up).for_each(|_| simulated::tap(&mut app, pad, Pad::DPadUp));
             simulated::tap(&mut app, pad, Pad::South);
             assert_eq!(screen(&app), wanted);
             // The settings start on Input, whose first setting is a slider; the
@@ -1580,6 +1600,23 @@ mod tests {
         let wanted = another_level(&app);
         choose_level(&mut app, wanted);
         assert_eq!(difficulty(&app), before);
+    }
+
+    // specification/MENUS.md, The in-game menu with other players.
+    #[test]
+    fn a_guest_is_offered_only_what_they_may_do_and_leaves() {
+        let mut app = app_in_the_world();
+        app.insert_resource(SharedWorld::Visited)
+            .insert_resource(UnsavedWorld);
+        tap(&mut app, KeyCode::Escape);
+        let shown = texts(&mut app);
+        for label in [RESUME_LABEL, SETTINGS_LABEL, LEAVE_LABEL] {
+            assert!(shown.iter().any(|text| text == label), "{shown:?}");
+        }
+        assert_eq!(shown.len(), 4, "with the title: {shown:?}");
+        tap(&mut app, KeyCode::ArrowUp);
+        tap(&mut app, KeyCode::Enter);
+        assert_eq!(state(&app), AppState::MainMenu);
     }
 
     #[test]
