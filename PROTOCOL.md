@@ -255,7 +255,7 @@ Tests use a mock service, never a real one (rule 33).
 
 No pack files travel over the connection.
 
-1. The client compares `PackList` with the packs it has installed, by id, version and digest.
+1. The client compares `PackList` with the packs it has installed, by id, version and digest. A list that names an id twice is a `bad_message`.
 2. If one is missing or differs, it sends `Leave` with `pack_missing` and the pack, closes the connection and shows the list, marking those.
 3. Otherwise it loads the packs in the order of the list, without the player's other feature packs, and sends `PacksReady`.
 

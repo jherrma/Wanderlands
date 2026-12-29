@@ -7,6 +7,7 @@
 //! It starts there. Once the land around the player has come, the game enters the
 //! world, which is [`SharedWorld::Visited`] then.
 
+use std::collections::HashSet;
 use std::io;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -63,9 +64,9 @@ use crate::protocol::{
 };
 use crate::save::OpenWorld;
 use crate::save::open_world::UnsavedWorld;
-use crate::scripting::ScriptError;
 use crate::scripting::content;
 use crate::scripting::stopped::{mod_of, stopped_message};
+use crate::scripting::{ScriptError, Stop};
 use crate::sound::play::ToldSound;
 use crate::world::simulation::DistanceSettings;
 use crate::world::streaming::{MadeWorld, chunk_of_feet, chunks_around};
@@ -237,6 +238,10 @@ impl Visit {
                     self.state = State::Packs;
                 }
                 ServerMessage::PackList(list) => {
+                    let mut ids = HashSet::new();
+                    if !list.packs.iter().all(|pack| ids.insert(pack.id.as_str())) {
+                        return Err(bad_message());
+                    }
                     if !list.packs.is_empty() {
                         self.failed = mods.use_packs(&list.packs).map_err(|marked| {
                             let not_here = marked.iter().position(|it| it.here != Here::Same);
@@ -250,8 +255,11 @@ impl Visit {
                 }
                 ServerMessage::Content(content) if self.land.names.is_empty() => {
                     if content.digest != content_digest() {
-                        let failed = self.failed.iter().find_map(|it| mod_of(&it.script));
-                        let failed = failed.map(str::to_owned);
+                        // Only the script memory is not the same everywhere: what failed for
+                        // another reason most likely failed on the server as well.
+                        let failed = self.failed.iter().filter(|it| mod_of(&it.script).is_some());
+                        let failed = failed.min_by_key(|it| it.stop != Stop::OutOfMemory);
+                        let failed = failed.and_then(|it| mod_of(&it.script)).map(str::to_owned);
                         let code = match failed {
                             Some(_) => ErrorCode::PackFailed,
                             None => ErrorCode::ContentDiffers,
