@@ -173,6 +173,8 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - The action names of the bindings screen are the short names of the actions in `specification/CONTROLS.md`, as the approved mockup writes them.
 - Back: the button that goes back one step.
 - Keep it, Delete: the two buttons of the dialog that confirms deleting a world.
+- Cancel, Open anyway: the two buttons of the dialog that asks before a world opens whose mods are missing or changed.
+- Mods: the label before the names of a world's mods in its row of the world list.
 - Last played: the label of the last played world under Continue in the main menu.
 - Name, Seed, Game mode, Difficulty: the labels of the fields of the new world screen.
 - Messages: the title of the opened message area.

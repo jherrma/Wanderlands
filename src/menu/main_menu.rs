@@ -15,7 +15,7 @@ use super::navigation::{
 };
 use super::pause_menu::{AfterSave, SaveInProgress, finish_save};
 use super::settings_page::SETTINGS_LABEL;
-use super::world_list::{enter_saved_world, last_played_label};
+use super::world_list::{continue_world, last_played_label};
 use crate::app_state::{AppState, WINDOW_TITLE};
 use crate::controls::{Action, Controls};
 use crate::glass::{GLASS_EDGE, Glass, GlassKind, glass_panel};
@@ -529,10 +529,10 @@ fn on_menu_action(
     }
     selection.action = *action;
     match action {
-        // A world that cannot be opened stays closed; the player sees the
-        // others.
+        // A world that cannot be opened, or not without asking, stays closed; the
+        // player sees the list.
         MenuAction::Continue(id) => {
-            if !enter_saved_world(&mut commands, folder.as_deref(), *id) {
+            if !continue_world(&mut commands, folder.as_deref(), *id) {
                 next_screen.set(MenuScreen::WorldList);
             }
         }

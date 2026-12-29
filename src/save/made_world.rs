@@ -375,6 +375,7 @@ pub(crate) mod tests {
             player: None,
             inventory: None,
             vitals: None,
+            packs: None,
         };
         let mut bytes = Vec::new();
         let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();
@@ -426,6 +427,7 @@ pub(crate) mod tests {
             player: None,
             inventory: None,
             vitals: None,
+            packs: None,
         };
         let mut bytes = Vec::new();
         let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();
@@ -492,6 +494,7 @@ pub(crate) mod tests {
             player: None,
             inventory: None,
             vitals: None,
+            packs: None,
         };
         let mut bytes = Vec::new();
         let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();
@@ -548,6 +551,7 @@ pub(crate) mod tests {
             player: None,
             inventory: None,
             vitals: None,
+            packs: None,
         };
         let mut bytes = Vec::new();
         let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();
@@ -614,6 +618,7 @@ pub(crate) mod tests {
             player: None,
             inventory: None,
             vitals: None,
+            packs: None,
         };
         let mut bytes = Vec::new();
         let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();
@@ -660,6 +665,7 @@ pub(crate) mod tests {
             player: None,
             inventory: None,
             vitals: None,
+            packs: None,
         };
         let mut bytes = Vec::new();
         let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();
