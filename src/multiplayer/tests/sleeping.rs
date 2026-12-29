@@ -200,3 +200,52 @@ fn who_is_dead_or_has_walked_away_from_their_bed_does_not_count() {
     assert!(sleeps(&party.app), "the guest is dead");
     assert!(!sleeps(&party.visitor));
 }
+
+// specification/PLAYER.md, Sleeping: nothing stops the player before the fade is over.
+#[test]
+fn a_screen_that_closes_as_a_player_falls_asleep_does_not_wake_them() {
+    let (mut party, _) = Party::walking();
+    let bed = put_bed(&mut party.app, 15_000);
+    frames(&mut party, 4);
+    click_bed(&mut party, true, bed);
+    click_bed(&mut party, false, bed);
+    for by_guest in [false, true] {
+        let app = party.game(by_guest);
+        assert!(sleeps(app));
+        app.insert_resource(NextState::Pending(InGameOverlay::None));
+        frames(&mut party, 4);
+        assert!(sleeps(party.game(by_guest)), "a guest: {by_guest}");
+    }
+}
+
+// specification/PLAYER.md, Sleeping: the fade is all there is.
+#[test]
+fn a_player_who_sleeps_drops_nothing() {
+    use super::slots::{give, sand};
+    use crate::inventory::Inventory;
+    use crate::protocol::{Drop, HotbarSlot, SlotPlace, Within};
+
+    let (mut party, anna) = Party::walking();
+    let bed = put_bed(&mut party.app, 15_000);
+    let host = party.app.own_entity();
+    for player in [host, anna] {
+        give(&mut party, player, sand(3));
+    }
+    frames(&mut party, 4);
+    click_bed(&mut party, true, bed);
+    click_bed(&mut party, false, bed);
+    assert!(sleeps(&party.app) && sleeps(&party.visitor));
+
+    let slot: Option<HotbarSlot> = Within::new(0);
+    let slot = SlotPlace::Hotbar(slot.unwrap_or_else(|| unreachable!()));
+    let (sequence, all) = (1_000, true);
+    let wish = ClientMessage::Drop(Drop {
+        sequence,
+        slot,
+        all,
+    });
+    super::super::deeds::answer(party.app.world_mut(), anna, wish);
+    let inventory = party.app.world().get::<Inventory>(anna);
+    let has = inventory.map(|inventory| inventory.hotbar()[0].clone());
+    assert_eq!(has, Some(Some(sand(3))));
+}

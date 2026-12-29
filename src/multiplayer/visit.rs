@@ -542,7 +542,7 @@ fn feel(
         0 => {}
         left => {
             commands.entity(player).insert(Sleeping::told(left, sleeps));
-            if sleeps.is_none() {
+            if screens.screen(player) != InGameOverlay::Sleep {
                 screens.open(player, InGameOverlay::Sleep);
             }
         }
