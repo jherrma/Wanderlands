@@ -186,8 +186,10 @@ fn steps_and_landings<G: BlockEditor>(
     mut sounds: MessageWriter<BlockSound>,
 ) {
     for (body, mut footing) in &mut players {
-        let on_ground =
-            !body.flying && stands_on_something(body.feet, HEIGHT, |pos| world.collision(pos));
+        // Another game may tell of one far outside of all land.
+        let on_ground = !body.flying
+            && world.holds(body.feet.floor().as_ivec3())
+            && stands_on_something(body.feet, HEIGHT, |pos| world.collision(pos));
         let Some(event) = footing.tick(body.feet, on_ground, body.flying) else {
             continue;
         };
@@ -195,6 +197,7 @@ fn steps_and_landings<G: BlockEditor>(
             sounds.write(BlockSound {
                 material,
                 event,
+                by: None,
                 at: body.feet,
             });
         }
@@ -205,12 +208,13 @@ fn steps_and_landings<G: BlockEditor>(
 /// `DIG_TAP_TICKS` ticks, the first on the tick breaking starts.
 fn dig_taps<G: BlockEditor>(
     world: Res<G>,
-    players: Query<(&BreakProgress, &OpenScreen)>,
+    players: Query<(Entity, &BreakProgress, &OpenScreen)>,
     mut sounds: MessageWriter<BlockSound>,
 ) {
     // A break waits while its player has a screen open.
-    let digging = (players.iter()).filter(|(_, open)| open.acts());
-    for (pos, tick) in digging.filter_map(|(progress, _)| progress.digging()) {
+    let digging = (players.iter()).filter(|(.., open)| open.acts());
+    let digging = digging.filter_map(|(player, progress, _)| Some((player, progress.digging()?)));
+    for (player, (pos, tick)) in digging {
         if !tick.is_multiple_of(DIG_TAP_TICKS) {
             continue;
         }
@@ -218,6 +222,7 @@ fn dig_taps<G: BlockEditor>(
             sounds.write(BlockSound {
                 material,
                 event: BlockEvent::Dig,
+                by: Some(player),
                 at: centre(pos),
             });
         }
@@ -231,6 +236,7 @@ fn breaks(mut broken: MessageReader<BlockBroken>, mut sounds: MessageWriter<Bloc
             sounds.write(BlockSound {
                 material,
                 event: BlockEvent::Break,
+                by: None,
                 at: centre(block.pos),
             });
         }
@@ -244,6 +250,7 @@ fn placings(mut placed: MessageReader<BlockPlaced>, mut sounds: MessageWriter<Bl
             sounds.write(BlockSound {
                 material,
                 event: BlockEvent::Place,
+                by: None,
                 at: centre(block.pos),
             });
         }
@@ -260,6 +267,7 @@ fn door_uses(mut used: MessageReader<DoorUsed>, mut sounds: MessageWriter<UseSou
             } else {
                 UseSound::DoorCloses
             },
+            by: None,
             at: centre(door.pos),
         });
     }
@@ -288,7 +296,8 @@ fn chests_open_and_close(
         };
         let upper = centre(used.0.upper);
         let at = (used.0.lower).map_or(upper, |lower| upper.midpoint(centre(lower)));
-        sounds.write(UseSoundAt { sound, at });
+        let by = Some(turned.player);
+        sounds.write(UseSoundAt { sound, by, at });
     }
 }
 

@@ -30,6 +30,7 @@ impl Plugin for SoundPlugin {
             .init_resource::<play::Variety>()
             .add_message::<play::BlockSound>()
             .add_message::<play::UseSoundAt>()
+            .add_message::<play::ToldSound>()
             .add_message::<PlayerDid>()
             .add_message::<CreatureDid>()
             .add_systems(Startup, play::load_bank)

@@ -128,7 +128,8 @@ Connections in every state before `joining` count towards the limit for connecti
 | `Screen` | what the player has open now, also nothing: screen id, revision, kind, place of its block, slots, held stack, progress; sent when that turns, whoever opened or closed it |
 | `Slots` | the same without kind and place: the slots that changed |
 | `World` | time of day, difficulty, own game mode; sent when one of them changes other than by the passing of time, and every 5 s, as a game may lose ticks |
-| `Sound`, `Effect` | logical name, place |
+| `Sound` | logical name, place; without a place it is the player's own |
+| `Effect` | logical name, place |
 | `Players` | joined, left, username |
 | `Waypoints` | the player's whole list; sent after every change to it (`WorldState` has it at joining) |
 | `ResumeToken` | a new resume token; section 10 |
@@ -142,7 +143,8 @@ Connections in every state before `joining` count towards the limit for connecti
 - A game that has no rules running shows by itself how a creature falls over, fades, strikes or draws its bow, from when it is told that this began. `attacking` is false for a tick between two attacks.
 - A client may hold twice as many chunks as its granted distance needs. The different blocks of one chunk have at most 16,384 states together. It holds back up to 65,536 changed places. A server that sends more ends the connection with `bad_message`.
 - The seed is not sent. World generation gives the same land on both sides, so sending only changed chunks is a possible later saving, at the price of revealing the seed.
-- Sounds and textures are named by logical name, so each player's asset packs apply.
+- Sounds and textures are named by logical name, so each player's asset packs apply. A `Sound` names all variants of one, without `_` and the number of the variant, and the client picks. One the client does not have is silent.
+- A client is told of the sounds within their reach but those its own game makes: all steps and landings, and what the player digs and opens, or hears as their eyes pass the surface of water. It listens to at most 16 in a frame.
 
 ## 6. Limits
 
@@ -328,7 +330,7 @@ The state is the one the connection is in when the message arrives. "Text 64" is
 | 73 | `Screen` | server | control | joining, playing | screen `u32`, revision `u32`, kind (0 inventory, 1 workbench, 2 furnace, 3 chest, 4 large chest, 5 nothing open), optional block, which a kind from 1 to 4 has and no other, the slots that hold something, optional held stack, optional furnace state; the screen is 0 for the kinds 0 and 5 and counts from 1 for those of blocks |
 | 74 | `Slots` | server | control | joining, playing | screen `u32`, revision `u32`, the slots that changed, optional held stack, optional furnace state; the screen is that of the last `Screen` |
 | 75 | `World` | server | control | joining, playing | time of day `u32`, difficulty, game mode |
-| 76 | `Sound` | server | control | joining, playing | logical name text 256, position |
+| 76 | `Sound` | server | control | joining, playing | logical name text 256, optional position |
 | 77 | `Effect` | server | control | joining, playing | logical name text 256, position |
 | 78 | `Players` | server | control | joining, playing | 0 joined or 1 left, then entity, username text 64 |
 | 79 | `Message` | server | control | joining, playing | optional username of the player it is from, then 0 and a text 1,024, or 1, a translation key text 256 and a list 16 of values text 256 |

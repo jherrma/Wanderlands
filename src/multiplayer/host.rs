@@ -24,16 +24,19 @@ use super::link::{HostLink, MOST_WAITING, Over};
 use super::network::Door;
 use super::others::{self, Movers};
 use super::slots::{Told, tell_slots};
+use super::sounds;
 use crate::app_state::{AppState, SharedWorld, playing};
 use crate::blocks::contents::BlockContents;
 use crate::combat::burning::Burning;
 use crate::combat::damage::Health;
+use crate::creatures::events::CreatureDid;
 use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
 use crate::modes::{GameMode, WorldMode};
 use crate::player::air::PlayerAir;
 use crate::player::breaking::break_pointed;
 use crate::player::eating::Eating;
+use crate::player::events::PlayerDid;
 use crate::player::hunger::PlayerHunger;
 use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
@@ -48,6 +51,7 @@ use crate::protocol::{
     ServerInfo, ServerMessage, State, Text, Versions, Vitals, Wire, Within, WorldState,
 };
 use crate::save::{OpenWorld, PlayerPlace, Rest, SavedPlayer, SavedPlayers, game_version};
+use crate::sound::play::{BlockSound, UseSoundAt};
 use crate::tick::TICKS_PER_SECOND;
 use crate::world::block_world::BlockWorld;
 use crate::world::simulation::DistanceSettings;
@@ -934,7 +938,14 @@ pub struct HostPlugin;
 
 impl Plugin for HostPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, serve.run_if(resource_exists::<Host>))
+        app.add_message::<BlockSound>()
+            .add_message::<UseSoundAt>()
+            .add_message::<CreatureDid>()
+            .add_message::<PlayerDid>()
+            .add_systems(
+                Update,
+                (serve, sounds::tell).run_if(resource_exists::<Host>),
+            )
             .add_systems(
                 FixedUpdate,
                 (

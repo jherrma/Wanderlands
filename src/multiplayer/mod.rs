@@ -13,6 +13,7 @@ pub mod link;
 pub mod network;
 mod others;
 mod slots;
+mod sounds;
 pub mod visit;
 mod walk;
 

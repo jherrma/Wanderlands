@@ -26,6 +26,7 @@ use super::link::{GuestLink, MOST_WAITING, Over};
 use super::network::{Met, connect};
 use super::others::{Bodies, LEAP, Others};
 use super::slots::{Shown, block_screen, show};
+use super::sounds;
 use super::walk::Walk;
 use crate::app_state::{AppState, InGameOverlay, SharedWorld, moves_on};
 use crate::combat::burning::Burning;
@@ -38,6 +39,7 @@ use crate::player::air::PlayerAir;
 use crate::player::breaking::seem_to_break;
 use crate::player::death::Returned;
 use crate::player::eating::Eating;
+use crate::player::events::PlayerDid;
 use crate::player::hitting::note_hit;
 use crate::player::hunger::PlayerHunger;
 use crate::player::input::{KeyPresses, PlayerInput};
@@ -58,6 +60,7 @@ use crate::protocol::{
 };
 use crate::save::OpenWorld;
 use crate::save::open_world::UnsavedWorld;
+use crate::sound::play::ToldSound;
 use crate::world::simulation::DistanceSettings;
 use crate::world::streaming::{MadeWorld, chunk_of_feet, chunks_around};
 use crate::worldgen::WorldSeed;
@@ -163,6 +166,7 @@ impl Visit {
     ) -> Result<(), VisitEnd> {
         let bad_message = || VisitEnd::Told(ErrorCode::BadMessage, String::new());
         let bad = |_: BadMessage| bad_message();
+        let mut heard = 0;
         for _ in 0..MOST_WAITING {
             let Some(message) = self.link.receive(self.state) else {
                 break;
@@ -322,7 +326,12 @@ impl Visit {
                     commands.run_system_cached_with(show, news);
                 }
                 ServerMessage::Denied(denied) => self.asks.denied(denied.sequence),
-                // What else is in the world comes later (#1237).
+                ServerMessage::Sound(sound) => {
+                    heard += 1;
+                    if heard <= sounds::A_FRAME {
+                        sounds::hear(commands, &sound);
+                    }
+                }
                 _ => {}
             }
         }
@@ -645,6 +654,8 @@ pub struct VisitPlugin;
 impl Plugin for VisitPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<VisitEnd>()
+            .add_message::<PlayerDid>()
+            .add_message::<ToldSound>()
             .add_systems(
                 Update,
                 (
