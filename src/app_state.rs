@@ -101,8 +101,14 @@ pub fn playing(
     others: Others,
     shared: Option<Res<SharedWorld>>,
 ) -> bool {
-    let visits = (shared.as_ref()).is_some_and(|shared| **shared == SharedWorld::Visited);
-    !visits && moves_on(app, pause, others, shared)
+    let here = shared.as_deref() != Some(&SharedWorld::Visited);
+    here && moves_on(app, pause, others, shared)
+}
+
+/// True unless the world is another's ([`SharedWorld::Visited`]), whose rules run
+/// there. It is for what also has to happen while the world stands still.
+pub fn rules_run_here(shared: Option<Res<SharedWorld>>) -> bool {
+    shared.is_none_or(|shared| *shared != SharedWorld::Visited)
 }
 
 /// True while the world moves on. The in-game menu pauses the world of a player
