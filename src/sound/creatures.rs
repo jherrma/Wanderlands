@@ -7,10 +7,9 @@ use std::marker::PhantomData;
 
 use bevy::prelude::*;
 
-use super::blocks::{Footing, material_under};
+use super::blocks::{Footing, material_under, over_land};
 use super::play::BlockSound;
 use crate::app_state::moves_on;
-use crate::blocks::access::BlockAccess;
 use crate::creatures::body::CreatureBody;
 use crate::creatures::events::{CreatureDid, CreatureEvent};
 use crate::creatures::ground::CreatureWorld;
@@ -136,8 +135,7 @@ fn steps_and_landings<W: CreatureWorld>(
         // Of the creatures of another game nobody works out whether they stand.
         let (on_ground, climbs) = signs.map_or((body.on_ground, body.climbing), |signs| {
             let (width, height) = (body.form.width, body.form.height);
-            // Another game may tell of one far outside of all land.
-            let stands = BlockAccess::holds(&*world, body.feet.floor().as_ivec3())
+            let stands = over_land(&*world, body.feet)
                 && rests_on_something(body.feet, width, height, |pos| world.collision(pos));
             (stands, signs.upright || signs.flies)
         });

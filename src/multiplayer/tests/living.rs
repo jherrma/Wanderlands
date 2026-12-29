@@ -27,7 +27,7 @@ use crate::protocol::{
     Slots, Stack, World,
 };
 
-fn kill(party: &mut Party, player: Entity) {
+pub(super) fn kill(party: &mut Party, player: Entity) {
     let mut entity = party.app.world_mut().entity_mut(player);
     entity.insert(Health::of(0.0));
 }
