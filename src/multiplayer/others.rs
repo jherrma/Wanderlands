@@ -101,11 +101,16 @@ pub(super) fn tell(
         knows.insert(entity, seen.clone());
     }
     let moved: Vec<Moved> = now.iter().map(|(_, moved)| moved.clone()).collect();
-    for some in moved.chunks(MOST_MOVED) {
-        let moved = List::new(some.to_vec()).unwrap_or_default();
-        says.push(ServerMessage::Positions(Positions { tick, moved }));
-    }
+    says.extend(positions(tick, &moved));
     says
+}
+
+/// The messages that tell where all of `moved` are.
+pub(super) fn positions(tick: u64, moved: &[Moved]) -> impl Iterator<Item = ServerMessage> {
+    moved.chunks(MOST_MOVED).map(move |some| {
+        let moved = List::new(some.to_vec()).unwrap_or_default();
+        ServerMessage::Positions(Positions { tick, moved })
+    })
 }
 
 /// The most positions in one message.
@@ -169,10 +174,6 @@ impl Others {
         appear: &Appear,
         arrivals: &Arrivals,
     ) -> Result<(), BadMessage> {
-        // Creatures and things come later (#1237).
-        if !matches!(appear.look, EntityLook::Player { .. }) {
-            return Ok(());
-        }
         if self.known.contains_key(&appear.entity) || self.known.len() >= MOST_OTHERS {
             return Err(BadMessage::Damaged);
         }
@@ -216,10 +217,11 @@ impl Others {
         }
     }
 
-    pub fn moved(&mut self, positions: &Positions) {
-        // One that was overtaken says nothing new.
+    /// Notes where they are. Says whether that is news: a message that was
+    /// overtaken tells none.
+    pub fn moved(&mut self, positions: &Positions) -> bool {
         if positions.tick < self.tick {
-            return;
+            return false;
         }
         self.tick = positions.tick;
         for moved in positions.moved.iter() {
@@ -227,6 +229,7 @@ impl Others {
                 other.at = (moved.position.get(), moved.turn.yaw(), moved.turn.pitch());
             }
         }
+        true
     }
 
     /// Moves the bodies by a tick: half of the way to where the server has them.
