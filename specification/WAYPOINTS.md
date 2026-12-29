@@ -28,9 +28,11 @@ origin: original.
 
 ## Waypoints in the HUD
 
-- With the compass in hand, a waypoint near the player shows in the HUD: a marker at the waypoint's place in the view, with its name. How near is data in `game-mechanics/WAYPOINTS.md` (Waypoint markers).
-- The tracked waypoint shows its marker at every distance, under the same rule for the compass.
-- Markers, the tracked waypoint's included, show only while the compass is in hand, that is, while its hotbar slot is the selected one. A compass anywhere else in the inventory shows none.
+- A waypoint near the player shows in the HUD: a marker at the waypoint's place in the view, with its name. How near is data in `game-mechanics/WAYPOINTS.md` (Waypoint markers).
+- The tracked waypoint shows its marker at every distance.
+- Markers, the tracked waypoint's included, show whatever the player holds, also without a compass.
+- The inventory screen has a button that switches the markers on and off (`INTERFACE.md`, Inventory screen). They are on for a new player. The choice belongs to the player in that world and is saved with it.
+- The compass is needed to create, track and delete waypoints: these are done on the compass screen only.
 - A marker shows through blocks and terrain.
 - A marker is very transparent while the player does not look at it. It is solid while the crosshair is on it. How transparent, and how close the crosshair must be, are data in `game-mechanics/WAYPOINTS.md` (Waypoint markers).
 - A waypoint outside the view, such as one behind the player, shows no marker.
