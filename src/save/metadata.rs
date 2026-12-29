@@ -29,6 +29,7 @@ use crate::world::block_world::BlockWorld;
 use crate::worldgen::WorldSeed;
 
 use super::creatures::TOO_FAR;
+use super::packs::WorldPacks;
 use super::stack::StackJson;
 use super::version::Version;
 
@@ -79,6 +80,9 @@ pub struct WorldSettings {
     /// in the world, or by a game that did not record them, which opens with
     /// a new player's: full health, a full hunger bar and no saturation.
     pub vitals: Option<Vitals>,
+    /// The world's feature packs; `None` for a save made before they were
+    /// remembered.
+    pub packs: Option<WorldPacks>,
 }
 
 /// What the metadata entry of a save holds.
@@ -374,6 +378,9 @@ struct MetadataJson {
     /// and hunger were saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     vitals: Option<VitalsJson>,
+    /// Missing in a save made before worlds remembered their packs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    packs: Option<WorldPacks>,
 }
 
 impl Metadata {
@@ -406,6 +413,7 @@ impl Metadata {
             player: s.player.as_ref().map(PlayerJson::of),
             inventory: s.inventory.as_ref().map(InventoryJson::of),
             vitals: s.vitals.as_ref().map(VitalsJson::of),
+            packs: s.packs.clone(),
         };
         // A place that is not a number, or a tilt beyond straight up or down,
         // is refused, as on reading. One too far out ([`TOO_FAR`]) is written,
@@ -455,6 +463,7 @@ impl Metadata {
                 player,
                 inventory: json.inventory.map(InventoryJson::inventory),
                 vitals: json.vitals.as_ref().map(VitalsJson::vitals),
+                packs: json.packs,
             },
         })
     }
@@ -463,6 +472,7 @@ impl Metadata {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::save::packs::UsedPack;
     use crate::world::block_world::{HIGHEST_LEVEL, LOWEST_LEVEL};
 
     fn metadata() -> Metadata {
@@ -483,6 +493,10 @@ mod tests {
                 }),
                 inventory: None,
                 vitals: Some(some_vitals()),
+                packs: Some(WorldPacks(vec![UsedPack {
+                    id: "lamps".to_owned(),
+                    version: "1.2.0".to_owned(),
+                }])),
             },
             last_saved_with: Version::new(0, 1, 0),
             save_format: Version::new(1, 0, 0),

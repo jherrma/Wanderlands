@@ -685,6 +685,7 @@ mod tests {
                 name: "Hill".to_owned(),
                 seed: WorldSeed::chosen(1),
                 version: game_version(),
+                packs: default(),
                 saved: None,
             }];
             list.mode = RowMode::Renaming {

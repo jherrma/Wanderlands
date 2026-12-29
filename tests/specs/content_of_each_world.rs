@@ -1,7 +1,7 @@
 //! What the mods of a world add belongs to that world
 //! (`specification/PACKS.md`, Worlds; `specification/MULTIPLAYER.md`, The same
-//! world plays by the same rules). A world lists no mods of its own yet, so a
-//! test gives a world its mods by what lies in the mods folder as it opens.
+//! world plays by the same rules). A new world takes the mods that lie in the
+//! mods folder.
 
 #![expect(
     clippy::expect_used,
@@ -19,10 +19,11 @@ use wanderlands::app_state::AppState;
 use wanderlands::creatures::kinds;
 use wanderlands::difficulty::Difficulty;
 use wanderlands::messages::MessageLog;
-use wanderlands::mods::ModsPlugin;
+use wanderlands::mods::{Here, ModsPlugin, lacking};
 use wanderlands::rules::RulesPlugins;
 use wanderlands::save::{
-    ChunkStore, OpenWorld, SavePlugin, SaveWorldError, Saved, WorldSaver, open_saved_world,
+    ChunkStore, OpenWorld, SavePlugin, SaveWorldError, Saved, WorldPacks, WorldSaver,
+    open_saved_world,
 };
 use wanderlands::scripting::content::{active, core};
 use wanderlands::storage::{DataFolder, WorldId};
@@ -123,6 +124,18 @@ impl Game {
         saved.expect("the world is saved");
         let open = self.app.world().resource::<OpenWorld>();
         open.id.expect("the world has an id")
+    }
+
+    /// The mods of the saved world `id` that are not here as it was saved with them.
+    fn lacks(&self, id: WorldId) -> Vec<(String, Here)> {
+        let folder = self.app.world().resource::<DataFolder>();
+        let saved = open_saved_world(folder, id).expect("the save opens");
+        let packs = saved.metadata().settings.packs.as_ref();
+        let lacks = lacking(folder, packs.expect("the save lists its mods"));
+        lacks
+            .into_iter()
+            .map(|(pack, here)| (pack.id, here))
+            .collect()
     }
 
     /// How many messages name the mod `name`.
@@ -265,4 +278,74 @@ fn the_player_is_told_of_a_broken_mod_when_a_world_opens_with_it() {
     game.take_mod("cracked.lua");
     game.open_new_world();
     assert_eq!(game.told_of("cracked"), 2, "this world does not use it");
+}
+
+#[test]
+fn a_saved_world_has_the_mods_it_was_made_with_and_no_others() {
+    let _alone = crate::content_to_itself();
+    let mut game = Game::start("listed");
+    let mods = game.folder.join("mods");
+    fs::remove_dir(&mods).expect("there is no mods folder yet");
+    game.open_new_world();
+    let without = game.save();
+    game.leave();
+    fs::create_dir(&mods).expect("the mods folder can be made");
+    game.put_mod("lamps.lua", LAMPS);
+    game.open_new_world();
+    let with_lamps = game.save();
+    game.leave();
+    game.put_mod("bells.lua", BELLS);
+
+    // Each is saved again in between: it lists the same then.
+    for _ in 0..2 {
+        for (id, lamps) in [(without, false), (with_lamps, true)] {
+            assert_eq!(game.lacks(id), []);
+            game.open_saved(id);
+            assert_eq!((lamps_known(), knows_bells()), ([lamps; 4], false));
+            game.save();
+            game.leave();
+        }
+    }
+}
+
+#[test]
+fn a_saved_world_names_the_mods_that_are_missing_or_changed_since() {
+    let _alone = crate::content_to_itself();
+    let mut game = Game::start("lacking");
+    game.put_mod("bells.lua", BELLS);
+    game.put_mod("lamps.lua", LAMPS);
+    game.open_new_world();
+    let id = game.save();
+    game.leave();
+    assert_eq!(game.lacks(id), []);
+
+    game.take_mod("lamps.lua");
+    game.put_mod("bells.lua", &format!("{BELLS} -- louder"));
+    let lamps = ("lamps".to_owned(), Here::Missing);
+    assert_eq!(
+        game.lacks(id),
+        [("bells".to_owned(), Here::Differs), lamps.clone()]
+    );
+    // Opened all the same and saved, it has the new bells and still wants its lamps.
+    game.open_saved(id);
+    game.save();
+    game.leave();
+    assert_eq!(game.lacks(id), [lamps]);
+}
+
+#[test]
+fn a_save_that_lists_no_mods_takes_those_that_are_there() {
+    // No spec says what a save from before worlds listed their mods uses. It keeps
+    // what it had until then: all that lie in the folder.
+    let _alone = crate::content_to_itself();
+    let mut game = Game::start("unlisted");
+    game.open_new_world();
+    game.app.world_mut().remove_resource::<WorldPacks>();
+    let id = game.save();
+    game.leave();
+    game.put_mod("bells.lua", BELLS);
+    game.open_saved(id);
+    assert!(knows_bells());
+    game.save();
+    assert_eq!(game.lacks(id), [], "from now on it lists them");
 }

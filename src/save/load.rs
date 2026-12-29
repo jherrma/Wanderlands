@@ -463,6 +463,9 @@ impl OpeningWorld {
     /// was in and the one they enter in are loaded first, before play starts;
     /// every other chunk is read as it is made.
     pub fn enter(mut self, world: &mut World) {
+        if let Some(packs) = &self.metadata.settings.packs {
+            world.insert_resource(packs.clone());
+        }
         world.trigger(WorldOpens);
         let settings = &self.metadata.settings;
         // The land the player enters on must be there before the first tick,
@@ -1041,6 +1044,7 @@ mod tests {
             player: None,
             inventory: None,
             vitals: None,
+            packs: None,
         };
         let mut bytes = Vec::new();
         assert!(write_land(&mut bytes, &settings, chunks).is_ok());
@@ -1485,6 +1489,7 @@ mod tests {
                 player: None,
                 inventory: None,
                 vitals: None,
+                packs: None,
             },
             last_saved_with,
             save_format,
@@ -2201,6 +2206,7 @@ mod tests {
                 player,
                 inventory: None,
                 vitals: None,
+                packs: None,
             },
             last_saved_with: game_version(),
             save_format: SAVE_FORMAT,

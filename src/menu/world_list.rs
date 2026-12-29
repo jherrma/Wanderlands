@@ -8,10 +8,11 @@
 //! dialog over the list. The name is stored in the metadata of the world's
 //! save and nowhere else; the save's file keeps the name of the world's id.
 //! **Delete** asks in a dialog too, and deletes the save when the player
-//! confirms.
+//! confirms. A world whose mods the player lacks opens only once the player has
+//! agreed in a dialog that names them (`specification/PACKS.md`, Worlds).
 //!
-//! A row shows its world's name, its seed and its version, and when it was
-//! last saved. The most recently saved world comes first; a world whose last
+//! A row shows its world's name, its seed and its version, when it was last
+//! saved and its mods. The most recently saved world comes first; a world whose last
 //! save is not known says so and comes last.
 
 use bevy::{
@@ -25,9 +26,10 @@ use bevy::{
 
 use std::time::SystemTime;
 
+use crate::mods::{Here, lacking};
 use crate::save::{
-    Version, checked_world_name, delete_saved_world, fits_world_name, last_saved, open_saved_world,
-    rename_saved_world,
+    UsedPack, Version, WorldPacks, checked_world_name, delete_saved_world, fits_world_name,
+    last_saved, open_saved_world, rename_saved_world,
 };
 use crate::storage::{DataFolder, WorldId};
 
@@ -63,6 +65,7 @@ pub const SAVE_NAME_LABEL: &str = "Save";
 pub const CANCEL_LABEL: &str = "Cancel";
 pub const KEEP_LABEL: &str = "Keep it";
 pub const RENAME_TITLE: &str = "Rename world";
+pub const OPEN_ANYWAY_LABEL: &str = "Open anyway";
 /// The line under the question of the delete dialog.
 pub const DELETE_WARNING: &str = "The world and everything built in it will be gone for good.";
 /// What the list shows when there is no saved world.
@@ -115,6 +118,45 @@ pub fn details_text(seed: WorldSeed, version: &Version) -> String {
     format!("Seed {}   \u{b7}   Version {version}", seed.value())
 }
 
+/// The part of a row that names the mods of its world.
+fn mods_text(packs: &WorldPacks) -> String {
+    let named = packs.0.iter().take(MOST_NAMED);
+    let names: Vec<_> = named.map(|pack| shown(&pack.id, 32)).collect();
+    if names.is_empty() {
+        return String::new();
+    }
+    format!("\u{b7}   Mods: {}", names.join(", "))
+}
+
+/// The first `most` characters of `text` from a save, fit to be shown.
+fn shown(text: &str, most: usize) -> String {
+    let text = text.chars().take(most);
+    text.map(|c| if c.is_control() { ' ' } else { c }).collect()
+}
+
+/// The most mods a row and the dialog name, so that the dialog fits the window.
+const MOST_NAMED: usize = 30;
+
+/// What the dialog says of the mods the player lacks before a world opens.
+fn lacking_text(mods: &[(UsedPack, Here)]) -> String {
+    let named = &mods[..mods.len().min(MOST_NAMED)];
+    let mut text = "Your mods are not those the world was last saved with.".to_owned();
+    for (here, what) in [(Here::Missing, "Missing"), (Here::Differs, "Changed")] {
+        let named = named.iter().filter(|(_, own)| *own == here);
+        // The version of a mod that is one file is long (`crate::mods`); its start will do.
+        let named =
+            named.map(|(pack, _)| format!("{} ({})", shown(&pack.id, 32), shown(&pack.version, 8)));
+        let named: Vec<_> = named.collect();
+        if !named.is_empty() {
+            text += &format!("\n{what}: {}.", named.join(", "));
+        }
+    }
+    if mods.len() > named.len() {
+        text += &format!("\nAnd {} more.", mods.len() - named.len());
+    }
+    text + "\nWhat a missing mod added cannot be used until the mod is back."
+}
+
 /// What a button of the world list does when the player activates it.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorldListAction {
@@ -137,6 +179,10 @@ pub enum WorldListAction {
     ConfirmDelete,
     /// Keep the world the dialog asks about.
     CancelDelete,
+    /// Open the world the dialog asks about without the mods the player lacks.
+    OpenAnyway,
+    /// Leave that world closed.
+    CancelOpen,
 }
 
 /// A saved world as the list shows it.
@@ -148,6 +194,8 @@ pub struct ListedWorld {
     pub seed: WorldSeed,
     /// The game version that last saved the world.
     pub version: Version,
+    /// The world's mods; none for a save that does not list them.
+    pub packs: WorldPacks,
     /// When the world was last saved, if that is known.
     pub saved: Option<SystemTime>,
 }
@@ -175,6 +223,12 @@ pub enum RowMode {
     Renaming { id: WorldId, typed: String },
     /// The dialog asks whether to delete this world.
     Deleting { id: WorldId },
+    /// The dialog asks whether to open this world although the player lacks
+    /// `mods`.
+    Lacking {
+        id: WorldId,
+        mods: Vec<(UsedPack, Here)>,
+    },
 }
 
 /// The world list while it is open: its worlds, what it asks, the
@@ -237,6 +291,12 @@ impl WorldList {
                 WorldListAction::CancelDelete,
                 WorldListAction::ConfirmDelete,
             ]],
+            RowMode::Lacking { .. } => {
+                vec![vec![
+                    WorldListAction::CancelOpen,
+                    WorldListAction::OpenAnyway,
+                ]]
+            }
             RowMode::Idle => self
                 .worlds
                 .iter()
@@ -294,7 +354,12 @@ impl WorldList {
     /// the top; `None` for the buttons under the list.
     fn selected_row(&self) -> Option<usize> {
         let id = match (&self.mode, self.selection) {
-            (RowMode::Renaming { id, .. } | RowMode::Deleting { id }, _) => *id,
+            (
+                RowMode::Renaming { id, .. }
+                | RowMode::Deleting { id }
+                | RowMode::Lacking { id, .. },
+                _,
+            ) => *id,
             (
                 RowMode::Idle,
                 WorldListAction::Open(id)
@@ -316,6 +381,7 @@ impl WorldList {
         match self.mode {
             RowMode::Renaming { id, .. } => Some(WorldListAction::Rename(id)),
             RowMode::Deleting { id } => Some(WorldListAction::Delete(id)),
+            RowMode::Lacking { id, .. } => Some(WorldListAction::Open(id)),
             RowMode::Idle => None,
         }
     }
@@ -340,6 +406,14 @@ impl WorldList {
         }
         self.mode = RowMode::Deleting { id };
         self.selection = WorldListAction::CancelDelete;
+        self.problem = None;
+    }
+
+    /// Asks whether to open the world `id` although the player lacks `mods`, with
+    /// **Cancel** selected.
+    fn ask_to_open(&mut self, id: WorldId, mods: Vec<(UsedPack, Here)>) {
+        self.mode = RowMode::Lacking { id, mods };
+        self.selection = WorldListAction::CancelOpen;
         self.problem = None;
     }
 
@@ -437,6 +511,12 @@ fn saved_worlds(folder: Option<&DataFolder>) -> Vec<ListedWorld> {
                 name: opening.metadata().settings.name.clone(),
                 seed: opening.metadata().settings.seed,
                 version: opening.metadata().last_saved_with,
+                packs: opening
+                    .metadata()
+                    .settings
+                    .packs
+                    .clone()
+                    .unwrap_or_default(),
                 saved: last_saved(folder, id),
             }),
             Err(error) => {
@@ -543,7 +623,12 @@ fn spawn_world_list(
     mut transitions: MessageReader<StateTransitionEvent<MenuScreen>>,
     mut pictures: PictureLoader,
 ) {
+    let asked = std::mem::take(&mut list.mode);
     *list = WorldList::read(folder.as_deref());
+    // **Continue** opens the list to ask about its world.
+    if let RowMode::Lacking { id, mods } = asked {
+        list.ask_to_open(id, mods);
+    }
     // Going back returns to the button the new world screen came from.
     let left = transitions.read().last().and_then(|change| change.exited);
     if left == Some(MenuScreen::NewWorld) {
@@ -692,6 +777,10 @@ pub struct RowDetails;
 #[derive(Component)]
 pub struct LastSavedLabel;
 
+/// The part of a row that names its world's mods.
+#[derive(Component)]
+struct RowMods;
+
 /// The **Play** button of a world, which shows in the selected row only.
 #[derive(Component)]
 struct PlayButton(WorldId);
@@ -733,7 +822,16 @@ fn world_row(world: &ListedWorld, pictures: &RowPictures) -> impl Bundle + use<>
                         TextLayout::no_wrap(),
                     ),
                     (RowDetails, line(details_text(world.seed, &world.version))),
-                    (LastSavedLabel, line(last_saved_label(world.saved))),
+                    (
+                        Node {
+                            column_gap: px(SPACE_SMALL),
+                            ..default()
+                        },
+                        children![
+                            (LastSavedLabel, line(last_saved_label(world.saved))),
+                            (RowMods, line(mods_text(&world.packs))),
+                        ],
+                    ),
                 ],
             ),
             (
@@ -795,7 +893,28 @@ fn show_dialog(
             }
             RowMode::Deleting { id } => {
                 if let Some(world) = list.world(*id) {
-                    let question = delete_question_and_buttons(&world.title());
+                    let question = question_and_buttons(
+                        delete_question(&world.title()),
+                        DELETE_WARNING.to_owned(),
+                        dialog_button(WorldListAction::CancelDelete, KEEP_LABEL, ButtonKind::Plain),
+                        dialog_button(
+                            WorldListAction::ConfirmDelete,
+                            DELETE_LABEL,
+                            ButtonKind::Danger,
+                        ),
+                    );
+                    screen.with_child(dialog(ListDialog(opener), DELETE_SIZE, question));
+                }
+            }
+            RowMode::Lacking { id, mods } => {
+                if let Some(world) = list.world(*id) {
+                    let plain = ButtonKind::Plain;
+                    let question = question_and_buttons(
+                        format!("Open {}?", world.title()),
+                        lacking_text(mods),
+                        dialog_button(WorldListAction::CancelOpen, CANCEL_LABEL, plain),
+                        dialog_button(WorldListAction::OpenAnyway, OPEN_ANYWAY_LABEL, plain),
+                    );
                     screen.with_child(dialog(ListDialog(opener), DELETE_SIZE, question));
                 }
             }
@@ -833,11 +952,16 @@ pub(super) fn dialog(marker: impl Bundle, size: Vec2, contents: impl Bundle) -> 
     )
 }
 
-/// What the dialog that asks before the world titled `title` is deleted holds.
-fn delete_question_and_buttons(title: &str) -> impl Bundle + use<> {
+/// What a dialog that asks `question` holds, with the line `about` under it.
+fn question_and_buttons<A: Bundle, B: Bundle>(
+    question: String,
+    about: String,
+    no: A,
+    yes: B,
+) -> impl Bundle + use<A, B> {
     children![
         (
-            Text::new(delete_question(title)),
+            Text::new(question),
             interface_text(TextStyle::PanelTitle),
             // A long name without spaces is broken too.
             TextLayout::linebreak(LineBreak::WordOrCharacter),
@@ -849,17 +973,11 @@ fn delete_question_and_buttons(title: &str) -> impl Bundle + use<> {
             },
         ),
         (
-            Text::new(DELETE_WARNING),
+            Text::new(about),
             painted_text(TextStyle::Label, Paint::SecondaryText),
+            TextLayout::linebreak(LineBreak::WordOrCharacter),
         ),
-        panel_foot(
-            dialog_button(WorldListAction::CancelDelete, KEEP_LABEL, ButtonKind::Plain),
-            dialog_button(
-                WorldListAction::ConfirmDelete,
-                DELETE_LABEL,
-                ButtonKind::Danger
-            ),
-        ),
+        panel_foot(no, yes),
     ]
 }
 
@@ -1153,23 +1271,63 @@ fn on_world_list_action(
         // Selecting the field, above, is all a click on it does.
         WorldListAction::NameField => {}
         WorldListAction::SaveName => list.save_name(folder.as_deref()),
-        WorldListAction::CancelRename | WorldListAction::CancelDelete => list.cancel(),
+        WorldListAction::CancelRename
+        | WorldListAction::CancelDelete
+        | WorldListAction::CancelOpen => list.cancel(),
         WorldListAction::ConfirmDelete => list.delete(folder.as_deref()),
         WorldListAction::Open(id) => {
-            enter_saved_world(&mut commands, folder.as_deref(), id);
+            let entry = enter_saved_world(&mut commands, folder.as_deref(), id, false);
+            if let Entry::Lacks(mods) = entry {
+                list.ask_to_open(id, mods);
+            }
+        }
+        WorldListAction::OpenAnyway => {
+            if let RowMode::Lacking { id, .. } = list.mode {
+                list.cancel();
+                enter_saved_world(&mut commands, folder.as_deref(), id, true);
+            }
         }
     }
 }
 
-/// Opens the saved world `id` and starts play in it, where the player left
-/// it. Tells whether it could be opened; why not is reported in the log.
-pub(super) fn enter_saved_world(
+/// Continues the saved world `id`. Tells whether it opens; if not, the world
+/// list, which is to be shown then, asks about the mods the player lacks.
+pub(super) fn continue_world(
     commands: &mut Commands,
     folder: Option<&DataFolder>,
     id: WorldId,
 ) -> bool {
+    let entry = enter_saved_world(commands, folder, id, false);
+    let opens = matches!(entry, Entry::Opens);
+    if let Entry::Lacks(mods) = entry {
+        commands.queue(move |world: &mut World| {
+            if let Some(mut list) = world.get_resource_mut::<WorldList>() {
+                list.ask_to_open(id, mods);
+            }
+        });
+    }
+    opens
+}
+
+/// What comes of opening a saved world.
+enum Entry {
+    Opens,
+    /// The player lacks these mods and has to be asked first.
+    Lacks(Vec<(UsedPack, Here)>),
+    Fails,
+}
+
+/// Opens the saved world `id` and starts play in it, where the player left
+/// it, if they have its mods or `without_mods` is fine with them. Why it cannot
+/// be opened is reported in the log.
+fn enter_saved_world(
+    commands: &mut Commands,
+    folder: Option<&DataFolder>,
+    id: WorldId,
+    without_mods: bool,
+) -> Entry {
     let Some(folder) = folder else {
-        return false;
+        return Entry::Fails;
     };
     match open_saved_world(folder, id) {
         Ok(opening) => {
@@ -1177,14 +1335,19 @@ pub(super) fn enter_saved_world(
                 // The question to the player has no screen yet, so
                 // the world stays closed, as if answered no.
                 warn!("the saved world {id} is not opened: {notice:?}");
-                return false;
+                return Entry::Fails;
+            }
+            let packs = opening.metadata().settings.packs.as_ref();
+            let lacks = packs.map_or_else(Vec::new, |packs| lacking(folder, packs));
+            if !without_mods && !lacks.is_empty() {
+                return Entry::Lacks(lacks);
             }
             commands.queue(move |world: &mut World| opening.enter(world));
-            true
+            Entry::Opens
         }
         Err(error) => {
             warn!("the saved world {id} cannot be opened: {error}");
-            false
+            Entry::Fails
         }
     }
 }
@@ -1399,6 +1562,7 @@ mod tests {
                 name: String::new(),
                 seed: WorldSeed::chosen(7),
                 version: game_version(),
+                packs: default(),
                 saved: None,
             })
             .collect();
@@ -1428,6 +1592,7 @@ mod tests {
                 name: name.to_owned(),
                 seed: WorldSeed::chosen(7),
                 version: game_version(),
+                packs: default(),
                 saved: seconds.map(|s| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(s)),
             })
         };
@@ -1540,6 +1705,16 @@ mod tests {
 
         /// Writes a save named `name` to the file of the world `id`.
         fn save_world(folder: &DataFolder, id: &str, name: &str) -> Option<WorldId> {
+            save_world_with(folder, id, name, &[])
+        }
+
+        /// As [`save_world`]; the world was saved with the mods `mods`.
+        fn save_world_with(
+            folder: &DataFolder,
+            id: &str,
+            name: &str,
+            mods: &[String],
+        ) -> Option<WorldId> {
             let id = WorldId::parse(id)?;
             let settings = WorldSettings {
                 name: name.to_string(),
@@ -1551,6 +1726,7 @@ mod tests {
                 player: None,
                 inventory: None,
                 vitals: None,
+                packs: Some(WorldPacks(mods.iter().map(used).collect())),
             };
             let mut bytes = Vec::new();
             write_land(&mut bytes, &settings, &[]).ok()?;
@@ -1559,6 +1735,13 @@ mod tests {
             // list orders them by title, whatever the clock says.
             set_saved(folder, id, 1_000_000_000)?;
             Some(id)
+        }
+
+        fn used(id: &String) -> UsedPack {
+            UsedPack {
+                id: id.clone(),
+                version: "0123456789".to_owned(),
+            }
         }
 
         /// Gives the save of `id` the time it was last saved: `seconds`
@@ -1706,6 +1889,43 @@ mod tests {
             assert!(texts.iter().any(|t| t == "Green Hills"), "{texts:?}");
             assert!(texts.iter().any(|t| t == "Sandbox"), "{texts:?}");
             assert!(back_button(&mut app).is_some(), "Back is still there");
+        }
+
+        // specification/PACKS.md, Worlds: the game says that a pack is missing before it
+        // opens the world, and lets the player cancel.
+        #[test]
+        fn a_world_whose_mods_are_missing_opens_only_once_the_player_agrees() {
+            let (folder, _guard) = scratch();
+            let lamps = ["lamps".to_owned()];
+            let Some(id) = save_world_with(&folder, "aaaaaaaa", "Green Hills", &lamps) else {
+                unreachable!("the world is saved");
+            };
+            let mut app = app_with_folder(&folder);
+            let rows = lines_of_rows::<RowMods>(&mut app);
+            assert!(rows[0].ends_with("Mods: lamps"), "{rows:?}");
+
+            let asks = |app: &mut App| {
+                let texts = texts_in_submenus(app);
+                texts
+                    .iter()
+                    .any(|it| it.contains("Missing: lamps (01234567)"))
+            };
+            let is_open = |app: &App| app.world().contains_resource::<crate::save::OpenWorld>();
+            assert!(!asks(&mut app));
+            activate(&mut app, WorldListAction::Open(id));
+            assert!(asks(&mut app));
+            activate(&mut app, WorldListAction::CancelOpen);
+            app.update();
+            assert!(!asks(&mut app) && !is_open(&app));
+
+            // The main menu's way to the world asks too.
+            activate(&mut app, WorldListAction::Back);
+            app.update();
+            activate(&mut app, MenuAction::Continue(id));
+            app.update();
+            assert!(asks(&mut app) && !is_open(&app));
+            activate(&mut app, WorldListAction::OpenAnyway);
+            assert!(is_open(&app));
         }
 
         fn files(folder: &DataFolder) -> Vec<String> {
@@ -2343,8 +2563,11 @@ mod tests {
             // Interface: screens: five rows are visible, so the sixth of
             // eight worlds is the first the list has to scroll for.
             let (folder, _guard) = scratch();
+            // As many mods as a world can have, with long names, all missing.
+            let mods: Vec<_> = (0..64).map(|at| format!("{at}").repeat(40)).collect();
             for at in 0..8 {
-                assert!(save_world(&folder, &format!("aaaaaaa{at}"), "World").is_some());
+                let id = format!("aaaaaaa{at}");
+                assert!(save_world_with(&folder, &id, "World", &mods).is_some());
             }
             for size in [crate::app::SMALLEST_WINDOW, Vec2::new(1280.0, 720.0)] {
                 let mut app = laid_out_menu(1.0, size, folder.clone());
@@ -2397,6 +2620,11 @@ mod tests {
                         WorldListAction::Rename(world.id),
                         WorldListAction::CancelRename,
                         WorldListAction::SaveName,
+                    ),
+                    (
+                        WorldListAction::Open(world.id),
+                        WorldListAction::CancelOpen,
+                        WorldListAction::OpenAnyway,
                     ),
                 ] {
                     activate(&mut app, open);

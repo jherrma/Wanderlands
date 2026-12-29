@@ -156,6 +156,7 @@ pub(crate) mod scratch {
                 player: None,
                 inventory: None,
                 vitals: None,
+                packs: None,
             };
             let mut bytes = Vec::new();
             write_land(&mut bytes, &settings, &[]).ok()?;

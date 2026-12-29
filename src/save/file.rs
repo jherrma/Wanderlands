@@ -608,6 +608,7 @@ mod tests {
             player: None,
             inventory: None,
             vitals: None,
+            packs: None,
         }
     }
 

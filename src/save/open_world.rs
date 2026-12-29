@@ -33,6 +33,7 @@ use super::last_played::note_played;
 use super::load::{ChunkStore, go_on_spreading};
 use super::made_world::capture_chunk;
 use super::metadata::WorldSettings;
+use super::packs::WorldPacks;
 use super::players::{
     Guests, Kept, SavedPlayers, drop_rest, keep_leaving, place_and_vitals, saved_guest,
 };
@@ -179,6 +180,7 @@ pub struct WorldSaver<'w, 's> {
     player: Query<'w, 's, Kept, With<LocalPlayer>>,
     guests: Guests<'w, 's>,
     players: Option<Res<'w, SavedPlayers>>,
+    packs: Option<Res<'w, WorldPacks>>,
     creatures: CreaturesToSave<'w, 's>,
 }
 
@@ -248,6 +250,7 @@ impl WorldSaver<'_, '_> {
             player,
             inventory: own.map(|(_, inventory, ..)| inventory.clone()),
             vitals: vitals.flatten(),
+            packs: self.packs.as_deref().cloned(),
         };
         let chunks = match self.store.as_deref_mut() {
             Some(store) => {
@@ -349,6 +352,7 @@ fn forget_open_world(mut commands: Commands) {
     commands.remove_resource::<ChunkStore>();
     commands.remove_resource::<SavedCreatures>();
     commands.remove_resource::<SavedPlayers>();
+    commands.remove_resource::<WorldPacks>();
 }
 
 #[cfg(test)]
@@ -380,6 +384,7 @@ mod tests {
             player: None,
             inventory: None,
             vitals: None,
+            packs: None,
         }
     }
 

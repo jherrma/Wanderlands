@@ -4,10 +4,10 @@
 //!
 //! What the mods add belongs to a world (`specification/PACKS.md`, Worlds): they are read when a
 //! world opens, before anything of it is made or loaded, and when the player leaves it the base
-//! game is all that is there. Until a world lists its own mods (#794), it uses every mod that is
-//! in the folder as it opens. In the world of a server the player's game uses the mods the server
-//! names and no others, and only if each is in the folder as the server has it
-//! (`PROTOCOL.md`, Packs and scripts). It never fetches one.
+//! game is all that is there. A new world uses every mod that is in the folder, and its save lists
+//! them ([`WorldPacks`]); from then on it uses those and no others. In the world of a server the
+//! player's game uses the mods the server names and no others, and only if each is in the folder as
+//! the server has it (`PROTOCOL.md`, Packs and scripts). It never fetches one.
 //!
 //! For now this is the one place scripts load from besides the tests; loading them from packs is
 //! deferred (`TOOLS.md`, Scripting). A mod that fails is reported with its file's name and left out; the
@@ -29,6 +29,7 @@ use bevy::prelude::*;
 use crate::app_state::AppState;
 use crate::messages::MessageLog;
 use crate::protocol::{List, Pack, Text, digest_of};
+use crate::save::{UsedPack, WorldPacks};
 use crate::scripting::content::{self, Content, ScriptSource};
 use crate::scripting::stopped::{MODS_FOLDER, mod_of, stopped_message};
 use crate::scripting::{ScriptError, ScriptMemory, ScriptMemoryInUse, bytes};
@@ -115,21 +116,45 @@ fn script_name(path: &Path) -> String {
 #[derive(Resource, Default)]
 pub struct PacksInUse(pub List<Pack, MAX_MOD_FILES>);
 
-/// How a guest is told of the mod `script`: until packs have a format, it is its name and what is
+/// How a world remembers the mod `script`: until packs have a format, it is its name and what is
 /// in it (`PROTOCOL.md`, Packs and scripts).
-fn pack_of((name, source): &ScriptSource) -> Pack {
-    let name = mod_of(name).unwrap_or(name);
+fn used((name, source): &ScriptSource) -> UsedPack {
     let digest = digest_of(source.as_bytes());
-    let version: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    UsedPack {
+        id: mod_of(name).unwrap_or(name).to_owned(),
+        version: digest.iter().map(|byte| format!("{byte:02x}")).collect(),
+    }
+}
+
+/// How a guest is told of the mod `script`.
+fn pack_of(script: &ScriptSource) -> Pack {
+    let UsedPack { id, version } = used(script);
     Pack {
-        id: Text::new(name).unwrap_or_default(),
+        id: Text::new(&id).unwrap_or_default(),
         version: Text::new(&version).unwrap_or_default(),
-        name: Text::new(name).unwrap_or_default(),
+        name: Text::new(&id).unwrap_or_default(),
         author: default(),
         licence: default(),
         has_scripts: true,
-        digest,
+        digest: digest_of(script.1.as_bytes()),
     }
+}
+
+/// Those of `packs` that the player does not have as the world was saved with them.
+pub fn lacking(folder: &DataFolder, packs: &WorldPacks) -> Vec<(UsedPack, Here)> {
+    let folder = folder.folder().map(|folder| folder.join(MODS_FOLDER));
+    let (scripts, unread) =
+        folder.map_or_else(default, |folder| read_mods(&folder, |id| packs.lists(id)));
+    let own: Vec<_> = scripts.iter().map(used).collect();
+    let state = |pack: &UsedPack| {
+        let same = own
+            .iter()
+            .find(|own| own.id == pack.id)
+            .map(|own| own == pack);
+        Here::of(&pack.id, same, &unread)
+    };
+    let states = packs.0.iter().map(|pack| (pack.clone(), state(pack)));
+    states.filter(|(_, here)| *here != Here::Same).collect()
 }
 
 /// A pack of a server, as the player reads of it when they cannot join.
@@ -143,12 +168,26 @@ pub struct ServerPack {
     pub here: Here,
 }
 
-/// Whether the player has a pack of a server.
+/// Whether the player has a pack of a server or of a saved world.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Here {
     Same,
     Differs,
     Missing,
+}
+
+impl Here {
+    /// How the mod `id` is here: `same` says whether the one that was read is the same, `unread`
+    /// which could not be read.
+    fn of(id: &str, same: Option<bool>, unread: &[ScriptError]) -> Self {
+        match same {
+            Some(true) => Self::Same,
+            Some(false) => Self::Differs,
+            // It is here, but too large or not readable.
+            None if unread.iter().any(|it| mod_of(&it.script) == Some(id)) => Self::Differs,
+            None => Self::Missing,
+        }
+    }
 }
 
 impl ServerPack {
@@ -225,19 +264,10 @@ impl Mods<'_> {
             .map(|script| (pack_of(&script), script))
             .collect();
         let found = |pack: &Pack| here.iter().find(|(own, _)| own.id == pack.id);
-        let state = |pack: &Pack| match found(pack) {
-            Some((own, _)) if (&own.version, own.digest) == (&pack.version, pack.digest) => {
-                Here::Same
-            }
-            Some(_) => Here::Differs,
-            // It is here, but too large or not readable.
-            None if unread
-                .iter()
-                .any(|it| mod_of(&it.script) == Some(pack.id.as_str())) =>
-            {
-                Here::Differs
-            }
-            None => Here::Missing,
+        let state = |pack: &Pack| {
+            let same =
+                |(own, _): &(Pack, _)| (&own.version, own.digest) == (&pack.version, pack.digest);
+            Here::of(pack.id.as_str(), found(pack).map(same), &unread)
         };
         if packs.iter().any(|pack| state(pack) != Here::Same) {
             let marked = packs.iter().map(|pack| ServerPack::new(pack, state(pack)));
@@ -251,19 +281,32 @@ impl Mods<'_> {
     }
 }
 
-/// Gives the world that opens its content: the base game's with the mods that are in the mods
-/// folder now. The player is told of each that is left out.
+/// Gives the world that opens its content: the base game's with the mods it lists. A new world, and
+/// one saved before worlds listed their mods, now lists all in the mods folder. The player is told
+/// of each that is left out.
 fn give_content(
     _: On<WorldOpens>,
+    mut commands: Commands,
+    listed: Option<Res<WorldPacks>>,
     mut mods: Mods,
     mut in_use: ResMut<PacksInUse>,
     mut log: ResMut<MessageLog>,
 ) {
     let Some(folder) = mods.folder() else {
+        commands.init_resource::<WorldPacks>();
         content::install(content::core());
         return;
     };
-    let (scripts, unread) = read_mods(&folder, |_| true);
+    let listed = listed.as_deref();
+    let (scripts, unread) = read_mods(&folder, |id| listed.is_none_or(|it| it.lists(id)));
+    let mut now: Vec<_> = scripts.iter().map(used).collect();
+    if let Some(listed) = listed {
+        // One that is missing stays listed, for when it is back.
+        let missing = |it: &&UsedPack| !now.iter().any(|own| own.id == it.id);
+        let missing: Vec<_> = listed.0.iter().filter(missing).cloned().collect();
+        now.extend(missing);
+    }
+    commands.insert_resource(WorldPacks(now));
     in_use.0 = List::new(scripts.iter().map(pack_of).collect()).unwrap_or_default();
     let of_mods = mods.so_far.with(scripts, &mods.memory.0);
     let (content, core) = (of_mods.content, content::core());

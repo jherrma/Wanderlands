@@ -605,8 +605,11 @@ they shoot and laugh, and then all others are asked, so that a tamed wolf joins 
 
 **Mods.** Every `.lua` file in the `mods` folder of the data folder is loaded when a world opens
 and adds items, blocks, creatures and recipes (crafting and furnace) to the base game's, for that
-world only: when the player leaves it, the base game's alone are there (`src/mods/`). Until a world
-lists its mods, it uses those in the folder as it opens, at most 64 (`game-mechanics/PACKS.md`). A
+world only: when the player leaves it, the base game's alone are there (`src/mods/`). A new world
+uses those in the folder, at most 64 (`game-mechanics/PACKS.md`), and its save lists them (`packs` in
+the metadata: each one's id and version, which is its digest until packs have a format). From then on
+it uses the mods it lists and no others; a save without a list is treated as a new world. A mod that
+is missing stays listed. The menu asks before it opens a world whose mods are missing or changed. A
 guest's game uses the mods the server names, if it has them all (`PROTOCOL.md`, Packs and scripts).
 One program plays one world at a time, so the content of the open world is asked for in one place
 (`content::active`), and changes only while no world is open.
