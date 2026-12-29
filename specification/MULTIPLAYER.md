@@ -82,7 +82,7 @@ origin: reference (playing alone, opening a world, servers); original (sign-in p
 - Several players can use one chest or furnace at once, and each sees the others' changes.
 - The world works around every player as it does around one: land is made, creatures appear and furnaces burn within the simulation distance of each.
 - The view distance a player gets is the smaller of their own setting and the server's limit.
-- Whether players can hurt each other is a rule of the world; at first they cannot.
+- Players in survival mode can hurt each other. A player in creative mode can neither hurt another player nor be hurt by one (`TOOLS-AND-WEAPONS.md`, Fighting).
 - In a world with several players, the night passes when all living players sleep.
 - Commands that change the game for others, such as giving items, moving players, changing the time or the game mode, and spawning creatures, are allowed per world by a game rule. The server checks the permission; a player cannot grant it to themselves.
 - On a server without sign-in, only the server's console or the host has admin rights.
