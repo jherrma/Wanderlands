@@ -407,11 +407,11 @@ level they have, that is how far they come, when they dry up and when water turn
 which places are due, finds out what is around each and changes the blocks (`src/fluids/`). It calls
 no script for that: a large flood updates thousands of places in one tick, and one call for each would
 make that tick about twice as long. The random bits of a drop come from the place and the time, in Rust.
-How damage hurts is asked in the same way, in `hits.lua`: `rules` says what the bare hand takes and
-how far a hit pushes, and `hit` says for every case (where the damage comes from, who takes it, the
-game mode, whether they are still protected or have just returned after death) whether it hurts, for
-how long it protects from more and whether it pushes. So hurting many at once, as a blast does, calls
-no script for that rule. `rules` in `striking.lua` says how far a creature reaches and when its hit
+How damage hurts is asked in the same way, in `hits.lua`: `rules` says what the bare hand takes,
+how far a hit pushes and how high a player hit by another hops, and `hit` says for every
+case (where the damage comes from, who takes it, the game mode, whether they are still protected or have just returned after death) whether it hurts, for
+how long it protects from more and whether it pushes and makes the
+target hop. So hurting many at once, as a blast does, calls no script for that rule. `rules` in `striking.lua` says how far a creature reaches and when its hit
 lands, and `begins` in which cases one begins a strike. The engine keeps the health, finds the way of a push (straight away from what hit) and stops
 it at blocks. How creatures vanish is asked in the same way, in `vanishing.lua`: `lives_on` which
 natures can be on which difficulty, `near_return` how near to a returning player they vanish,

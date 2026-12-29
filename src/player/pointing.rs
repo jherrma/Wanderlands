@@ -1,4 +1,4 @@
-//! Pointing: the block or creature at the centre of the screen, within reach
+//! Pointing: the block, creature or other player at the centre of the screen, within reach
 //! (issue #43).
 //!
 //! The centre of the screen points along the player's view, starting at the
@@ -6,8 +6,8 @@
 //! player points at whatever that line meets first: a block within the reach
 //! for blocks, or a creature within the reach for hitting. Reach is measured
 //! along the line, from the eyes to the face where it enters the block or the
-//! creature. The two reaches are separate values for each game mode
-//! (`game-mechanics/PLAYER.md`, Reach).
+//! creature. Another player is pointed at as a creature is. The two reaches are
+//! separate values for each game mode (`game-mechanics/PLAYER.md`, Reach).
 //!
 //! The line passes through air and through water to the block behind
 //! (`specification/FLUIDS.md`, The player and water), but while the player
@@ -19,6 +19,7 @@
 use bevy::math::ops;
 use bevy::prelude::*;
 
+use crate::creatures::arrows::body_box;
 use crate::creatures::body::{CreatureBody, CreatureBox, HitBox};
 use crate::creatures::health::Dying;
 use crate::inventory::Inventory;
@@ -81,7 +82,7 @@ pub enum Pointed<T> {
     Nothing,
     /// The block at this position.
     Block(IVec3),
-    /// This creature.
+    /// This creature or other player.
     Creature(T),
 }
 
@@ -247,8 +248,8 @@ pub(crate) fn entry_distance(eye: Vec3, direction: Vec3, area: CreatureBox) -> O
     (enter <= leave).then_some(enter)
 }
 
-/// What a player points at now; `update_pointed` keeps it up to date. Creatures
-/// are entities.
+/// What a player points at now; `update_pointed` keeps it up to date. Creatures and
+/// other players are entities.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PointedAt(pub Pointed<Entity>);
 
@@ -331,6 +332,7 @@ pub(crate) fn sight_in<G: Ground>(shown: &G, inventory: &Inventory) -> impl Fn(I
 
 /// What pointing reads and changes of a player.
 type Pointing = (
+    Entity,
     &'static GameMode,
     &'static Body,
     &'static Inventory,
@@ -339,14 +341,16 @@ type Pointing = (
 );
 
 /// Points from each player's eyes along their view, at the blocks of the
-/// world and at every creature that is not dying, with the reaches of the player's game mode. The line passes through water, but for
-/// still water while an empty bucket is in hand.
+/// world and at every creature and other player that is not dying, with the reaches of the
+/// player's game mode. The line passes through water, but for still water while an empty
+/// bucket is in hand.
 pub(crate) fn update_pointed<G: Ground>(
     shown: Res<G>,
     creatures: Query<(Entity, &CreatureBody), Without<Dying>>,
+    others: Query<(Entity, &Body), Without<Dying>>,
     mut players: Query<Pointing>,
 ) {
-    for (&mode, body, inventory, breaks, mut pointed) in &mut players {
+    for (player, &mode, body, inventory, breaks, mut pointed) in &mut players {
         let sight = sight_in(&*shown, inventory);
         if let Some(at) = breaks.and_then(|breaks| breaks.block) {
             let sees = turned_to(body, mode, at, sight).is_some();
@@ -361,7 +365,13 @@ pub(crate) fn update_pointed<G: Ground>(
         let creatures = creatures
             .iter()
             .map(|(creature, body)| (creature, body.hit_box()));
-        pointed.0 = point(eye, direction, mode, sight, creatures);
+        let others = others
+            .iter()
+            .map(|(other, body)| (other, body_box(body)))
+            // Players pass through each other: who stands in another sees past them.
+            .filter(|(other, area)| *other != player && eye.clamp(area.min, area.max) != eye)
+            .map(|(other, area)| (other, area.into()));
+        pointed.0 = point(eye, direction, mode, sight, creatures.chain(others));
     }
 }
 
