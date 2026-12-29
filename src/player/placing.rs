@@ -296,6 +296,17 @@ pub(super) fn place_pointed<G: BlockEditor>(mut uses: Uses<G>, mut players: Quer
     }
 }
 
+/// [`place_pointed`] for one player alone.
+pub(crate) fn place_for<G: BlockEditor>(
+    In(player): In<Entity>,
+    mut uses: Uses<G>,
+    mut players: Query<UsingPlayer>,
+) {
+    if let Ok(player) = players.get_mut(player) {
+        uses.by(player);
+    }
+}
+
 /// What using and placing read and change of a player.
 type UsingPlayer = (
     Entity,
@@ -310,7 +321,7 @@ type UsingPlayer = (
 
 /// What using and placing read and change of the world `G`.
 #[derive(SystemParam)]
-pub(super) struct Uses<'w, 's, G: BlockEditor> {
+pub(crate) struct Uses<'w, 's, G: BlockEditor> {
     time: Option<Res<'w, PlayTime>>,
     creatures: Query<'w, 's, &'static CreatureBody>,
     screens: Screens<'w, 's>,

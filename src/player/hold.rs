@@ -45,6 +45,33 @@ impl Hold {
         }
     }
 
+    /// The button goes down in this frame.
+    pub(super) fn pressed() -> Self {
+        Self {
+            held: true,
+            now: true,
+            ..Self::default()
+        }
+    }
+
+    /// The button acts again from holding on, if it still may.
+    pub(super) fn again(self) -> Self {
+        Self {
+            now: self.held,
+            repeated: self.held,
+            ..self
+        }
+    }
+
+    /// The button does not act any more until it does again.
+    pub(super) fn rests(self) -> Self {
+        Self {
+            now: false,
+            repeated: false,
+            ..self
+        }
+    }
+
     /// Counts a tick the button is held.
     pub(super) fn count_tick(&mut self) {
         if self.held {

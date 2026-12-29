@@ -220,7 +220,10 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
             .add_message::<treading::Trodden>()
             .add_systems(
                 FixedUpdate,
-                (breaking::break_pointed::<G>, using::count_use_ticks).run_if(playing),
+                (
+                    breaking::break_pointed::<G>.run_if(playing),
+                    using::count_use_ticks.run_if(moves_on),
+                ),
             )
             .add_systems(
                 FixedUpdate,

@@ -37,6 +37,7 @@ use crate::player::felling::{felling_time, further_logs};
 use crate::player::ground::BlockEditor;
 use crate::player::hunger::PlayerHunger;
 use crate::player::input::PlayerInput;
+use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
 use crate::player::pointing::{Pointed, PointedAt};
 use crate::player::screens::OpenScreen;
@@ -150,30 +151,13 @@ pub(crate) fn break_pointed<G: BlockEditor>(
         if !open.acts() {
             continue;
         }
-        // The tool in hand; `None` is the bare hand, also when the item in hand
-        // is no tool.
         let tool = inventory.tool_in_hand();
-        let block = match pointed.0 {
-            Pointed::Block(block) => Some(block),
-            _ => None,
-        };
-        let id = block.and_then(|block| world.block_id(block).map(str::to_owned));
-        let held = input.pressed(Action::Break) && id.is_some();
-        let further = match block.filter(|_| held) {
-            Some(block) => further_logs(&*world, block, tool, body.ducking),
-            None => Vec::new(),
-        };
-        if let Some(half) = block
-            && let Some(other) = other_half(&*world, half)
-        {
-            progress.go_on(other, half);
-        }
-        let done = progress.tick(held, block, |_| {
-            let id = id.as_deref()?;
-            let one = breaking::break_time(id, tool, *mode)?;
-            Some(felling_time(id, one, further.len()))
-        });
-        let Some((pos, id)) = done.zip(id) else {
+        let done = dig(
+            &*world,
+            (*mode, input, pointed, body, &inventory),
+            &mut progress,
+        );
+        let Some((pos, id, further)) = done else {
             continue;
         };
         let mut all_broken = break_with_attached(&mut *world, pos, id, tool, now);
@@ -200,6 +184,69 @@ pub(crate) fn break_pointed<G: BlockEditor>(
         }
     }
 }
+
+/// One tick of `progress` of a player who has no screen open. Gives the block that
+/// is broken now, its id, and the further logs that come down with it.
+fn dig<G: BlockEditor>(
+    world: &G,
+    (mode, input, pointed, body, inventory): (
+        GameMode,
+        &PlayerInput,
+        &PointedAt,
+        &Body,
+        &Inventory,
+    ),
+    progress: &mut BreakProgress,
+) -> Option<(IVec3, String, Vec<IVec3>)> {
+    // The tool in hand; `None` is the bare hand, also when the item in hand
+    // is no tool.
+    let tool = inventory.tool_in_hand();
+    let block = match pointed.0 {
+        Pointed::Block(block) => Some(block),
+        _ => None,
+    };
+    let id = block.and_then(|block| world.block_id(block).map(str::to_owned));
+    let held = input.pressed(Action::Break) && id.is_some();
+    let further = match block.filter(|_| held) {
+        Some(block) => further_logs(world, block, tool, body.ducking),
+        None => Vec::new(),
+    };
+    if let Some(half) = block
+        && let Some(other) = other_half(world, half)
+    {
+        progress.go_on(other, half);
+    }
+    let done = progress.tick(held, block, |_| {
+        let id = id.as_deref()?;
+        let one = breaking::break_time(id, tool, mode)?;
+        Some(felling_time(id, one, further.len()))
+    });
+    done.zip(id).map(|(pos, id)| (pos, id, further))
+}
+
+/// One tick of what the player at this computer sees of their breaking in the world
+/// `G` of another game, which is the one that breaks the block.
+pub(crate) fn seem_to_break<G: BlockEditor>(
+    world: Res<G>,
+    own: Option<Single<Digging, With<LocalPlayer>>>,
+) {
+    let Some(own) = own else { return };
+    let (&mode, input, open, pointed, body, inventory, mut progress) = own.into_inner();
+    if open.acts() {
+        let digs = (mode, input, pointed, body, inventory);
+        dig(&*world, digs, &mut progress);
+    }
+}
+
+type Digging = (
+    &'static GameMode,
+    &'static PlayerInput,
+    &'static OpenScreen,
+    &'static PointedAt,
+    &'static Body,
+    &'static Inventory,
+    &'static mut BreakProgress,
+);
 
 /// What a tick of breaking reads and changes of a player.
 type BreakingPlayer = (

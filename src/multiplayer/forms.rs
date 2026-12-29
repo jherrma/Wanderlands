@@ -3,10 +3,11 @@
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
-use bevy::math::Vec2;
+use bevy::math::{IVec3, Vec2};
 
 use super::land::{Arrivals, Kinds};
 use crate::combat::damage::Health;
+use crate::faces::FACES;
 use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
 use crate::player::Moves;
@@ -15,8 +16,8 @@ use crate::player::health::MAX_HEALTH;
 use crate::player::hunger::PlayerHunger;
 use crate::player::movement::{Body, MoveInput};
 use crate::protocol::{
-    self, BadMessage, BodyState, Finite, HealthPoints, Point, SlotContent, SlotContents, SlotPlace,
-    Stack, Stick, Turn, Within,
+    self, BadMessage, BodyState, Face, Finite, HealthPoints, Point, SlotContent, SlotContents,
+    SlotPlace, Stack, Stick, Turn, Within,
 };
 
 /// `body` as a message says it; `None` for one no world can hold.
@@ -171,4 +172,27 @@ pub(super) fn inventory(
         *place = holds.map(|stack| item(stack, arrivals)).transpose()?;
     }
     Ok(Inventory::from_slots(hotbar, backpack, selected))
+}
+
+/// The faces of a block in the order of [`FACES`].
+const SIDES: [Face; 6] = [
+    Face::East,
+    Face::West,
+    Face::Up,
+    Face::Down,
+    Face::South,
+    Face::North,
+];
+
+/// The face of a block that is in the direction `out` of it.
+pub(super) fn face(out: IVec3) -> Option<Face> {
+    let at = FACES.iter().position(|face| *face == out)?;
+    SIDES.get(at).copied()
+}
+
+/// The direction out of a block through `face`.
+pub(super) fn out_of(face: Face) -> IVec3 {
+    let sides = SIDES.iter().zip(FACES);
+    let mut found = sides.filter(|(side, _)| **side == face);
+    found.next().map_or(IVec3::Y, |(_, out)| out)
 }

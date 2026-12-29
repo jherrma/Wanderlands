@@ -60,7 +60,7 @@ impl<G: BlockEditor> Plugin for BlockSoundsPlugin<G> {
                 (
                     give_footing,
                     steps_and_landings::<G>.run_if(moves_on),
-                    dig_taps::<G>.after(break_pointed::<G>).run_if(playing),
+                    dig_taps::<G>.after(break_pointed::<G>).run_if(moves_on),
                 ),
             )
             .add_message::<Returned>()
