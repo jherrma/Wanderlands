@@ -118,9 +118,10 @@ fn select(world: &mut World, player: Entity, slot: HotbarSlot) -> Answer {
     })
 }
 
-/// The screen with slots that `player` has open.
+/// The screen with slots that `player` has open, once it has turned as asked: they may
+/// have asked for another in this frame.
 fn screen_with_slots(world: &World, player: Entity) -> Result<InGameOverlay, DenyCode> {
-    let screen = world.get::<OpenScreen>(player).map(OpenScreen::screen);
+    let screen = world.get::<OpenScreen>(player).map(OpenScreen::coming);
     let screen = screen.filter(|screen| InGameOverlay::WITH_SLOTS.contains(screen));
     screen.ok_or(DenyCode::NotNow)
 }
@@ -145,6 +146,11 @@ fn close(world: &mut World, player: Entity) -> Answer {
 
 fn click(world: &mut World, player: Entity, asked: &SlotClick) -> Answer {
     let screen = screen_with_slots(world, player)?;
+    // Until it has turned, the slots are still those of the one before.
+    let open = world.get::<OpenScreen>(player).map(OpenScreen::screen);
+    if open != Some(screen) {
+        return Err(DenyCode::NotNow);
+    }
     slots::tell(world, player, false);
     let guest = world.resource_mut::<Host>().into_inner().guest_mut(player);
     guest.ok_or(DenyCode::NotNow)?.slots.check(asked)?;
