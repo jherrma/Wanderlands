@@ -50,7 +50,7 @@ const UNDER_ROWS: f32 = 2.0;
 const UNDER_PARTS: f32 = 16.0;
 const DIALOG_WIDTH: f32 = 420.0;
 const PACKS_WIDTH: f32 = 564.0;
-const PACKS_HEIGHT: f32 = 300.0;
+const WORDS_HEIGHT: f32 = 300.0;
 
 #[derive(Component)]
 pub(super) struct ServersScreen;
@@ -358,20 +358,12 @@ fn fill_dialog(panel: &mut ChildSpawnerCommands, look: &DialogLook) {
         ..default()
     };
     panel.spawn((
-        Text::new(&look.title),
+        Text::new(shown(&look.title, 64)),
         interface_text(TextStyle::PanelTitle),
         broken(),
         under(),
     ));
-    panel.spawn((
-        Text::new(&look.text),
-        painted_text(TextStyle::Label, Paint::SecondaryText),
-        broken(),
-        under(),
-    ));
-    if !look.packs.is_empty() {
-        list_packs(panel, &look.packs);
-    }
+    say(panel, look);
     if look.asks_password {
         let field = text_field("", true, PASSWORD_LABEL);
         panel
@@ -390,21 +382,22 @@ fn fill_dialog(panel: &mut ChildSpawnerCommands, look: &DialogLook) {
     }
 }
 
-/// The list of the packs of a server, which scrolls.
+/// What a dialog says, with the packs of a server. It scrolls, as a server's own words can
+/// be long too.
 #[derive(Component)]
-pub(super) struct PackRows;
+pub(super) struct DialogWords;
 
-fn list_packs(panel: &mut ChildSpawnerCommands, packs: &[ServerPack]) {
+fn say(panel: &mut ChildSpawnerCommands, look: &DialogLook) {
     panel
         .spawn(Node {
-            max_height: px(PACKS_HEIGHT),
+            max_height: px(WORDS_HEIGHT),
             margin: UiRect::bottom(px(UNDER_PARTS)),
             ..default()
         })
         .with_children(|area| {
-            let rows = area
+            let words = area
                 .spawn((
-                    PackRows,
+                    DialogWords,
                     ScrollPosition::default(),
                     Node {
                         width: percent(100),
@@ -415,9 +408,22 @@ fn list_packs(panel: &mut ChildSpawnerCommands, packs: &[ServerPack]) {
                         ..default()
                     },
                 ))
-                .with_children(|rows| packs.iter().for_each(|pack| _ = rows.spawn(pack_row(pack))))
+                .with_children(|words| {
+                    words.spawn((
+                        Text::new(&look.text),
+                        painted_text(TextStyle::Label, Paint::SecondaryText),
+                        TextLayout::linebreak(LineBreak::WordOrCharacter),
+                        Node {
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                    ));
+                    for pack in &look.packs {
+                        words.spawn(pack_row(pack));
+                    }
+                })
                 .id();
-            area.spawn(scrollbar(rows, 0.0, 0.0));
+            area.spawn(scrollbar(words, 0.0, 0.0));
         });
 }
 
@@ -494,15 +500,16 @@ pub(super) fn show_texts(
     show_problem(servers.problem, &mut problems);
 }
 
-type Scrolls = Or<(With<PackRows>, With<ServerRows>)>;
+type Scrolls = Or<(With<DialogWords>, With<ServerRows>)>;
 
-/// The mouse wheel scrolls the packs or else the servers. The packs, of which none can be
-/// selected, also scroll with up and down; the servers follow the selection.
+/// The mouse wheel scrolls what the dialog says or else the servers. The dialog, which has
+/// one row of buttons where it says much, also scrolls with up and down; the servers follow
+/// the selection.
 pub(super) fn scroll_list(
     mut wheel: MessageReader<MouseWheel>,
     controls: Controls,
     mut servers: ResMut<Servers>,
-    mut areas: Query<(&mut ScrollPosition, &ComputedNode, Has<PackRows>), Scrolls>,
+    mut areas: Query<(&mut ScrollPosition, &ComputedNode, Has<DialogWords>), Scrolls>,
 ) {
     let turned = wheel_scroll(&mut wheel, ROW_STEP);
     let up = f32::from(controls.just_pressed(Action::MenuUp))
@@ -515,19 +522,19 @@ pub(super) fn scroll_list(
         let top = row as f32 * ROW_STEP;
         (top, top + ROW_STEP - SPACE_SMALL)
     });
-    for (mut scroll, node, packs) in &mut areas {
+    for (mut scroll, node, of_dialog) in &mut areas {
         let view = node.size().y * node.inverse_scale_factor();
         // Before the first layout there is nothing to scroll.
-        if view <= 0.0 || packs != servers.dialog.is_some() {
+        if view <= 0.0 || of_dialog != servers.dialog.is_some() {
             continue;
         }
         let content = node.content_size().y * node.inverse_scale_factor();
-        let turned = if packs {
+        let turned = if of_dialog {
             turned + up * ROW_STEP
         } else {
             turned
         };
-        let wanted = rows_offset(scroll.y, turned, row.filter(|_| !packs), content, view);
+        let wanted = rows_offset(scroll.y, turned, row.filter(|_| !of_dialog), content, view);
         if scroll.y != wanted {
             scroll.y = wanted;
         }

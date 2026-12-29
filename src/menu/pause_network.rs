@@ -4,7 +4,7 @@
 //! **Open** opens the world to the local network. From then on it says where the world
 //! is found, lists the players, removes one of them or closes the world again.
 
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 
 use bevy::{
     ecs::message::Messages, input::keyboard::KeyboardInput, prelude::*, ui_widgets::Activate,
@@ -60,6 +60,8 @@ const SCREEN_NEEDS: Vec2 = Vec2::new(
     PANEL_HEIGHT + 2.0 * WINDOW_ROOM,
 );
 const PANEL_HEIGHT: f32 = 630.0;
+/// The most addresses shown, so that they fit: the likeliest come first.
+const MOST_ADDRESSES: usize = 3;
 const ROW_HEIGHT: f32 = 44.0;
 const UNDER_PARTS: f32 = 20.0;
 
@@ -242,7 +244,7 @@ fn show_screen(
         screen
             .spawn(panel_over(Paint::BehindSlots, PANEL_WIDTH, auto()))
             .with_children(|panel| match (&players, &host) {
-                (Some(players), Some(host)) => list_players(panel, players, host),
+                (Some(players), Some(host)) => list_players(panel, players, where_it_is(host)),
                 _ => ask_how_to_open(panel, &form),
             });
     });
@@ -282,9 +284,9 @@ fn ask_how_to_open(panel: &mut ChildSpawnerCommands, form: &NetworkForm) {
     ));
 }
 
-fn list_players(panel: &mut ChildSpawnerCommands, players: &Players, host: &Host) {
+fn list_players(panel: &mut ChildSpawnerCommands, players: &Players, place: String) {
     panel.spawn(panel_head(PLAYERS_LABEL, Node::default()));
-    panel.spawn(hint(where_it_is(host)));
+    panel.spawn(hint(place));
     for (name, player) in players {
         panel
             .spawn(Node {
@@ -327,18 +329,19 @@ fn list_players(panel: &mut ChildSpawnerCommands, players: &Players, host: &Host
 /// Where others find the world, for a network that does not tell them by itself.
 fn where_it_is(host: &Host) -> String {
     let port = host.address().map_or(0, |address| address.port());
-    let own = own_addresses().into_iter();
-    let own = own.map(|own| ServerAddress::from(SocketAddr::from((own, port))).to_string());
+    place(host.has_password(), &own_addresses(), port)
+}
+
+/// What the player reads of a world that is open at `port` of these addresses.
+fn place(has_password: bool, own: &[Ipv4Addr], port: u16) -> String {
+    let own = own.iter().take(MOST_ADDRESSES);
+    let own = own.map(|own| ServerAddress::from(SocketAddr::from((*own, port))).to_string());
     let own: Vec<_> = own.collect();
-    let password = if host.has_password() {
-        "with a password"
-    } else {
-        "without a password"
-    };
+    let password = if has_password { "with a" } else { "without a" };
     if own.is_empty() {
-        return format!("Open {password}, but this computer is on no network.");
+        return format!("Open {password} password, but this computer is on no network.");
     }
-    format!("Open {password}. Address: {}", own.join(" or "))
+    format!("Open {password} password. Address: {}", own.join(" or "))
 }
 
 /// Up, down and Tab move the selection, and so do left and right between the buttons.
@@ -422,7 +425,8 @@ fn on_network_action(
             match form.host(settings, folder.as_deref()) {
                 Ok(host) => {
                     commands.insert_resource(host);
-                    form.problem = None;
+                    // Only the host keeps the password (`PROTOCOL.md`, Joining).
+                    *form = default();
                 }
                 Err(problem) => form.problem = Some(problem),
             }
@@ -448,6 +452,7 @@ mod tests {
     use crate::menu::pause_menu::{PauseAction, PauseMenuPlugin};
     use crate::menu::text_field::Keystroke;
     use crate::multiplayer::MultiplayerPlugin;
+    use crate::multiplayer::host::MOST_PLAYERS;
     use crate::rules::RulesPlugins;
     use crate::save::{ChunkStore, SavePlugin};
 
@@ -527,4 +532,50 @@ mod tests {
         let state = app.world().resource::<State<AppState>>();
         assert_eq!(*state.get(), AppState::InGame, "the host plays on");
     }
+
+    // PROTOCOL.md, Joining: a host's game keeps the password for as long as the world is
+    // open.
+    #[test]
+    fn the_password_is_gone_once_the_world_is_closed() {
+        let mut app = app_with_the_menu_open();
+        app.world_mut().resource_mut::<Settings>().username = Username::new("Anna");
+        press(&mut app, PauseAction::Network);
+        type_in(&mut app, "sesame");
+        press(&mut app, NetworkAction::Open);
+        assert!(app.world().contains_resource::<Host>());
+        press(&mut app, NetworkAction::Close);
+        assert!(!app.world().contains_resource::<Host>());
+        assert_eq!(app.world().resource::<NetworkForm>().password, "");
+    }
+
+    // specification/INTERFACE.md, The look: no panel is ever cut off.
+    #[test]
+    fn as_many_players_as_there_can_be_fit_the_screen() {
+        let folder = DataFolder::Ready(std::env::temp_dir().join("wanderlands-no-players"));
+        let mut app = crate::menu::laid_out_menu(1.0, SCREEN_NEEDS, folder);
+        let players = (0..MOST_PLAYERS).map(|at| {
+            let player = (at > 0).then(|| Entity::from_bits(at as u64));
+            ("W".repeat(64), player)
+        });
+        let players = players.collect();
+        let own = [Ipv4Addr::new(192, 168, 200, 200); 12];
+        let place = place(false, &own, 65_535);
+        let mut commands = app.world_mut().commands();
+        let mut screen = commands.spawn(world_screen(Paint::BehindSlots));
+        screen.with_children(|screen| {
+            screen
+                .spawn((
+                    PlayersPanel,
+                    panel_over(Paint::BehindSlots, PANEL_WIDTH, auto()),
+                ))
+                .with_children(|panel| list_players(panel, &players, place));
+        });
+        (0..4).for_each(|_| app.update());
+        let laid_out = crate::menu::place_of::<PlayersPanel>(&mut app, |_| true);
+        let height = laid_out.map_or(f32::MAX, |(_, height)| height);
+        assert!(height <= PANEL_HEIGHT, "{height}");
+    }
+
+    #[derive(Component)]
+    struct PlayersPanel;
 }
