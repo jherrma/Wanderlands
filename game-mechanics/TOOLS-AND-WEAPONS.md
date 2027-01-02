@@ -50,7 +50,7 @@ damage = (base damage + effects) × critical + sharpness
 | sharpness | The weapon's flat sharpness bonus in HP (Sharpness) | per level: open | open |
 
 - The sharpness bonus is added after the critical multiplier, so a critical hit does not multiply it. Status: operator.
-- How the attack-cooldown multiplier (Attack cooldown) combines with this formula is open.
+- The attack-cooldown multiplier (Attack cooldown) multiplies the whole damage of this formula. Status: operator.
 
 ## Sharpness
 
@@ -67,13 +67,18 @@ After a hit, and after the player switches the item in hand, the item recovers b
 - Cooldown time: T = 20 / attack speed, in ticks ([Breaking times](BREAKING-TIMES.md), Time).
 - Damage multiplier, t ticks after the last hit or item switch: clamp(0.2 + ((t + 0.5) / T)² × 0.8, 0.2, 1). The multiplier is never below 0.2 and never above 1.
 
-| Item | Attack speed | Cooldown time T | Status |
-|---|---|---|---|
-| Bare hand | 4 | 5 ticks | reference [wiki] |
-| Sword | 1.6 | 12.5 ticks | reference [wiki] |
+| Item | Wood | Stone | Iron | Gold | Diamond | Status |
+|---|---|---|---|---|---|---|
+| Sword | 1.6 | 1.6 | 1.6 | 1.6 | 1.6 | reference [wiki] |
+| Axe | 0.8 | 0.8 | 0.9 | 1 | 1 | reference [wiki] |
+| Pickaxe | 1.2 | 1.2 | 1.2 | 1.2 | 1.2 | reference [wiki] |
+| Shovel | 1 | 1 | 1 | 1 | 1 | reference [wiki] |
+| Hoe | 1 | 2 | 3 | 1 | 4 | reference [wiki] |
 
-Open numbers, not yet decided:
-- The attack speed of each other tool (axe, pickaxe, shovel, hoe) by material, and of any other item and the scissors.
+- The bare hand, and every item that is no sword and no tool of this table, the scissors included, has attack speed 4. Status: reference [wiki].
+- Every hit at a creature or another player starts the recovery again, also a hit that the short protection ignores. Switching the item in hand starts it too. Nothing else does. Status: operator.
+- A hit is never refused for coming early. It deals less. Push back and wear are as for any other hit. Status: operator.
+- In a shared world the server counts the recovery in its own ticks, from the hits and switches it receives. What a game says about its own recovery is not used. Status: operator.
 
 ## Short protection and push back
 
