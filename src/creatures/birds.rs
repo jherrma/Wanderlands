@@ -17,7 +17,6 @@ use bevy::platform::collections::HashMap;
 use bevy::platform::collections::hash_map::Entry;
 use bevy::prelude::*;
 
-use super::appearing::Appearing;
 use super::body::{CreatureBody, has_room, squares_in, yaw_along};
 use super::draws::{CreatureDraws, Draws};
 use super::gait::Stride;
@@ -550,9 +549,8 @@ impl<W: CreatureWorld> Trees for Wood<'_, '_, '_, W> {
     }
 }
 
-/// Day birds appear at dawn, one after another, in the trees around each player
-/// who has too few of them near, and in the same way at the start of a new
-/// world.
+/// Day birds appear by day, one after another, in the trees around each player
+/// who has too few of them near.
 #[allow(
     clippy::too_many_arguments,
     reason = "a system takes each resource it reads as its own argument"
@@ -564,7 +562,6 @@ pub(super) fn day_birds_appear<W: CreatureWorld>(
     draws: Option<ResMut<CreatureDraws>>,
     mut script: NonSendMut<BirdScript>,
     mut messages: Option<ResMut<MessageLog>>,
-    appearing: Res<Appearing>,
     players: Query<(&Body, Option<&Health>)>,
     birds: There,
 ) {
@@ -572,12 +569,8 @@ pub(super) fn day_birds_appear<W: CreatureWorld>(
     let Some(rules) = answer(script.rules(&day()), &mut messages) else {
         return;
     };
-    let (tick, played) = time.map_or((0, 0), |time| (time.time_of_day(), time.ticks));
-    let starts = appearing.in_new_world && played < u64::from(rules.new_world_for);
-    let come = match time_for(&rules, false, tick) {
-        Time::Active { comes_for } => comes_for > 0 || starts,
-        _ => false,
-    };
+    let tick = time.map_or(0, |time| time.time_of_day());
+    let come = matches!(time_for(&rules, false, tick), Time::Active { comes_for } if comes_for > 0);
     let kinds = kinds_about(false);
     if !come || kinds.is_empty() {
         return;
