@@ -9,11 +9,9 @@ use super::host::Host;
 use super::slots::{self, screen_slot};
 use crate::app_state::InGameOverlay;
 use crate::controls::Action;
-use crate::inventory::clicks::{AllSlots, Click, ScreenSlot, SlotClicked};
-use crate::inventory::drops::{drop_from_selected, drop_held};
-use crate::inventory::pointer::HeldStack;
-use crate::inventory::{Inventory, Slot};
-use crate::items::list::every_item;
+use crate::inventory::Inventory;
+use crate::inventory::clicks::{Click, ScreenSlot, SlotClicked, click_for};
+use crate::inventory::drops::{Dropped, drop_for};
 use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
 use crate::player::death::{ReturnTo, ReturnToWorld};
@@ -31,7 +29,6 @@ use crate::protocol::{
     HotbarSlot, Look, Return, ReturnPlace, ScreenClose, ScreenOpen, SelectSlot, ServerMessage,
     SlotClick, SlotPlace, Use, UseStop, UseTarget, ViewDistance,
 };
-use crate::scripting::content::active;
 use crate::world::streaming::MadeWorld;
 
 /// Whether a wish was done, or why not.
@@ -110,6 +107,8 @@ impl From<Denial> for DenyCode {
             Denial::NotNow => Self::NotNow,
             Denial::Reach => Self::Reach,
             Denial::Gone => Self::Gone,
+            Denial::NoItem => Self::NoItem,
+            Denial::Mode => Self::Mode,
         }
     }
 }
@@ -130,14 +129,6 @@ fn select(world: &mut World, player: Entity, slot: HotbarSlot) -> Answer {
     })
 }
 
-/// The screen with slots that `player` has open, once it has turned as asked: they may
-/// have asked for another in this frame.
-fn screen_with_slots(world: &World, player: Entity) -> Result<InGameOverlay, DenyCode> {
-    let screen = world.get::<OpenScreen>(player).map(OpenScreen::coming);
-    let screen = screen.filter(|screen| InGameOverlay::WITH_SLOTS.contains(screen));
-    screen.ok_or(DenyCode::NotNow)
-}
-
 /// They get as much land as they wish for, up to what the host sees.
 fn look_as_far_as(world: &mut World, player: Entity, chunks: u16) -> Answer {
     let guest = world.resource_mut::<Host>().into_inner().guest_mut(player);
@@ -156,7 +147,11 @@ fn open_inventory(world: &mut World, player: Entity) -> Answer {
 }
 
 fn close(world: &mut World, player: Entity) -> Answer {
-    screen_with_slots(world, player)?;
+    // They may have asked for it in this frame.
+    let screen = world.get::<OpenScreen>(player).map(OpenScreen::coming);
+    if !screen.is_some_and(|screen| InGameOverlay::WITH_SLOTS.contains(&screen)) {
+        return Err(DenyCode::NotNow);
+    }
     if let Some(guest) = world.resource_mut::<Host>().guest_mut(player) {
         guest.slots.close();
     }
@@ -164,19 +159,11 @@ fn close(world: &mut World, player: Entity) -> Answer {
 }
 
 fn click(world: &mut World, player: Entity, asked: &SlotClick) -> Answer {
-    let screen = screen_with_slots(world, player)?;
-    // Until it has turned, the slots are still those of the one before.
-    let open = world.get::<OpenScreen>(player).map(OpenScreen::screen);
-    if open != Some(screen) {
-        return Err(DenyCode::NotNow);
-    }
     slots::tell(world, player, false);
     let guest = world.resource_mut::<Host>().into_inner().guest_mut(player);
     guest.ok_or(DenyCode::NotNow)?.slots.check(asked)?;
     let slot = match &asked.slot {
-        SlotPlace::ItemList(look) if screen == InGameOverlay::Inventory => {
-            ScreenSlot::Listed(listed(world, player, look)?)
-        }
+        SlotPlace::ItemList(look) => ScreenSlot::Listed(listed(world, look)?),
         slot => screen_slot(slot).ok_or(DenyCode::Gone)?,
     };
     let click = match asked.click {
@@ -185,36 +172,21 @@ fn click(world: &mut World, player: Entity, asked: &SlotClick) -> Answer {
         protocol::Click::Most => Click::Most,
         protocol::Click::Across => Click::Across,
     };
-    // They may still be known to have used a chest that is closed now.
-    let into_chest = matches!(slot, ScreenSlot::Own(slot) if slot != Slot::Output);
-    if click == Click::Most && into_chest && screen != InGameOverlay::Chest {
-        return Err(DenyCode::NotNow);
-    }
     let clicked = SlotClicked {
         player,
         slot,
         click,
     };
-    let done = run(world, do_click, clicked);
+    let done = run(world, click_for, clicked);
     slots::tell(world, player, true);
     done
 }
 
-fn do_click(In(clicked): In<SlotClicked>, mut slots: AllSlots) -> Answer {
-    (slots.click(&clicked)).then_some(()).ok_or(DenyCode::Gone)
-}
-
-/// The item of the item list that `look` names.
-fn listed(world: &World, player: Entity, look: &Look) -> Result<ItemStack, DenyCode> {
-    let mode = world.get::<GameMode>(player);
-    if !mode.is_some_and(|mode| mode.is_creative()) {
-        return Err(DenyCode::Mode);
-    }
+/// What `look` names, which should be in the item list.
+fn listed(world: &World, look: &Look) -> Result<ItemStack, DenyCode> {
     let ids = world.resource::<Host>().kinds.ids();
     let id = ids.get(usize::from(look.kind.0)).ok_or(DenyCode::Gone)?;
-    let item = ItemStack::new(id.as_str(), 1).with_states(look.states.0.clone());
-    let is_listed = every_item(active()).contains(&item);
-    is_listed.then_some(item).ok_or(DenyCode::Gone)
+    Ok(ItemStack::new(id.as_str(), 1).with_states(look.states.0.clone()))
 }
 
 /// Whether what `player` does acts in the world.
@@ -311,31 +283,14 @@ fn come_back(world: &mut World, player: Entity, to: ReturnPlace) -> Answer {
     Ok(())
 }
 
-/// Drops also while a screen is open, but not in their sleep.
 fn drop(world: &mut World, player: Entity, (slot, all): (SlotPlace, bool)) -> Answer {
-    let open = world.get::<OpenScreen>(player).map(OpenScreen::coming);
-    if open == Some(InGameOverlay::Sleep) {
-        return Err(DenyCode::NotNow);
-    }
-    run(world, drop_from, (player, slot, all))
-}
-
-fn drop_from(
-    In((player, slot, all)): In<(Entity, SlotPlace, bool)>,
-    mut world: ResMut<MadeWorld>,
-    mut players: Query<(&Body, &mut Inventory, &mut HeldStack)>,
-) -> Answer {
-    let players = players.get_mut(player);
-    let (body, mut inventory, mut held) = players.map_err(|_| DenyCode::NotNow)?;
-    // Lying items are no blocks, so the land is not marked changed.
-    let world = world.bypass_change_detection();
-    let dropped = match slot {
+    let what = match slot {
         SlotPlace::Hotbar(slot) => {
-            inventory.select(slot.get() as usize);
-            drop_from_selected(&mut inventory, world, body.feet, all)
+            select(world, player, slot)?;
+            if all { Dropped::InHand } else { Dropped::One }
         }
-        SlotPlace::Pointer => drop_held(world, body, &mut held),
-        _ => false,
+        SlotPlace::Pointer => Dropped::OnPointer,
+        _ => return Err(DenyCode::NoItem),
     };
-    dropped.then_some(()).ok_or(DenyCode::NoItem)
+    run(world, drop_for::<MadeWorld>, (player, what))
 }

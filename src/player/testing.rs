@@ -6,12 +6,13 @@ use bevy::prelude::*;
 use super::death::{ReturnTo, ReturnToWorld};
 use super::local::LocalPlayer;
 use super::movement::Body;
+use super::screens::OpenScreen;
 use crate::modes::{GameMode, WorldMode};
 
 /// The player at this computer in a test app.
 pub(crate) trait OwnPlayer {
     /// Gives them `thing`. Where there is no such player yet, one who has nothing
-    /// else stands in for them.
+    /// else but the screens they open stands in for them.
     fn give(&mut self, thing: impl Bundle) -> &mut Self;
 
     /// Who they are.
@@ -38,7 +39,8 @@ impl OwnPlayer for App {
     fn give(&mut self, thing: impl Bundle) -> &mut Self {
         let world = self.world_mut();
         let mut players = world.query_filtered::<Entity, With<LocalPlayer>>();
-        let player = (players.single(world)).unwrap_or_else(|_| world.spawn(LocalPlayer).id());
+        let player = (players.single(world))
+            .unwrap_or_else(|_| world.spawn((LocalPlayer, OpenScreen::default())).id());
         world.entity_mut(player).insert(thing);
         self
     }

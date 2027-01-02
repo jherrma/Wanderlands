@@ -10,4 +10,8 @@ pub enum Denial {
     Reach,
     /// It is no longer there.
     Gone,
+    /// There is no item to do it with.
+    NoItem,
+    /// Not in their game mode.
+    Mode,
 }
