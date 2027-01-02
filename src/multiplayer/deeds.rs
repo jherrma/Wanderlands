@@ -26,7 +26,9 @@ use crate::player::hitting::hit_by;
 use crate::player::input::PlayerInput;
 use crate::player::movement::Body;
 use crate::player::placing::place_for;
-use crate::player::pointing::{Breaks, Pointed, PointedAt, reaches_to_hit, sight_in, turned_to};
+use crate::player::pointing::{
+    Breaks, Pointed, PointedAt, reaches_to_hit, sight_in, turned_to, whole_plants,
+};
 use crate::player::screens::{OpenScreen, Screens};
 use crate::player::using::Using;
 use crate::protocol::{
@@ -233,7 +235,8 @@ fn looks_at(world: &World, player: Entity, at: (IVec3, IVec3)) -> Result<Body, D
         .get_components::<(&Body, &GameMode, &Inventory)>();
     let (body, mode, inventory) = guest.map_err(|_| DenyCode::NotNow)?;
     let land = world.get_resource::<MadeWorld>().ok_or(DenyCode::NotNow)?;
-    turned_to(body, *mode, at, sight_in(land, inventory)).ok_or(DenyCode::Reach)
+    let sight = sight_in(land, inventory, whole_plants);
+    turned_to(body, *mode, at, sight).ok_or(DenyCode::Reach)
 }
 
 fn stop_break(world: &mut World, player: Entity) -> Answer {
@@ -308,7 +311,8 @@ fn hit(world: &mut World, player: Entity, entity: EntityId) -> Answer {
         .get_components::<(&Body, &GameMode, &Inventory)>();
     let (body, mode, inventory) = guest.map_err(|_| DenyCode::NotNow)?;
     let land = world.get_resource::<MadeWorld>().ok_or(DenyCode::NotNow)?;
-    if !reaches_to_hit(body, *mode, area, sight_in(land, inventory)) {
+    let sight = sight_in(land, inventory, whole_plants);
+    if !reaches_to_hit(body, *mode, area, sight) {
         return Err(DenyCode::Reach);
     }
     let done = world.run_system_cached_with(hit_by::<MadeWorld>, (player, hit));

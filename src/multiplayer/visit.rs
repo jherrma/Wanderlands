@@ -819,7 +819,7 @@ impl Plugin for VisitPlugin {
                 (
                     walk.in_set(PlayerMoves),
                     walk_others.before(ToldCreatures),
-                    seem_to_break::<MadeWorld>,
+                    seem_to_break::<MadeWorld>.after(PlayerMoves),
                 )
                     .run_if(resource_exists::<Visit>)
                     .run_if(moves_on),

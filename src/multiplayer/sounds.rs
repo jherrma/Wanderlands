@@ -11,7 +11,7 @@ use crate::player::events::{PlayerDid, PlayerEvent};
 use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
 use crate::protocol::{self, Point, ServerMessage, Text};
-use crate::sound::play::{BlockEvent, BlockSound, Sound, ToldSound, UseSoundAt, reach_gain};
+use crate::sound::play::{BlockEvent, BlockSound, Sound, ToldSound, UseSoundAt};
 
 /// The most sounds a guest's game listens to in a frame.
 pub(super) const A_FRAME: usize = 16;
@@ -48,8 +48,9 @@ pub(super) fn tell(mut host: ResMut<Host>, mut heard: Heard, bodies: Query<&Body
     for guest in &mut host.guests {
         let Some(own) = guest.entity() else { continue };
         let Ok(body) = bodies.get(own) else { continue };
-        let hears = |at: Vec3| reach_gain(mouth(body).distance(at)) > 0.0;
-        let around = (there.iter()).filter(|(_, by, at)| *by != Some(own) && hears(*at));
+        let hears = |sound: Sound, at: Vec3| sound.gain_at(mouth(body).distance(at)) > 0.0;
+        let around = there.iter();
+        let around = around.filter(|(sound, by, at)| *by != Some(own) && hears(*sound, *at));
         let around = around.filter_map(|(sound, _, at)| Some((*sound, Some(Point::new(*at)?))));
         // Their game sees by itself when their eyes go under water.
         let at_eyes = |event| matches!(event, PlayerEvent::EyesUnder | PlayerEvent::EyesOut);

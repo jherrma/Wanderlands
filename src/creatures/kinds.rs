@@ -147,6 +147,9 @@ pub struct Drop {
     pub count: (u32, u32),
 }
 
+/// The least and the most blocks the call of a kind may carry.
+pub const CALL_REACH: (f32, f32) = (8.0, 128.0);
+
 /// The sound a kind makes now and then (`game-mechanics/SOUND.md`;
 /// `game-mechanics/BIRDS.md`, Calls).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -155,6 +158,8 @@ pub struct Calls {
     pub every: u32,
     /// How loud it is, in dB below the loudest sound of play.
     pub loudness: f32,
+    /// From how many blocks on it is silent; `None` where any other sound is.
+    pub reach: Option<f32>,
 }
 
 /// How a kind of bird flies (`specification/BIRDS.md`).

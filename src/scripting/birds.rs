@@ -68,8 +68,6 @@ pub struct BirdRules {
     pub day_birds: u32,
     /// The chance that one falls due for a player in a tick, as one in so many.
     pub day_bird_one_in: u32,
-    /// For how many ticks birds of the day appear at the start of a new world.
-    pub new_world_for: u32,
     pub by_day: Times,
     pub by_night: Times,
 }
@@ -420,7 +418,6 @@ fn rules_in(given: &Table, day: &Daylight) -> mlua::Result<BirdRules> {
         around: real(given, "around", MOST_DISTANCE)?,
         day_birds: required_whole_number(given, "day_birds", (0, MOST_AROUND))?,
         day_bird_one_in: required_whole_number(given, "day_bird_one_in", (1, MOST_TICKS))?,
-        new_world_for: required_whole_number(given, "new_world_for", (0, MOST_TICKS))?,
         by_day: times("by_day")?,
         by_night: times("by_night")?,
     })
@@ -587,7 +584,7 @@ mod tests {
     fn numbers_that_make_no_sense_stop_the_script() {
         // AGENTS.md rules 28, 35 and 62.
         const RULES: &str = "seats_on = 'test:block:nest', shy = 1, speed = 2, climbs = 3, \
-             gone = 4, around = 5, day_birds = 6, day_bird_one_in = 7, new_world_for = 8, \
+             gone = 4, around = 5, day_birds = 6, day_bird_one_in = 7, \
              by_day = { comes_at = 10, comes_for = 11, goes_at = 12, goes_for = 13 }, \
              by_night = { comes_at = day.dusk_at, comes_for = day.twilight_lasts, \
                  goes_at = day.dawn_at, goes_for = day.lasts }";
@@ -610,7 +607,6 @@ mod tests {
             around: 5.0,
             day_birds: 6,
             day_bird_one_in: 7,
-            new_world_for: 8,
             by_day: Times {
                 comes_at: 10,
                 comes_for: 11,
@@ -636,7 +632,6 @@ mod tests {
             ("day_birds = 6", "other = 6"),
             ("day_birds = 6", "day_birds = 1e9"),
             ("day_bird_one_in = 7", "day_bird_one_in = 0"),
-            ("new_world_for = 8", "new_world_for = 0.5"),
             ("by_day = {", "other = {"),
             ("comes_at = 10", "other = 10"),
             ("comes_at = 10", "comes_at = 101"),

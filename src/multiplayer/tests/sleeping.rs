@@ -40,7 +40,8 @@ fn put_bed(app: &mut App, time: u32) -> IVec3 {
 /// The player at the computer of `app` clicks on the bed at `bed`; the click counts in
 /// the next frame.
 fn use_bed(app: &mut App, bed: IVec3) {
-    look_at(app, bed.as_vec3() + Vec3::new(0.3, 0.9, 0.5));
+    // The bed is half a block high (game-mechanics/BLOCKS.md, Blocks: shapes).
+    look_at(app, bed.as_vec3() + Vec3::new(0.3, 0.45, 0.5));
     let mut input = PlayerInput::default();
     input.trigger(Action::Use, 1);
     *app.own_mut::<PlayerInput>() = input;

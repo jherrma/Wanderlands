@@ -3,6 +3,7 @@
 pub mod air_bar;
 pub mod block_highlight;
 pub mod character;
+mod creature_outline;
 pub mod crosshair;
 pub mod debug_overlay;
 pub mod eating_view;
