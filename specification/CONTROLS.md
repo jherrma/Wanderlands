@@ -130,7 +130,8 @@ origin: original.
 
 - The block that the centre of the screen points at, within the reach for blocks (`PLAYER.md`), gets a light outline along its edges, with a thin dark line just outside it and a faint light wash on its faces; it is light, not green and not black (`INTERFACE.md`, Crosshair and block highlight). The outline is drawn only on the faces of the block that the player can see.
 - A block that does not fill its whole square gets the outline around its own shape, not around the square: a torch, grass, flowers, saplings and crops, a wooden door (around its panel), and every other such thing, those added later too. Their shapes are data in `game-mechanics/BLOCKS.md`, Blocks: shapes, and `BLOCKS.md`.
-- A creature that the centre of the screen points at, within the reach for hitting (`PLAYER.md`), gets the same small highlight, so the player can see which creature a click will reach (`MOBS.md`).
+- A block that does not fill its whole square is pointed at only where the line of sight meets the block itself. Past it, what lies behind is pointed at, and a click reaches that.
+- A creature that the centre of the screen points at, within the reach for hitting (`PLAYER.md`), gets the same small highlight, so the player can see which creature a click will reach (`MOBS.md`). It lies close around the creature as it is seen, never as a box around it with empty room inside.
 - The centre of the screen shows a small crosshair of four short arms around a free centre (`INTERFACE.md`, Crosshair and block highlight).
 
 ## Open questions
