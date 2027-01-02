@@ -44,6 +44,15 @@ impl CreatureEvent {
         }
     }
 
+    /// From how many blocks on it is silent, of the kind with the full id `kind`; `None`
+    /// where any other sound is (`game-mechanics/SOUND.md`, Reach and timing).
+    pub fn reach(self, kind: &str) -> Option<f32> {
+        match self {
+            CreatureEvent::Call => creatures::kinds::kind(kind)?.calls?.reach,
+            _ => None,
+        }
+    }
+
     /// What the logical names of its variants of the kind with the full id `kind` begin
     /// with.
     pub fn group(self, kind: &str) -> String {

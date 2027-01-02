@@ -50,13 +50,14 @@ local COLUMNS_TRIED = 64
 -- around, day_birds, day_bird_one_in: while birds of the day come and fewer than so many are that
 --   near to a player, one falls due for that player with this chance in each tick, one in so many,
 --   so that they come one after another. No spec gives the chance
--- new_world_for: at the start of a new world birds of the day come for this long as well
 -- by_day, by_night: when the birds of the day and those of the night are about
 --   comes_at, comes_for: they are from this time of the day on, and new ones come for this long
 --   goes_at, goes_for: from this time of the day on they leave, each at some moment within this
 --     long, as `leaves_in` says. One that is still there after that leaves at once
 function rules(day)
   local dawn, dusk, twilight = day.dawn_at, day.dusk_at, day.twilight_lasts
+  -- Birds of the day come all day long, so that a player who reaches trees later finds them too.
+  local till_dusk = (dusk - dawn) % day.lasts
   return {
     seats_on = SEATS_ON,
     shy = SHY,
@@ -66,8 +67,7 @@ function rules(day)
     around = FARTHEST,
     day_birds = ENOUGH_BY_DAY,
     day_bird_one_in = SECOND,
-    new_world_for = twilight,
-    by_day = { comes_at = dawn, comes_for = twilight, goes_at = dusk, goes_for = twilight },
+    by_day = { comes_at = dawn, comes_for = till_dusk, goes_at = dusk, goes_for = twilight },
     by_night = { comes_at = dusk, comes_for = twilight, goes_at = dawn, goes_for = twilight },
   }
 end

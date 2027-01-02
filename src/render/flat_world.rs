@@ -48,13 +48,13 @@ use super::block_light::{BlockLight, BlockMaterial, WaterLight, WaterMaterial};
 use super::box_faces::box_faces;
 use super::caves::{self, CaveLayer, CavesShown, SkyReach};
 use super::chunk_light::{self, ChunkLight, Lit};
-use super::crossed_faces::{crossed_faces, plant_faces};
 use super::held_light::{self, HELD_LIGHT, HeldLight};
 use super::shading::{
     OPEN_CORNER, Shading, corner_brightness, corner_level, face_brightness, grass_tint, grass_turn,
     quad_order, turned_uvs,
 };
 use super::underwater::WaterLayer;
+use crate::blocks::crossed_faces::{crossed_faces, plant_faces};
 
 /// What drawing needs of a flat world: which blocks are solid, the square
 /// and the height that hold them, and the kind of each block. The render

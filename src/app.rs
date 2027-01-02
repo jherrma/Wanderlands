@@ -104,6 +104,7 @@ impl PluginGroup for GamePlugins {
             .add(multiplayer::MultiplayerPlugin)
             .add(multiplayer::discovery::DiscoveryPlugin)
             .add(sound::SoundPlugin)
+            .add(sound::MusicPlugin)
             .add(ShownWorldPlugin);
         with_debug_tools(group)
     }
@@ -184,5 +185,108 @@ mod tests {
             player::local::has_the_local_player(&GamePlugins.build()),
             "the game must add `player::local::LocalPlayerPlugins`: without it, macOS reads no mouse counts"
         );
+    }
+
+    /// The game as it starts, but without a window, a graphics chip, a sound
+    /// device, the local network, the player's own folder and mods: a program
+    /// has one content for all its worlds, and the other tests here use it too.
+    fn whole_game() -> App {
+        use bevy::render::RenderPlugin;
+        use bevy::render::settings::{RenderCreation, WgpuSettings};
+        use bevy::time::TimeUpdateStrategy;
+        use bevy::winit::WinitPlugin;
+
+        let no_chip = WgpuSettings {
+            backends: None,
+            ..default()
+        };
+        let mut app = App::new();
+        app.add_plugins(
+            DefaultPlugins
+                .set(WindowPlugin {
+                    primary_window: Some(primary_window()),
+                    ..default()
+                })
+                .set(RenderPlugin {
+                    render_creation: RenderCreation::Automatic(Box::new(no_chip)),
+                    ..default()
+                })
+                .disable::<WinitPlugin>()
+                .disable::<LogPlugin>()
+                .disable::<bevy::audio::AudioPlugin>(),
+        )
+        .insert_resource(TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_millis(50),
+        ))
+        .insert_resource(storage::DataFolder::Unusable {
+            folder: None,
+            reason: "a test keeps nothing".into(),
+        })
+        .init_asset::<bevy::audio::AudioSource>()
+        .init_state::<AppState>()
+        .add_plugins(
+            GamePlugins
+                .build()
+                .disable::<mods::ModsPlugin>()
+                .disable::<multiplayer::discovery::DiscoveryPlugin>(),
+        );
+        app.finish();
+        app.cleanup();
+        app.update();
+        app
+    }
+
+    /// Goes to `state`, and on until what it brings is there.
+    fn go_to(app: &mut App, state: AppState) {
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(state);
+        (0..3).for_each(|_| app.update());
+    }
+
+    // Issue #1418: the camera of play came into the world after what gave it
+    // its sky had looked for it, and every test of the sky made its own camera.
+    #[test]
+    fn the_game_shows_the_sky_in_every_world_that_is_entered() {
+        use crate::player::local::LocalPlayer;
+        use crate::render::sky::sky_colour;
+        use crate::render::sky_bodies::SkyBody;
+        use crate::render::view_fog::SkyDome;
+
+        let mut app = whole_game();
+        for entered in ["a first world", "a world after the main menu"] {
+            app.insert_resource(crate::world::new_world::NewWorldSettings {
+                seed: Some(crate::worldgen::WorldSeed::chosen(1418)),
+                ..default()
+            });
+            go_to(&mut app, AppState::InGame);
+            let world = app.world_mut();
+            let tick = world.resource::<crate::day_night::PlayTime>().time_of_day();
+            let mut cameras =
+                world.query_filtered::<(Entity, &Camera, &DistanceFog), With<LocalPlayer>>();
+            let Ok((player, camera, fog)) = cameras.single(world) else {
+                unreachable!("{entered}: the player's camera has no sky");
+            };
+            // specification/WORLD.md, Sky and clouds: the sky has the colour of
+            // the time of day, and the fog that of the sky.
+            let sky = sky_colour(tick);
+            assert!(
+                matches!(camera.clear_color, ClearColorConfig::Custom(clear) if clear == sky),
+                "{entered}: {:?}",
+                camera.clear_color
+            );
+            assert_eq!(fog.color, sky, "{entered}: the fog");
+            let mut domes = world.query_filtered::<&ChildOf, With<SkyDome>>();
+            let around: Vec<_> = domes.iter(world).map(ChildOf::parent).collect();
+            assert_eq!(around, [player], "{entered}: the sky around the player");
+            let bodies = world.query::<&SkyBody>().iter(world).count();
+            assert_eq!(bodies, 2, "{entered}: the sun and the moon");
+            let clouds = world.query::<&crate::render::clouds::CloudLayer>();
+            assert!(
+                { clouds }.iter(world).count() > 0,
+                "{entered}: there are no clouds"
+            );
+            go_to(&mut app, AppState::MainMenu);
+        }
     }
 }

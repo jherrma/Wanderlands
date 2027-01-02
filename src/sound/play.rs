@@ -14,6 +14,7 @@ use super::creatures::creature_sounds;
 use crate::assets::lookup::AssetLookup;
 use crate::blocks::material::Material;
 use crate::creatures::events::{CreatureDid, CreatureEvent};
+use crate::creatures::kinds::CALL_REACH;
 use crate::player::events::{PlayerDid, PlayerEvent};
 use crate::player::local::LocalPlayer;
 use crate::player::movement::Body;
@@ -259,28 +260,34 @@ impl Sound {
             Sound::Creature(kind, event) => event.loudness(kind),
         }
     }
+
+    /// From how many blocks on it is silent (`game-mechanics/SOUND.md`, Reach and
+    /// timing).
+    fn silent_from(self) -> f32 {
+        match self {
+            Sound::Creature(kind, event) => event.reach(kind).unwrap_or(SILENT_FROM),
+            _ => SILENT_FROM,
+        }
+    }
+
+    /// The share of its loudness it is heard with `distance` blocks away: all of it up to
+    /// `FULL_REACH`, none from where it is silent on, and evenly less in between.
+    pub fn gain_at(self, distance: f32) -> f32 {
+        let silent_from = self.silent_from();
+        ((silent_from - distance) / (silent_from - FULL_REACH)).clamp(0.0, 1.0)
+    }
 }
 
 /// Up to how far a sound is heard at full loudness, in blocks
 /// (`game-mechanics/SOUND.md`, Reach and timing).
 pub const FULL_REACH: f32 = 2.0;
 
-/// From how far on a sound is silent, in blocks (`game-mechanics/SOUND.md`,
-/// Reach and timing).
-pub const SILENT_FROM: f32 = 16.0;
+/// From how far on a sound is silent that does not carry farther, in blocks
+/// (`game-mechanics/SOUND.md`, Reach and timing).
+const SILENT_FROM: f32 = 16.0;
 
-/// The share of its loudness a sound `distance` blocks away is heard with: all
-/// of it up to `FULL_REACH`, none from `SILENT_FROM` on, and evenly less in
-/// between.
-pub fn reach_gain(distance: f32) -> f32 {
-    if distance <= FULL_REACH {
-        1.0
-    } else if distance >= SILENT_FROM {
-        0.0
-    } else {
-        1.0 - (distance - FULL_REACH) / (SILENT_FROM - FULL_REACH)
-    }
-}
+/// The farthest any sound may carry, in blocks.
+const MOST_REACH: f32 = CALL_REACH.1;
 
 /// How far a sound's pitch may change each time it plays, as a share
 /// (`game-mechanics/SOUND.md`, Variation).
@@ -395,9 +402,9 @@ pub struct BaseVolume(pub f32);
 const EAR_GAP: f32 = 0.4;
 
 /// The engine's own fading with distance, which starts at one unit, is
-/// moved out to `1 / SPATIAL_SCALE` blocks, beyond `SILENT_FROM`, so that
-/// only `reach_gain` fades a sound.
-const SPATIAL_SCALE: f32 = 1.0 / 20.0;
+/// moved out to `1 / SPATIAL_SCALE` blocks, beyond `MOST_REACH`, so that
+/// only [`Sound::gain_at`] fades a sound.
+const SPATIAL_SCALE: f32 = 1.0 / (MOST_REACH + 4.0);
 
 /// The volume setting as a share of full loudness.
 pub fn volume_share(settings: &Settings) -> f32 {
@@ -480,7 +487,7 @@ pub(super) fn play_sounds(
     }
     let there = blocks.chain(uses).chain(creatures).chain(told);
     for (sound, at) in there.chain(others) {
-        let gain = ears.map_or(0.0, |ears| reach_gain(ears.distance(at)));
+        let gain = ears.map_or(0.0, |ears| sound.gain_at(ears.distance(at)));
         if gain > 0.0 {
             start(&mut commands, &bank, &mut variety, sound, gain, Some(at));
         }
@@ -561,6 +568,7 @@ mod tests {
 
     use super::*;
     use crate::app_state::{AppState, PauseState};
+    use crate::creatures::kinds::{COW, ROBIN};
     use crate::player::testing::OwnPlayer;
     use crate::sound::SoundPlugin;
 
@@ -685,41 +693,42 @@ mod tests {
         }
     }
 
+    /// A sound that carries as far as most, and the call of a bird, each with where it
+    /// is silent from (`game-mechanics/SOUND.md`, Reach and timing).
+    fn reaches() -> [(Sound, f32); 3] {
+        [
+            (Sound::Block(Material::Stone, BlockEvent::Break), 16.0),
+            (Sound::Creature(COW.id, CreatureEvent::Call), 16.0),
+            (Sound::Creature(ROBIN.id, CreatureEvent::Call), 48.0),
+        ]
+    }
+
     #[test]
-    fn a_sound_up_to_two_blocks_away_is_heard_at_full_loudness() {
-        // game-mechanics/SOUND.md, Reach and timing: full loudness up to 2
-        // blocks.
-        for distance in [0.0, 0.5, 1.0, 1.99, 2.0] {
-            assert_eq!(reach_gain(distance), 1.0, "at {distance} blocks");
+    fn a_sound_is_full_up_to_two_blocks_and_fades_evenly_to_the_end_of_its_reach() {
+        // game-mechanics/SOUND.md, Reach and timing.
+        for (sound, silent_from) in reaches() {
+            for distance in [0.0, 0.5, 1.99, 2.0] {
+                assert_eq!(sound.gain_at(distance), 1.0, "{sound:?} at {distance}");
+            }
+            for distance in [silent_from, silent_from + 0.01, 1000.0] {
+                assert_eq!(sound.gain_at(distance), 0.0, "{sound:?} at {distance}");
+            }
+            for share in [0.25, 0.5, 0.75] {
+                let heard = sound.gain_at(2.0 + share * (silent_from - 2.0));
+                assert!((heard - (1.0 - share)).abs() < 1e-6, "{sound:?}: {heard}");
+            }
         }
     }
 
     #[test]
-    fn a_sound_from_sixteen_blocks_on_is_silent() {
-        // game-mechanics/SOUND.md, Reach and timing: silent from 16 blocks on.
-        for distance in [16.0, 16.01, 20.0, 1000.0] {
-            assert_eq!(reach_gain(distance), 0.0, "at {distance} blocks");
-        }
-    }
-
-    #[test]
-    fn between_two_and_sixteen_blocks_a_sound_fades_evenly() {
-        // game-mechanics/SOUND.md, Reach and timing: it fades evenly with
-        // distance, so each block farther takes away the same share, and
-        // halfway between 2 and 16 blocks half of it is left.
-        assert!((reach_gain(9.0) - 0.5).abs() < 1e-6, "{}", reach_gain(9.0));
-        let per_block = reach_gain(3.0) - reach_gain(4.0);
-        assert!(per_block > 0.0);
-        for whole in 2..15 {
-            let near = reach_gain(whole as f32);
-            let far = reach_gain((whole + 1) as f32);
-            assert!(
-                (near - far - per_block).abs() < 1e-6,
-                "from {whole} to {} blocks it fades by {}, not by {per_block}",
-                whole + 1,
-                near - far
-            );
-        }
+    fn the_engine_does_not_fade_a_sound_within_its_reach_a_second_time() {
+        // game-mechanics/SOUND.md, Reach and timing: it fades evenly. The engine
+        // begins to fade at a distance of one unit.
+        let farthest = reaches()
+            .map(|(_, reach)| reach)
+            .into_iter()
+            .fold(0.0, f32::max);
+        assert!((farthest + EAR_GAP) * SPATIAL_SCALE < 1.0);
     }
 
     #[test]

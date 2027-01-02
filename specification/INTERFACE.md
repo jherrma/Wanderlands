@@ -200,6 +200,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 - An item that is a block shows one face of its block, flat, in the colours and marks of that block's texture, so the block in the world and its icon read as the same thing (`game-mechanics/ART-STYLE.md`, Block textures: look). Each block's icon and its texture are drawn from one shared source, so a change to one changes the other.
 - Every existing icon is redrawn in this style.
 - Icon sizes are in Interface: icons.
+- The wear of a tool or sword is shown in every slot by a level bar along the bottom, below the picture of the item, with clear room to the picture and to the edges of the slot. No part of it is cut off.
 
 ## Open questions
 
