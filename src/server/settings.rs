@@ -17,7 +17,7 @@ use crate::multiplayer::entry::{Entry, Lock, PasswordHash};
 use crate::player::username::Username;
 use crate::protocol::{Password, Secret, Text};
 use crate::save::checked_world_name;
-use crate::storage::{write_replacing, write_replacing_secret};
+use crate::storage::write_replacing_secret;
 use crate::world::simulation::{ChunkDistance, DISTANCE_CHOICES, DistanceSettings};
 use crate::worldgen::WorldSeed;
 
@@ -223,7 +223,9 @@ impl ServerSettings {
         let shown = file.display();
         let of_file = |error: io::Error| format!("{shown}: {error}");
         if !file.try_exists().map_err(of_file)? {
-            write_replacing(file, |out| out.write_all(STARTING.as_bytes())).map_err(of_file)?;
+            // Its owner may write a password into it, which stands there until the next start.
+            write_replacing_secret(file, |out| out.write_all(STARTING.as_bytes()))
+                .map_err(of_file)?;
             info!("the settings of the server are now in {shown}");
         }
         if fs::metadata(file).map_err(of_file)?.len() > LARGEST {
@@ -357,6 +359,13 @@ mod tests {
         with_file("first", |file| {
             let problem = ServerSettings::read_from(file).err().unwrap_or_default();
             assert!(problem.contains("open_to_everyone"), "{problem}");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mode = fs::metadata(file).map(|it| it.permissions().mode());
+                let others = mode.map(|mode| mode & 0o077).ok();
+                assert_eq!(others, Some(0), "a password may come into it");
+            }
             let written = fs::read_to_string(file).unwrap_or_default();
             let opened = written.replace("open_to_everyone = false", "open_to_everyone = true");
             assert_ne!(written, opened);

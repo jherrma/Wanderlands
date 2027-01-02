@@ -86,13 +86,19 @@ fn open_door(
     let certificate = certificate.unwrap_or_else(Certificate::new);
     let (name, port) = (settings.name.clone(), settings.port);
     let entry = std::mem::take(&mut settings.entry);
-    match certificate.and_then(|own| Host::serve(name, port, entry, &own)) {
+    let certificate =
+        certificate.map_err(|error| format!("the certificate of the server: {error}"));
+    let host = certificate.and_then(|own| {
+        let host = Host::serve(name, port, entry, &own);
+        host.map_err(|error| format!("port: {port} cannot be used: {error}"))
+    });
+    match host {
         Ok(host) => {
             info!("players can join at port {port}");
             commands.insert_resource(host);
         }
         Err(error) => {
-            error!("port: {port} cannot be used: {error}");
+            error!("{error}");
             exit.write(AppExit::error());
         }
     }
