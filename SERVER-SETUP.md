@@ -5,7 +5,7 @@ A server holds a world that others join, also while nobody plays at its computer
 ## First start
 
 1. Start `wanderlands-server` in a terminal. It writes its settings file, says where that is, and stops, as nobody has said yet who may join.
-2. Open the file `server.toml` and set a `password`, list the `players`, or set `open_to_everyone = true`.
+2. Open the file `server.toml` and set a `password`, list the `players`, set `open_to_everyone = true`, or let players sign in (Sign-in, below).
 3. Start it again. It makes a world and says at which port players can join.
 
 Players choose **Multiplayer** in the main menu and enter the address of your computer. Their game must have the same version as the server.
@@ -15,8 +15,42 @@ Players choose **Multiplayer** in the main menu and enter the address of your co
 `server.toml` holds every setting with an explanation. A change takes effect at the next start. If a setting is wrong, the server names it and does not start.
 
 - The server replaces a password in the file by a hash, from which nobody can read it. To change it, write a new one in its place.
-- **There is no sign-in yet.** Whoever enters another player's username is taken for that player and gets everything they carry. With a password, only people you gave it to can do so. Tell players not to use a password they use elsewhere.
+- **Without sign-in,** whoever enters another player's username is taken for that player and gets everything they carry. With a password, only people you gave it to can do so. Tell players not to use a password they use elsewhere.
 - `world` names a saved world of the data folder, or a new one. A world you played alone works: your own character stays in the save and is there again when you open the world in the game. On the server you begin as a new player.
+
+## Sign-in
+
+With sign-in, players prove who they are at a service you choose, in their browser. The server and the game never see their password there. It works with every service that speaks OpenID Connect, such as Google, or Keycloak or Authentik on a server of your own. You register your server there yourself; nobody else is involved.
+
+1. Add the service to `sign_in` in `server.toml`. Write any text as the `client_id` for now:
+
+   ```toml
+   sign_in = [
+     { name = "Google", issuer = "https://accounts.google.com", client_id = "later", secret_file = "sign_in_secret.txt" },
+   ]
+   ```
+
+   Put any text into the file `sign_in_secret.txt` in the data folder.
+2. Start the server. It says its redirect address, such as `http://127.0.0.1:28473/` and 32 digits. The browser of a player comes back there, to the game on their own computer.
+3. Register the server at the service and stop the server.
+4. Write the client id into `server.toml` and the secret into `sign_in_secret.txt`, which only you should be able to read. A service that gives no secret needs no `secret_file`. Instead of a file you can name an environment variable with `secret_variable`. Start the server again.
+
+What to register:
+
+| Service | How |
+|---|---|
+| Google | In the Google Cloud console, an OAuth client of the type "Desktop app". It asks for no redirect address. The issuer is `https://accounts.google.com`. |
+| Keycloak | An OpenID Connect client with the standard flow. Valid redirect URI: the redirect address without `:28473`, as Keycloak takes every port of `127.0.0.1` then. The issuer is `https://your.server/realms/your-realm`. |
+| Authentik | An OAuth2/OpenID provider with a signing key. Redirect URI, as a regular expression: the redirect address with `\.` for each `.` and `\d+` for `28473`. The issuer is `https://your.server/application/o/your-application/`. |
+| Others | A client for the authorization code flow with PKCE, and the redirect address. If the service takes only one port, 28473 works unless another program of the player uses it. |
+
+- A service has to be reached over `https`. Only one on the computer of the server itself can do with `http`.
+- The account is the player. They keep their character when they change their username, and a username belongs to the account that used it first. One account can use 8 usernames.
+- If players were on the server before you asked for sign-in, the first account that uses a username gets the character of that name. Let your players sign in before others can, for example with a password.
+- A password and the list of `players` count besides the sign-in.
+- A player stays signed in for 32 days after they were last there, on at most 8 computers.
+- The server asks the service only who the account is, not for a name or an e-mail address, and keeps a number worked out from it.
+- If you delete `server_certificate.json`, the redirect address changes and has to be registered again.
 
 ## Data
 
@@ -36,6 +70,7 @@ To use another one, start the server with `--data-dir FOLDER` or set `WANDERLAND
 | `worlds/` | the worlds, one file each |
 | `mods/` | the mods |
 | `banned_players.json` | the banned usernames |
+| `accounts.json` | with sign-in, which usernames belong to which account; without it, anybody can take them |
 | `server_certificate.json` | what players' games know the server by; keep it secret |
 
 ## Port
@@ -56,7 +91,7 @@ Type an order and press Enter:
 | `save` | saves the world |
 | `stop` | saves the world and stops the server |
 
-Without sign-in, a banned player can come back under another username. To keep somebody out, use the list of `players` or a new password.
+With sign-in, a ban counts for the account with all its usernames. Without it, a banned player can come back under another one. To keep somebody out, use the list of `players` or a new password.
 
 Ctrl+C, closing the terminal and the stop signal of the system do the same as `stop`. The server also saves by itself every `save_interval` minutes. The world stands still while nobody is there.
 

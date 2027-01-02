@@ -18,6 +18,7 @@ use crate::messages::MessageLog;
 use crate::multiplayer::certificate::Certificate;
 use crate::multiplayer::discovery::DiscoveryPlugin;
 use crate::multiplayer::host::{self, Host};
+use crate::multiplayer::sign_in::accounts::Accounts;
 use crate::storage::DataFolder;
 use console::{BansFile, Typed};
 use saving::Saving;
@@ -25,6 +26,8 @@ use settings::{SETTINGS_FILE, ServerSettings};
 
 /// The file of the banned names at the top of the data folder.
 const BANS_FILE: &str = "banned_players.json";
+/// The file of the accounts beside it.
+const ACCOUNTS_FILE: &str = "accounts.json";
 
 /// Set when the computer wants the server to stop.
 #[derive(Resource, Clone, Default)]
@@ -40,6 +43,9 @@ pub fn start(app: &mut App) -> Result<(), String> {
     let mut settings = ServerSettings::read_from(&folder.join(SETTINGS_FILE))?;
     let bans = BansFile(folder.join(BANS_FILE));
     settings.entry.banned = bans.read()?;
+    if let Some(sign_in) = &mut settings.entry.sign_in {
+        sign_in.accounts = Accounts::kept_in(folder.join(ACCOUNTS_FILE))?;
+    }
     let is_new = world::open(app.world_mut(), &settings)?;
     if settings.on_local_network {
         app.add_plugins(DiscoveryPlugin);
@@ -109,6 +115,10 @@ fn open_door(
     match host {
         Ok(host) => {
             info!("players can join at port {port}; \"help\" lists the orders");
+            if host.entry.sign_in.is_some() {
+                let way_back = host.way_back();
+                info!("the redirect address to register with a sign-in service is {way_back}");
+            }
             commands.insert_resource(host);
         }
         Err(error) => {

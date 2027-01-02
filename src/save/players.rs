@@ -66,7 +66,12 @@ pub(super) fn drop_rest(world: Option<ResMut<MadeWorld>>, mut players: Query<(&B
     }
 }
 
-/// The players who have been in the open world, by [`Username::key`], as they
+/// What the character of a player is kept under, where that is not their [`Username::key`]:
+/// with sign-in they keep it when they change the name.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+pub struct SavedAs(pub String);
+
+/// The players who have been in the open world, by [`SavedAs`] or [`Username::key`], as they
 /// last left it or were saved. Those in the world now are saved as they are
 /// now.
 #[derive(Resource, Debug, Clone, Default, PartialEq)]
@@ -106,7 +111,7 @@ pub(super) fn place_and_vitals(
 
 /// What a save reads of a player who is not at this computer.
 type Guest = (
-    &'static Username,
+    (&'static Username, Option<&'static SavedAs>),
     &'static HeldStack,
     Option<&'static Rest>,
     Kept,
@@ -116,7 +121,7 @@ type Guest = (
 pub(super) type Guests<'w, 's> = Query<'w, 's, Guest, Without<LocalPlayer>>;
 
 pub(super) fn saved_guest(
-    (name, held, rest, kept): ROQueryItem<'_, '_, Guest>,
+    ((name, saved_as), held, rest, kept): ROQueryItem<'_, '_, Guest>,
 ) -> Option<(String, SavedPlayer)> {
     let (place, vitals) = place_and_vitals(kept);
     // A save has no crafting grid and no pointer: their items go back into the
@@ -133,7 +138,8 @@ pub(super) fn saved_guest(
         rest,
         vitals: vitals?,
     };
-    Some((name.key(), player))
+    let key = saved_as.map_or_else(|| name.key(), |it| it.0.clone());
+    Some((key, player))
 }
 
 /// A player who leaves the world is kept as they are.

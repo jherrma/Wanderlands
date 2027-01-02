@@ -71,7 +71,7 @@ impl fmt::Display for Failed {
 #[derive(Debug)]
 pub struct Begun {
     /// The page.
-    pub page: String,
+    pub page: Text<2048>,
     metadata: Arc<CoreProviderMetadata>,
     way_back: RedirectUrl,
     verifier: PkceCodeVerifier,
@@ -127,11 +127,9 @@ impl Service {
             )
             .set_pkce_challenge(challenge)
             .url();
-        if !is_private(&page) {
-            return Err(Failed::Unreachable);
-        }
+        let fits = Text::new(page.as_str()).filter(|_| is_private(&page));
         Ok(Begun {
-            page: page.into(),
+            page: fits.ok_or(Failed::Unreachable)?,
             metadata,
             way_back,
             verifier,
@@ -277,7 +275,7 @@ mod tests {
     /// Who `player` is for `service`.
     fn signs_in(mock: &Mock, service: &Service, player: &str) -> Result<AccountId, Failed> {
         let begun = begun(service, &SERVER);
-        let way_back = mock.sign_in(&begun.page, player);
+        let way_back = mock.sign_in(begun.page.as_str(), player);
         service.finish(begun, &code(&way_back))
     }
 
@@ -300,7 +298,7 @@ mod tests {
     fn the_page_asks_for_nothing_but_who_the_player_is() {
         let mock = Mock::start();
         let page = begun(&mock.service(), &SERVER).page;
-        let page = Url::parse(&page).ok();
+        let page = Url::parse(page.as_str()).ok();
         let scope = page.iter().flat_map(Url::query_pairs);
         let scope = scope.filter(|(name, _)| name == "scope");
         let scope: Vec<_> = scope.map(|(_, value)| value.into_owned()).collect();
@@ -327,12 +325,12 @@ mod tests {
         let refused = |answer: Result<AccountId, Failed>| matches!(answer, Err(Failed::Refused(_)));
 
         let first = begun(&service, &SERVER);
-        let stolen = code(&mock.sign_in(&first.page, "anna"));
+        let stolen = code(&mock.sign_in(first.page.as_str(), "anna"));
         let of_another = begun(&service, &SERVER);
         assert!(refused(service.finish(of_another, &stolen)), "stolen");
 
         let first = begun(&service, &SERVER);
-        let once = code(&mock.sign_in(&first.page, "anna"));
+        let once = code(&mock.sign_in(first.page.as_str(), "anna"));
         assert!(service.finish(first, &once).is_ok());
         let again = begun(&service, &SERVER);
         assert!(refused(service.finish(again, &once)), "used twice");
@@ -342,8 +340,9 @@ mod tests {
         let here = begun(&service, &SERVER);
         let (own, bad) = (way_back(4000, &SERVER), way_back(4000, &OTHER_SERVER));
         let encoded = |address: &str| address.replace(':', "%3A").replace('/', "%2F");
-        let changed = here.page.replace(&encoded(&own), &encoded(&bad));
-        assert_ne!(changed, here.page);
+        let page = here.page.as_str();
+        let changed = page.replace(&encoded(&own), &encoded(&bad));
+        assert_ne!(changed, page);
         let passed_on = code(&mock.sign_in(&changed, "anna"));
         assert!(refused(service.finish(here, &passed_on)), "passed on");
     }

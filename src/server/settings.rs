@@ -4,16 +4,19 @@
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use bevy::prelude::*;
-use toml_edit::{DocumentMut, Item, Table, TomlError, Value};
+use toml_edit::{DocumentMut, InlineTable, Item, Table, TomlError, Value};
 
 use super::starting::SETTINGS as STARTING;
 use crate::difficulty::Difficulty;
 use crate::modes::GameMode;
 use crate::mods::MAX_MOD_FILES;
 use crate::multiplayer::entry::{Entry, Lock, PasswordHash};
+use crate::multiplayer::sign_in::SignIn;
+use crate::multiplayer::sign_in::service::Service;
 use crate::player::username::Username;
 use crate::protocol::{Password, Secret, Text};
 use crate::save::checked_world_name;
@@ -28,6 +31,8 @@ const LARGEST: u64 = 1024 * 1024;
 /// The most players of a server (`game-mechanics/MULTIPLAYER.md`).
 const MOST_PLAYERS: i64 = 16;
 const MINUTES_A_DAY: i64 = 24 * 60;
+/// The most sign-in services (`PROTOCOL.md`, Values).
+const MOST_SERVICES: usize = 16;
 
 /// What the owner of the server chose.
 #[derive(Resource, Debug)]
@@ -110,6 +115,51 @@ fn lock(value: &Value) -> Option<Option<Lock>> {
     }))
 }
 
+/// The tables in the list `value`.
+fn tables(value: &Value) -> Option<Vec<InlineTable>> {
+    let all = value.as_array()?.iter();
+    let all: Option<Vec<_>> = all.map(|it| it.as_inline_table().cloned()).collect();
+    all.filter(|all| all.len() <= MOST_SERVICES)
+}
+
+/// The sign-in service that `written` describes. A file it names is in the data folder
+/// `folder`. The error says what is wrong.
+fn service(written: &InlineTable, folder: &Path) -> Result<Service, String> {
+    const SETTINGS: [&str; 5] = [
+        "name",
+        "issuer",
+        "client_id",
+        "secret_variable",
+        "secret_file",
+    ];
+    if let Some((name, _)) = written.iter().find(|(name, _)| !SETTINGS.contains(name)) {
+        return Err(format!("{name:?}: there is no such setting"));
+    }
+    let text = |name: &str| match written.get(name).map(Value::as_str) {
+        None => Ok(""),
+        Some(text) => text.ok_or_else(|| format!("{name}: it must be a text")),
+    };
+    let (variable, file) = (text("secret_variable")?, text("secret_file")?);
+    let secret = match (variable, file) {
+        ("", "") => None,
+        (variable, "") => {
+            let secret = std::env::var(variable);
+            Some(secret.map_err(|_| "secret_variable: the server is started without it")?)
+        }
+        ("", file) => {
+            let secret = fs::read_to_string(folder.join(file));
+            let secret = secret.map_err(|error| format!("secret_file: {error}"))?;
+            Some(secret.trim().to_owned())
+        }
+        _ => return Err("secret_variable, secret_file: set only one of them".to_owned()),
+    };
+    if secret.as_ref().is_some_and(String::is_empty) {
+        return Err("secret_variable, secret_file: the secret is empty".to_owned());
+    }
+    let (name, issuer, client) = (text("name")?, text("issuer")?, text("client_id")?);
+    Ok(Service::new(name, issuer, client, secret)?)
+}
+
 fn seed(value: &Value) -> Option<Option<WorldSeed>> {
     let number = match value.as_str() {
         Some("") => return Some(None),
@@ -120,8 +170,9 @@ fn seed(value: &Value) -> Option<Option<WorldSeed>> {
 }
 
 impl ServerSettings {
-    /// The settings in `written`, or what is wrong with them.
-    fn of(written: &Table) -> Result<Self, Vec<String>> {
+    /// The settings in `written`, or what is wrong with them. The files they name are in
+    /// `folder`.
+    fn of(written: &Table, folder: &Path) -> Result<Self, Vec<String>> {
         let starting = STARTING.parse::<DocumentMut>().unwrap_or_default();
         let unknown = written
             .iter()
@@ -173,9 +224,28 @@ impl ServerSettings {
             texts(value, |name| Some(Username::new(name)?.key()))
         });
         let open = from.yes_or_no("open_to_everyone");
-        if let (Some(None), Some([]), Some(false)) = (&lock, listed.as_deref(), open) {
-            let problem = "password, players, open_to_everyone: say who may join. Set a password, \
-                           list the players, or open the server to everyone";
+        let what =
+            format!("a list of at most {MOST_SERVICES} services in the form {{ name = ... }}");
+        let mut services: Vec<Arc<Service>> = Vec::new();
+        for written in from.read("sign_in", &what, tables).iter().flatten() {
+            match service(written, folder) {
+                Ok(service) if services.iter().any(|other| other.name == service.name) => {
+                    let problem = "sign_in: name: two services have the same";
+                    from.wrong.push(problem.to_owned());
+                }
+                Ok(service) => services.push(Arc::new(service)),
+                Err(problem) => from.wrong.push(format!("sign_in: {problem}")),
+            }
+        }
+        // One that is wrong is named already.
+        let signs_in = written.get("sign_in").and_then(Item::as_array);
+        let signs_in = signs_in.is_some_and(|services| !services.is_empty());
+        if let (Some(None), Some([]), Some(false), false) =
+            (&lock, listed.as_deref(), open, signs_in)
+        {
+            let problem = "password, players, open_to_everyone, sign_in: say who may join. Set a \
+                           password, list the players, open the server to everyone, or let them \
+                           sign in";
             from.wrong.push(problem.to_owned());
         }
         let most_players = from.number("most_players", 1, MOST_PLAYERS);
@@ -205,6 +275,10 @@ impl ServerSettings {
                     most_players: most_players? as usize,
                     listed: listed?.into_iter().collect(),
                     banned: default(),
+                    sign_in: (!services.is_empty()).then(|| SignIn {
+                        services,
+                        accounts: default(),
+                    }),
                 },
                 distances: DistanceSettings {
                     simulation: simulation?,
@@ -235,8 +309,9 @@ impl ServerSettings {
         let text = fs::read_to_string(file).map_err(of_file)?;
         let mut written: DocumentMut = (text.parse())
             .map_err(|error| format!("{shown}: {}", place_and_problem(&text, &error)))?;
-        let mut settings =
-            Self::of(&written).map_err(|wrong| format!("{shown}:\n  {}", wrong.join("\n  ")))?;
+        let folder = file.parent().unwrap_or(Path::new(""));
+        let mut settings = Self::of(&written, folder)
+            .map_err(|wrong| format!("{shown}:\n  {}", wrong.join("\n  ")))?;
         if let Some(Lock::Password(password)) = &settings.entry.lock {
             settings.entry.lock = Some(hash_in(&mut written, password).map_err(of_file)?);
             let text = written.to_string();
@@ -271,7 +346,10 @@ mod tests {
     use super::*;
 
     fn read(text: &str) -> Result<ServerSettings, Vec<String>> {
-        ServerSettings::of(&text.parse::<DocumentMut>().unwrap_or_default())
+        ServerSettings::of(
+            &text.parse::<DocumentMut>().unwrap_or_default(),
+            Path::new(""),
+        )
     }
 
     /// The names of the settings that are wrong in `text`.
@@ -301,11 +379,12 @@ mod tests {
     // specification/SERVER.md: a new server without sign-in starts only with one of these.
     #[test]
     fn a_server_says_who_may_join_before_it_starts() {
-        assert_eq!(wrong(""), ["password, players, open_to_everyone"]);
+        assert_eq!(wrong(""), ["password, players, open_to_everyone, sign_in"]);
         for said in [
             "password = 'a'",
             "players = ['Anna']",
             "open_to_everyone = true",
+            "sign_in = [{ name = 'A', issuer = 'https://a.example', client_id = 'b' }]",
         ] {
             assert!(read(said).is_ok(), "{said}");
         }
@@ -330,6 +409,10 @@ mod tests {
             ("shown_on_local_network", &["1"]),
             ("save_interval", &["0", "1441", "0.5"]),
             ("save_intervall", &["5"]),
+            (
+                "sign_in",
+                &["true", "['x']", "[{}]", "[{ name = 'x', secret = 'y' }]"],
+            ),
         ] {
             for value in values {
                 let open = "open_to_everyone = true";
@@ -373,6 +456,35 @@ mod tests {
             assert!(fs::write(file, &opened).is_ok());
             assert!(ServerSettings::read_from(file).is_ok());
             assert_eq!(fs::read_to_string(file).ok(), Some(opened), "it stays");
+        });
+    }
+
+    // PROTOCOL.md, Sign-in, Server configuration; AGENTS.md rule 33.
+    #[test]
+    fn the_secret_of_a_sign_in_service_comes_from_elsewhere_and_is_not_repeated() {
+        with_file("sign-in", |file| {
+            let read = |more: &str| {
+                let service = "name = 'A', issuer = 'https://a.example', client_id = 'b'";
+                let text = format!("sign_in = [{{ {service}, {more} }}]");
+                assert!(fs::write(file, text).is_ok());
+                ServerSettings::read_from(file).map(|settings| format!("{settings:?}"))
+            };
+            let secret = file.with_file_name("secret");
+            assert!(read("secret_file = 'secret'").is_err(), "it is not there");
+            assert!(fs::write(&secret, "sesame\n").is_ok());
+            let settings = read("secret_file = 'secret'");
+            assert!(settings.is_ok_and(|shown| !shown.contains("sesame")));
+            assert!(fs::write(&secret, "\n").is_ok());
+            for wrong in [
+                "secret_file = 'secret'",
+                "secret_variable = 'WANDERLANDS_NO_SUCH_VARIABLE'",
+                "secret_file = 'secret', secret_variable = 'PATH'",
+                "client_secret = 'sesame'",
+            ] {
+                let problem = read(wrong).err().unwrap_or_default();
+                assert!(problem.contains("sign_in: "), "{wrong}: {problem}");
+                assert!(!problem.contains("sesame"), "{problem}");
+            }
         });
     }
 

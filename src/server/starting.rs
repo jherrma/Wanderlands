@@ -25,13 +25,23 @@ difficulty = ""
 packs = []
 
 # Who may join. The server starts only with a password, with a list of players, or if it is
-# open to everyone. Without sign-in, whoever enters a player's username is taken for them.
+# open to everyone, or if the players sign in. Without sign-in, whoever enters a player's
+# username is taken for them.
 # The server replaces the password in this file by a hash, from which nobody can read it. To
 # change it, write a new one in its place.
 password = ""
 # The usernames of the only players who may join, such as ["Anna", "Ben"].
 players = []
 open_to_everyone = false
+
+# The services players can sign in with, each of which speaks OpenID Connect. With at least
+# one, everybody who joins has to sign in, and a password and the list of players count
+# besides. SERVER-SETUP.md, Sign-in, says how to register the server with a service. Each is
+# on one line, such as
+#   { name = "Google", issuer = "https://accounts.google.com", client_id = "...", secret_file = "google_secret.txt" },
+# "name" is what players read. The secret, if the service gives one, never stands here: it is
+# in a file in this folder ("secret_file") or in an environment variable ("secret_variable").
+sign_in = []
 
 # The most players at once, 1 to 16.
 most_players = 16
