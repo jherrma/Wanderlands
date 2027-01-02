@@ -36,6 +36,9 @@ record! {
         methods: Methods,
     }
 
+    /// The server knows who the player is: they can ask to enter.
+    SignedIn {}
+
     /// Where the player signs in.
     SignInPage {
         address: Text<2048>,
@@ -295,7 +298,8 @@ messages! {
     9 Content Control &[State::Joining];
     10 WorldState Control &[State::Joining];
     11 Chunk Bulk IN_WORLD;
-    14 SignInPage Control &[State::Hello, State::SignIn];
+    14 SignInPage Control &[State::Hello];
+    17 SignedIn Control &[State::Hello, State::SignIn];
     64 ChunkGone Control IN_WORLD;
     65 Blocks Control IN_WORLD;
     66 BreakProgress Control IN_WORLD;

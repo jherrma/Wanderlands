@@ -154,6 +154,11 @@ pub fn digest_of(bytes: &[u8]) -> Digest {
     print
 }
 
+/// `bytes` in hexadecimal digits.
+pub fn hex_of(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 /// What a player, a creature or a thing that moves is called in one connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]

@@ -10,6 +10,8 @@ use super::wire::{CLIENT_LIMIT, State, choice, messages, record};
 
 /// The password of a world.
 pub type Password = Secret<Text<128>>;
+/// What a sign-in service gives the browser for the server. Some are long.
+pub type SignInCode = Text<3072>;
 
 record! {
     /// The first message.
@@ -40,19 +42,14 @@ record! {
     /// The player wants to sign in.
     SignInStart {
         method: Text<64>,
-        verifier_hash: Digest,
         /// Where the game listens for the browser.
         port: Within<1, 65535>,
     }
 
     /// The browser came back with a code.
     SignInFinish {
-        code: Secret<Text<256>>,
-        verifier: Secret<Digest>,
+        code: Secret<SignInCode>,
     }
-
-    /// The player gave up signing in.
-    SignInCancel {}
 
     /// How the player wants to move: in the tick `tick`, and then in each of
     /// the ticks before it, back to the oldest one repeated.
@@ -242,8 +239,7 @@ messages! {
     8 PacksReady Control &[State::Packs];
     12 Ready Control &[State::Joining];
     13 SignInStart Control &[State::Hello];
-    15 SignInFinish Control &[State::Hello, State::SignIn];
-    16 SignInCancel Control &[State::Hello, State::SignIn];
+    15 SignInFinish Control &[State::SignIn];
     32 Input Motion &[State::Playing];
     33 BreakStart Control &[State::Playing];
     34 BreakStop Control &[State::Playing];

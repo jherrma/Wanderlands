@@ -11,7 +11,6 @@ How a game and a server talk. It serves `specification/MULTIPLAYER.md` and `spec
 - Server certificate:
   - Issued for the domain by an authority the system trusts: accepted.
   - Anything else: the client remembers its fingerprint at the first connection. If it differs later, the client warns and stops unless the player agrees.
-  - A server that requires sign-in must have the first kind.
 - At a first connection of the second kind, someone in between could pose as the server and read a password. The game therefore tells players not to reuse a password from elsewhere.
 
 | Channel | Delivery | Carries |
@@ -43,7 +42,7 @@ connected -> hello -> [sign-in] -> [packs] -> joining -> playing -> closed
 | --- | --- | --- |
 | connected | `Hello` | 5 s |
 | hello | `SignInStart`, `Resume`, `Enter`, or close (a query only) | 5 min, as the player may be typing a password |
-| sign-in | `SignInFinish`, `SignInCancel` | 5 min |
+| sign-in | `SignInFinish` | 5 min |
 | packs | `PacksReady`, or `Leave` | 30 s |
 | joining | `Ready`, or `Leave` | 60 s |
 | playing | all of section 5 | 15 s without any message |
@@ -52,7 +51,7 @@ What the server may send in each state is in section 13.
 
 A connection from which nothing at all has come for 15 s is broken, in every state. The client shows every 5 s that it is still there, also when it has no message to send. It gives up when it is not in `playing` after 60 s.
 
-After `SignInCancel`, or a `Refused` during the sign-in, the state is `hello` again. `SignInPage`, `SignInFinish` and `SignInCancel` may cross with it on their way: in `hello` they are allowed and ignored.
+The state is `sign-in` from `SignInPage` on, and after `SignedIn` or `Refused` it is `hello` again. A player who cancels closes the connection. The 60 s of the client do not run during the sign-in.
 
 Connections in every state before `joining` count towards the limit for connections not yet joined, and so do those that have not brought a message yet, each until it has joined or closed. An address counts only once it has proven to be the sender's (QUIC's `Retry`); one over the limit is refused without a message.
 
@@ -62,7 +61,7 @@ Connections in every state before `joining` count towards the limit for connecti
 | --- | --- | --- | --- |
 | 1 | `Hello` | client | protocol version, game version |
 | 2 | `ServerInfo` | server | protocol version, game version, server id, server name, world name, players now and at most, password needed, identity (`username` or `sign_in`), sign-in methods (id, label) |
-| 3 | sign-in, or `Resume` with a resume token | client | only when identity is `sign_in`; section 10 |
+| 3 | sign-in, or `Resume` with a resume token | client | only when identity is `sign_in`, up to the `SignedIn` of the server; section 10 |
 | 4 | `Enter` | client | username, password if needed, wished view distance |
 | 5 | `Refused` | server | error code, details for that code |
 | 6 | `Admitted` | server | player id, username, granted view distance, tick rate |
@@ -205,52 +204,55 @@ Codes are stable text, shown through translation keys. The server's own text is 
 
 ## 10. Sign-in
 
-Part of the MVP, for servers whose owner requires it.
+Part of the MVP, for servers whose owner requires it. It works with any service that speaks OpenID Connect; the owner registers the server there and enters it in the settings. The project itself is registered nowhere.
 
 ### Why the server signs in, not the game
 
-The server is the registered client of the sign-in service and keeps the client secret. The game never sees a token of the service. This also works with services that need a secret or offer plain OAuth only.
+The server is the registered client of the sign-in service and keeps the client secret. It asks the service itself who the player is, so it never has to believe the game. The game never sees a token of the service.
 
 ### Flow
 
-1. The game listens on `127.0.0.1` at a free port. It makes a random `verifier` and sends `SignInStart` with the method, the hash of the verifier and that port.
-2. The server answers `SignInPage` with an `https` address and a time limit. The game checks that its host is the host it is connected to, then opens the browser.
-3. The server's page names the server and asks the player to go on. It then sends the browser to the sign-in service, with state, nonce and PKCE.
-4. The service returns the browser to the server's own `https` address. The server exchanges the code and finds the account:
-   - OpenID Connect: checks the ID token's signature, issuer, audience, expiry and nonce. The identity is issuer and subject.
-   - Plain OAuth: asks the service's user address with the token. The identity is the service and the account's fixed id, never the name or e-mail.
-5. The server discards the service's tokens and sends the browser to `http://127.0.0.1:<port>/` with a one-time code and **its own host name**.
-6. The game **checks that this host name is the one it is connected to**, shows a closing page, and stops listening.
-7. The game sends `SignInFinish` with the code and the verifier. The server checks both, once, within 60 s, on the same connection. Then `Enter` follows.
+The authorization code flow with PKCE, with the way back that RFC 8252 gives programs on a player's own computer. So a server needs no domain and no web page of its own.
+
+1. The game listens on `127.0.0.1`, at port 28473 if that is free, otherwise at any free one, and sends `SignInStart` with the method and that port.
+2. The server answers `SignInPage` with the address of the service's page and a time limit. In the address are a fresh state, nonce and PKCE challenge, and the way back: `http://127.0.0.1:<port>/<server id>`, the id in hexadecimal digits. Only the scope `openid` is asked for.
+3. The game checks the address: `https`, or `http` within this computer when the server is on it too. Then it opens the browser.
+4. The service sends the browser back with a code. The game takes it only if the path has the id of **the server it is connected to**, which it works out from that server's certificate, and if the state is that of step 2. It shows a closing page and stops listening.
+5. The game sends `SignInFinish` with the code. The server exchanges it at the service, with its secret, the PKCE verifier and the way back of step 2, and checks the ID token: signature, issuer, audience, expiry and nonce. The identity is issuer and subject, never the name or e-mail. It discards the tokens.
+6. The server answers `SignedIn`, or `Refused`. Then `Enter` follows.
 
 ### What the steps protect against
 
 | Attack | Protection |
 | --- | --- |
-| Someone sends a player a link so that the player signs in for them | The result goes to `127.0.0.1` on the machine with the browser, not to whoever started it; the server's page asks first |
-| A bad server passes on another server's sign-in page to act as the player there | The host name check in step 6. The one in step 2 is not enough, as a page can redirect |
-| Another program on the machine reads the code | The code is useless without the verifier and the connection |
-| Replay | State, nonce and codes are used once and expire |
-| A service's answer leads the server into its own network | Service addresses come from the server's configuration only; no redirects are followed |
+| A bad server passes on another server's sign-in page to act as the player there | Each server has its own way back. If the page has that of the other server, the game does not take the code; if it has that of the bad one, the service refuses the code to the other server, as the way back must be the same in both steps (RFC 6749, section 4.1.3) |
+| Someone in between at the first connection | They have another certificate, so the same holds |
+| Someone sends a player a link so that the player signs in for them | The code goes to the computer with the browser, not to whoever began |
+| A web page sends the game a code of somebody else | The state |
+| Another program on the computer reads the code | The code counts only with the PKCE verifier and the nonce, which the server keeps with the connection |
+| Replay | A code counts once, and a sign-in is over with its connection |
+| A token that was made for another server | The audience, as each server is a client of its own |
+| A service's answer leads the server into its own network | Only the address of the service from the settings and those it names itself are used, encrypted; no redirect is followed |
 
-This flow is our own combination of known parts. It needs a security review before it ships.
+If the owners of two servers use one registration, the audience is the same for both; the other protections stay.
+
+It needs a security review before it ships.
 
 ### Staying signed in
 
-- After sign-in the server gives a random resume token in `ResumeToken`, valid for 32 days and replaced at each use. The server stores only its hash (rule 33). The game stores it in its data folder, per server, readable by the player's own account only.
+- Once the player is in the world, the server gives a random resume token in `ResumeToken`, valid for 32 days. It replaces the one they came with, which counts until then, so a player whose joining fails can try again with it. The server stores only its hash (rule 33). The game stores it in its data folder by the fingerprint of the server's certificate, readable by the player's own account only, and sends it to no other server.
+- `Resume` is answered by `SignedIn`, or by `Refused` with `sign_in_expired`. Then the player can sign in on the same connection.
 - Signing out sends `SignOut` and deletes it on both sides. A ban ends all tokens of the account.
 - Without sign-in there are no resume tokens.
 
 ### Data
 
-- Only the `openid` scope is asked for, or the smallest scope with an account id in plain OAuth. No e-mail, no real name.
-- Stored: service, account id, username, first and last visit. Account ids and addresses never appear in ordinary logs (rule 34).
+- Only the `openid` scope is asked for. No e-mail, no real name.
+- Stored for each account: a hash of issuer and subject, the usernames it has used, and the hashes of its tokens with the time they end. Account ids and addresses never appear in logs (rule 34).
 
 ### Server configuration
 
-`identity` is `username` or `sign_in`. For `sign_in`, per method: id, label, kind (`oidc` or `oauth`), client id, the name of the environment variable or secret file that holds the secret, and
-- for `oidc`: the issuer;
-- for `oauth`: the authorise, token and user addresses, the scope, and which field holds the account id.
+A list of services, each with its name, issuer and client id, and the name of the environment variable or the file that holds the secret, if it has one. With an empty list, `identity` is `username`. `id` and `label` of a method are both the name.
 
 Tests use a mock service, never a real one (rule 33).
 
@@ -282,7 +284,7 @@ Not part of the first version; it gets its own protocol version.
 
 ### Every message
 
-The state is the one the connection is in when the message arrives. "Text 64" is a text of at most 64 characters, "list 64" a list of at most 64 entries. Optional means one byte, 0 for absent or 1 and then the value. A choice is the number given here. The numbers 17 to 31, 52 to 63 and from 86 on are free.
+The state is the one the connection is in when the message arrives. "Text 64" is a text of at most 64 characters, "list 64" a list of at most 64 entries. Optional means one byte, 0 for absent or 1 and then the value. A choice is the number given here. The numbers 16, 18 to 31, 52 to 63 and from 86 on are free.
 
 | Type | Message | From | Channel | States | Fields, in this order |
 | --- | --- | --- | --- | --- | --- |
@@ -298,10 +300,10 @@ The state is the one the connection is in when the message arrives. "Text 64" is
 | 10 | `WorldState` | server | control | joining | tick `u64`, time of day `u32`, difficulty, game mode, body, health, hunger `u32`, air `u32`, slots, hotbar slot in hand, waypoints, list 256 of players present |
 | 11 | `Chunk` | server | bulk | joining, playing | chunk, revision `u32`, land |
 | 12 | `Ready` | client | control | joining | none |
-| 13 | `SignInStart` | client | control | hello | method text 64, hash of the verifier 32 bytes, port 1 to 65,535 |
-| 14 | `SignInPage` | server | control | hello, sign-in | address text 2,048, time limit in seconds `u32` |
-| 15 | `SignInFinish` | client | control | hello, sign-in | code text 256, verifier 32 bytes |
-| 16 | `SignInCancel` | client | control | hello, sign-in | none |
+| 13 | `SignInStart` | client | control | hello | method text 64, port 1 to 65,535 |
+| 14 | `SignInPage` | server | control | hello | address text 2,048, time limit in seconds `u32` |
+| 15 | `SignInFinish` | client | control | sign-in | code text 3,072 |
+| 17 | `SignedIn` | server | control | hello, sign-in | none |
 | 32 | `Input` | client | motion | playing | tick `u64`, moves of that tick, list 7 of the moves of the ticks before it, the latest first |
 | 33 | `BreakStart` | client | control | playing | sequence, block, face |
 | 34 | `BreakStop` | client | control | playing | sequence |
