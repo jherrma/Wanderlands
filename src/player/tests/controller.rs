@@ -249,8 +249,9 @@ fn holding_the_right_trigger_breaks_one_block_after_the_other() {
     let (mut app, pad) = play(GameMode::Survival, yard);
     look_east(&mut app);
     set_button(&mut app, pad, GamepadButton::RightTrigger2, true);
-    // Twice the 15 ticks dirt takes by hand, and a few to turn to the next.
-    update(&mut app, 35);
+    // Twice the 15 ticks dirt takes by hand, the pause of 6 ticks between them
+    // (game-mechanics/BREAKING-TIMES.md, Pause and slowdown), and a few to turn to the next.
+    update(&mut app, 41);
     let places: Vec<_> = broken(&app).iter().map(|block| block.pos.x).collect();
     assert_eq!(places, [3, 4]);
 }

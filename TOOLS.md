@@ -421,7 +421,8 @@ light, collision and drawing read it for every block, on many threads, and never
 game finds out what stands where (`src/blocks/place.rs`) and holds what depends on a shape: how high a
 solid block is, which way a placed one faces, and how doors, beds, chests, stairs and fences fill
 their places and join. How long a block
-of some hardness takes to break is the function `break_time` in `breaking.lua`; the game asks it once
+of some hardness takes to break, also for a player off the ground or under water, is the function
+`break_time` in `breaking.lua`, which has the pause after a block too; the game asks it once
 for every case when the scripts are loaded and keeps the answers with the definitions, so breaking a
 block calls no script. In the same way it asks `meets` in `falling.lua` once for every kind of block
 what a falling block does there: whether it falls through and leaves or crushes the block, breaks or

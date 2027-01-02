@@ -27,6 +27,7 @@ use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::{Log, WoodBlock, WoodKind};
 use crate::blocks::place::place_of;
 use crate::blocks::state::BlockStates;
+use crate::blocks::times::Hindered;
 use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::ids::{block_of_item, parse_id};
 use crate::items::stack::ItemStack;
@@ -42,13 +43,29 @@ pub const WATER_ID: &str = "wanderlands:fluid:water";
 pub const LAVA_ID: &str = "wanderlands:fluid:lava";
 
 /// How long breaking the block `id` takes with `tool` (`None` is the hand)
-/// in `mode`, or `None` if it is never broken. Bedrock, the cloud, water
+/// in `mode` for a player whom nothing hinders, or `None` if it is never broken. Bedrock, the cloud, water
 /// and lava are never broken, whatever breaks them and in every game mode
 /// (`game-mechanics/BREAKING-TIMES.md`, row "Bedrock, water, lava";
 /// `specification/GAME-MODES.md`, Creative).
 pub fn break_time(id: &str, tool: Option<Tool>, mode: GameMode) -> Option<Duration> {
-    let ticks = active().break_ticks(id, tool, mode)?;
+    break_time_hindered(id, tool, mode, Hindered::default())
+}
+
+/// [`break_time`] for a player who is `hindered`.
+pub fn break_time_hindered(
+    id: &str,
+    tool: Option<Tool>,
+    mode: GameMode,
+    hindered: Hindered,
+) -> Option<Duration> {
+    let ticks = active().break_ticks(id, tool, mode, hindered)?;
     Some(TICK.saturating_mul(ticks))
+}
+
+/// How many ticks pass after a block that took `ticks` to break before the next begins
+/// to break (`game-mechanics/BREAKING-TIMES.md`, Pause and slowdown).
+pub fn pause_after(ticks: u32) -> u32 {
+    active().pause_after(ticks)
 }
 
 /// Whether the cackler's blast leaves the block `id` whole, as the scripts
