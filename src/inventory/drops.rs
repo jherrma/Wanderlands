@@ -40,6 +40,7 @@
 use std::marker::PhantomData;
 
 use bevy::ecs::component::Mutable;
+use bevy::ecs::query::QueryData;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, InGameOverlay, playing, rules_run_here};
@@ -47,6 +48,7 @@ use crate::controls::Action;
 use crate::falling::{DRAG, GRAVITY, TERMINAL_SPEED};
 use crate::items::stack::ItemStack;
 use crate::messages::MessageLog;
+use crate::player::denial::Denial;
 use crate::player::events::{PlayerDid, PlayerEvent};
 use crate::player::ground::{Collision, Ground};
 use crate::player::input::PlayerInput;
@@ -373,13 +375,61 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
     }
 }
 
+/// What a player drops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Dropped {
+    /// One item from the hotbar slot in hand.
+    One,
+    /// The whole stack in hand.
+    InHand,
+    /// The whole stack on the pointer.
+    OnPointer,
+}
+
+/// Who drops something.
+type Dropping = (
+    &'static OpenScreen,
+    &'static Body,
+    &'static mut Inventory,
+    &'static mut HeldStack,
+);
+
+/// A player drops `what` where they stand, also while a screen is open, but not in their
+/// sleep.
+fn drop_by<W: ItemWorld>(
+    (open, body, mut inventory, mut held): <Dropping as QueryData>::Item<'_, '_>,
+    what: Dropped,
+    world: &mut W,
+) -> Result<(), Denial> {
+    if open.coming() == InGameOverlay::Sleep {
+        return Err(Denial::NotNow);
+    }
+    let dropped = match what {
+        Dropped::One => drop_from_selected(&mut inventory, world, body.feet, false),
+        Dropped::InHand => drop_from_selected(&mut inventory, world, body.feet, true),
+        Dropped::OnPointer => drop_held(world, body, &mut held),
+    };
+    dropped.then_some(()).ok_or(Denial::NoItem)
+}
+
+/// One player drops something.
+pub(crate) fn drop_for<W: ItemWorld>(
+    In((player, what)): In<(Entity, Dropped)>,
+    mut world: ResMut<W>,
+    mut players: Query<Dropping>,
+) -> Result<(), Denial> {
+    let player = players.get_mut(player).map_err(|_| Denial::NotNow)?;
+    // Lying items are no blocks, so the land is not marked changed.
+    drop_by(player, what, world.bypass_change_detection())
+}
+
 /// Q drops one item from the hotbar slot in hand, Control and Q the whole
 /// stack, during play and on the inventory screen alike. D-pad down of a
 /// controller drops one item during play only: on a screen the d-pad moves the
 /// selection.
 fn drop_with_q<W: ItemWorld>(
     world: Option<ResMut<W>>,
-    mut players: Query<(&PlayerInput, &Body, &mut Inventory)>,
+    mut players: Query<(&PlayerInput, Dropping)>,
 ) {
     let Some(mut world) = world else {
         return;
@@ -387,17 +437,19 @@ fn drop_with_q<W: ItemWorld>(
     // Lying items are not blocks: the world is not marked changed, so its
     // chunks are not looked at again for drawing.
     let world = world.bypass_change_detection();
-    for (input, body, mut inventory) in &mut players {
+    for (input, player) in &mut players {
         if input.just_pressed(Action::Drop) {
             let whole = input.pressed(Action::WholeStack);
-            drop_from_selected(&mut inventory, world, body.feet, whole);
+            let what = if whole { Dropped::InHand } else { Dropped::One };
+            // Nobody waits for the answer.
+            _ = drop_by(player, what, world);
         }
     }
 }
 
 /// Drops the whole stack `held` on a pointer at `body`, the player's, as items the
 /// player drops. Returns whether there was one.
-pub(crate) fn drop_held<W: ItemWorld>(world: &mut W, body: &Body, held: &mut HeldStack) -> bool {
+fn drop_held<W: ItemWorld>(world: &mut W, body: &Body, held: &mut HeldStack) -> bool {
     let stack = held.0.take();
     let dropped = stack.is_some();
     if let Some(stack) = stack {
@@ -412,14 +464,15 @@ pub(crate) fn drop_held<W: ItemWorld>(world: &mut W, body: &Body, held: &mut Hel
 fn drop_asked_stacks<W: ItemWorld>(
     mut asked: MessageReader<DropHeldStack>,
     world: Option<ResMut<W>>,
-    mut players: Query<(&Body, &mut HeldStack)>,
+    mut players: Query<Dropping>,
 ) {
     let Some(mut world) = world else {
         return;
     };
     for DropHeldStack { player } in asked.read() {
-        if let Ok((body, mut held)) = players.get_mut(*player) {
-            drop_held(world.bypass_change_detection(), body, &mut held);
+        if let Ok(player) = players.get_mut(*player) {
+            // Nobody waits for the answer.
+            _ = drop_by(player, Dropped::OnPointer, world.bypass_change_detection());
         }
     }
 }

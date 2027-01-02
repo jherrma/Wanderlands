@@ -2,12 +2,14 @@
 //! rules hold for them as for a guest, and nothing they do waits.
 
 use super::deeds::{block, look_at, start};
-use super::slots::sand;
+use super::slots::{click, open, put_chest, sand};
 use super::*;
+use crate::app_state::InGameOverlay;
 use crate::combat::damage::Health;
 use crate::controls::Action;
 use crate::creatures::creature;
 use crate::creatures::kinds::COW;
+use crate::inventory::clicks::{Click, ScreenSlot};
 use crate::player::input::PlayerInput;
 use crate::player::testing::OwnPlayer;
 
@@ -61,5 +63,26 @@ fn a_creature_the_own_player_hits_is_hurt_in_the_same_frame() {
         press(&mut app, Action::Break);
         let health = app.world().get::<Health>(cow).map(|health| health.points);
         assert_eq!(health, Some(COW.health - 1.0), "a bare hand takes 1 point");
+    }
+}
+
+// Issue #1382.
+#[test]
+fn what_the_own_player_takes_and_drops_moves_in_the_same_frame() {
+    for mut app in worlds() {
+        let player = app.own_entity();
+        let places = put_chest(&mut app, sand(5));
+        open(&mut app, player, InGameOverlay::Chest, places);
+        app.update();
+        click(&mut app, ScreenSlot::Chest(0), Click::Left);
+        app.update();
+        assert_eq!(app.own::<HeldStack>().0, Some(sand(5)));
+
+        app.own_mut::<Inventory>().add(&sand(3));
+        press(&mut app, Action::Drop);
+        assert_eq!(app.own::<Inventory>().item_in_hand(), Some(&sand(2)));
+        let lying = app.world().resource::<MadeWorld>().items();
+        let lying: Vec<_> = lying.iter().map(|item| &item.stack).collect();
+        assert_eq!(lying, [&sand(1)]);
     }
 }

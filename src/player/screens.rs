@@ -38,6 +38,14 @@ impl OpenScreen {
         self.next.unwrap_or(self.screen)
     }
 
+    /// The screen with slots that is open and stays so in the next frame. Until another one
+    /// has turned, the slots are still those of the one before.
+    pub(crate) fn with_slots(&self) -> Option<InGameOverlay> {
+        let stays = !self.in_menu && self.coming() == self.screen;
+        let screen = stays.then_some(self.screen);
+        screen.filter(|screen| InGameOverlay::WITH_SLOTS.contains(screen))
+    }
+
     /// Whether [`OpenScreen::acts`] is true once the screen has turned as asked.
     pub(crate) fn will_act(&self) -> bool {
         !self.in_menu && self.coming() == InGameOverlay::None
