@@ -24,10 +24,36 @@ fn go<S: bevy::state::state::FreelyMutableState>(app: &mut App, state: S) {
     app.update();
 }
 
+/// In a world, with the theme of the menu faded out.
 fn app_in_a_world(step: Duration) -> App {
     let mut app = app(step);
     go(&mut app, AppState::InGame);
+    for _ in 0..4 {
+        app.update();
+    }
     app
+}
+
+/// What is still to be heard of the track that plays, once it was told to
+/// stop: for how long, and the loudest sample of its last tenth of a second.
+/// `None` when it goes on, or when no track plays.
+fn rest(app: &mut App) -> Option<(Duration, f32)> {
+    use bevy::audio::{Decodable, Source};
+    let mut playing = app.world_mut().query::<&AudioPlayer<MusicTrack>>();
+    let handle = playing.iter(app.world()).next()?.0.clone();
+    let tracks = app.world().resource::<Assets<MusicTrack>>();
+    let decoder = tracks.get(&handle)?.decoder();
+    let second = decoder.sample_rate().get() * u32::from(decoder.channels().get());
+    let rest: Vec<f32> = decoder.take(5 * second as usize).collect();
+    if rest.len() == 5 * second as usize {
+        return None;
+    }
+    let last = &rest[rest.len().saturating_sub(second as usize / 10)..];
+    let last = last.iter().fold(0.0, |most: f32, s| most.max(s.abs()));
+    Some((
+        Duration::from_secs_f32(rest.len() as f32 / second as f32),
+        last,
+    ))
 }
 
 fn playing(app: &mut App) -> Vec<Track> {
@@ -52,13 +78,56 @@ const SECOND: Duration = Duration::from_secs(1);
 #[test]
 fn the_theme_plays_in_the_main_menu_and_only_there() {
     // specification/SOUND.md, The game's music.
-    let mut app = app(SECOND);
-    assert_eq!(playing(&mut app), [THEME]);
-    go(&mut app, AppState::InGame);
+    let mut app = app_in_a_world(SECOND);
     let heard = playing(&mut app);
     assert!(heard.len() == 1 && heard != [THEME], "{heard:?}");
     go(&mut app, AppState::MainMenu);
+    for _ in 0..4 {
+        app.update();
+    }
     assert_eq!(playing(&mut app), [THEME]);
+}
+
+#[test]
+fn music_that_stops_early_fades_out_before_other_music_begins() {
+    // specification/SOUND.md, The game's music; game-mechanics/SOUND.md,
+    // Music: 3 seconds on entering or leaving a world, 1 when switched off.
+    type Stop = fn(&mut App);
+    let switch: Stop = |app| {
+        app.world_mut().resource_mut::<Settings>().game_music = false;
+        app.update();
+    };
+    let enter: Stop = |app| go(app, AppState::InGame);
+    let leave: Stop = |app| go(app, AppState::MainMenu);
+    let stops = [
+        ("entering", AppState::MainMenu, enter, 3),
+        ("leaving", AppState::InGame, leave, 3),
+        ("switching off", AppState::InGame, switch, 1),
+    ];
+    for (what, from, stop, seconds) in stops {
+        let mut app = match from {
+            AppState::MainMenu => app(SECOND),
+            AppState::InGame => app_in_a_world(SECOND),
+        };
+        let before = playing(&mut app);
+        assert_eq!(before.len(), 1, "{what}");
+        assert_eq!(rest(&mut app), None, "{what}: it plays on until then");
+        stop(&mut app);
+        let heard = rest(&mut app);
+        assert!(heard.is_some(), "{what}: it ends");
+        let Some((length, last)) = heard else { return };
+        assert!(
+            length.abs_diff(Duration::from_secs(seconds)) < Duration::from_millis(1),
+            "{what}: {length:?}"
+        );
+        assert!(last < 0.05, "{what}: it ends in silence, not at {last}");
+        for _ in 1..seconds {
+            app.update();
+            assert_eq!(playing(&mut app), before, "{what}: nothing else yet");
+        }
+        app.update();
+        assert_ne!(playing(&mut app), before, "{what}: then it is over");
+    }
 }
 
 #[test]
@@ -109,13 +178,16 @@ fn music_goes_on_while_the_game_is_paused() {
 }
 
 #[test]
-fn switching_the_games_music_off_stops_it_at_once_and_on_starts_it() {
+fn switching_the_games_music_off_stops_it_and_on_starts_it() {
     // specification/SOUND.md, Music, Settings.
     for state in [AppState::MainMenu, AppState::InGame] {
-        let mut app = app(SECOND);
-        go(&mut app, state);
+        let mut app = match state {
+            AppState::MainMenu => app(SECOND),
+            AppState::InGame => app_in_a_world(SECOND),
+        };
         for (on, count) in [(false, 0), (true, 1)] {
             app.world_mut().resource_mut::<Settings>().game_music = on;
+            app.update();
             app.update();
             assert_eq!(playing(&mut app).len(), count, "{state:?}, on: {on}");
         }
