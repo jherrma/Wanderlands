@@ -259,7 +259,9 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
             .add_systems(
                 FixedUpdate,
                 (
-                    breaking::break_pointed::<G>.run_if(playing),
+                    breaking::break_pointed::<G>
+                        .after(PlayerMoves)
+                        .run_if(playing),
                     using::count_use_ticks.run_if(moves_on),
                 ),
             )
@@ -2115,6 +2117,41 @@ pub(crate) mod tests {
         look_down(&mut app);
         hold_left(&mut app, 1);
         assert_eq!(block(&app, UNDER_FEET), None);
+    }
+
+    /// The ticks a player holds the button to dig through three blocks of dirt ahead.
+    fn ticks_through_three_blocks(mode: GameMode) -> u32 {
+        let mut yard = Yard::default();
+        let wall = [1, 2, 3].map(|x| IVec3::new(x, 66, 0));
+        for block in wall {
+            yard.set(block, Some("wanderlands:block:dirt"));
+        }
+        let mut app = app_in_the_yard(mode, yard);
+        look_east(&mut app);
+        let ticks = (1..200).find(|_| {
+            hold_left(&mut app, 1);
+            wall.iter().all(|&at| block(&app, at).is_none())
+        });
+        ticks.unwrap_or_default()
+    }
+
+    // game-mechanics/BREAKING-TIMES.md, Pause and slowdown: 6 ticks before the next block
+    // begins to break, and none in creative mode. Dirt takes 15 ticks by hand.
+    #[test]
+    fn a_player_who_digs_on_pauses_after_each_block_but_not_in_creative_mode() {
+        assert_eq!(
+            ticks_through_three_blocks(GameMode::Survival),
+            3 * 15 + 2 * 6
+        );
+        assert_eq!(ticks_through_three_blocks(GameMode::Creative), 3);
+    }
+
+    // game-mechanics/BREAKING-TIMES.md, Pause and slowdown: 5 times 0.75 s.
+    #[test]
+    fn a_player_with_the_head_under_water_breaks_dirt_in_five_times_the_time() {
+        let yard = yard_with(IVec3::new(0, 66, 0), crate::blocks::breaking::WATER_ID);
+        let mut app = app_in_the_yard(GameMode::Survival, yard);
+        breaks_after(&mut app, 5 * 750);
     }
 
     #[test]

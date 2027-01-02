@@ -14,6 +14,7 @@ use crate::controls::Action;
 use crate::inventory::Slot;
 use crate::inventory::clicks::{Click, ScreenSlot};
 use crate::modes::GameMode;
+use crate::player::breaking::BreakProgress;
 use crate::player::eating::{EATING_TICKS, Eating};
 use crate::player::hunger::PlayerHunger;
 use crate::player::input::PlayerInput;
@@ -23,6 +24,7 @@ use crate::player::testing::OwnPlayer;
 use crate::protocol::{BlockPlace, BreakStart, BreakStop, DenyCode, Face, Use, UseStop, UseTarget};
 
 const SAND_BLOCK: &str = "wanderlands:block:sand";
+const DIRT_BLOCK: &str = "wanderlands:block:dirt";
 const BREAD: &str = "wanderlands:item:bread";
 
 pub(super) fn start(app: &App) -> IVec3 {
@@ -444,6 +446,73 @@ fn a_guest_who_holds_the_button_on_breaks_a_block_that_was_denied_at_first() {
     open(&mut party.app, anna, InGameOverlay::None, nowhere);
     frames(&mut party, 40);
     assert_eq!(block(&party.app, place).as_deref(), None);
+}
+
+// game-mechanics/BREAKING-TIMES.md, Pause and slowdown: the host and the game of the guest
+// count the same, with the pause after a block and while the guest jumps, so the cracks the
+// guest sees are right and no block that broke for them is still there for the host.
+#[test]
+fn the_host_and_a_guest_agree_on_how_far_a_break_is() {
+    for jumps in [false, true] {
+        let (mut party, anna) = Party::walking();
+        // Away from the host, whom they would point at from above. They dig straight down, so
+        // that they look at the same block all through a jump.
+        let feet = start(&party.app).as_vec3() + Vec3::new(4.5, 0.0, 0.5);
+        let mut entity = party.app.world_mut().entity_mut(anna);
+        entity.insert(Body::at(feet, 0.0));
+        frames(&mut party, 10);
+        assert!(
+            party.visitor.own::<Body>().feet.distance(feet) < 0.1,
+            "there"
+        );
+        let first = feet.floor().as_ivec3() - IVec3::Y;
+        let blocks = [first, first - IVec3::Y];
+        for place in blocks {
+            set_block(&mut party.app, place, DIRT_BLOCK);
+        }
+        frames(&mut party, 3);
+        look_at(&mut party.visitor, feet - Vec3::Y);
+        let mut input = PlayerInput::default();
+        input.hold(Action::Break);
+        if jumps {
+            input.hold(Action::Jump);
+        }
+        let mut broke = [Vec::new(), Vec::new()];
+        for tick in 0..400_u32 {
+            *party.visitor.own_mut::<PlayerInput>() = input.clone();
+            party.frame();
+            let guests = party.visitor.own::<BreakProgress>().stage();
+            let hosts = party.app.world().get::<BreakProgress>(anna);
+            let hosts = hosts.and_then(BreakProgress::stage);
+            if let (Some((at, seen)), Some((place, counted))) = (guests, hosts)
+                && at == place
+            {
+                assert!(
+                    seen.abs_diff(counted) <= 1,
+                    "stage {seen} and {counted} at {tick}"
+                );
+            }
+            for (broke, app) in broke.iter_mut().zip([&party.app, &party.visitor]) {
+                if blocks
+                    .get(broke.len())
+                    .is_some_and(|at| block(app, *at).is_none())
+                {
+                    broke.push(tick);
+                }
+            }
+        }
+        // Dirt takes 15 ticks by hand, and a tick or so more until the host hears of it.
+        let [hosts, guests] = broke;
+        assert_eq!((hosts.len(), guests.len()), (2, 2), "jumps: {jumps}");
+        let between = hosts[1] - hosts[0];
+        if jumps {
+            assert!(hosts[0] > 20 && between > 30, "slower: {hosts:?}");
+        } else {
+            // The pause, and a little more for falling onto the second one.
+            assert!((21..=27).contains(&between), "the pause: {hosts:?}");
+        }
+        assert!(guests[1] - hosts[1] <= 2, "{hosts:?} {guests:?}");
+    }
 }
 
 // PROTOCOL.md, Playing: a block is broken only while it is in reach.
