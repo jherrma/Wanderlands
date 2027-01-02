@@ -12,8 +12,8 @@ use crate::creatures::arrows::Flight;
 use crate::creatures::gait::{Blow, Gait, Motion, Pull, Turn};
 use crate::creatures::idle::Habit;
 use crate::creatures::kinds::{
-    Blaster, Calls, CreatureKind, Damages, Defender, Drop, Flier, Form, Hit, Hunter, Nature,
-    Shooter, Strike,
+    Blaster, CALL_REACH, Calls, CreatureKind, Damages, Defender, Drop, Flier, Form, Hit, Hunter,
+    Nature, Shooter, Strike,
 };
 use crate::ids::IdKind;
 use crate::tick::TICKS_PER_SECOND;
@@ -362,6 +362,7 @@ pub(super) fn parse_creature(table: &Table) -> mlua::Result<CreatureKind> {
             Ok(Calls {
                 every: count(table, "every", MOST_TICKS)?,
                 loudness: real(table, "loudness", (-60.0, 0.0))?,
+                reach: optional_real(table, "reach", CALL_REACH)?,
             })
         })?,
         chitters: optional_count(table, "chitters", MOST_TICKS)?,

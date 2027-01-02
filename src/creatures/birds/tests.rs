@@ -2,6 +2,7 @@ use super::*;
 use crate::app_state::AppState;
 use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::stone::STONE_ID;
+use crate::creatures::appearing::Appearing;
 use crate::creatures::events::{CreatureDid, CreatureEvent};
 use crate::creatures::kinds::{BLACKBIRD, BLUE_TIT, OWL, ROBIN, SPARROW};
 use crate::creatures::saved::CreaturesToSave;
@@ -51,13 +52,18 @@ fn app_at(tick: u32, trees: &[(i32, i32)], player: Vec3) -> (App, Entity) {
         plant(&mut app, x, z);
     }
     set_time(&mut app, tick);
-    // Every chunk has had its animals: it is not a new world.
+    // Every chunk has had its animals.
     let settled = app.world().resource::<Meadow>().settled_chunks();
-    let mut appearing = app.world_mut().resource_mut::<Appearing>();
-    appearing.settle(settled);
-    appearing.in_new_world = false;
+    app.world_mut().resource_mut::<Appearing>().settle(settled);
     app.insert_resource(CreatureDraws::of(WorldSeed::chosen(4)));
     let player = app.world_mut().spawn(Body::at(player, 0.0)).id();
+    (app, player)
+}
+
+/// [`app_at`], with no day birds but those a test puts there.
+fn app_without_others(tick: u32, trees: &[(i32, i32)], player: Vec3) -> (App, Entity) {
+    let (mut app, player) = app_at(tick, trees, player);
+    app.insert_non_send(script_with("ENOUGH_BY_DAY = 8", "ENOUGH_BY_DAY = 0"));
     (app, player)
 }
 
@@ -187,18 +193,7 @@ fn a_new_world_starts_with_its_day_birds() {
 }
 
 #[test]
-fn the_birds_of_the_start_come_no_longer_than_a_dawn_lasts() {
-    // game-mechanics/BIRDS.md: as at dawn; LIGHT.md: a dawn is 2,000 ticks.
-    let (mut app, _) = app_at(0, &a_wood(), Vec3::new(0.5, 65.0, 0.5));
-    enter(&mut app, None);
-    live_on(&mut app, 2_000);
-    take_all_birds(&mut app);
-    live_on(&mut app, 600);
-    assert_eq!(birds(&mut app), []);
-}
-
-#[test]
-fn a_world_entered_again_gets_no_birds_of_the_start() {
+fn a_world_entered_again_has_its_birds_and_no_more_than_that() {
     // specification/BIRDS.md, When they come and go; issue #1245: no more birds
     // than the limit.
     let (mut app, _) = app_at(0, &a_wood(), Vec3::new(0.5, 65.0, 0.5));
@@ -211,17 +206,53 @@ fn a_world_entered_again_gets_no_birds_of_the_start() {
     enter(&mut app, saved.ok());
     live_on(&mut app, 3);
     assert_eq!(birds(&mut app).len(), 8, "those of the save");
-    take_all_birds(&mut app);
     live_on(&mut app, 600);
-    assert_eq!(birds(&mut app), []);
+    assert_eq!(birds(&mut app).len(), 8);
 }
 
 #[test]
-fn no_bird_appears_without_trees_or_outside_the_dawn() {
+fn a_player_who_comes_to_a_wood_later_in_the_day_finds_day_birds_there() {
+    // specification/BIRDS.md, When they come and go; game-mechanics/BIRDS.md: by
+    // day 8 within 64 blocks. Long after the dawn and shortly before the dusk.
+    for tick in [NOON, DUSK - 700] {
+        let (mut app, player) = app_at(tick, &a_wood(), Vec3::new(85.5, 65.0, 85.5));
+        live_on(&mut app, 50);
+        assert_eq!(birds(&mut app), [], "the trees are too far away");
+        let among_trees = Body::at(Vec3::new(0.5, 65.0, 0.5), 0.0);
+        app.world_mut().entity_mut(player).insert(among_trees);
+        live_on(&mut app, 600);
+        assert_eq!(birds(&mut app).len(), 8, "half a minute after {tick}");
+    }
+}
+
+#[test]
+fn a_player_in_a_wood_hears_birds_by_day() {
+    // Issue #1420; specification/BIRDS.md, What the player hears; game-mechanics/
+    // SOUND.md, Reach and timing: a call carries 48 blocks. In each of some worlds,
+    // within a minute of coming there.
+    let player = Vec3::new(0.5, 65.0, 0.5);
+    for seed in 0..5 {
+        let (mut app, _) = app_at(NOON, &a_wood(), player);
+        app.insert_resource(CreatureDraws::of(WorldSeed::chosen(seed)));
+        let mut heard = 0;
+        for _ in 0..1_200 {
+            app.update();
+            let mut sounds = app.world_mut().resource_mut::<Messages<CreatureDid>>();
+            for it in sounds.drain() {
+                heard += u32::from(it.at.distance(player) < 44.0);
+            }
+        }
+        assert!(heard >= 3, "seed {seed}: {heard} calls");
+    }
+}
+
+#[test]
+fn no_day_bird_appears_without_trees_at_dusk_or_by_night() {
+    // game-mechanics/BIRDS.md, Appearing and leaving.
     let trees = [(24, 0), (-24, 0), (0, 24)];
     for (tick, trees) in [
         (DAWN, &trees[..0]),
-        (NOON, &trees),
+        (NOON, &trees[..0]),
         (DUSK, &trees),
         (18_000, &trees),
         (DAWN - 1, &trees),
@@ -241,7 +272,7 @@ fn no_bird_appears_without_trees_or_outside_the_dawn() {
 fn a_bird_sits_flies_to_another_seat_near_by_and_sits_again() {
     // game-mechanics/BIRDS.md, Moving: 5 to 20 seconds, 16 blocks, 6 blocks per
     // second.
-    let (mut app, _) = app_at(NOON, &[(0, 0), (9, 4), (-6, 9)], FAR_OFF);
+    let (mut app, _) = app_without_others(NOON, &[(0, 0), (9, 4), (-6, 9)], FAR_OFF);
     let bird = put_bird(&mut app, &SPARROW, on_the_tree(0, 0));
     let places = watch(&mut app, bird, 3000);
     assert_eq!(places.len(), 3000, "it stays");
@@ -273,7 +304,7 @@ fn a_bird_sits_flies_to_another_seat_near_by_and_sits_again() {
 #[test]
 fn a_bird_does_not_fly_through_blocks() {
     // A wall between two trees, and a roof over the way over it.
-    let (mut app, _) = app_at(NOON, &[(-5, 0), (5, 0)], FAR_OFF);
+    let (mut app, _) = app_without_others(NOON, &[(-5, 0), (5, 0)], FAR_OFF);
     let mut meadow = app.world_mut().resource_mut::<Meadow>();
     for (y, z) in (65..=73).flat_map(|y| (-12..=12).map(move |z| (y, z))) {
         meadow.put(IVec3::new(0, y, z), STONE_ID);
@@ -296,7 +327,7 @@ fn a_bird_does_not_fly_through_blocks() {
 
 #[test]
 fn a_block_put_in_its_way_turns_a_flying_bird() {
-    let (mut app, _) = app_at(NOON, &[(-6, 0), (6, 0)], FAR_OFF);
+    let (mut app, _) = app_without_others(NOON, &[(-6, 0), (6, 0)], FAR_OFF);
     let bird = put_bird(&mut app, &ROBIN, on_the_tree(-6, 0));
     let mut shut = false;
     for _ in 0..1500 {
@@ -318,7 +349,7 @@ fn a_block_put_in_its_way_turns_a_flying_bird() {
 fn a_bird_flies_off_from_a_player_who_comes_near_or_hurts_it() {
     // game-mechanics/BIRDS.md, Moving: 4 blocks.
     for (near, hurt, flies) in [(5.0, false, false), (3.9, false, true), (30.0, true, true)] {
-        let (mut app, player) = app_at(NOON, &[(0, 0), (10, 0)], FAR_OFF);
+        let (mut app, player) = app_without_others(NOON, &[(0, 0), (10, 0)], FAR_OFF);
         let seat = on_the_tree(0, 0);
         let bird = put_bird(&mut app, &ROBIN, seat);
         assert!(sits(&app, bird));
@@ -353,7 +384,7 @@ fn a_bird_whose_seat_is_gone_flies_to_another_tree_or_away() {
         } else {
             &[(0, 0)]
         };
-        let (mut app, _) = app_at(NOON, trees, FAR_OFF);
+        let (mut app, _) = app_without_others(NOON, trees, FAR_OFF);
         let bird = put_bird(&mut app, &BLUE_TIT, on_the_tree(0, 0));
         let mut meadow = app.world_mut().resource_mut::<Meadow>();
         for (x, z) in (-1..=1).flat_map(|x| (-1..=1).map(move |z| (x, z))) {
@@ -371,7 +402,7 @@ fn day_birds_leave_one_by_one_at_dusk_and_are_gone_far_from_the_player() {
     // game-mechanics/BIRDS.md, Appearing and leaving: at a random moment of the
     // dusk; 32 blocks.
     let player = Vec3::new(0.5, 65.0, 0.5);
-    let (mut app, _) = app_at(DUSK, &[(10, 0), (-10, 0), (0, 10), (0, -10)], player);
+    let (mut app, _) = app_without_others(DUSK, &[(10, 0), (-10, 0), (0, 10), (0, -10)], player);
     app.add_systems(FixedUpdate, |mut time: ResMut<PlayTime>| time.ticks += 1);
     for (x, z) in [(10, 0), (-10, 0), (0, 10), (0, -10), (11, 1), (-11, -1)] {
         put_bird(&mut app, &SPARROW, on_the_tree(x, z));
@@ -404,7 +435,7 @@ fn day_birds_leave_one_by_one_at_dusk_and_are_gone_far_from_the_player() {
 #[test]
 fn a_bird_calls_now_and_then_as_it_sits_and_never_as_it_flies() {
     // game-mechanics/BIRDS.md, Calls: a chance of 1 in 8 in each second.
-    let (mut app, _) = app_at(NOON, &[(0, 0), (13, 0), (0, 13)], FAR_OFF);
+    let (mut app, _) = app_without_others(NOON, &[(0, 0), (13, 0), (0, 13)], FAR_OFF);
     let flock: Vec<Entity> = (-1..=1)
         .flat_map(|x| (-1..=1).map(move |z| (x, z)))
         .map(|(x, z)| put_bird(&mut app, &ROBIN, on_the_tree(x, z)))
@@ -442,7 +473,7 @@ fn a_bird_calls_now_and_then_as_it_sits_and_never_as_it_flies() {
 #[test]
 fn a_bird_tells_that_it_is_hurt_or_killed() {
     // specification/BIRDS.md, What the player hears.
-    let (mut app, _) = app_at(NOON, &[(0, 0)], FAR_OFF);
+    let (mut app, _) = app_without_others(NOON, &[(0, 0)], FAR_OFF);
     let bird = put_bird(&mut app, &SPARROW, on_the_tree(0, 0));
     for (left, event) in [(1.0, CreatureEvent::Hurt), (0.0, CreatureEvent::Death)] {
         if let Some(mut health) = app.world_mut().get_mut::<Health>(bird) {
@@ -461,7 +492,7 @@ fn a_bird_tells_that_it_is_hurt_or_killed() {
 #[test]
 fn a_killed_bird_falls_and_drops_nothing() {
     // specification/BIRDS.md, The birds.
-    let (mut app, _) = app_at(NOON, &[(0, 0)], FAR_OFF);
+    let (mut app, _) = app_without_others(NOON, &[(0, 0)], FAR_OFF);
     let bird = put_bird(&mut app, &SPARROW, on_the_tree(0, 0));
     app.world_mut().entity_mut(bird).insert(Health::of(0.0));
     for _ in 0..60 {
@@ -474,7 +505,7 @@ fn a_killed_bird_falls_and_drops_nothing() {
 #[test]
 fn a_bird_of_a_save_is_back_in_its_tree_and_goes_on() {
     // specification/BIRDS.md: birds are saved with the world.
-    let (mut app, _) = app_at(NOON, &[(0, 0), (9, 0)], FAR_OFF);
+    let (mut app, _) = app_without_others(NOON, &[(0, 0), (9, 0)], FAR_OFF);
     let seat = on_the_tree(0, 0);
     app.insert_resource(SavedCreatures {
         creatures: vec![SavedCreature {
@@ -510,7 +541,7 @@ fn app_at_dusk(seed: u64) -> (App, Vec<Vec3>) {
     let places: Vec<(i32, i32)> = (-1..=1)
         .flat_map(|x| (-1..=1).map(move |z| (x * 200, z * 200)))
         .collect();
-    let (mut app, first) = app_at(DUSK - 2, &[], Vec3::ZERO);
+    let (mut app, first) = app_without_others(DUSK - 2, &[], Vec3::ZERO);
     app.world_mut().despawn(first);
     app.world_mut().resource_mut::<Meadow>().loaded = 300;
     let settled = app.world().resource::<Meadow>().settled_chunks();
@@ -669,8 +700,10 @@ fn birds_stay_where_they_are_once_the_script_fails_and_the_player_reads_it_once(
         // Nothing asks for an owl at dawn.
         ("owl", DAWN, false),
     ] {
-        let player = Vec3::new(0.5, 65.0, 30.5);
-        let (mut app, _) = app_at(tick, &[(0, 0), (9, 0)], player);
+        // By day others would come before the function fails, but not in trees as
+        // near to the player as these.
+        let player = Vec3::new(0.5, 65.0, if tick == DAWN { 30.5 } else { 12.5 });
+        let (mut app, _) = app_at(tick, &[(0, 0), (5, 0)], player);
         app.init_resource::<MessageLog>();
         let right = format!("function {function}(");
         let wrong = format!("function {function}() error('broken') end function unused(");
