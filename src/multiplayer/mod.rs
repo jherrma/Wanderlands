@@ -7,6 +7,7 @@ mod asks;
 pub mod certificate;
 mod deeds;
 pub mod discovery;
+pub mod entry;
 mod forms;
 pub mod host;
 mod items;

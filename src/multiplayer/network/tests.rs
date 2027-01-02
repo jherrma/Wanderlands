@@ -20,7 +20,7 @@ fn door() -> (Door, SocketAddr) {
 }
 
 fn door_of(certificate: &Certificate) -> (Door, SocketAddr) {
-    let opened = Door::open((Ipv4Addr::LOCALHOST, 0).into(), certificate);
+    let opened = Door::open((Ipv4Addr::LOCALHOST, 0).into(), certificate, true);
     match opened.map(|door| (door.address(), door)) {
         Ok((Ok(address), door)) => (door, address),
         failed => unreachable!("a port of this computer is free: {failed:?}"),
@@ -194,7 +194,7 @@ fn nobody_takes_connections_for_a_closed_door() {
     let (door, _) = door();
     let (arrives, arrived) = channel(1);
     drop(arrived);
-    let taking = let_in(door.endpoint.clone(), arrives);
+    let taking = let_in(door.endpoint.clone(), arrives, true);
     assert_eq!(wait_for(poll_once(taking)), Some(()));
 }
 

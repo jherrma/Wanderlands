@@ -36,6 +36,7 @@ pub mod render;
 pub mod rules;
 pub mod save;
 pub mod scripting;
+pub mod server;
 pub mod settings;
 pub mod sound;
 pub mod storage;

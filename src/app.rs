@@ -1,15 +1,19 @@
-//! The window and the plugin list: the one file that names every area.
+//! The window and the plugin list, and those of the server: the one file that names every
+//! area.
 
-use bevy::app::PluginGroupBuilder;
+use std::time::Duration;
+
+use bevy::app::{PluginGroupBuilder, ScheduleRunnerPlugin};
 use bevy::log::{DEFAULT_FILTER, LogPlugin};
 use bevy::prelude::*;
+use bevy::state::app::StatesPlugin;
 
 use crate::app_state::{AppState, WINDOW_TITLE};
 use crate::rules::RulesPlugins;
 use crate::world::streaming::MadeWorld;
 use crate::{
     assets, controls, frame_rate, glass, hud, menu, mods, multiplayer, player, render, save,
-    settings, sound, storage, text, theme,
+    server, settings, sound, storage, text, theme,
 };
 
 /// Starts the game: opens the window and adds one plugin per area.
@@ -23,15 +27,50 @@ pub fn run() {
                     close_when_requested: false,
                     ..default()
                 })
-                .set(LogPlugin {
-                    // It writes the addresses of other players (AGENTS.md rule 34).
-                    filter: format!("{DEFAULT_FILTER}quinn_udp=off"),
-                    ..default()
-                }),
+                .set(log_plugin()),
         )
         .init_state::<AppState>()
         .add_plugins(GamePlugins)
         .run();
+}
+
+fn log_plugin() -> LogPlugin {
+    LogPlugin {
+        // It writes the addresses of other players (AGENTS.md rule 34).
+        filter: format!("{DEFAULT_FILTER}quinn_udp=off"),
+        ..default()
+    }
+}
+
+/// How often the server looks for what players have sent. The rules run in ticks of their own.
+const SERVER_FRAME: Duration = Duration::from_millis(10);
+
+/// Starts the dedicated server (`specification/SERVER.md`), which needs no window, graphics
+/// chip or sound device. Gives how it ended.
+pub fn run_server() -> AppExit {
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins.set(ScheduleRunnerPlugin::run_loop(SERVER_FRAME)))
+        .add_plugins((log_plugin(), StatesPlugin, ServerPlugins));
+    if let Err(problem) = server::start(&mut app) {
+        error!("the server does not start. {problem}");
+        return AppExit::error();
+    }
+    server::stop_when_asked(&app);
+    app.run()
+}
+
+/// What a server has of the game: the rules, the mods, saving and joining.
+pub struct ServerPlugins;
+
+impl PluginGroup for ServerPlugins {
+    fn build(self) -> PluginGroupBuilder {
+        PluginGroupBuilder::start::<Self>()
+            .add(storage::StoragePlugin)
+            .add(mods::ModsPlugin)
+            .add(save::SavePlugin)
+            .add_group(RulesPlugins::<save::ChunkStore>::default())
+            .add(multiplayer::MultiplayerPlugin)
+    }
 }
 
 /// One plugin per area, in the order the game adds them. It is a group so a

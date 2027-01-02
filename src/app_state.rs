@@ -89,6 +89,9 @@ pub struct UsedBlock(pub IVec3);
 pub enum SharedWorld {
     /// Others can come to the world of this game.
     Hosted,
+    /// The world of a server while nobody is on it. It stands still
+    /// (`specification/SERVER.md`), and nobody plays it at this computer.
+    Empty,
     /// The world is that of another game or of a server, which decides what
     /// happens in it: this one shows it and leaves its rules alone.
     Visited,
@@ -130,13 +133,16 @@ pub fn moves_on(
 }
 
 /// True while the world stands still: the only player in it has the in-game menu
-/// open, and nobody else can come.
+/// open, and nobody else can come, or it is a server's and nobody is there.
 pub fn stands_still(
     pause: Option<Res<State<PauseState>>>,
     others: Others,
     shared: Option<Res<SharedWorld>>,
 ) -> bool {
-    is_paused(pause.as_deref()) && others.is_empty() && shared.is_none()
+    match shared.as_deref() {
+        Some(shared) => *shared == SharedWorld::Empty,
+        None => is_paused(pause.as_deref()) && others.is_empty(),
+    }
 }
 
 /// True while the player at this computer is in a world and has the in-game menu

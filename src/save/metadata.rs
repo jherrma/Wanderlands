@@ -46,6 +46,15 @@ pub struct PlayerPlace {
 }
 
 impl PlayerPlace {
+    /// Where `body` is.
+    pub fn of(body: &Body) -> Self {
+        Self {
+            feet: body.feet,
+            yaw: body.yaw,
+            pitch: body.pitch,
+        }
+    }
+
     /// The body of a player who comes back there.
     pub fn body(self) -> Body {
         Body {

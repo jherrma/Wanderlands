@@ -70,8 +70,9 @@ pub struct Door {
 }
 
 impl Door {
-    /// Takes connections at `address`; port 0 is any free port.
-    pub fn open(address: SocketAddr, certificate: &Certificate) -> io::Result<Self> {
+    /// Takes connections at `address`, only those of the local network if they have to
+    /// be `near`; port 0 is any free port.
+    pub fn open(address: SocketAddr, certificate: &Certificate, near: bool) -> io::Result<Self> {
         let mut config = certificate.config()?;
         let mut transport = transport()?;
         transport
@@ -83,7 +84,7 @@ impl Door {
         let _inside = threads.enter();
         let endpoint = Endpoint::server(config, address)?;
         let (arrives, arrived) = channel(WAITING);
-        threads.spawn(let_in(endpoint.clone(), arrives));
+        threads.spawn(let_in(endpoint.clone(), arrives, near));
         Ok(Self { endpoint, arrived })
     }
 
@@ -177,13 +178,13 @@ impl Drop for Place {
 
 /// Takes the connections that come to `endpoint` and hands each to the game with
 /// its first message, until the game closes the door.
-async fn let_in(endpoint: Endpoint, arrives: Sender<Arrival>) {
+async fn let_in(endpoint: Endpoint, arrives: Sender<Arrival>, near: bool) {
     let waiting = Waiting::default();
     let taking = async {
         while let Some(incoming) = endpoint.accept().await {
             // A host's world is for the local network only.
             let address = incoming.remote_address().ip().to_canonical();
-            if !is_near(address) {
+            if near && !is_near(address) {
                 incoming.refuse();
                 continue;
             }

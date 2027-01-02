@@ -21,6 +21,8 @@ Each platform is built on that platform, from the repository root. The Rust tool
 - Windows: `cargo build --release`. Output: `target\release\wanderlands.exe`.
 - macOS: `cargo build --release`. Output: `target/release/wanderlands`.
 
+The same command builds the dedicated server, `wanderlands-server`, beside the game.
+
 ## Contributing
 
 [`CONTRIBUTING.md`](CONTRIBUTING.md) walks through it: picking and claiming an issue, recording the work on it, writing an issue, pull requests and reviews. In short:
