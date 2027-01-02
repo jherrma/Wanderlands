@@ -1,6 +1,7 @@
 //! The music (`specification/SOUND.md`, Music): the main menu theme in the main
 //! menu and its submenus, again and again, and in a world the other tracks,
-//! shuffled, with a silence between them.
+//! shuffled, with a silence between them. Music comes in and goes away with a
+//! fade, and only then does other music begin.
 
 mod shuffle;
 
@@ -16,7 +17,7 @@ use bevy::prelude::*;
 
 use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
-use crate::assets::music::MusicTrack;
+use crate::assets::music::{MusicTrack, StopMusic};
 use crate::settings::{MAX_VOLUME, Settings};
 use shuffle::Shuffle;
 
@@ -26,6 +27,14 @@ type Track = &'static str;
 /// How long the silence between two tracks in the world can be, in
 /// milliseconds: 1 to 5 minutes (`game-mechanics/SOUND.md`, Music).
 const SILENCE: RangeInclusive<u64> = 60_000..=300_000;
+
+/// How long a track fades in, and out at its end or when the player enters or
+/// leaves a world (`game-mechanics/SOUND.md`, Music).
+const FADE: Duration = Duration::from_secs(3);
+
+/// How long the music fades out when it is switched off
+/// (`game-mechanics/SOUND.md`, Music).
+const SWITCH_OFF_FADE: Duration = Duration::from_secs(1);
 
 /// Plays the music. Added after the engine's audio plugin; without that one,
 /// as in a test, it picks the tracks and nothing is heard.
@@ -59,16 +68,19 @@ enum Now {
     Nothing,
     /// The track of this entity plays until the entity is gone.
     Plays(Entity),
+    /// The track of this entity fades out, for so long still, because it does
+    /// not belong where the player is any more.
+    FadesOut(Entity, Duration),
     /// The silence after a track, with what is left of it.
     Silence(Duration),
 }
 
-/// The track an entity plays.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-struct Plays(Track);
+/// The track an entity plays, and what lets it fade out early.
+#[derive(Component, Debug)]
+struct Plays(Track, StopMusic);
 
-/// Stops a track that does not belong where the player is or that is switched
-/// off, and starts the next one when it is time. The tracks that may play are
+/// Fades out a track that does not belong where the player is or that is
+/// switched off, and starts the next one when it is time. The tracks that may play are
 /// the main menu theme alone in the main menu, and all others in a world, also
 /// while the game is paused.
 #[allow(
@@ -96,13 +108,29 @@ fn play_music(
 
     player.now = match player.now {
         Now::Plays(entity) => match playing.get(entity) {
-            Ok(Plays(track)) if pool.contains(track) => return,
-            Ok(_) => {
-                commands.entity(entity).despawn();
-                Now::Nothing
+            Ok(Plays(track, _)) if pool.contains(track) => return,
+            Ok(Plays(_, stop)) => {
+                let fade = if settings.game_music {
+                    FADE
+                } else {
+                    SWITCH_OFF_FADE
+                };
+                stop.fade_out(fade);
+                player.now = Now::FadesOut(entity, fade);
+                return;
             }
             Err(_) => Now::Silence(player.shuffle.duration(SILENCE)),
         },
+        Now::FadesOut(entity, left) if left > time.delta() => {
+            player.now = Now::FadesOut(entity, left - time.delta());
+            return;
+        }
+        Now::FadesOut(entity, _) => {
+            // The engine may have ended it already, as it does when all of a
+            // track was heard.
+            commands.entity(entity).try_despawn();
+            Now::Nothing
+        }
         Now::Silence(left) => Now::Silence(left.saturating_sub(time.delta())),
         Now::Nothing => Now::Nothing,
     };
@@ -125,10 +153,11 @@ fn play_music(
         player.unplayable.insert(name);
         return;
     };
+    let track = track.fading(FADE);
     let track = if in_menu { track.repeating() } else { track };
     debug!("music: {name}");
     let started = commands.spawn((
-        Plays(name),
+        Plays(name, track.stop()),
         AudioPlayer(tracks.add(track)),
         // It waits for `set_loudness`: the engine starts every sound at the
         // loudness of the sounds, which is not that of the music.
