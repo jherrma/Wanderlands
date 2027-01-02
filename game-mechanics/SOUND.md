@@ -11,6 +11,9 @@ How loud, how long, how far and how varied each group of sounds is, and which bl
 | Tracks for play in the world | 9 | operator |
 | Length of a track, the main menu theme included | 2 to 3 minutes | operator |
 | Silence between two tracks in the world | 1 to 5 minutes, picked by chance | operator |
+| Fade-in of a track | 3 seconds | open, starting value |
+| Fade-out at the end of a track, and on leaving the menu or a world | 3 seconds | open, starting value |
+| Fade-out when music is switched off | 1 second | open, starting value |
 | Music loudness setting | 0% to 100% in steps of 5%; 50% for a new player | open, starting value |
 | Largest music file of the player | 256 MiB | open, starting value |
 | Most music files read from the music folder | 4,096 | open, starting value |
@@ -71,6 +74,7 @@ Loudness is relative: 0 dB is the loudest sound of play, and every other group i
 ## Reach and timing
 
 - A sound in the world is heard at full loudness up to 2 blocks from where it happens, fades evenly with distance beyond that, and is silent from 16 blocks on. Status: open, starting value.
+- The calls of birds and owls carry farther: they fade evenly from 2 blocks on and are silent from 48 blocks on. Status: open, starting value.
 - A step sound plays once per 1.6 blocks walked on the ground; sprinting uses the same distance, so steps come faster. Status: open, starting value.
 - Landing plays its sound after a fall of at least 1 block. Status: open, starting value.
 - Falling into water plays its sound after a fall of at least 1 block into the water; entering water while swimming or walking makes no splash. Status: open, starting value.

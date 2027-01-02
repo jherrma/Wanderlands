@@ -227,6 +227,7 @@ Open numbers, not yet decided:
 - A ravine is 85 to 127 blocks long, usually under 15 blocks wide, and up to 62 blocks deep. Status: template [CV].
 - A ravine starts at a level from 10 to 72. Status: operator.
 - A cave tunnel is 85 to 112 blocks long, 2 to 38 blocks wide and 1 to 36 blocks high. Status: template [CV].
+- A cave tunnel winds: it turns, rises and falls, and changes in width and height along its way. No stretch of it longer than 16 blocks runs straight, and no one sees through a whole tunnel from one end to the other. Status: operator; the 16 blocks: open, starting value.
 - One cave in four has a main room. A main room is about 1 to 14 blocks high and 5 to 15 blocks across. Status: template [CV].
 - Carved caves lie between levels 8 and 180, and are more likely between 8 and 47. Status: template [CV].
 - Besides the carved caves and ravines, the reference game makes three kinds of cave from noise [CV]: large open caverns, long winding tunnels, and very thin winding tunnels. Status: template. Their sizes were not found.
