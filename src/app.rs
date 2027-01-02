@@ -149,7 +149,8 @@ mod tests {
     }
 
     /// The game as it starts, but without a window, a graphics chip, a sound
-    /// device, the local network and the player's own folder.
+    /// device, the local network, the player's own folder and mods: a program
+    /// has one content for all its worlds, and the other tests here use it too.
     fn whole_game() -> App {
         use bevy::render::RenderPlugin;
         use bevy::render::settings::{RenderCreation, WgpuSettings};
@@ -187,6 +188,7 @@ mod tests {
         .add_plugins(
             GamePlugins
                 .build()
+                .disable::<mods::ModsPlugin>()
                 .disable::<multiplayer::discovery::DiscoveryPlugin>(),
         );
         app.finish();
