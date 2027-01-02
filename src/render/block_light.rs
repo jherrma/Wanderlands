@@ -488,6 +488,16 @@ impl MaterialExtension for CreatureLight {
     fn fragment_shader() -> ShaderRef {
         ShaderRef::Handle(CREATURE_LIGHT)
     }
+
+    /// Creatures are left out of the depth pass. The engine makes the pipelines
+    /// of the depth pass and of the colours ready apart, the first time a look is
+    /// drawn, and the one for the depth is ready some frames earlier. In those
+    /// frames a creature in the depth pass would hide the land behind it and not
+    /// be drawn itself: a hole in its shape through which the bare colour of the
+    /// sky shows (issue #1431).
+    fn enable_prepass() -> bool {
+        false
+    }
 }
 
 /// The material of creatures.
@@ -577,6 +587,13 @@ mod tests {
                 .find(|name| name.chars().all(|c| c.is_ascii_uppercase() || c == '_'));
             assert_eq!(left, None, "left in the {name} step");
         }
+    }
+
+    #[test]
+    fn a_creature_hides_nothing_before_it_is_seen_in_its_own_look() {
+        // Issue #1431. In the depth pass a creature hides what is behind it even
+        // while its look is still being made ready, and the bare sky shows.
+        assert!(!CreatureMaterial::enable_prepass());
     }
 
     #[test]

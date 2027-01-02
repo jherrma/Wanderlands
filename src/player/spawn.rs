@@ -96,6 +96,7 @@ mod tests {
     use crate::blocks::kinds::air::AIR_ID;
     use crate::blocks::kinds::bed::{Bed, Half};
     use crate::blocks::kinds::crops::TILLED_DIRT_ID;
+    use crate::blocks::kinds::plants::Plant;
     use crate::blocks::kinds::stairs::Facing;
     use crate::combat::damage::Health;
     use crate::falling::FallingPlugin;
@@ -167,8 +168,18 @@ mod tests {
     }
 
     /// Puts a bed with its near square at `pos`, on stone and with air over
-    /// both squares.
+    /// both squares, and takes away the plants around that hide it.
     fn put_bed(app: &mut App, pos: IVec3) {
+        for (x, z) in (-2..=2).flat_map(|x| (-2..=2).map(move |z| (x, z))) {
+            let near = pos + IVec3::new(x, 0, z);
+            let world = app.world().resource::<MadeWorld>();
+            if world
+                .block_id(near)
+                .is_some_and(|id| Plant::from_id(id).is_some())
+            {
+                put(app, near, AIR_ID);
+            }
+        }
         let facing = Facing::East;
         for (square, half) in [(pos, Half::Near), (pos + facing.normal(), Half::Far)] {
             put(app, square - IVec3::Y, STONE);
@@ -214,10 +225,11 @@ mod tests {
         app.update();
     }
 
-    /// Looks at the top of the bed square `bed` and clicks the right mouse
+    /// Looks at the bed in the square `bed` and clicks the right mouse
     /// button.
     fn use_bed(app: &mut App, bed: IVec3) {
-        let point = on_top_of(bed);
+        // The bed is half a block high (game-mechanics/BLOCKS.md, Blocks: shapes).
+        let point = bed.as_vec3() + Vec3::new(0.5, 0.25, 0.5);
         let mut bodies = app.world_mut().query::<&mut Body>();
         for mut body in bodies.iter_mut(app.world_mut()) {
             let to = point - body.feet - Vec3::Y * body.eye_height();

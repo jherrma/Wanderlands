@@ -114,7 +114,6 @@ pub(super) fn bring_back(
     saved: Option<ResMut<SavedCreatures>>,
     mut appearing: ResMut<Appearing>,
 ) {
-    appearing.in_new_world = saved.as_ref().is_none_or(|saved| saved.is_empty());
     let Some(mut saved) = saved else { return };
     appearing.settle(saved.settled.drain(..));
     saved.creatures.retain(|saved| {

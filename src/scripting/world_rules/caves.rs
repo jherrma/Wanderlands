@@ -4,7 +4,7 @@ use super::super::Script;
 use super::super::content::bad;
 use super::land::{NOISE, SHARE};
 use super::read::Part;
-use crate::worldgen::caves::{MOST_LEVEL, MOST_PATH};
+use crate::worldgen::caves::{MOST_LEVEL, MOST_PATH, MOST_STEPS_A_TURN, MOST_TURNS};
 
 /// The most of anything that is one in so many.
 const MOST_ONE_IN: i32 = 1_000_000;
@@ -15,7 +15,7 @@ const LEVELS: (i32, i32) = (1, MOST_LEVEL);
 /// The bounds of the sides of a box of cave noise.
 const BOX: (i32, i32) = (1, 4096);
 
-/// How a tunnel or ravine winds.
+/// How a ravine winds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Winding {
     pub turns_one_in: u64,
@@ -29,6 +29,28 @@ impl Winding {
             turns_one_in: part.count("turns_one_in", (1, MOST_ONE_IN))?,
             climbs_one_in: part.count("climbs_one_in", (1, MOST_ONE_IN))?,
             steepest: part.count("steepest", (0, 8))?,
+        })
+    }
+}
+
+/// The bends of a tunnel or a mouth.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bends {
+    /// The sixteenths of a full turn in one bend.
+    pub turns: (u64, u64),
+    pub turns_for_half_width: f64,
+    /// The steps from one of them to the next.
+    pub steps: (u64, u64),
+    pub steps_for_half_width: f64,
+}
+
+impl Bends {
+    fn read(part: &Part) -> mlua::Result<Bends> {
+        Ok(Bends {
+            turns: part.count_range("turns", (1, MOST_TURNS))?,
+            turns_for_half_width: part.number("turns_for_half_width", (0.0, 4.0))?,
+            steps: part.count_range("steps", (1, MOST_STEPS_A_TURN))?,
+            steps_for_half_width: part.number("steps_for_half_width", (0.0, 4.0))?,
         })
     }
 }
@@ -50,7 +72,10 @@ pub struct TunnelRules {
     pub room_one_in: u64,
     pub room_across: (u64, u64),
     pub room_high: (u64, u64),
-    pub winding: Winding,
+    pub bends: Bends,
+    pub changes_after: (u64, u64),
+    pub steepest: u64,
+    pub swells: (f64, f64),
 }
 
 /// The ravines.
@@ -96,6 +121,7 @@ pub struct MouthRules {
     pub tries: u32,
     pub radius: f64,
     pub falls: f64,
+    pub bends: Bends,
     pub open_steps: i32,
     pub most_steps: i32,
     pub roof: i32,
@@ -141,7 +167,16 @@ impl CaveRules {
                 room_one_in: tunnels.count("room_one_in", one_in)?,
                 room_across: tunnels.count_range("room_across", HALF)?,
                 room_high: tunnels.count_range("room_high", HALF)?,
-                winding: Winding::read(&tunnels)?,
+                bends: Bends::read(&tunnels.part("bends")?)?,
+                changes_after: tunnels.count_range("changes_after", length)?,
+                steepest: tunnels.count("steepest", (1, 8))?,
+                swells: {
+                    let swells = tunnels.part("swells")?;
+                    (
+                        swells.number("least", (0.1, 1.0))?,
+                        swells.number("most", (1.0, 4.0))?,
+                    )
+                },
             },
             ravines: RavineRules {
                 one_in_chunks: ravines.count("one_in_chunks", one_in)?,
@@ -176,6 +211,7 @@ impl CaveRules {
                 // As far as the squares around a chunk are looked through for it.
                 radius: mouths.number("radius", (1.0, 3.0))?,
                 falls: mouths.number("falls", (0.0, 4.0))?,
+                bends: Bends::read(&mouths.part("bends")?)?,
                 open_steps: mouths.count("open_steps", (0, MOST_PATH))?,
                 most_steps: mouths.count("most_steps", (1, MOST_PATH))?,
                 roof: mouths.count("roof", (0, 64))?,

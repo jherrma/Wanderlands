@@ -23,7 +23,7 @@
 //! the ground by chance. The surface is opened on purpose, in two ways, away
 //! from water:
 //!
-//! - A mouth: a sloping tunnel that starts at the surface and leads down
+//! - A mouth: a sloping, winding tunnel that starts at the surface and leads down
 //!   into a cave large enough to walk around in. Where there is no such cave
 //!   there is no mouth.
 //! - A ravine whose middle comes close to the surface is cut open there from
@@ -47,7 +47,7 @@ use bevy::math::{IVec2, IVec3};
 use crate::blocks::breaking::LAVA_ID;
 use crate::blocks::kinds::air::AIR_ID;
 
-use crate::scripting::world_rules::caves::{CaveRules, RavineRules, TunnelRules, Winding};
+use crate::scripting::world_rules::caves::{Bends, CaveRules, RavineRules, TunnelRules, Winding};
 
 use super::noise::Noise3;
 use super::seed::{SeedStream, WorldSeed};
@@ -65,6 +65,13 @@ const REACH_CHUNKS: i32 = 10;
 pub const MOST_PATH: i32 = REACH_CHUNKS * CHUNK - 4;
 /// The highest level at which anything may be carved: the highest land.
 pub const MOST_LEVEL: i32 = 192;
+
+/// The most steps a tunnel or a mouth goes on for before it turns by a sixteenth.
+/// With more, stretches of it would be straight for too long
+/// (`game-mechanics/WORLD.md`, Caves and ravines).
+pub const MOST_STEPS_A_TURN: i32 = 12;
+/// The most sixteenths of a full turn in one bend.
+pub const MOST_TURNS: i32 = 16;
 
 /// The ravine's surroundings are looked at every so many steps.
 const RAVINE_LOOK: usize = 4;
@@ -237,22 +244,117 @@ fn tunnel(
             over: Over::Roof,
         });
     }
-    let path = Path {
-        start: [x, y, z],
-        length,
-        winding: rules.winding,
-        within,
-    };
-    for (step, centre) in path.walk(&mut stream) {
+    let widest = rules.half_width.1.max(rules.wide_half_width.1) as f64;
+    let mut winder = Winder::new(&rules.bends, half_width, &mut stream);
+    let mut rises = stream.next_u64().is_multiple_of(2);
+    let mut grows = [(); 2].map(|()| stream.next_u64().is_multiple_of(2));
+    let (mut slope, mut swell, mut to, mut left) = (0.0, [1.0; 2], [1.0; 2], 0);
+    let mut at = [x, y, z];
+    for step in 0..=length {
+        if left == 0 {
+            left = draw_in(&mut stream, rules.changes_after);
+            // It turns back where the levels it may reach end.
+            rises = (!rises || at[1] <= within.0) && at[1] < within.1;
+            let steep = draw_in(&mut stream, (1, rules.steepest)) as f64 * 0.125;
+            slope = if rises { steep } else { -steep };
+            grows = grows.map(|grows| !grows);
+            let (least, most) = rules.swells;
+            to = grows.map(|grows| {
+                let sizes = if grows { (1.0, most) } else { (least, 1.0) };
+                share_in(&mut stream, sizes)
+            });
+        }
+        for (swell, to) in swell.iter_mut().zip(to) {
+            *swell += (to - *swell) / left as f64;
+        }
+        left -= 1;
         let shape = rules.ends + (1.0 - rules.ends) * taper(step, length);
         blobs.push(Blob {
-            centre,
-            across: (half_width * shape).max(1.0),
-            up: (half_height * shape).max(1.0),
+            centre: at,
+            across: ((half_width * shape).max(1.0) * swell[0]).clamp(1.0, widest),
+            up: ((half_height * shape).max(1.0) * swell[1]).clamp(1.0, rules.most_half_height),
             over: Over::Roof,
         });
+        let (dx, dz) = winder.step(&mut stream);
+        at = [
+            at[0] + dx,
+            (at[1] + slope).clamp(within.0, within.1),
+            at[2] + dz,
+        ];
     }
     blobs
+}
+
+/// A number from `range.0` to `range.1`.
+fn share_in(stream: &mut SeedStream, range: (f64, f64)) -> f64 {
+    let share = (stream.next_u64() % 1024) as f64 / 1023.0;
+    range.0 + (range.1 - range.0) * share
+}
+
+/// The way of a tunnel or a mouth: one bend after the other, each the other way round
+/// than the one before.
+struct Winder {
+    bends: Bends,
+    /// The least turns in a bend, and the least steps from one to the next.
+    least_turns: u64,
+    least_steps: u64,
+    direction: u64,
+    to_the_left: bool,
+    /// The turns still to come in this bend, the steps between them, and the steps up
+    /// to the next one.
+    turns: u64,
+    apart: u64,
+    next: u64,
+    /// Whether the next turn is the first of a bend.
+    first: bool,
+}
+
+impl Winder {
+    fn new(bends: &Bends, half_width: f64, stream: &mut SeedStream) -> Self {
+        let least = |each: f64, most: i32| ((half_width * each).ceil() as u64).min(most as u64);
+        let mut winder = Self {
+            bends: *bends,
+            least_turns: least(bends.turns_for_half_width, MOST_TURNS),
+            least_steps: least(bends.steps_for_half_width, MOST_STEPS_A_TURN),
+            direction: stream.next_u64() % 16,
+            to_the_left: stream.next_u64().is_multiple_of(2),
+            turns: 0,
+            apart: 1,
+            next: 1,
+            first: true,
+        };
+        winder.bend(stream);
+        winder
+    }
+
+    /// Begins the next bend.
+    fn bend(&mut self, stream: &mut SeedStream) {
+        self.to_the_left = !self.to_the_left;
+        self.turns = draw_in(stream, self.bends.turns).max(self.least_turns);
+        self.apart = draw_in(stream, self.bends.steps).max(self.least_steps);
+        self.next = self.apart;
+        self.first = true;
+    }
+
+    /// The next step across the land.
+    fn step(&mut self, stream: &mut SeedStream) -> (f64, f64) {
+        let ahead = heading(self.direction);
+        self.next -= 1;
+        if self.next == 0 {
+            // The first turn of a bend is a double one. Where the way turns from one side
+            // to the other it would be all but straight for too long otherwise.
+            let turn = if self.first { 2 } else { 1 };
+            self.first = false;
+            self.direction =
+                (self.direction + if self.to_the_left { 16 - turn } else { turn }) % 16;
+            self.turns -= 1;
+            self.next = self.apart;
+            if self.turns == 0 {
+                self.bend(stream);
+            }
+        }
+        ahead
+    }
 }
 
 /// The blobs of the ravine that starts in `chunk`, if one does. The middle of
@@ -293,7 +395,7 @@ fn ravine(
         .collect()
 }
 
-/// A winding path of one block per step.
+/// The path of a ravine, of one block per step.
 struct Path {
     start: [f64; 3],
     length: u64,
@@ -506,9 +608,11 @@ impl Carver {
                 (stream.next_u64() % side) as i32,
             );
             let start = square * rules.square + offset;
-            let direction = stream.next_u64() % 16;
+            let steps = (rules.most_steps + 1) as usize;
+            let mut winder = Winder::new(&rules.bends, rules.radius, &mut stream);
+            let way: Vec<_> = (0..steps).map(|_| winder.step(&mut stream)).collect();
             if self.tuning.caves > 0
-                && let Some(found) = self.mouth_at(terrain, start, direction)
+                && let Some(found) = self.mouth_at(terrain, start, &way)
             {
                 blobs = found;
                 break;
@@ -520,32 +624,40 @@ impl Carver {
         blobs
     }
 
-    /// The mouth that starts at a column and heads in a direction: it slopes
-    /// down under the ground until it meets a large cave. None if it meets
-    /// none, or if water is near or the ground falls away over it.
-    fn mouth_at(&mut self, terrain: &Terrain, start: IVec2, direction: u64) -> Option<Vec<Blob>> {
+    /// The mouth that starts at a column and goes by the steps of `way`: it
+    /// slopes down under the ground until it meets a large cave. None if it
+    /// meets none, or if water is near or the ground falls away over it.
+    fn mouth_at(
+        &mut self,
+        terrain: &Terrain,
+        start: IVec2,
+        way: &[(f64, f64)],
+    ) -> Option<Vec<Blob>> {
         let land = terrain.column(start);
         if land.by_water || !land.is_dry() {
             return None;
         }
         let rules = &self.rules.mouths;
-        let (dx, dz) = heading(direction);
-        let level = f64::from(land.surface) + 1.0;
-        let centre = |step: i32| {
-            let along = f64::from(step);
-            [
-                f64::from(start.x) + 0.5 + dx * along,
-                level - rules.falls * along,
-                f64::from(start.y) + 0.5 + dz * along,
-            ]
-        };
+        let mut next = [
+            f64::from(start.x) + 0.5,
+            f64::from(land.surface) + 1.0,
+            f64::from(start.y) + 0.5,
+        ];
+        let centres: Vec<[f64; 3]> = way
+            .iter()
+            .map(|(dx, dz)| {
+                let here = next;
+                next = [here[0] + dx, here[1] - rules.falls, here[2] + dz];
+                here
+            })
+            .collect();
         // The tunnel ends at the first cave it meets. That has to be one to
         // walk on in, with its floor near: not a pocket, and not the roof of
         // a high cavern, where the player would fall.
         // Looked for at every second step: a block further down each.
-        let mut steps = (0..=rules.most_steps).step_by(2);
-        let (last, at) = steps.find_map(|step| {
-            let at = IVec3::from(centre(step).map(|c| c.floor() as i32));
+        let mut steps = centres.iter().enumerate().step_by(2);
+        let (last, at) = steps.find_map(|(step, centre)| {
+            let at = IVec3::from(centre.map(|c| c.floor() as i32));
             let meets = [at, at - IVec3::Y * 3].map(|at| self.noise_carves(at, land.surface));
             (meets != [false; 2]).then_some((step, at))
         })?;
@@ -559,8 +671,7 @@ impl Carver {
         }
         let mut blobs = Vec::new();
         let mut roofed = false;
-        for step in 0..=last {
-            let centre = centre(step);
+        for (step, (&centre, &(dx, dz))) in centres.iter().zip(way).enumerate().take(last + 1) {
             let wide = rules.radius + 2.0;
             let mut lowest = i32::MAX;
             for side in [-wide, 0.0, wide] {
@@ -574,7 +685,7 @@ impl Carver {
                 lowest = lowest.min(land.surface);
             }
             let covered = centre[1] + rules.radius + f64::from(rules.roof) <= f64::from(lowest);
-            if roofed && !covered || !covered && step > rules.open_steps {
+            if roofed && !covered || !covered && step > rules.open_steps as usize {
                 return None;
             }
             roofed |= covered;
@@ -601,7 +712,7 @@ impl Carver {
         while let Some(at) = next.pop() {
             let surface = terrain.column(IVec2::new(at.x, at.z)).surface;
             for side in [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z] {
-                if let Some(floor) = self.cave_floor(terrain, at + side + IVec3::Y)
+                if let Some(floor) = self.cave_floor(terrain, at.saturating_add(side) + IVec3::Y)
                     && at.y - floor.y <= 3
                     && (floor.y <= at.y || self.noise_carves(at + IVec3::Y * 2, surface))
                     && seen.insert(floor)
@@ -878,6 +989,8 @@ pub fn write_caves(
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
+
+    use bevy::math::DVec3;
 
     use super::*;
     use crate::scripting::content::world_rules;
@@ -1167,5 +1280,129 @@ mod tests {
         let open = carved(8, &columns).len() as i64;
         assert!(open > 0, "some caves");
         assert!(open * 10 < ground, "{open} carved of {ground}");
+    }
+
+    /// The tunnels that start in a wide area of some seeds, without the room at the start.
+    fn tunnels() -> Vec<Vec<Blob>> {
+        let starts = (0..4).flat_map(|seed| {
+            (-48..48).flat_map(move |x| (-48..48).map(move |z| (seed, IVec2::new(x, z))))
+        });
+        let mut all: Vec<_> = starts
+            .map(|(seed, chunk)| tunnel(WorldSeed::chosen(seed), chunk, AS_SPEC))
+            .filter(|blobs| !blobs.is_empty())
+            .collect();
+        for blobs in &mut all {
+            if blobs[0].centre == blobs[1].centre {
+                blobs.remove(0);
+            }
+        }
+        assert!(all.len() > 100, "{} tunnels", all.len());
+        all
+    }
+
+    /// The steps of the longest stretch of a path that stays within a block of a straight
+    /// line. The spec does not say how straight is straight: a block is our choice.
+    fn longest_straight(path: &[Blob]) -> usize {
+        let straight = |from: usize, to: usize| {
+            let [a, b] = [from, to].map(|i| DVec3::from(path[i].centre));
+            let along = (b - a).normalize_or_zero();
+            path[from..=to].iter().all(|blob| {
+                let way = DVec3::from(blob.centre) - a;
+                (way - along * way.dot(along)).length() <= 1.0
+            })
+        };
+        let mut longest = 0;
+        for from in 0..path.len() {
+            for to in from + 1..path.len() {
+                if to - from > longest && straight(from, to) {
+                    longest = to - from;
+                }
+            }
+        }
+        longest
+    }
+
+    // game-mechanics/WORLD.md, Caves and ravines: no stretch of a tunnel longer than 16
+    // blocks runs straight.
+    #[test]
+    fn no_long_stretch_of_a_tunnel_runs_straight() {
+        for path in tunnels() {
+            let longest = longest_straight(&path);
+            assert!(longest <= 16, "{longest} blocks at {:?}", path[0]);
+        }
+    }
+
+    // The same of the tunnel that leads down from an opening at the surface.
+    #[test]
+    fn no_long_stretch_of_a_mouth_runs_straight() {
+        let terrain = Terrain::new(WorldSeed::chosen(1));
+        let mut carver = Carver::new(rules(), &terrain);
+        let squares = (-6..6).flat_map(|x| (-6..6).map(move |z| IVec2::new(x, z)));
+        let mouths: Vec<_> = squares
+            .map(|square| carver.mouth_in(&terrain, square))
+            .filter(|mouth| mouth.len() > 16)
+            .collect();
+        assert!(mouths.len() > 10, "{} mouths", mouths.len());
+        for mouth in mouths {
+            let longest = longest_straight(&mouth);
+            assert!(longest <= 16, "{longest} blocks at {:?}", mouth[0]);
+        }
+    }
+
+    // game-mechanics/WORLD.md, Caves and ravines: a tunnel turns, rises and falls, and
+    // changes in width and height along its way.
+    #[test]
+    fn every_tunnel_turns_rises_falls_and_changes_in_size() {
+        for path in tunnels() {
+            let steps = || path.windows(2).map(|two| [two[0].centre, two[1].centre]);
+            assert!(steps().any(|[a, b]| b[1] > a[1]), "{:?} rises", path[0]);
+            assert!(steps().any(|[a, b]| b[1] < a[1]), "{:?} falls", path[0]);
+            // It heads back against the way it started in, or nearly so.
+            let ways: Vec<_> = steps().map(|[a, b]| (b[0] - a[0], b[2] - a[2])).collect();
+            let most = ways.iter().map(|way| way.0 * ways[0].0 + way.1 * ways[0].1);
+            assert!(most.fold(1.0, f64::min) < 0.1, "{:?} turns", path[0]);
+            let differ = |size: fn(&Blob) -> f64| {
+                let least = path.iter().map(size).fold(f64::MAX, f64::min);
+                path.iter().map(size).fold(0.0, f64::max) > least
+            };
+            assert!(differ(|blob| blob.across), "{:?} in width", path[0]);
+            assert!(differ(|blob| blob.up), "{:?} in height", path[0]);
+        }
+    }
+
+    // game-mechanics/WORLD.md, Caves and ravines: no one sees through a whole tunnel from one
+    // end to the other. Looked along lines between places all over both ends.
+    #[test]
+    fn nobody_sees_through_a_whole_tunnel() {
+        let places = |blob: &Blob| {
+            let (across, up) = (blob.across * 0.6, blob.up * 0.6);
+            let [x, y, z] = blob.centre;
+            [
+                [x, y, z],
+                [x + across, y, z],
+                [x - across, y, z],
+                [x, y + up, z],
+                [x, y - up, z],
+                [x, y, z + across],
+                [x, y, z - across],
+            ]
+            .map(DVec3::from)
+        };
+        for path in tunnels() {
+            let open = |at: DVec3| {
+                path.iter().any(|blob| {
+                    let away = at - DVec3::from(blob.centre);
+                    let size = DVec3::new(blob.across, blob.up, blob.across);
+                    (away / size).length_squared() <= 1.0
+                })
+            };
+            let sees = |from: DVec3, to: DVec3| {
+                let steps = from.distance(to).ceil().max(1.0) as i32;
+                (0..=steps).all(|i| open(from.lerp(to, f64::from(i) / f64::from(steps))))
+            };
+            let (start, end) = (places(&path[0]), places(&path[path.len() - 1]));
+            let through = (start.iter()).any(|&from| end.iter().any(|&to| sees(from, to)));
+            assert!(!through, "the tunnel at {:?}", path[0]);
+        }
     }
 }

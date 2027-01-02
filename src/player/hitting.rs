@@ -26,7 +26,7 @@ use crate::player::hold::Hold;
 use crate::player::hunger::PlayerHunger;
 use crate::player::input::PlayerInput;
 use crate::player::movement::{Body, WIDTH, in_lava, in_water, jump_speed, stands_on_something};
-use crate::player::pointing::{Pointed, PointedAt, reaches_to_hit, sight_in};
+use crate::player::pointing::{Pointed, PointedAt, reaches_to_hit, sight_in, whole_plants};
 use crate::player::screens::OpenScreen;
 use crate::player::wear::ToolWear;
 use crate::scripting::content::active;
@@ -106,7 +106,8 @@ impl<G: Ground> Hits<'_, '_, G> {
         }
         let area = self.area(target).filter(|_| target != player);
         let area = area.ok_or(Denial::Gone)?;
-        if !reaches_to_hit(&by, mode, area, sight_in(&*self.shown, inventory)) {
+        let sight = sight_in(&*self.shown, inventory, whole_plants);
+        if !reaches_to_hit(&by, mode, area, sight) {
             return Err(Denial::Reach);
         }
         let held = inventory.item_in_hand();

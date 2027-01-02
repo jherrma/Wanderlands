@@ -24,6 +24,7 @@ This file states what the player hears in the MVP: which events make a sound, ho
 - The game comes with a small soundtrack of its own: one theme for the main menu and a few calm tracks for play in the world.
 - The main menu theme is played in the main menu and its submenus, and nowhere else. No other track is played there. It plays again and again without silence between.
 - In the world, tracks play one after another with a stretch of silence between them. Music goes on while the game is paused.
+- Music never starts or stops abruptly. A track fades in as it starts and fades out as it ends. Music that stops early, because the player enters or leaves a world or switches it off, fades out. The main menu theme repeats without a fade between its rounds.
 
 ### The player's own music
 
