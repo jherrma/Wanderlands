@@ -26,6 +26,8 @@ use super::land::{Kinds, changes, content_digest, pack};
 use super::link::{HostLink, MOST_WAITING, Over};
 use super::network::Door;
 use super::others::{self, Movers};
+use super::sign_in::service::{AccountId, Failed};
+use super::sign_in::{SignIn, Signing, Step, way_back};
 use super::slots::{Told, tell_slots};
 use super::sounds;
 use crate::app_state::{AppState, SharedWorld, playing};
@@ -53,11 +55,12 @@ use crate::player::{Moves, PlayerMoves, SentMoves, enter_world};
 use crate::protocol::{
     self, Admitted, Ailment, AilmentKind, Blocks, Channel, Chat, ChatText, Chunk, ChunkGone,
     ChunkPlace, ClientMessage, Closing, Content, Denied, DenyCode, Details, Digest, Done, Enter,
-    EntityId, ErrorCode, HealthPoints, Identity, Input, Kind, KindAdded, List, OwnBody,
-    PROTOCOL_VERSION, PackList, Password, Players, Present, Refused, ServerInfo, ServerMessage,
-    State, Text, Versions, Vitals, Wire, Within, Words, WorldState,
+    EntityId, ErrorCode, HealthPoints, Identity, Input, Kind, KindAdded, List, Methods, OwnBody,
+    PROTOCOL_VERSION, PackList, Password, Players, Present, Refused, Resume, ResumeToken, Secret,
+    ServerInfo, ServerMessage, SignInFinish, SignInPage, SignInStart, SignOut, SignedIn, State,
+    Text, Versions, Vitals, Wire, Within, Words, WorldState,
 };
-use crate::save::{OpenWorld, PlayerPlace, Rest, SavedPlayer, SavedPlayers, game_version};
+use crate::save::{OpenWorld, PlayerPlace, Rest, SavedAs, SavedPlayer, SavedPlayers, game_version};
 use crate::sound::play::{BlockSound, UseSoundAt};
 use crate::tick::TICKS_PER_SECOND;
 use crate::world::block_world::BlockWorld;
@@ -185,8 +188,14 @@ pub(super) struct Guest {
     chat: Pace,
     /// What they ask to enter with, while their password is checked.
     entering: Option<(Enter, Check)>,
+    /// Their sign-in while it goes on, and what came of it: the account, and the token that
+    /// keeps them signed in.
+    signing: Option<Signing>,
+    account: Option<(AccountId, Option<Secret<Digest>>)>,
     /// Who they are, once they are let in, and the entity that is theirs.
     player: Option<(Username, Entity)>,
+    /// What their character is kept under.
+    saved_as: String,
     /// The view distance they wish for, in chunks.
     pub(super) view_distance: u16,
     /// How many of the host's kinds they know.
@@ -323,7 +332,10 @@ impl Host {
             input: default(),
             chat: default(),
             entering: None,
+            signing: None,
+            account: None,
             player: None,
+            saved_as: String::new(),
             view_distance: 0,
             known_kinds: 0,
             land: default(),
@@ -389,23 +401,51 @@ impl Host {
             players: self.names().count() as u16,
             most_players: self.entry.most_players as u16,
             password_needed: self.has_password(),
-            identity: Identity::Username,
-            methods: default(),
+            identity: match self.entry.sign_in {
+                Some(_) => Identity::SignIn,
+                None => Identity::Username,
+            },
+            methods: self.methods(),
         }
+    }
+
+    fn methods(&self) -> Methods {
+        let sign_in = self.entry.sign_in.as_ref();
+        sign_in.map_or_else(default, SignIn::methods)
+    }
+
+    /// Where a sign-in service has to send the browser of a player back to, whose game most
+    /// often listens at this port.
+    pub fn way_back(&self) -> String {
+        way_back(DEFAULT_PORT, &self.id)
+    }
+
+    /// Which guest has come from `account` before.
+    fn guest_of(&self, account: Option<AccountId>) -> Option<usize> {
+        let account = account?;
+        let is_of = |guest: &Guest| guest.player.is_some() && guest.account_id() == Some(account);
+        self.guests.iter().position(is_of)
     }
 
     /// The name a guest who asks for `enter` gets, or why they are not let in. Their
     /// password may be the `right` one.
-    fn admit(&self, enter: &Enter, right: bool) -> Result<Username, ErrorCode> {
+    fn admit(
+        &self,
+        enter: &Enter,
+        right: bool,
+        account: Option<AccountId>,
+    ) -> Result<Username, ErrorCode> {
         let name = Username::new(enter.username.as_str()).ok_or(ErrorCode::NameInvalid)?;
         if !right {
             return Err(ErrorCode::Password);
         }
-        self.entry.admits(&name)?;
-        if self.names().any(|other| other.key() == name.key()) {
+        self.entry.admits(&name, account)?;
+        // Whoever has signed in takes the place they have from another computer.
+        let before = self.guest_of(account);
+        if before.is_none() && self.names().any(|other| other.key() == name.key()) {
             return Err(ErrorCode::NameInUse);
         }
-        if self.names().count() >= self.entry.most_players {
+        if self.names().count() - usize::from(before.is_some()) >= self.entry.most_players {
             return Err(ErrorCode::Full);
         }
         Ok(name)
@@ -427,6 +467,10 @@ impl Guest {
     /// The entity that is theirs, once they are let in.
     pub(super) fn entity(&self) -> Option<Entity> {
         self.player.as_ref().map(|(_, player)| *player)
+    }
+
+    fn account_id(&self) -> Option<AccountId> {
+        self.account.as_ref().map(|(id, _)| *id)
     }
 
     fn go_on_to(&mut self, state: State, now: Duration) {
@@ -520,14 +564,14 @@ fn is_guest(world: &mut World, player: Entity) -> bool {
     is_guest
 }
 
-/// Tells `player`, called `name`, of the world and how they will be in it: as
+/// Tells `player`, who is kept as `saved_as`, of the world and how they will be in it: as
 /// they last left it. It is a command, so that whoever left in the same frame has
 /// been kept by then.
-fn prepare(world: &mut World, player: Entity, name: &Username) {
+fn prepare(world: &mut World, player: Entity, saved_as: &str) {
     if !is_guest(world, player) {
         return;
     }
-    let saved = world.resource::<SavedPlayers>().0.get(&name.key());
+    let saved = world.resource::<SavedPlayers>().0.get(saved_as);
     let saved = saved.cloned().unwrap_or_default();
     let start = || Body::at(world.resource::<MadeWorld>().start_feet(), 0.0);
     let body = saved.place.map_or_else(start, PlayerPlace::body);
@@ -590,8 +634,8 @@ fn world_state(
     })
 }
 
-/// Puts `player`, called `name`, into the world. It comes after [`prepare`].
-fn enter(world: &mut World, player: Entity, name: Username) {
+/// Puts `player`, called `name` and kept as `saved_as`, into the world. It comes after [`prepare`].
+fn enter(world: &mut World, player: Entity, name: Username, saved_as: String) {
     if !is_guest(world, player) {
         return;
     }
@@ -602,7 +646,7 @@ fn enter(world: &mut World, player: Entity, name: Username) {
     let mut entity = commands.entity(player);
     enter_world(&mut entity, body, saved.vitals, mode);
     entity.insert((
-        name,
+        (name, SavedAs(saved_as)),
         saved.inventory,
         Rest(saved.rest),
         SentMoves::default(),
@@ -957,8 +1001,23 @@ impl Host {
         let Some((enter, _)) = guest.entering.take() else {
             return Ok(());
         };
-        let name = match self.admit(&enter, right) {
-            Ok(name) => name,
+        let account = guest.account_id();
+        let admitted = self.admit(&enter, right, account).and_then(|name| {
+            let accounts = self.entry.sign_in.as_mut().map(|it| &mut it.accounts);
+            let saved_as = match accounts.zip(account) {
+                Some((accounts, id)) => accounts.give(id, &name).map_err(|error| {
+                    error!("the accounts cannot be kept: {error}");
+                    ErrorCode::Internal
+                })?,
+                None => name.key(),
+            };
+            Ok((name, saved_as))
+        });
+        let name = match admitted {
+            Ok((name, saved_as)) => {
+                guest.saved_as = saved_as;
+                name
+            }
             Err(code) => {
                 let address = guest.link.address;
                 self.failed.extend(address.map(|address| (address, now)));
@@ -966,6 +1025,18 @@ impl Host {
                 return Ok(());
             }
         };
+        if let Some(before) = self.guest_of(account)
+            && let Some(before) = self.guests.remove(before)
+        {
+            let text = short("You have joined from elsewhere.");
+            let code = ErrorCode::Kicked;
+            let closing = ServerMessage::Closing(Closing { code, text });
+            before.link.send(&closing);
+            // They are kept as they are now before they come in again.
+            if let Some(player) = before.entity() {
+                game.commands.entity(player).try_despawn();
+            }
+        }
         let ticks_per_second =
             Within::new(TICKS_PER_SECOND as u32).ok_or(Some(ErrorCode::Internal))?;
         let world = DespawnOnExit(AppState::InGame);
@@ -988,6 +1059,32 @@ impl Host {
         Ok(())
     }
 
+    /// The sign-in of `guest` has gone on by `step`.
+    fn sign_in(&mut self, guest: &mut Guest, step: Result<Step, Failed>, now: Duration) {
+        match step {
+            Ok(Step::Page(address)) => {
+                let seconds = time_limit(State::SignIn).as_secs() as u32;
+                let page = SignInPage { address, seconds };
+                guest.link.send(&ServerMessage::SignInPage(page));
+                guest.go_on_to(State::SignIn, now);
+            }
+            Ok(Step::Known(account)) => {
+                guest.signing = None;
+                guest.account = Some((account, None));
+                guest.link.send(&ServerMessage::SignedIn(SignedIn {}));
+                guest.go_on_to(State::Hello, now);
+            }
+            Err(failed) => {
+                warn!("somebody could not sign in: {failed}");
+                guest.signing = None;
+                let address = guest.link.address;
+                self.failed.extend(address.map(|address| (address, now)));
+                guest.refuse(ErrorCode::SignInFailed, Details::Methods(self.methods()));
+                guest.go_on_to(State::Hello, now);
+            }
+        }
+    }
+
     /// Answers what `guest`, who is not among the guests meanwhile, has sent. The
     /// error is that they go, with what they are still to be told.
     fn answer(
@@ -1000,6 +1097,13 @@ impl Host {
             if let Some((_, check)) = &mut guest.entering {
                 let Some(right) = check.answer() else { break };
                 self.let_in(guest, right, now, game)?;
+            }
+            if let Some(signing) = &mut guest.signing {
+                match signing.go_on() {
+                    Some(step) => self.sign_in(guest, step, now),
+                    None if signing.is_asking() => break,
+                    None => {}
+                }
             }
             let Some(message) = guest.link.receive(guest.state) else {
                 break;
@@ -1042,6 +1146,11 @@ impl Host {
                     if self.fails_too_often(address, now) {
                         return Err(Some(ErrorCode::TooFast));
                     }
+                    if self.entry.sign_in.is_some() && guest.account.is_none() {
+                        let methods = Details::Methods(self.methods());
+                        guest.refuse(ErrorCode::SignInRequired, methods);
+                        continue;
+                    }
                     let check = self.entry.check(enter.password.as_ref());
                     guest.entering = Some((enter, check));
                 }
@@ -1049,17 +1158,32 @@ impl Host {
                     if let Some(place) = &guest.link.place {
                         place.free();
                     }
-                    if let Some((name, player)) = guest.player.clone() {
+                    if let Some(player) = guest.entity() {
+                        let saved_as = guest.saved_as.clone();
                         (game.commands)
-                            .queue(move |world: &mut World| prepare(world, player, &name));
+                            .queue(move |world: &mut World| prepare(world, player, &saved_as));
                     }
                     guest.go_on_to(State::Joining, now);
                 }
                 ClientMessage::Ready(_) => {
                     if let Some((name, player)) = guest.player.clone() {
-                        (game.commands).queue(move |world: &mut World| enter(world, player, name));
+                        let saved_as = guest.saved_as.clone();
+                        (game.commands)
+                            .queue(move |world: &mut World| enter(world, player, name, saved_as));
                     }
                     guest.go_on_to(State::Playing, now);
+                    if let (Some(sign_in), Some((id, token))) =
+                        (&mut self.entry.sign_in, &mut guest.account)
+                    {
+                        match sign_in.accounts.renew(*id, token.as_ref()) {
+                            Ok(new) => {
+                                let token = token.insert(new).clone();
+                                let told = ServerMessage::ResumeToken(ResumeToken { token });
+                                guest.link.send(&told);
+                            }
+                            Err(error) => error!("the accounts cannot be kept: {error}"),
+                        }
+                    }
                 }
                 ClientMessage::Input(input) => guest.note_input(&input),
                 ClientMessage::Chat(Chat { sequence, text }) => {
@@ -1082,9 +1206,56 @@ impl Host {
                     });
                 }
                 ClientMessage::Leave(_) => return Err(None),
-                // Nobody signs in here.
-                ClientMessage::Resume(_) | ClientMessage::SignInStart(_) => {
-                    return Err(Some(ErrorCode::BadMessage));
+                ClientMessage::Resume(Resume { token }) => {
+                    let sign_in = self.entry.sign_in.as_ref();
+                    let accounts = &sign_in.ok_or(Some(ErrorCode::BadMessage))?.accounts;
+                    match accounts.signed_in(&token) {
+                        Some(id) => {
+                            guest.account = Some((id, Some(token)));
+                            guest.link.send(&ServerMessage::SignedIn(SignedIn {}));
+                        }
+                        None => {
+                            let methods = Details::Methods(self.methods());
+                            guest.refuse(ErrorCode::SignInExpired, methods);
+                        }
+                    }
+                }
+                ClientMessage::SignInStart(SignInStart { method, port }) => {
+                    if self.fails_too_often(guest.link.address, now) {
+                        return Err(Some(ErrorCode::TooFast));
+                    }
+                    let sign_in = self.entry.sign_in.as_ref();
+                    let sign_in = sign_in.ok_or(Some(ErrorCode::BadMessage))?;
+                    match sign_in.service(method.as_str()) {
+                        Some(service) => {
+                            let signing = Signing::begin(service, port.get() as u16, self.id);
+                            guest.signing = Some(signing.ok_or(Some(ErrorCode::Internal))?);
+                        }
+                        None => {
+                            let methods = Details::Methods(self.methods());
+                            guest.refuse(ErrorCode::SignInFailed, methods);
+                        }
+                    }
+                }
+                ClientMessage::SignInFinish(SignInFinish { code }) => {
+                    let signing = guest.signing.take().and_then(|it| it.finish(code));
+                    guest.signing = Some(signing.ok_or(Some(ErrorCode::BadMessage))?);
+                }
+                ClientMessage::SignOut(SignOut { sequence }) => {
+                    let token = guest.account.as_mut().and_then(|(_, token)| token.take());
+                    let sign_in = self.entry.sign_in.as_mut();
+                    let signed_out = match sign_in.zip(token) {
+                        Some((sign_in, token)) => sign_in.accounts.sign_out(&token),
+                        None => Ok(()),
+                    };
+                    guest.link.send(&match signed_out {
+                        Ok(()) => ServerMessage::Done(Done { sequence }),
+                        Err(error) => {
+                            error!("the accounts cannot be kept: {error}");
+                            let code = DenyCode::NotNow;
+                            ServerMessage::Denied(Denied { sequence, code })
+                        }
+                    });
                 }
                 // A wish. It is a command, as they enter the world by one.
                 wish => {
@@ -1126,7 +1297,7 @@ fn serve(mut host: ResMut<Host>, mut game: Game, time: Res<Time<Real>>) {
         // server is has not, and who is too fast is counted already.
         let failed = match guest.state {
             State::Hello => told.is_some_and(|code| code != ErrorCode::TooFast),
-            State::Connected | State::Packs => true,
+            State::Connected | State::SignIn | State::Packs => true,
             _ => false,
         };
         (host.failed).extend(guest.link.address.filter(|_| failed).map(|who| (who, now)));

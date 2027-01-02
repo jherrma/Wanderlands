@@ -111,15 +111,21 @@ fn username(name: &str) -> Result<Username, String> {
     Username::new(name).ok_or_else(|| format!("{name:?} is no username"))
 }
 
-/// The player called `name` who is there or on the way in.
-fn find(world: &World, name: &Username) -> Option<Entity> {
+/// The player who has one of `names` and is there or on the way in.
+fn find(world: &World, names: &[String]) -> Option<Entity> {
     let mut players = world.get_resource::<Host>()?.players();
-    players.find(|(it, _)| it.key() == name.key())?.1
+    players.find(|(it, _)| names.contains(&it.key()))?.1
+}
+
+/// All names of the player called `name`: with sign-in they may have more than one.
+fn names_with(world: &World, name: &Username) -> Vec<String> {
+    let host = world.get_resource::<Host>();
+    host.map_or_else(Vec::new, |host| host.entry.names_with(name))
 }
 
 fn remove(world: &mut World, name: &str) -> Result<String, String> {
     let name = username(name)?;
-    let player = find(world, &name).ok_or("nobody of that name is here")?;
+    let player = find(world, &[name.key()]).ok_or("nobody of that name is here")?;
     send_away(world, player, ErrorCode::Kicked);
     Ok(format!("{} is removed", name.as_str()))
 }
@@ -127,15 +133,26 @@ fn remove(world: &mut World, name: &str) -> Result<String, String> {
 fn ban(world: &mut World, name: &str) -> Result<String, String> {
     let name = username(name)?;
     change_bans(world, |bans| bans.insert(name.key()))?;
-    if let Some(player) = find(world, &name) {
+    if let Some(player) = find(world, &names_with(world, &name)) {
         send_away(world, player, ErrorCode::Banned);
+    }
+    let host = world.get_resource_mut::<Host>();
+    if let Some(sign_in) = host.and_then(|host| host.into_inner().entry.sign_in.as_mut()) {
+        let signed_out = sign_in.accounts.sign_out_everywhere(&name.key());
+        signed_out.map_err(|error| format!("the accounts cannot be kept: {error}"))?;
     }
     Ok(format!("{} is banned", name.as_str()))
 }
 
 fn unban(world: &mut World, name: &str) -> Result<String, String> {
     let name = username(name)?;
-    if !change_bans(world, |bans| bans.remove(&name.key()))? {
+    let names = names_with(world, &name);
+    let unban = |bans: &mut BTreeSet<String>| {
+        let before = bans.len();
+        bans.retain(|it| !names.contains(it));
+        bans.len() < before
+    };
+    if !change_bans(world, unban)? {
         return Err(format!("{} is not banned", name.as_str()));
     }
     Ok(format!("{} may join again", name.as_str()))

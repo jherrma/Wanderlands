@@ -9,6 +9,7 @@ mod living;
 mod moving;
 mod own;
 mod seeing;
+mod signing_in;
 mod sleeping;
 mod slots;
 mod sounds;

@@ -20,6 +20,7 @@ use quinn::{
 };
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::mpsc::{Receiver, Sender, UnboundedReceiver, channel};
+use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
 use super::address::{ServerAddress, is_near};
@@ -56,6 +57,13 @@ fn threads() -> io::Result<&'static Runtime> {
     THREADS
         .as_ref()
         .map_err(|error| io::Error::other(error.to_string()))
+}
+
+/// Does `work`, which may wait for others, on a thread that nothing else waits for.
+pub(super) fn aside<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> io::Result<JoinHandle<T>> {
+    Ok(threads()?.spawn_blocking(work))
 }
 
 /// A connection that has come with its first message, or the address of one that

@@ -8,6 +8,8 @@ use std::num::NonZeroU32;
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use ring::pbkdf2;
 
+use super::sign_in::SignIn;
+use super::sign_in::service::AccountId;
 use crate::player::username::Username;
 use crate::protocol::{Digest, ErrorCode, Password, Secret, digest_of};
 
@@ -22,6 +24,8 @@ pub struct Entry {
     pub listed: BTreeSet<String>,
     /// Those who may not, in the same way.
     pub banned: BTreeSet<String>,
+    /// How they sign in. Without it a player is whoever they say.
+    pub sign_in: Option<SignIn>,
 }
 
 /// The password of a world.
@@ -41,14 +45,32 @@ impl Entry {
         }
     }
 
-    /// Whether the player `name`, who knows the password, may come.
-    pub(super) fn admits(&self, name: &Username) -> Result<(), ErrorCode> {
-        if self.banned.contains(&name.key()) {
-            Err(ErrorCode::Banned)
-        } else if self.listed.is_empty() || self.listed.contains(&name.key()) {
-            Ok(())
-        } else {
-            Err(ErrorCode::NotAllowed)
+    /// Whether the player `name`, who knows the password, may come. Whoever has signed in
+    /// to `account` is the same player under all its names.
+    pub(super) fn admits(
+        &self,
+        name: &Username,
+        account: Option<AccountId>,
+    ) -> Result<(), ErrorCode> {
+        let accounts = self.sign_in.as_ref().map(|it| &it.accounts).zip(account);
+        let names = accounts.map_or(&[][..], |(accounts, id)| accounts.names(id));
+        let is_in = |names_of: &BTreeSet<String>| {
+            names_of.contains(&name.key()) || names.iter().any(|name| names_of.contains(name))
+        };
+        if is_in(&self.banned) {
+            return Err(ErrorCode::Banned);
+        }
+        if !self.listed.is_empty() && !is_in(&self.listed) {
+            return Err(ErrorCode::NotAllowed);
+        }
+        accounts.map_or(Ok(()), |(accounts, id)| accounts.can_have(id, name))
+    }
+
+    /// All names the player called `name` is known by here.
+    pub fn names_with(&self, name: &Username) -> Vec<String> {
+        match &self.sign_in {
+            Some(sign_in) => sign_in.accounts.names_with(name.key()),
+            None => vec![name.key()],
         }
     }
 
