@@ -561,7 +561,7 @@ fn a_finite_number_just_out_of_its_range_is_refused() {
         stack(1) && !stack(0) && stack(64) && !stack(65),
         "items in a stack"
     );
-    let port = |port: u64| reads::<SignInStart>(&[&[0; 33][..], &varint(port)].concat());
+    let port = |port: u64| reads::<SignInStart>(&[&[0][..], &varint(port)].concat());
     assert!(
         port(1) && !port(0) && port(65_535) && !port(65_536),
         "ports"

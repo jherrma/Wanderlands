@@ -54,6 +54,14 @@ if-addrs = "0.15"
 # (src/multiplayer/discovery.rs). Without its log, which names addresses (AGENTS.md rule 34).
 mdns-sd = { version = "0.23", default-features = false }
 
+# Signing in to a server (src/multiplayer/sign_in/, PROTOCOL.md, Sign-in): OpenID Connect with its
+# checks of tokens; its own HTTP clients are left out. ureq carries its requests, with the encryption
+# of the network and the certificates the system trusts, as a list of its own (webpki-roots) has a
+# licence that rule 22 does not allow.
+openidconnect = { version = "4.1", default-features = false }
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider"] }
+rustls-native-certs = "0.8"
+
 # The settings file of the server (src/server/settings.rs), in which a password is replaced and all
 # else stays as its owner wrote it. The engine's macros already use this crate and version.
 toml_edit = "0.25"
@@ -71,6 +79,11 @@ libm = "0.2"
 # How much memory the computer has, for the largest script memory the settings offer
 # (game-mechanics/MISC.md, Script memory). The engine's diagnostics already depend on it.
 sysinfo = { version = "0.39", default-features = false, features = ["system"] }
+
+[dev-dependencies]
+# The key of the sign-in service of the tests (src/multiplayer/sign_in/mock.rs), in the form its
+# library reads.
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 
 # The mouse's own movement on macOS 14 and later (src/player/mac_mouse.rs, issue 307).
 [target.'cfg(target_os = "macos")'.dependencies]

@@ -16,6 +16,7 @@ pub mod link;
 pub mod network;
 mod others;
 pub mod query;
+pub mod sign_in;
 mod slots;
 mod sounds;
 pub mod visit;

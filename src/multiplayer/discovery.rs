@@ -12,7 +12,7 @@ use mdns_sd::{IfKind, Receiver, ResolvedService, ServiceDaemon, ServiceEvent, Se
 
 use super::address::is_near;
 use super::host::Host;
-use crate::protocol::{Identity, ServerInfo};
+use crate::protocol::{Identity, ServerInfo, hex_of};
 use crate::save::OpenWorld;
 
 /// What a server is called among the services of a network.
@@ -50,7 +50,7 @@ impl Drop for Daemon {
 
 /// The entry of the server that says it is `info` and listens at `port`.
 fn entry(info: &ServerInfo, port: u16) -> mdns_sd::Result<ServiceInfo> {
-    let id: String = info.server.iter().map(|b| format!("{b:02x}")).collect();
+    let id = hex_of(&info.server);
     let name = |text: &str| text.chars().take(LONGEST).collect::<String>();
     let says = [
         ("record", RECORD.to_owned()),
