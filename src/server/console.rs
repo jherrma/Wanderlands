@@ -1,7 +1,7 @@
 //! The console of a server: its owner types an order and Enter (`specification/SERVER.md`).
 
 use std::collections::BTreeSet;
-use std::io::{self, BufRead, Read};
+use std::io::{self, BufRead, Read, Write};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, sync_channel};
@@ -59,7 +59,9 @@ pub(super) fn listen(world: &mut World) {
     let typed = world.get_resource::<Typed>();
     let typed = typed.and_then(|typed| typed.0.lock().ok()?.try_recv().ok());
     if let Some(line) = typed {
-        println!("{}", obey(world, &line));
+        let told = obey(world, &line);
+        // The world goes on, and is saved, also when nobody can read this any more.
+        _ = writeln!(io::stdout(), "{told}");
     }
 }
 
