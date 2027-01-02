@@ -61,6 +61,13 @@ Open questions:
 - Rounding up to the next tick breaks the order of materials in some cells: on the grass block and gravel, the iron and the diamond shovel both take 0.15 seconds and the gold shovel takes 0.1; on dirt and sand, the copper and the iron shovel both take 0.15 seconds. `specification/BLOCKS.md` (Breaking rules) says each material is faster than the one below it. Resolved: equal times in some cells are accepted as a result of rounding up to a tick. Status: operator.
 - Resolved: the axe is faster on wooden stairs, the fence and the fence gate, as on logs and planks. Status: operator.
 
+## Pause and slowdown
+
+`specification/BLOCKS.md` (Breaking rules).
+
+- After a block breaks, 0.3 seconds (6 ticks) pass before the next block begins to break, unless the broken block took 1 tick or less. Creative mode has no such pause. Status: operator.
+- While the player's feet are off the ground, breaking takes 5 times as long. While the player's head is under water, it takes 5 times as long. With both it takes 25 times as long. The factor applies to the time before it is rounded up to a tick. Creative mode is not slowed. Status: operator.
+
 ## Felling a tree
 
 `specification/BLOCKS.md` (Trees, Felling a tree). origin: original.
