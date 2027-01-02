@@ -86,7 +86,7 @@ use crate::player::local::LocalPlayer;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::pointing::{
     BlockFace, PointedAt, entered_face, entry_point, eye_and_view, pointed_face, sight_in,
-    turned_to,
+    turned_to, whole_plants,
 };
 use crate::player::screens::Screens;
 use crate::player::sleeping::UsedBed;
@@ -359,7 +359,8 @@ impl<G: BlockEditor> Uses<'_, '_, G> {
             return Err(Denial::NotNow);
         }
         let (&mode, body, inventory) = (player.1, player.3.1, &player.4);
-        let looks = turned_to(body, mode, on, sight_in(&*self.world, inventory));
+        let sight = sight_in(&*self.world, inventory, whole_plants);
+        let looks = turned_to(body, mode, on, sight);
         self.on_block(player, on.0, &looks.ok_or(Denial::Reach)?);
         Ok(())
     }

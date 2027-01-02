@@ -10,7 +10,7 @@ This file states the small wild birds that live in the trees: what the player se
 
 ## When they come and go
 
-- Day birds appear at dawn, in the crowns of trees near a player, and leave at dusk. A new world has its day birds from the start.
+- Day birds appear at dawn, in the crowns of trees near a player, and leave at dusk. A new world has its day birds from the start. A player who comes near trees later in the day finds day birds there too.
 - At dusk there is a slight chance that an owl appears in a tree near a player. It leaves at dawn.
 - Where there are no trees, no birds appear.
 - Birds are saved with the world (`WORLD.md`).
@@ -25,5 +25,5 @@ This file states the small wild birds that live in the trees: what the player se
 ## What the player hears
 
 - A sitting bird calls now and then: the day birds chirp, the owl hoots. A flying bird does not call.
-- Each call comes from where the bird sits.
+- Each call comes from where the bird sits, and is heard from farther off than the sounds of blocks and steps.
 - A bird that is hit or killed makes a sound of its own.

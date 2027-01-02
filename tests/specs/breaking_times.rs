@@ -9,6 +9,7 @@
 use std::time::Duration;
 
 use wanderlands::blocks::breaking;
+use wanderlands::blocks::times::Hindered;
 use wanderlands::items::tools::{Material, Tool, ToolClass};
 use wanderlands::modes::GameMode;
 
@@ -181,4 +182,35 @@ fn the_fence_breaks_in_the_times_of_its_row() {
 #[test]
 fn obsidian_breaks_in_the_times_of_its_row() {
     check(&["obsidian"], Some(ToolClass::Pickaxe), OBSIDIAN);
+}
+
+#[test]
+fn breaking_takes_longer_with_the_feet_off_the_ground_and_the_head_under_water() {
+    // game-mechanics/BREAKING-TIMES.md, Pause and slowdown: 5 times as long for each, 25 times
+    // for both, before the time is rounded up to a tick. Dirt by hand takes 0.75 s. Stone with a
+    // diamond pickaxe takes 1.5 * 1.5 / 8 = 0.28125 s before it is rounded: 5 times that is
+    // 1.40625 s, and 25 times that is 7.03125 s.
+    let pickaxe = Tool {
+        class: ToolClass::Pickaxe,
+        material: Material::Diamond,
+    };
+    for (block, tool, one, both) in [
+        ("dirt", None, 3750, 18750),
+        ("stone", Some(pickaxe), 1450, 7050),
+    ] {
+        let id = format!("wanderlands:block:{block}");
+        for (off_ground, under_water, slow) in
+            [(true, false, one), (false, true, one), (true, true, both)]
+        {
+            let hindered = Hindered {
+                off_ground,
+                under_water,
+            };
+            let time = |mode| breaking::break_time_hindered(&id, tool, mode, hindered);
+            let slow = Duration::from_millis(slow);
+            assert_eq!(time(GameMode::Survival), Some(slow), "{id} {hindered:?}");
+            let creative = time(GameMode::Creative);
+            assert_eq!(creative, Some(Duration::ZERO), "{id} {hindered:?}");
+        }
+    }
 }

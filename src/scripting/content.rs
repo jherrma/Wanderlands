@@ -43,6 +43,7 @@ use crate::blocks::def::{BlockDef, SideAndBottom};
 use crate::blocks::kinds::furnace::FurnaceRecipe;
 use crate::blocks::kinds::stone::StoneDef;
 use crate::blocks::state::TREE_TYPE;
+use crate::blocks::times::Hindered;
 use crate::blocks::tree_type::TreeType;
 use crate::crafting::recipes::{Key, Loose, Out, Recipe};
 use crate::creatures::kinds::CreatureKind;
@@ -875,21 +876,30 @@ impl Content {
                 for (collects, creative) in
                     [(false, false), (false, true), (true, false), (true, true)]
                 {
-                    let case = BreakCase {
-                        hardness: breaking.hardness,
-                        speed,
-                        collects,
-                        creative,
-                    };
-                    if !self.break_times.contains_key(&case) {
-                        cases.insert(case);
+                    for (off_ground, under_water) in
+                        [(false, false), (false, true), (true, false), (true, true)]
+                    {
+                        let case = BreakCase {
+                            hardness: breaking.hardness,
+                            speed,
+                            collects,
+                            creative,
+                            hindered: Hindered {
+                                off_ground,
+                                under_water,
+                            },
+                        };
+                        if !self.break_times.cases.contains_key(&case) {
+                            cases.insert(case);
+                        }
                     }
                 }
             }
         }
         if !cases.is_empty() {
-            let times = break_times(memory, BuiltIn::BREAKING_SCRIPT, cases)?;
-            self.break_times.extend(times);
+            let mut times = break_times(memory, BuiltIn::BREAKING_SCRIPT, cases)?;
+            times.cases.append(&mut self.break_times.cases);
+            self.break_times = times;
         }
         Ok(())
     }
@@ -1210,9 +1220,15 @@ impl Content {
         self.block_data(id)?.breaking.as_ref()
     }
 
-    /// How many ticks breaking the block `id` takes with `tool` (`None` is the hand) in `mode`;
-    /// `None` for one that is never broken.
-    pub fn break_ticks(&self, id: &str, tool: Option<Tool>, mode: GameMode) -> Option<u32> {
+    /// How many ticks breaking the block `id` takes with `tool` (`None` is the hand) in `mode`
+    /// for a player who is `hindered`; `None` for one that is never broken.
+    pub fn break_ticks(
+        &self,
+        id: &str,
+        tool: Option<Tool>,
+        mode: GameMode,
+        hindered: Hindered,
+    ) -> Option<u32> {
         let breaking = self.breaking(id)?;
         let faster = tool.filter(|tool| breaking.faster_with == Some(tool.class));
         let material = faster.and_then(|tool| self.tool_material(tool.material));
@@ -1221,8 +1237,15 @@ impl Content {
             speed: material.map_or(HAND_SPEED, |material| material.speed),
             collects: breaking.collected_by(tool),
             creative: mode == GameMode::Creative,
+            hindered,
         };
-        self.break_times.get(&case).copied()
+        self.break_times.cases.get(&case).copied()
+    }
+
+    /// How many ticks pass after a block that took `ticks` to break before the next begins to
+    /// break.
+    pub fn pause_after(&self, ticks: u32) -> u32 {
+        self.break_times.pause_after(ticks)
     }
 
     /// The definition of the table block `id`.
@@ -1783,7 +1806,7 @@ mod tests {
         assert_eq!(given(Material::Diamond, "2", 0), vec![], "not collected");
         // game-mechanics/BREAKING-TIMES.md, Hardness and tool speed: 1.5 times the hardness for
         // what collects the block and 5 times for what does not, over the speed of the tool.
-        let ticks = |tool| content.break_ticks(bush, tool, GameMode::Survival);
+        let ticks = |tool| content.break_ticks(bush, tool, GameMode::Survival, Hindered::default());
         let axe = |material| {
             Some(Tool {
                 class: ToolClass::Axe,

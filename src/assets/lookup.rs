@@ -1,5 +1,5 @@
 //! The asset lookup: its sources, its problem reports and the decoding of
-//! fonts; `texture`, `sound` and `model` decode the others.
+//! fonts; `texture`, `sound`, `music` and `model` decode the others.
 
 use std::fmt;
 
@@ -13,6 +13,7 @@ use swash::{FontRef, scale::ScaleContext, tag_from_bytes};
 
 use super::built_in::BuiltIn;
 use super::model::{Model, decode_model};
+use super::music::{MusicTrack, decode_music};
 use super::placeholder::placeholder_texture;
 use super::sound::decode_sound;
 use super::texture::decode_texture;
@@ -186,6 +187,30 @@ impl AssetLookup {
             });
         }
         (sound, problems)
+    }
+
+    /// The logical name of the main menu theme.
+    pub const MENU_THEME: &'static str = BuiltIn::MENU_THEME;
+
+    /// The logical names of the game's tracks for play in the world.
+    pub fn world_music(&self) -> Vec<&'static str> {
+        BuiltIn::world_music().collect()
+    }
+
+    /// The music track with this logical name, or `None` when no source has a
+    /// usable one, in which case it is passed over. Every problem met on the
+    /// way is logged as a warning that names the asset.
+    pub fn music(&self, name: &str) -> Option<MusicTrack> {
+        let (track, mut problems) = self.find(name, decode_music);
+        if track.is_none() {
+            problems.push(AssetProblem::Silent {
+                name: name.to_owned(),
+            });
+        }
+        for problem in &problems {
+            warn!("{problem}");
+        }
+        track
     }
 
     /// The model with this logical name, or `None` when no source has a

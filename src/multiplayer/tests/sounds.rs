@@ -10,7 +10,7 @@ use crate::combat::damage::Health;
 use crate::controls::Action;
 use crate::creatures::body::CreatureBody;
 use crate::creatures::events::{CreatureDid, CreatureEvent};
-use crate::creatures::kinds::COW;
+use crate::creatures::kinds::{COW, ROBIN};
 use crate::multiplayer::others::STILL;
 use crate::player::death::ReturnTo;
 use crate::player::events::{PlayerDid, PlayerEvent};
@@ -105,6 +105,11 @@ fn a_guest_hears_what_happens_near_them_and_nothing_far_away() {
         let (kind, event) = (COW.id, CreatureEvent::Call);
         tell(&mut party, CreatureDid { kind, event, at });
     }
+    // game-mechanics/SOUND.md, Reach and timing: the call of a bird carries 48 blocks.
+    for away in [30.0, 60.0] {
+        let (kind, event, at) = (ROBIN.id, CreatureEvent::Call, near + Vec3::X * away);
+        tell(&mut party, CreatureDid { kind, event, at });
+    }
     for (player, sound) in [(host, UseSound::ChestOpens), (anna, UseSound::ChestCloses)] {
         // The guest's own game makes that of the chest its player uses.
         let (by, at) = (Some(player), near);
@@ -117,6 +122,7 @@ fn a_guest_hears_what_happens_near_them_and_nothing_far_away() {
     let mut expected = vec![
         Sound::Block(Material::Glass, BlockEvent::Break),
         Sound::Creature(COW.id, CreatureEvent::Call),
+        Sound::Creature(ROBIN.id, CreatureEvent::Call),
         Sound::Use(UseSound::ChestOpens),
         Sound::Player(PlayerEvent::Bite),
         Sound::Player(PlayerEvent::ToolBreaks),

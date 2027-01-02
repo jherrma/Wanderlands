@@ -53,11 +53,13 @@ pub(super) const PLATE_INSET: f32 = 3.0;
 const PLATE_PADDING: f32 = 5.0;
 const PLATE_DIGIT: f32 = 8.0;
 
-/// The bar that shows how worn a tool or sword is: this wide, this far from
-/// the picture's left side and as high as the picture. Placeholder: the game
-/// spec says only that the player can see the wear.
-const WEAR_WIDTH: f32 = 4.0;
-const WEAR_GAP: f32 = 3.0;
+/// The bar that shows how worn a tool or sword is: this high, this far below the
+/// picture and as wide as the picture (`specification/INTERFACE.md`, Icons). Of
+/// the 10 below the picture in the smallest slot, the ring of the slot in hand
+/// takes 3; the gap is the same above and below the bar. Placeholder: the game
+/// spec gives no sizes.
+const WEAR_HEIGHT: f32 = 3.0;
+const WEAR_GAP: f32 = 2.0;
 
 /// A slot on screen and which inventory slot it shows.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,7 +80,7 @@ pub struct SlotLabel;
 
 /// A part of the bar in a slot on screen that shows how worn the tool or
 /// sword in it is (`specification/TOOLS-AND-WEAPONS.md`, Wear): the whole
-/// bar, and over it, from the bottom up, the share of its uses that is left.
+/// bar, and over it, from the left on, the share of its uses that is left.
 /// Only a worn one shows it.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SlotWear {
@@ -225,18 +227,18 @@ pub(super) fn slot_picture_place(size: f32, picture: f32) -> Node {
     }
 }
 
-/// A part of the bar that shows the wear, beside a picture whose left and
+/// A part of the bar that shows the wear, below a picture whose left and
 /// bottom sides are `inset` from those of what it lies in.
 pub(super) fn wear_bar(part: SlotWear, inset: f32) -> impl Bundle {
     (
         part,
         Node {
             position_type: PositionType::Absolute,
-            left: px(inset - WEAR_GAP - WEAR_WIDTH),
-            bottom: px(inset),
-            width: px(WEAR_WIDTH),
-            height: px(ICON_SIZE),
-            border_radius: BorderRadius::all(px(WEAR_WIDTH / 2.0)),
+            left: px(inset),
+            bottom: px(inset - WEAR_GAP - WEAR_HEIGHT),
+            width: px(ICON_SIZE),
+            height: px(WEAR_HEIGHT),
+            border_radius: BorderRadius::all(px(WEAR_HEIGHT / 2.0)),
             ..default()
         },
         Fill(match part {
@@ -482,7 +484,7 @@ pub fn show_stack(
         }
         if let Ok((part, mut bar, mut visibility)) = wear.get_mut(child) {
             if *part == SlotWear::Left {
-                bar.height = px(ICON_SIZE * uses_left.unwrap_or(0.0));
+                bar.width = px(ICON_SIZE * uses_left.unwrap_or(0.0));
             }
             *visibility = visible_if(uses_left.is_some());
         }
@@ -613,8 +615,8 @@ mod tests {
                 .find(|(part, _, visible)| {
                     **part == SlotWear::Left && **visible != Visibility::Hidden
                 })
-                .map(|(_, bar, _)| match bar.height {
-                    Val::Px(height) => height,
+                .map(|(_, bar, _)| match bar.width {
+                    Val::Px(width) => width,
                     _ => f32::NAN,
                 })
         };
@@ -622,5 +624,48 @@ mod tests {
         let (little, much) = (shown(20), shown(200));
         assert!(little.is_some() && much.is_some());
         assert!(much < little, "{much:?} is less than {little:?}");
+    }
+
+    // specification/INTERFACE.md, Icons: a level bar along the bottom, below the
+    // picture, with clear room to the picture and to the edges of the slot, and no part
+    // of it cut off. The ring of the slot in hand is such an edge.
+    #[test]
+    fn the_wear_lies_between_the_picture_and_the_edge_of_every_slot() {
+        // The slots, and the larger result slots, game-mechanics/INTERFACE.md, Interface:
+        // shapes.
+        for size in [SLOT_SIZE, 64.0, 72.0] {
+            let mut world = World::new();
+            world.spawn(sized_slot_view(Slot::Hotbar(0), size));
+            let length = |value: Val| match value {
+                Val::Px(length) => length,
+                _ => f32::NAN,
+            };
+            let mut pictures = world.query_filtered::<&Node, With<SlotIcon>>();
+            let Ok(picture) = pictures.single(&world) else {
+                unreachable!("a slot has a picture");
+            };
+            // Both are placed from inside the slot's edge.
+            let inner = size - 2.0 * EDGE_WIDTH;
+            let under_picture = inner - length(picture.top) - length(picture.height);
+            let ring = IN_HAND_RING - EDGE_WIDTH;
+            let mut bars = world.query_filtered::<&Node, With<SlotWear>>();
+            let bars: Vec<&Node> = bars.iter(&world).collect();
+            assert_eq!(bars.len(), 2, "the whole bar and what is left");
+            for bar in bars {
+                let (left, width) = (length(bar.left), length(bar.width));
+                let (bottom, height) = (length(bar.bottom), length(bar.height));
+                assert!(width > 4.0 * height, "it is level: {width} by {height}");
+                let clear = [
+                    under_picture - bottom - height,
+                    bottom - ring,
+                    left - ring,
+                    inner - left - width - ring,
+                ];
+                assert!(
+                    clear.into_iter().all(|room| room >= 1.0),
+                    "a slot of {size} leaves {clear:?} above, below, left and right"
+                );
+            }
+        }
     }
 }

@@ -12,13 +12,21 @@
 //! The line passes through air and through water to the block behind
 //! (`specification/FLUIDS.md`, The player and water), but while the player
 //! holds an empty bucket it stops at still water (Buckets). Every other block
-//! stops it, so no creature behind a block can be pointed at
+//! stops it where the line meets the block's own shape
+//! ([`Part`]): past a door's panel, a torch or the blades of a plant, what lies
+//! behind is pointed at. So no creature behind a block can be pointed at
 //! (`specification/TOOLS-AND-WEAPONS.md`, Fighting). A creature beyond the
 //! reach for hitting is not pointed at and does not stop the line.
+
+use std::sync::Arc;
 
 use bevy::math::ops;
 use bevy::prelude::*;
 
+use crate::blocks::blades::{Blades, PlantPictures};
+use crate::blocks::crossed_faces::{meets_face, plant_faces};
+use crate::blocks::kinds::torch::{self, Mount};
+use crate::blocks::shape::Shape;
 use crate::creatures::arrows::body_box;
 use crate::creatures::body::{CreatureBody, CreatureBox, HitBox};
 use crate::creatures::health::Dying;
@@ -66,14 +74,110 @@ pub fn hit_reach(mode: GameMode) -> f32 {
 }
 
 /// What a block position does to the line of pointing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Sight {
     /// Nothing there: the line passes.
     Empty,
     /// Water: the line passes to the block behind.
     Water,
-    /// A block that can be pointed at; it stops the line.
+    /// A block that can be pointed at; it stops the line anywhere in its square.
     Block,
+    /// A block that can be pointed at and does not fill its square: it stops the
+    /// line where the line meets it.
+    Part(Part),
+}
+
+/// The shape of a block that does not fill its square, as the line of pointing
+/// meets it ([`Shape`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Part {
+    /// These boxes, counted from the lowest corner of the square.
+    Boxes(Vec<(Vec3, Vec3)>),
+    /// The torch's stick.
+    Stick(Mount),
+    /// The blades of a plant, on its two crossed faces.
+    Blades(Arc<Blades>),
+}
+
+/// How much nearer or further than it is a line may seem to meet the side of a
+/// square, in blocks, by the rounding of the numbers.
+const ROUNDING: f32 = 1.0e-4;
+
+impl Part {
+    /// How far along the line from `eye` along the unit vector `direction` this
+    /// part of the square `pos` is met, where the line is in the square `from`
+    /// one distance `to` another; `None` if the line goes past it.
+    fn met(
+        &self,
+        pos: IVec3,
+        (eye, direction): (Vec3, Vec3),
+        (from, to): (f32, f32),
+    ) -> Option<f32> {
+        // A shape may reach into the next square, whose block is the one met
+        // there.
+        let in_square = |met: f32| (met <= to + ROUNDING).then_some(met.max(from));
+        let eye = eye - pos.as_vec3();
+        match self {
+            Part::Boxes(boxes) => boxes
+                .iter()
+                .filter_map(|&(min, max)| {
+                    let (enter, leave) = crossing(eye, direction, CreatureBox { min, max })?;
+                    (leave >= from - ROUNDING)
+                        .then(|| in_square(enter))
+                        .flatten()
+                })
+                .min_by(f32::total_cmp),
+            Part::Stick(mount) => {
+                let (eye, direction) = (
+                    torch::upright(*mount, eye),
+                    torch::upright(*mount, eye + direction) - torch::upright(*mount, eye),
+                );
+                let (min, max) = torch::stick();
+                let (enter, _) = crossing(eye, direction, CreatureBox { min, max })?;
+                in_square(enter)
+            }
+            Part::Blades(blades) => plant_faces(pos)
+                .into_iter()
+                .filter_map(|face| {
+                    let face = face.map(|corner| corner - pos.as_vec3());
+                    let (met, at) = meets_face(face, eye, direction)?;
+                    blades.drawn_at(at).then(|| in_square(met)).flatten()
+                })
+                .min_by(f32::total_cmp),
+        }
+    }
+
+    /// Places on this part of the square `pos`, spread over it.
+    fn places(&self, pos: IVec3) -> Vec<Vec3> {
+        const SPREAD: [f32; 3] = [0.05, 0.5, 0.95];
+        let over = |at: &dyn Fn(Vec3) -> Vec3| {
+            let along = |x| SPREAD.map(|y| SPREAD.map(|z| at(Vec3::new(x, y, z))));
+            SPREAD.map(along).into_iter().flatten().flatten().collect()
+        };
+        let places: Vec<Vec3> = match self {
+            Part::Boxes(boxes) => boxes
+                .iter()
+                .flat_map(|(low, high)| {
+                    let (low, high) = (low.max(Vec3::ZERO), high.min(Vec3::ONE));
+                    over(&|at| low + (high - low) * at)
+                })
+                .collect(),
+            Part::Stick(mount) => over(&|at| {
+                let along = |x, z| {
+                    torch::shape_corner(IVec3::ZERO, *mount, IVec3::new(x, at.y.round() as i32, z))
+                };
+                along(0, 0).midpoint(along(1, 1))
+            }),
+            Part::Blades(_) => plant_faces(IVec3::ZERO)
+                .into_iter()
+                .flat_map(|[low, _, high, _]| over(&|at| low + (high - low) * at))
+                .collect(),
+        };
+        places
+            .into_iter()
+            .map(|place| pos.as_vec3() + place)
+            .collect()
+    }
 }
 
 /// What the player points at.
@@ -153,8 +257,17 @@ pub(crate) fn first_block(
         if distance > reach {
             return None;
         }
-        if sight(cell) == Sight::Block {
-            return Some((cell, distance));
+        let met = match sight(cell) {
+            Sight::Block => Some(distance),
+            Sight::Part(part) => {
+                let leaves = next[0].min(next[1]).min(next[2]);
+                part.met(cell, (eye, direction), (distance, leaves))
+                    .filter(|met| *met <= reach)
+            }
+            Sight::Empty | Sight::Water => None,
+        };
+        if let Some(met) = met {
+            return Some((cell, met));
         }
         let axis = if next[0] <= next[1] && next[0] <= next[2] {
             0
@@ -244,6 +357,12 @@ pub fn eye_and_view(body: &Body) -> (Vec3, Vec3) {
 /// The distance along the line from `eye` along `direction` at which it
 /// enters `area`, or 0 if `eye` is inside it; `None` if it misses.
 pub(crate) fn entry_distance(eye: Vec3, direction: Vec3, area: CreatureBox) -> Option<f32> {
+    crossing(eye, direction, area).map(|(enter, _)| enter)
+}
+
+/// The distances along the line from `eye` along `direction` at which it enters
+/// `area`, or 0 if `eye` is inside it, and leaves it; `None` if it misses.
+fn crossing(eye: Vec3, direction: Vec3, area: CreatureBox) -> Option<(f32, f32)> {
     let mut enter = 0.0_f32;
     let mut leave = f32::INFINITY;
     for axis in 0..3 {
@@ -259,7 +378,7 @@ pub(crate) fn entry_distance(eye: Vec3, direction: Vec3, area: CreatureBox) -> O
         enter = enter.max(a.min(b));
         leave = leave.min(a.max(b));
     }
-    (enter <= leave).then_some(enter)
+    (enter <= leave).then_some((enter, leave))
 }
 
 /// What a player points at now; `update_pointed` keeps it up to date. Creatures and
@@ -285,8 +404,10 @@ pub(crate) struct Breaks {
 
 /// `body` turned so that it looks at `face` of `block`, if a player in `mode` can
 /// do so from where they are: they reach it, and nothing `sight` stops at is in
-/// between. They look there as they are, or at the middle of the face: what a
-/// player on another computer does comes another way than where they look.
+/// between. They look there as they are, at the middle of the face, or at some place
+/// on a block that does not fill its square: what a player on another computer does
+/// comes another way than where they look. The plants in between do not count, as
+/// between whose blades that player sees is not known here.
 pub(crate) fn turned_to(
     body: &Body,
     mode: GameMode,
@@ -294,15 +415,27 @@ pub(crate) fn turned_to(
     sight: impl Fn(IVec3) -> Sight,
 ) -> Option<Body> {
     let (eye, _) = eye_and_view(body);
-    let to = block.as_vec3() + (Vec3::ONE + face.as_vec3()) / 2.0 - eye;
-    let turned = Body {
-        yaw: ops::atan2(-to.x, -to.z),
-        pitch: ops::atan2(to.y, to.xz().length()),
-        ..*body
+    let towards = |place: Vec3| {
+        let to = place - eye;
+        Body {
+            yaw: ops::atan2(-to.x, -to.z),
+            pitch: ops::atan2(to.y, to.xz().length()),
+            ..*body
+        }
     };
-    [*body, turned].into_iter().find(|body| {
+    let middle = block.as_vec3() + (Vec3::ONE + face.as_vec3()) / 2.0;
+    let on_it = match sight(block) {
+        Sight::Part(part) => part.places(block),
+        _ => Vec::new(),
+    };
+    let places = [middle].into_iter().chain(on_it);
+    let sight = |pos| match sight(pos) {
+        Sight::Part(Part::Blades(_)) if pos != block => Sight::Empty,
+        sight => sight,
+    };
+    [*body].into_iter().chain(places.map(towards)).find(|body| {
         let (eye, view) = eye_and_view(body);
-        let first = first_block(eye, view, block_reach(mode), &sight);
+        let first = first_block(eye, view, block_reach(mode), sight);
         // From inside a block no face of it is seen.
         first.is_some_and(|(found, _)| found == block)
             && entered_face(eye, view, block).is_none_or(|seen| seen == face)
@@ -311,7 +444,7 @@ pub(crate) fn turned_to(
 
 /// Whether a player with `body` in `mode` can hit what has the hit box `area` from
 /// where they are: they reach it, and nothing `sight` stops at is between them and some
-/// part of it. They may look anywhere, as for [`turned_to`].
+/// part of it. They may look anywhere, and plants do not count, as for [`turned_to`].
 pub(crate) fn reaches_to_hit(
     body: &Body,
     mode: GameMode,
@@ -322,6 +455,10 @@ pub(crate) fn reaches_to_hit(
     let nearest = area.nearest_to(eye);
     let (from, along, inside) = area.from_inside(eye, view);
     let seen = entry_distance(from, along, inside).map(|distance| eye + view * distance);
+    let sight = |pos| match sight(pos) {
+        Sight::Part(Part::Blades(_)) => Sight::Empty,
+        sight => sight,
+    };
     let corners = (0..8).map(|at| area.corner(IVec3::new(at & 1, at >> 1 & 1, at >> 2)));
     eye.distance(nearest) <= hit_reach(mode)
         && (seen.into_iter())
@@ -329,21 +466,39 @@ pub(crate) fn reaches_to_hit(
             .chain(corners)
             .any(|place| {
                 let (way, far) = ((place - eye).normalize_or_zero(), eye.distance(place));
-                first_block(eye, way, far, &sight).is_none()
+                first_block(eye, way, far, sight).is_none()
             })
 }
 
 /// What stops the line of pointing in the world `shown` of a player with this
-/// `inventory`: still water and lava too while an empty bucket is in hand.
-pub(crate) fn sight_in<G: Ground>(shown: &G, inventory: &Inventory) -> impl Fn(IVec3) -> Sight {
+/// `inventory`: each block where its shape is, a plant where its `blades` on the
+/// picture with a name are, and still water and lava too while an empty bucket is
+/// in hand.
+pub(crate) fn sight_in<G: Ground>(
+    shown: &G,
+    inventory: &Inventory,
+    blades: impl Fn(&str) -> Arc<Blades>,
+) -> impl Fn(IVec3) -> Sight {
     let fills = points_at_fluid(inventory);
     move |pos| {
         if fills && shown.is_still_fluid(pos) {
-            Sight::Block
-        } else {
-            shown.sight(pos)
+            return Sight::Block;
+        }
+        match shown.sight(pos) {
+            Sight::Block => match shown.shape(pos) {
+                Shape::Full => Sight::Block,
+                Shape::Boxes(boxes) => Sight::Part(Part::Boxes(boxes)),
+                Shape::Stick(mount) => Sight::Part(Part::Stick(mount)),
+                Shape::Crossed(picture) => Sight::Part(Part::Blades(blades(&picture))),
+            },
+            sight => sight,
         }
     }
+}
+
+/// The blades of a plant whose picture is not looked at: its whole faces.
+pub(crate) fn whole_plants(_picture: &str) -> Arc<Blades> {
+    Arc::new(Blades::whole())
 }
 
 /// What pointing reads and changes of a player.
@@ -364,11 +519,12 @@ pub(crate) fn update_pointed<G: Ground>(
     shown: Res<G>,
     creatures: Query<(Entity, &CreatureBody), Without<Dying>>,
     others: Query<(Entity, &Body), Without<Dying>>,
+    pictures: PlantPictures,
     mut players: Query<Pointing>,
 ) {
     for (player, &mode, body, inventory, breaks, mut pointed) in &mut players {
-        let sight = sight_in(&*shown, inventory);
         if let Some(at) = breaks.and_then(|breaks| breaks.block) {
+            let sight = sight_in(&*shown, inventory, whole_plants);
             let sees = turned_to(body, mode, at, sight).is_some();
             pointed.0 = if sees {
                 Pointed::Block(at.0)
@@ -377,6 +533,7 @@ pub(crate) fn update_pointed<G: Ground>(
             };
             continue;
         }
+        let sight = sight_in(&*shown, inventory, |picture| pictures.blades(picture));
         let (eye, direction) = eye_and_view(body);
         let creatures = creatures
             .iter()
@@ -394,7 +551,10 @@ pub(crate) fn update_pointed<G: Ground>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocks::state::BlockStates;
     use crate::creatures::kinds::COW;
+    use crate::world::streaming::MadeWorld;
+    use crate::worldgen::WorldSeed;
 
     /// The eyes on the west face of a block, looking along +X.
     const EYE: Vec3 = Vec3::new(0.0, 10.5, 0.5);
@@ -729,5 +889,202 @@ mod tests {
             no_creatures(),
         );
         assert_eq!(pointed, Pointed::Nothing);
+    }
+
+    /// A new world with the blocks `blocks`, as ids with states, high over its land,
+    /// each at a place counted from a place in the open there.
+    fn open_air(blocks: &[(IVec3, &str, &BlockStates)]) -> (MadeWorld, IVec3) {
+        let mut world = MadeWorld::new(WorldSeed::chosen(1425));
+        let feet = world.start_feet().floor().as_ivec3();
+        let chunk = crate::world::streaming::chunk_of_feet(feet.as_vec3());
+        world.follow(&[chunk].into_iter().collect());
+        let middle = IVec3::new(chunk.x * 16 + 8, feet.y + 20, chunk.y * 16 + 8);
+        for (at, id, states) in blocks {
+            let put = world.set_block_with_states(middle + *at, id, states);
+            assert_eq!(put, Ok(()), "{id}");
+        }
+        (world, middle)
+    }
+
+    /// Each state of `states` and its value.
+    fn states(states: &[(&str, &str)]) -> BlockStates {
+        states
+            .iter()
+            .try_fold(BlockStates::new(), |all, (name, value)| {
+                all.with(name, value)
+            })
+            .unwrap_or_default()
+    }
+
+    // Issue #1425; specification/CONTROLS.md, Block highlight and crosshair: a block
+    // that does not fill its square is pointed at only where the line meets the block
+    // itself. The shapes are those of game-mechanics/BLOCKS.md, Blocks: shapes.
+    #[test]
+    fn past_a_block_smaller_than_its_square_the_one_behind_is_pointed_at() {
+        let door = |open| {
+            let on_the_north = [("facing", "north"), ("half", "lower"), ("hinge", "left")];
+            states(&[&on_the_north[..], &[("open", open)]].concat())
+        };
+        let (shut, open) = (door("no"), door("yes"));
+        let on_the_wall = states(&[("facing", "south")]);
+        let none = BlockStates::new();
+        let layer = crate::blocks::kinds::snow::layer_states(2);
+        // Looking north from the south: a place across and up on the block, and one
+        // past it, in its square's south side.
+        let cases = [
+            // The hinge is on the left of who looks at the door from the north.
+            ("wooden_door", &open, (0.94, 0.5), (0.5, 0.5)),
+            ("torch", &none, (0.5, 0.5), (0.3, 0.5)),
+            ("torch", &on_the_wall, (0.5, 0.5), (0.7, 0.5)),
+            ("fence", &none, (0.5, 0.5), (0.2, 0.2)),
+            // It runs on to the stone behind it.
+            ("fence_gate", &none, (0.5, 0.5), (0.1, 0.5)),
+            ("chest", &none, (0.5, 0.5), (0.5, 0.95)),
+            ("bed", &none, (0.5, 0.3), (0.5, 0.8)),
+            ("snow", &layer, (0.5, 0.1), (0.5, 0.6)),
+            ("wooden_stairs", &none, (0.5, 0.3), (0.5, 0.3)),
+        ];
+        let look = |world: &MadeWorld, middle: IVec3, from: Vec3, at: Vec3| {
+            let eye = middle.as_vec3() + from;
+            let way = middle.as_vec3() + at - eye;
+            let empty_hands = Inventory::default();
+            let sight = sight_in(world, &empty_hands, whole_plants);
+            match point(eye, way, GameMode::Survival, sight, no_creatures()) {
+                Pointed::Block(block) => Some(block - middle),
+                _ => None,
+            }
+        };
+        let (here, behind) = (IVec3::ZERO, IVec3::NEG_Z);
+        for (name, states, on_it, past) in cases {
+            let id = format!("wanderlands:block:{name}");
+            let (world, middle) = open_air(&[
+                (here, &id, states),
+                (behind, "wanderlands:block:stone", &none),
+            ]);
+            // Straight ahead, so that the line stays as far across and as high.
+            let straight = |(x, y): (f32, f32)| {
+                look(&world, middle, Vec3::new(x, y, 2.5), Vec3::new(x, y, 0.5))
+            };
+            assert_eq!(straight(on_it), Some(here), "at {name}, {states:?}");
+            if past != on_it {
+                assert_eq!(straight(past), Some(behind), "past {name}, {states:?}");
+            }
+        }
+        // A shut door stands along the north of its square: a line from the south side
+        // to the west goes past it.
+        let west = IVec3::NEG_X;
+        let (world, middle) = open_air(&[
+            (here, "wanderlands:block:wooden_door", &shut),
+            (west, "wanderlands:block:stone", &none),
+        ]);
+        let from = Vec3::new(1.5, 0.5, 1.2);
+        let past = look(&world, middle, from, Vec3::new(0.0, 0.5, 0.6));
+        assert_eq!(past, Some(west), "past a shut door");
+        let at_it = look(&world, middle, from, Vec3::new(0.5, 0.5, 0.1));
+        assert_eq!(at_it, Some(here), "at a shut door");
+    }
+
+    // specification/CONTROLS.md, Block highlight and crosshair; game-mechanics/BLOCKS.md,
+    // Blocks: plants: the pictures have clear parts, through which what is behind shows.
+    #[test]
+    fn a_plant_is_pointed_at_at_its_blades_only() {
+        // The lower half of the picture shows the plant.
+        let low = Arc::new(Blades::new(IVec2::new(1, 2), vec![false, true]));
+        let plant = IVec3::new(2, 10, 0);
+        let sight = |pos| {
+            if pos == plant {
+                Sight::Part(Part::Blades(low.clone()))
+            } else if pos == plant + IVec3::X {
+                Sight::Block
+            } else {
+                Sight::Empty
+            }
+        };
+        for (height, block) in [(10.25, plant), (10.75, plant + IVec3::X)] {
+            let eye = EYE.with_y(height);
+            let pointed = point(eye, EAST, GameMode::Survival, sight, no_creatures());
+            assert_eq!(pointed, Pointed::Block(block), "{height} high");
+        }
+    }
+
+    #[test]
+    fn what_is_pointed_at_among_steps_and_posts_matches_stepping_along_the_line() {
+        let step = vec![
+            (Vec3::ZERO, Vec3::new(1.0, 0.5, 1.0)),
+            (Vec3::new(0.0, 0.5, 0.0), Vec3::new(1.0, 1.0, 0.5)),
+        ];
+        let post = vec![(Vec3::new(0.375, 0.0, 0.375), Vec3::new(0.625, 1.0, 0.625))];
+        // It reaches into the square above, as a door's panel does.
+        let panel = vec![(Vec3::ZERO, Vec3::new(0.125, 2.0, 1.0))];
+        let boxes = |pos: IVec3| match (pos.x * 73 + pos.y * 151 + pos.z * 283).rem_euclid(9) {
+            0 => Some(&step),
+            1 => Some(&post),
+            2 => Some(&panel),
+            _ => None,
+        };
+        let sight = |pos| {
+            boxes(pos).map_or(Sight::Empty, |boxes| {
+                Sight::Part(Part::Boxes(boxes.clone()))
+            })
+        };
+        let eye = Vec3::new(0.37, 0.61, 0.53);
+        let reach = block_reach(GameMode::Survival);
+        let (mut met, mut missed) = (0, 0);
+        for yaw_step in 0..40 {
+            for pitch_step in 1..20 {
+                let yaw = yaw_step as f32 * std::f32::consts::TAU / 40.0 + 0.01;
+                let pitch = pitch_step as f32 * std::f32::consts::PI / 20.0 - 1.56;
+                let direction = Vec3::new(
+                    yaw.cos() * pitch.cos(),
+                    pitch.sin(),
+                    yaw.sin() * pitch.cos(),
+                );
+                let expected = (0..=(reach / 1.0e-3) as u32)
+                    .map(|i| eye + direction * (i as f32 * 1.0e-3))
+                    .find(|at| {
+                        let square = at.floor();
+                        boxes(square.as_ivec3()).is_some_and(|boxes| {
+                            boxes.iter().any(|(low, high)| {
+                                let at = *at - square;
+                                at.cmpge(*low).all() && at.cmple(*high).all()
+                            })
+                        })
+                    })
+                    .map(|at| at.floor().as_ivec3());
+                let found = first_block(eye, direction, reach, sight).map(|(pos, _)| pos);
+                assert_eq!(found, expected, "looking along {direction}");
+                *(if found.is_some() {
+                    &mut met
+                } else {
+                    &mut missed
+                }) += 1;
+            }
+        }
+        assert!(met > 50 && missed > 50, "{met} met, {missed} missed");
+    }
+
+    // What a player on another computer breaks or uses comes another way than where they
+    // look (PROTOCOL.md), so the thin blocks they see have to be found from any look.
+    #[test]
+    fn a_player_who_looks_elsewhere_can_be_turned_to_every_thin_block() {
+        let none = BlockStates::new();
+        for name in [
+            "wooden_door",
+            "torch",
+            "fence",
+            "fence_gate",
+            "high_grass",
+            "snow",
+        ] {
+            let id = format!("wanderlands:block:{name}");
+            let (world, middle) = open_air(&[(IVec3::ZERO, &id, &none)]);
+            let feet = middle.as_vec3() + Vec3::new(0.5, 0.0, 2.5);
+            let away = Body::at(feet, 2.0);
+            let empty_hands = Inventory::default();
+            let sight = sight_in(&world, &empty_hands, whole_plants);
+            let turned = turned_to(&away, GameMode::Survival, (middle, IVec3::Y), &sight)
+                .or_else(|| turned_to(&away, GameMode::Survival, (middle, IVec3::Z), &sight));
+            assert!(turned.is_some(), "{name}");
+        }
     }
 }

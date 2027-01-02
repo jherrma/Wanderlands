@@ -16,6 +16,10 @@
 //! bed (`specification/BLOCKS.md`, Bed). While a block is being broken,
 //! the progress gives the crack stage it shows (Break progress: Stages,
 //! Timing), which the render area draws.
+//!
+//! After a block the next one begins to break only after a pause, and a break takes longer
+//! while the player's feet are off the ground or their head is under water (Pause and
+//! slowdown). Where that changes during a break, the share that is done stays.
 
 use std::time::Duration;
 
@@ -25,6 +29,7 @@ use crate::blocks::kinds::door;
 use crate::blocks::kinds::{bed, chest};
 use crate::blocks::place::resting_on;
 use crate::blocks::state::BlockStates;
+use crate::blocks::times::Hindered;
 use crate::blocks::{breaking, times};
 use crate::controls::Action;
 use crate::day_night::PlayTime;
@@ -38,25 +43,28 @@ use crate::player::ground::BlockEditor;
 use crate::player::hunger::PlayerHunger;
 use crate::player::input::PlayerInput;
 use crate::player::local::LocalPlayer;
-use crate::player::movement::Body;
+use crate::player::movement::{Body, stands_on_something};
 use crate::player::pointing::{Pointed, PointedAt};
 use crate::player::screens::OpenScreen;
 use crate::player::wear::ToolWear;
 use crate::scripting::hunger::{Deed, HungerScript};
 use crate::scripting::stopped::answer;
 
+/// A tick in the thousandths the progress is counted in.
+const WHOLE_TICK: u64 = 1000;
+
 /// How far a player has come in breaking one block.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct BreakProgress {
     /// The block being broken, if any.
     block: Option<IVec3>,
-    /// The tick of the break the last tick was, counting the tick breaking
-    /// started as tick 0 (`game-mechanics/BREAKING-TIMES.md`, Break
-    /// progress: Timing).
-    tick: u32,
+    /// How much of the breaking time is done, in thousandths of a tick.
+    done: u64,
     /// The block's breaking time in whole ticks, `None` for a block that is
     /// never broken.
     breaking_ticks: Option<u32>,
+    /// The ticks left of the pause after the block broken last.
+    pause: u32,
 }
 
 impl BreakProgress {
@@ -68,31 +76,59 @@ impl BreakProgress {
     /// held, so a block of 15 ticks shows stage 14 on tick 13 and breaks on
     /// tick 14 (`game-mechanics/BREAKING-TIMES.md`, Break progress: Break
     /// tick, Examples). A block that breaks at once, or in 1 tick, breaks on
-    /// the tick breaking starts.
+    /// the tick breaking starts. None breaks or begins to in the pause after
+    /// the one before.
     pub fn tick(
         &mut self,
         held: bool,
         pointed: Option<IVec3>,
         time: impl FnOnce(IVec3) -> Option<Duration>,
     ) -> Option<IVec3> {
-        let (true, Some(block)) = (held, pointed) else {
-            *self = Self::default();
+        let pauses = self.pause > 0;
+        self.wait();
+        let (true, Some(block), false) = (held, pointed, pauses) else {
+            self.start_on(None);
             return None;
         };
-        if self.block == Some(block) {
-            self.tick = self.tick.saturating_add(1);
-        } else {
-            *self = Self {
-                block: Some(block),
-                ..Self::default()
-            };
+        if self.block != Some(block) {
+            self.start_on(Some(block));
         }
+        let before = self.breaking_ticks;
         self.breaking_ticks = time(block).map(times::whole_ticks);
-        if self.tick >= times::break_tick(self.breaking_ticks?) {
-            *self = Self::default();
+        let ticks = self.breaking_ticks?;
+        if let Some(before) = before.filter(|before| *before != ticks) {
+            let done = u128::from(self.done) * u128::from(ticks) / u128::from(before.max(1));
+            self.done = u64::try_from(done).unwrap_or(u64::MAX);
+        }
+        self.done = self.done.saturating_add(WHOLE_TICK);
+        if self.done >= u64::from(ticks) * WHOLE_TICK {
+            self.start_on(None);
+            self.pause = breaking::pause_after(ticks);
             return Some(block);
         }
         None
+    }
+
+    /// One tick of the pause after a block goes by.
+    fn wait(&mut self) {
+        self.pause = self.pause.saturating_sub(1);
+    }
+
+    /// Nothing is done yet of `block`, which is being broken from now on.
+    fn start_on(&mut self, block: Option<IVec3>) {
+        *self = Self {
+            block,
+            pause: self.pause,
+            ..Self::default()
+        };
+    }
+
+    /// The tick of the break the last tick was, counting the tick breaking
+    /// started as tick 0 (`game-mechanics/BREAKING-TIMES.md`, Break
+    /// progress: Timing).
+    fn last_tick(&self) -> u32 {
+        let ticks = self.done.div_ceil(WHOLE_TICK).saturating_sub(1);
+        u32::try_from(ticks).unwrap_or(u32::MAX)
     }
 
     /// Goes on with the break of the block at `from`, if that is the one being
@@ -108,14 +144,14 @@ impl BreakProgress {
     /// nothing is being broken, and none on a block that is never broken.
     pub fn digging(&self) -> Option<(IVec3, u32)> {
         self.breaking_ticks?;
-        Some((self.block?, self.tick))
+        Some((self.block?, self.last_tick()))
     }
 
     /// The block being broken and the crack stage it shows, 1 to
     /// `BREAK_STAGES` (`blocks::times`), if any: none when nothing is being
     /// broken, and none on a block that is never broken.
     pub fn stage(&self) -> Option<(IVec3, u32)> {
-        let stage = times::break_stage(self.tick, self.breaking_ticks?)?;
+        let stage = times::break_stage(self.last_tick(), self.breaking_ticks?)?;
         Some((self.block?, stage))
     }
 }
@@ -149,6 +185,7 @@ pub(crate) fn break_pointed<G: BlockEditor>(
     {
         // A break waits while the player has a screen open.
         if !open.acts() {
+            progress.wait();
             continue;
         }
         let tool = inventory.tool_in_hand();
@@ -218,10 +255,20 @@ fn dig<G: BlockEditor>(
     }
     let done = progress.tick(held, block, |_| {
         let id = id.as_deref()?;
-        let one = breaking::break_time(id, tool, mode)?;
+        let one = breaking::break_time_hindered(id, tool, mode, hindered(world, body))?;
         Some(felling_time(id, one, further.len()))
     });
     done.zip(id).map(|(pos, id)| (pos, id, further))
+}
+
+/// What makes breaking slower for a player with `body` (`game-mechanics/BREAKING-TIMES.md`,
+/// Pause and slowdown).
+fn hindered<G: BlockEditor>(world: &G, body: &Body) -> Hindered {
+    let collision = |pos| world.collision(pos);
+    Hindered {
+        off_ground: !stands_on_something(body.feet, body.height(), collision),
+        under_water: world.eye_in_water(body.feet + Vec3::Y * body.eye_height()),
+    }
 }
 
 /// One tick of what the player at this computer sees of their breaking in the world
@@ -235,6 +282,8 @@ pub(crate) fn seem_to_break<G: BlockEditor>(
     if open.acts() {
         let digs = (mode, input, pointed, body, inventory);
         dig(&*world, digs, &mut progress);
+    } else {
+        progress.wait();
     }
 }
 
@@ -477,6 +526,70 @@ mod tests {
         let mut progress = BreakProgress::default();
         for _ in 0..10_000 {
             assert_eq!(progress.tick(true, Some(A), |_| None), None);
+        }
+    }
+
+    /// How many ticks the button is held on `block`, which takes `time`, until it breaks.
+    fn ticks_to_break(progress: &mut BreakProgress, block: IVec3, time: Duration) -> Option<u32> {
+        (1..1000).find(|_| progress.tick(true, Some(block), |_| Some(time)).is_some())
+    }
+
+    // game-mechanics/BREAKING-TIMES.md, Pause and slowdown: 6 ticks pass before the next
+    // block begins to break, also when the button is let go meanwhile.
+    #[test]
+    fn a_pause_follows_a_block_before_the_next_begins_to_break() {
+        for lets_go in [false, true] {
+            let mut progress = BreakProgress::default();
+            assert_eq!(ticks_to_break(&mut progress, A, TICK * 4), Some(4));
+            for _ in 0..6 {
+                assert_eq!(progress.tick(!lets_go, Some(B), |_| Some(TICK * 4)), None);
+                assert_eq!(progress.digging(), None, "no crack in the pause");
+            }
+            assert_eq!(ticks_to_break(&mut progress, B, TICK * 4), Some(4));
+        }
+    }
+
+    // The same rule: no pause after a block that took 1 tick or less.
+    #[test]
+    fn no_pause_follows_a_block_that_broke_almost_at_once() {
+        for ticks in [0, 1] {
+            let mut progress = BreakProgress::default();
+            for block in [A, B, A] {
+                let broken = ticks_to_break(&mut progress, block, TICK * ticks);
+                assert_eq!(broken, Some(1), "{ticks} ticks");
+            }
+        }
+    }
+
+    // game-mechanics/BREAKING-TIMES.md, Pause and slowdown: it takes 5 times as long while
+    // the feet are off the ground, so half of a block takes half of that time.
+    #[test]
+    fn what_is_done_of_a_block_stays_when_the_player_gets_slower_or_faster() {
+        let (one, slow) = (TICK * 10, TICK * 50);
+        for (first, ticks, then, left) in [(one, 5, slow, 25), (slow, 25, one, 5)] {
+            let mut progress = BreakProgress::default();
+            for _ in 0..ticks {
+                assert_eq!(progress.tick(true, Some(A), |_| Some(first)), None);
+            }
+            assert_eq!(ticks_to_break(&mut progress, A, then), Some(left));
+        }
+    }
+
+    // game-mechanics/BREAKING-TIMES.md, Pause and slowdown.
+    #[test]
+    fn a_player_is_hindered_off_the_ground_and_with_the_head_under_water() {
+        use crate::player::tests::{Yard, yard_with};
+        let (ground, head) = (Vec3::new(0.5, 65.0, 0.5), IVec3::new(0, 66, 0));
+        let worlds = [Yard::default(), yard_with(head, breaking::WATER_ID)];
+        for (world, under_water) in worlds.iter().zip([false, true]) {
+            for (up, off_ground) in [(0.0, false), (0.3, true)] {
+                let body = Body::at(ground + Vec3::Y * up, 0.0);
+                let expected = Hindered {
+                    off_ground,
+                    under_water,
+                };
+                assert_eq!(hindered(world, &body), expected);
+            }
         }
     }
 }

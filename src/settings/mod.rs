@@ -6,7 +6,7 @@
 //! limit (issue #1098; [`display`]), vertical sync (issue #497), the view distance, which
 //! sets the simulation distance too (issue #644), corner shading (issue #566),
 //! the shadows and the anti-aliasing, each switched on or off and with a
-//! quality step (issues #569, #647 and #679), the volume of all sounds and
+//! quality step (issues #569, #647 and #679), the volume of all sounds, the game's music (issue #1396) and
 //! the mouse sensitivity (issue #646), the turn speed of a controller's right
 //! stick (issue #273), the field of view (issue #828), the colour scheme of the interface (issue #875)
 //! and the username (issue #1234). The file is read once at
@@ -66,6 +66,11 @@ pub const MAX_VOLUME: u32 = 100;
 /// The volume a new player starts with, in percent
 /// (`game-mechanics/SOUND.md`, Loudness setting).
 pub const STARTING_VOLUME: u32 = 80;
+
+/// The loudness of music a new player starts with, in percent
+/// (`game-mechanics/SOUND.md`, Music). Its range and steps are those of the
+/// volume.
+pub const STARTING_MUSIC_VOLUME: u32 = 50;
 
 /// The volume nearest to `percent` that the setting offers: a multiple of
 /// [`VOLUME_STEP`], at most [`MAX_VOLUME`].
@@ -479,6 +484,14 @@ pub struct Settings {
     /// (`specification/MENUS.md`, Settings; `game-mechanics/SOUND.md`,
     /// Loudness setting).
     pub volume: u32,
+    /// Whether the game's own music plays, the main menu theme included
+    /// (`specification/SOUND.md`, Music). On for a new player.
+    pub game_music: bool,
+    /// The loudness of music, apart from that of the sounds, in percent, in
+    /// the range and the steps of [`Settings::volume`]
+    /// (`game-mechanics/SOUND.md`, Music). A file written before the setting
+    /// existed starts it at [`STARTING_MUSIC_VOLUME`].
+    pub music_volume: u32,
     /// How far the view turns for one movement of the mouse, in percent of
     /// the turn the game had before the setting existed: [`MIN_SENSITIVITY`]
     /// to [`MAX_SENSITIVITY`] in steps of [`SENSITIVITY_STEP`]
@@ -524,6 +537,8 @@ impl Default for Settings {
             shadows: STARTING_SHADOWS,
             anti_aliasing: STARTING_ANTI_ALIASING_SETTING,
             volume: STARTING_VOLUME,
+            game_music: true,
+            music_volume: STARTING_MUSIC_VOLUME,
             mouse_sensitivity: STARTING_SENSITIVITY,
             controller_turn_speed: STARTING_TURN_SPEED,
             field_of_view: STARTING_FIELD_OF_VIEW,
@@ -535,7 +550,7 @@ impl Default for Settings {
 
 impl Settings {
     /// The settings with the render resolution, the frame rate limit, the view
-    /// distance, the volume, the mouse sensitivity, the controller turn speed, the field of view and the script memory made valid, each
+    /// distance, the volume, the loudness of music, the mouse sensitivity, the controller turn speed, the field of view and the script memory made valid, each
     /// the nearest choice, and with a quality step that is off replaced by
     /// the starting step.
     pub fn checked(&self) -> Self {
@@ -546,6 +561,7 @@ impl Settings {
             frame_rate_limit: nearest_frame_rate(self.frame_rate_limit),
             view_distance: nearest_distance(self.view_distance),
             volume: nearest_volume(self.volume),
+            music_volume: nearest_volume(self.music_volume),
             mouse_sensitivity: nearest_sensitivity(self.mouse_sensitivity),
             controller_turn_speed: nearest_turn_speed(self.controller_turn_speed),
             field_of_view: nearest_field_of_view(self.field_of_view),
@@ -592,6 +608,13 @@ impl Settings {
     /// [`MAX_VOLUME`].
     pub fn set_volume(&mut self, percent: u32) {
         self.volume = percent;
+        *self = self.checked();
+    }
+
+    /// Sets the loudness of music to the step nearest to `percent`, but to no
+    /// more than [`MAX_VOLUME`].
+    pub fn set_music_volume(&mut self, percent: u32) {
+        self.music_volume = percent;
         *self = self.checked();
     }
 
@@ -881,6 +904,8 @@ mod file_tests {
                 step: Quality::High,
             },
             volume: 35,
+            game_music: !start.game_music,
+            music_volume: 65,
             mouse_sensitivity: MAX_SENSITIVITY,
             controller_turn_speed: MAX_TURN_SPEED,
             field_of_view: MAX_FIELD_OF_VIEW,
@@ -898,6 +923,8 @@ mod file_tests {
                 && changed.shadows.step != start.shadows.step
                 && changed.anti_aliasing.step != start.anti_aliasing.step
                 && changed.volume != start.volume
+                && changed.game_music != start.game_music
+                && changed.music_volume != start.music_volume
                 && changed.mouse_sensitivity != start.mouse_sensitivity
                 && changed.controller_turn_speed != start.controller_turn_speed
                 && changed.field_of_view != start.field_of_view
@@ -1113,15 +1140,24 @@ mod file_tests {
     }
 
     #[test]
+    fn music_is_on_for_a_new_player_at_50_percent() {
+        // specification/SOUND.md, Music, Settings; game-mechanics/SOUND.md, Music.
+        let start = Settings::default();
+        assert_eq!((start.game_music, start.music_volume), (true, 50));
+    }
+
+    #[test]
     fn a_file_with_a_volume_the_game_does_not_offer_gives_a_valid_one() {
         // Steps of 5% up to 100%: off the steps the nearest step (the lower
         // one when two are equally near), above 100% full.
         let root = scratch("no-step-volume");
         let file = settings_file(&root);
         for (written, wanted) in [(42, 40), (43, 45), (1, 0), (101, 100), (4000000000u32, 100)] {
-            let json = format!("{{\"version\": 1, \"volume\": {written}}}");
+            let json = format!("{{\"volume\": {written}, \"music_volume\": {written}}}");
             assert!(std::fs::write(&file, json).is_ok());
-            assert_eq!(load_settings(&file).volume, wanted, "{written}%");
+            let read = load_settings(&file);
+            assert_eq!(read.volume, wanted, "{written}%");
+            assert_eq!(read.music_volume, wanted, "{written}% of music");
         }
         let _ = std::fs::remove_dir_all(root);
     }

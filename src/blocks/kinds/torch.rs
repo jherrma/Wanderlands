@@ -124,6 +124,22 @@ pub fn foot_and_lean(mount: Mount) -> (Vec3, Vec3) {
     }
 }
 
+/// The box of a torch's stick as [`upright`] sees it, from its lowest corner to
+/// its highest.
+pub fn stick() -> (Vec3, Vec3) {
+    let half = WIDTH / 2.0;
+    (Vec3::new(-half, 0.0, -half), Vec3::new(half, HEIGHT, half))
+}
+
+/// Where `at`, counted from the lowest corner of the square of a torch set as
+/// `mount` says, is seen from the middle of the torch's foot, with the torch's
+/// lean taken out. Lines stay lines.
+pub fn upright(mount: Mount, at: Vec3) -> Vec3 {
+    let (foot, lean) = foot_and_lean(mount);
+    let from_foot = at - foot;
+    from_foot - lean * (from_foot.y / HEIGHT)
+}
+
 /// The eight corners of the torch's shape in the square `pos`, as the
 /// corner `unit` (each axis 0 or 1) of a unit cube maps to them: a thin
 /// stick, upright or leaning (see [`foot_and_lean`]).

@@ -9,21 +9,16 @@
 //! them: where one face's blades lie before or behind the other's, no line
 //! runs through them.
 //!
-//! [`crossed_faces`]: crate::render::crossed_faces
+//! [`crossed_faces`]: crate::blocks::crossed_faces
 
 use bevy::prelude::*;
 
+use crate::blocks::blades::Blades;
+use crate::blocks::crossed_faces::meets_face;
 use crate::faces::FACES;
 
 use super::block_highlight::{Edge, Face, face_corners};
 
-/// How opaque a pixel of a plant's picture must be to be drawn, as the
-/// plant's material has it.
-const DRAWN_ALPHA: f32 = 0.5;
-/// The most cells along a side of the picture that the outline follows. A
-/// finer picture, as an asset pack may have, is followed this finely: the
-/// outline is made anew for every frame.
-const MOST_CELLS: u32 = 64;
 /// How far to both sides of a line the other face is asked for blades, as a
 /// share of its width: a line on the border of two of its cells lies within
 /// its blades only when both cells are drawn.
@@ -32,58 +27,6 @@ const BESIDE: f32 = 0.001;
 /// How far in front of a face the square is looked up that may cover it, in
 /// blocks: less than any gap between a shape and the edge of its square.
 const IN_FRONT: f32 = 0.001;
-
-/// Which cells of a plant's picture show the plant.
-pub(super) struct Blades {
-    /// How many cells the picture has across and down.
-    size: IVec2,
-    /// Whether each cell is drawn, row by row from the top left.
-    drawn: Vec<bool>,
-}
-
-impl Blades {
-    /// The blades of `picture`. A pixel whose colour cannot be read counts
-    /// as drawn.
-    pub(super) fn of(picture: &Image) -> Self {
-        let pixels = picture.size();
-        let size = pixels.min(UVec2::splat(MOST_CELLS));
-        let drawn = (0..size.y)
-            .flat_map(|row| (0..size.x).map(move |column| UVec2::new(column, row)))
-            .map(|cell| {
-                // The pixel in the middle of the cell.
-                let pixel = (cell * 2 + 1) * pixels / (size * 2);
-                picture
-                    .get_color_at(pixel.x, pixel.y)
-                    .map_or(true, |colour| colour.alpha() >= DRAWN_ALPHA)
-            })
-            .collect();
-        Self {
-            size: size.as_ivec2(),
-            drawn,
-        }
-    }
-
-    /// A picture that shows the plant everywhere.
-    pub(super) fn whole() -> Self {
-        Self {
-            size: IVec2::ONE,
-            drawn: vec![true],
-        }
-    }
-
-    fn drawn(&self, column: i32, row: i32) -> bool {
-        (0..self.size.x).contains(&column)
-            && (0..self.size.y).contains(&row)
-            && self.drawn[(row * self.size.x + column) as usize]
-    }
-
-    /// Whether the picture shows the plant at `at`, from (0, 0) at its upper
-    /// left to (1, 1) at its lower right.
-    fn drawn_at(&self, at: Vec2) -> bool {
-        let cell = (at * self.size.as_vec2()).floor().as_ivec2();
-        self.drawn(cell.x, cell.y)
-    }
-}
 
 /// The highlight of the plant that shows `blades` on both of its crossed
 /// `faces`, for a player whose eyes are at `eye`: the pieces of its faces
@@ -94,7 +37,7 @@ pub(super) fn blades_outline(
     eye: Vec3,
 ) -> (Vec<Face>, Vec<Edge>) {
     let (mut washed, mut edges) = (Vec::new(), Vec::new());
-    let size = blades.size;
+    let size = blades.size();
     let cells = size.as_vec2();
     for (face, other) in [(faces[0], faces[1]), (faces[1], faces[0])] {
         let place = |column: f32, row: f32| on_face(face, Vec2::new(column, row) / cells);
@@ -176,23 +119,11 @@ fn on_face(face: Face, at: Vec2) -> Vec3 {
 /// Whether the middle of the line from `start` to `end`, seen from `eye`,
 /// lies before or behind the `blades` on `face`.
 fn behind_or_before(face: Face, blades: &Blades, eye: Vec3, start: Vec3, end: Vec3) -> bool {
-    let [_, upper_right, upper_left, lower_left] = face;
-    let (across, down) = (upper_right - upper_left, lower_left - upper_left);
-    let normal = across.cross(down);
-    let way = start.midpoint(end) - eye;
-    // How far along the way, of which the line is 1, the face is met.
-    let met = (upper_left - eye).dot(normal) / way.dot(normal);
-    if !met.is_finite() || met <= 0.0 {
-        return false;
-    }
-    let point = eye + way * met - upper_left;
-    let at = Vec2::new(
-        point.dot(across) / across.length_squared(),
-        point.dot(down) / down.length_squared(),
-    );
-    [-BESIDE, BESIDE]
-        .into_iter()
-        .all(|beside| blades.drawn_at(at + Vec2::X * beside))
+    meets_face(face, eye, start.midpoint(end) - eye).is_some_and(|(_, at)| {
+        [-BESIDE, BESIDE]
+            .into_iter()
+            .all(|beside| blades.drawn_at(at + Vec2::X * beside))
+    })
 }
 
 /// The faces of the `boxes` together that a player whose eyes are at `eye` can
@@ -267,17 +198,17 @@ pub(super) fn boxes_faces(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::render::crossed_faces::plant_faces;
+    use crate::blocks::crossed_faces::plant_faces;
 
     #[test]
     fn a_plant_is_outlined_around_its_blades_only() {
         // specification/CONTROLS.md, Block highlight and crosshair: the
         // outline goes around the shape of the plant, not around its square.
         // One blade, a quarter of the picture wide and half of it high.
-        let blades = Blades {
-            size: IVec2::new(4, 4),
-            drawn: (0..16).map(|cell| cell % 4 == 0 && cell >= 8).collect(),
-        };
+        let blades = Blades::new(
+            IVec2::new(4, 4),
+            (0..16).map(|cell| cell % 4 == 0 && cell >= 8).collect(),
+        );
         let faces = plant_faces(IVec3::ZERO);
         let eye = Vec3::new(0.4, 1.6, 3.0);
         let (washed, edges) = blades_outline(faces, &blades, eye);

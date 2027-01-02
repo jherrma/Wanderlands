@@ -249,8 +249,9 @@ fn holding_the_right_trigger_breaks_one_block_after_the_other() {
     let (mut app, pad) = play(GameMode::Survival, yard);
     look_east(&mut app);
     set_button(&mut app, pad, GamepadButton::RightTrigger2, true);
-    // Twice the 15 ticks dirt takes by hand, and a few to turn to the next.
-    update(&mut app, 35);
+    // Twice the 15 ticks dirt takes by hand, the pause of 6 ticks between them
+    // (game-mechanics/BREAKING-TIMES.md, Pause and slowdown), and a few to turn to the next.
+    update(&mut app, 41);
     let places: Vec<_> = broken(&app).iter().map(|block| block.pos.x).collect();
     assert_eq!(places, [3, 4]);
 }
@@ -335,8 +336,8 @@ fn a_door_reacts_once_for_each_press_however_long_it_is_held() {
     // right mouse button alike.
     for trigger in [true, false] {
         let (mut app, pad) = play(GameMode::Creative, door_yard(true));
-        look_at(&mut app, DOOR);
         for open in [true, false] {
+            look_at(&mut app, DOOR);
             set_use(&mut app, pad, trigger, true);
             for tick in 0..20 {
                 app.update();
