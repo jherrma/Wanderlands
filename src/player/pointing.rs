@@ -444,24 +444,25 @@ pub(crate) fn turned_to(
 
 /// Whether a player with `body` in `mode` can hit what has the hit box `area` from
 /// where they are: they reach it, and nothing `sight` stops at is between them and some
-/// part of it. Where they look does not count, and neither do plants, as for
-/// [`turned_to`].
+/// part of it. They may look anywhere, and plants do not count, as for [`turned_to`].
 pub(crate) fn reaches_to_hit(
     body: &Body,
     mode: GameMode,
     area: HitBox,
     sight: impl Fn(IVec3) -> Sight,
 ) -> bool {
-    let (eye, _) = eye_and_view(body);
+    let (eye, view) = eye_and_view(body);
     let nearest = area.nearest_to(eye);
+    let (from, along, inside) = area.from_inside(eye, view);
+    let seen = entry_distance(from, along, inside).map(|distance| eye + view * distance);
     let sight = |pos| match sight(pos) {
         Sight::Part(Part::Blades(_)) => Sight::Empty,
         sight => sight,
     };
     let corners = (0..8).map(|at| area.corner(IVec3::new(at & 1, at >> 1 & 1, at >> 2)));
     eye.distance(nearest) <= hit_reach(mode)
-        && [nearest, area.middle()]
-            .into_iter()
+        && (seen.into_iter())
+            .chain([nearest, area.middle()])
             .chain(corners)
             .any(|place| {
                 let (way, far) = ((place - eye).normalize_or_zero(), eye.distance(place));
@@ -591,6 +592,25 @@ mod tests {
                 world(&blocks, &[]),
             );
             assert_eq!(reaches, sees, "from {x}, {more:?}");
+        }
+    }
+
+    // specification/CONTROLS.md, Block highlight and crosshair: who points at a creature
+    // hits it, also when all they see of it is where they look.
+    #[test]
+    fn a_creature_is_hit_through_a_gap_that_shows_only_where_the_player_looks() {
+        let area = HitBox::from(CreatureBox {
+            min: Vec3::new(-3.0, 0.0, -1.5),
+            max: Vec3::new(3.0, 3.0, -1.2),
+        });
+        let gap = IVec3::new(1, 1, -1);
+        let wall = (-5..=5).flat_map(|x| (-1..=4).map(move |y| IVec3::new(x, y, -1)));
+        let wall: Vec<IVec3> = wall.filter(|at| *at != gap).collect();
+        let feet = Vec3::new(0.95, 0.0, 0.1);
+        for (yaw, hits) in [(-0.75_f32.atan(), true), (0.0, false)] {
+            let body = Body::at(feet, yaw);
+            let reaches = reaches_to_hit(&body, GameMode::Survival, area, world(&wall, &[]));
+            assert_eq!(reaches, hits, "looking to {yaw}");
         }
     }
 

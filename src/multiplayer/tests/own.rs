@@ -4,7 +4,10 @@
 use super::deeds::{block, look_at, start};
 use super::slots::sand;
 use super::*;
+use crate::combat::damage::Health;
 use crate::controls::Action;
+use crate::creatures::creature;
+use crate::creatures::kinds::COW;
 use crate::player::input::PlayerInput;
 use crate::player::testing::OwnPlayer;
 
@@ -44,5 +47,19 @@ fn a_block_the_own_player_places_is_there_in_the_same_frame() {
         let placed = block(&app, ground + IVec3::Y);
         assert_eq!(placed.as_deref(), Some(SAND_BLOCK));
         assert_eq!(app.own::<Inventory>().item_in_hand(), Some(&sand(2)));
+    }
+}
+
+// Issue #1382.
+#[test]
+fn a_creature_the_own_player_hits_is_hurt_in_the_same_frame() {
+    for mut app in worlds() {
+        let before = app.own::<Body>().feet + Vec3::NEG_Z * 2.0;
+        let cow = app.world_mut().spawn(creature(&COW, false, before, 1.0));
+        let cow = cow.id();
+        look_at(&mut app, before + Vec3::Y * 0.7);
+        press(&mut app, Action::Break);
+        let health = app.world().get::<Health>(cow).map(|health| health.points);
+        assert_eq!(health, Some(COW.health - 1.0), "a bare hand takes 1 point");
     }
 }
