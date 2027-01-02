@@ -6,9 +6,21 @@
 -- Distances are in blocks and levels count up from 0, the lowest one. Two numbers in braces are the
 -- least and the most. `one_in` is one in how many, `one_in_chunks` one in how many chunks.
 
--- A path goes on by one block at each step. It turns by a sixteenth in one step in `turns_one_in`
--- and climbs or falls otherwise in one in `climbs_one_in`, by at most `steepest` eighths of a block
--- a step.
+-- A path goes on by one block at each step.
+--
+-- A tunnel and a mouth go from one bend into the next, each the other way round than the one before.
+-- A bend turns by so many sixteenths of a full turn as `turns` says, one in every `steps`. For each
+-- block of half the width it has at least `turns_for_half_width` of these turns, so that nobody sees
+-- past it, and at least `steps_for_half_width` steps to each, so that a wide tunnel does not turn
+-- into itself. With more steps to a turn than this, for most tunnels or for the widest,
+-- there would be straight stretches longer than 16 blocks.
+local BENDS = {
+  turns = { 5, 10 },
+  turns_for_half_width = 0.6,
+  steps = { 2, 4 },
+  steps_for_half_width = 0.4,
+}
+
 local TUNNELS = {
   one_in_chunks = 256,
   length = { 85, 112 },
@@ -29,11 +41,17 @@ local TUNNELS = {
   room_one_in = 4,
   room_across = { 5, 15 },
   room_high = { 1, 14 },
-  turns_one_in = 4,
-  climbs_one_in = 6,
+  bends = BENDS,
+  -- Every so many steps it changes from rising to falling or back, by 1 to `steepest` eighths of a
+  -- block a step, and its width, and apart from that its height, turn from growing to shrinking
+  -- or back, to between `least` and `most` times their size.
+  changes_after = { 12, 28 },
   steepest = 2,
+  swells = { least = 0.7, most = 1.4 },
 }
 
+-- A ravine turns by a sixteenth in one step in `turns_one_in` and climbs or falls otherwise in one in
+-- `climbs_one_in`, by at most `steepest` eighths of a block a step.
 local RAVINES = {
   one_in_chunks = 256,
   length = { 85, 127 },
@@ -72,6 +90,7 @@ local MOUTHS = {
   -- Half its width and height, and how far it falls with each step.
   radius = 2.3,
   falls = 0.5,
+  bends = BENDS,
   -- The steps after which it lies under a roof, and its most steps.
   open_steps = 20,
   most_steps = 72,
