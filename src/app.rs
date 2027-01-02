@@ -55,7 +55,7 @@ pub fn run_server() -> AppExit {
         error!("the server does not start. {problem}");
         return AppExit::error();
     }
-    server::stop_when_asked(&app);
+    server::listen(&mut app);
     app.run()
 }
 

@@ -155,7 +155,7 @@ pub struct Host {
     name: String,
     /// The name the player whose world it is plays under. A server has none.
     username: Option<Username>,
-    entry: Entry,
+    pub entry: Entry,
     id: [u8; 16],
     door: Option<Door>,
     pub(super) guests: VecDeque<Guest>,
@@ -303,6 +303,10 @@ impl Host {
     /// Where others can come to it, if they can.
     pub fn address(&self) -> Option<SocketAddr> {
         self.door.as_ref()?.address().ok()
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
     }
 
     pub fn has_password(&self) -> bool {
@@ -1173,13 +1177,18 @@ fn send_everybody_away(mut world: DeferredWorld, at: HookContext) {
 
 /// Sends the guest who is `player` away. They can come again.
 pub fn remove_player(world: &mut World, player: Entity) {
+    send_away(world, player, ErrorCode::Kicked);
+}
+
+/// Ends the visit of `player`, if they are a guest, and tells them `why`.
+pub fn send_away(world: &mut World, player: Entity, why: ErrorCode) {
     let Some(mut host) = world.get_resource_mut::<Host>() else {
         return;
     };
     if let Some(at) = host.guests.iter().position(|guest| guest.is(player))
         && let Some(guest) = host.guests.remove(at)
     {
-        guest.tell_the_end(ErrorCode::Kicked);
+        guest.tell_the_end(why);
         world.commands().entity(player).try_despawn();
     }
 }

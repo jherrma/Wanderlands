@@ -20,6 +20,7 @@ use wanderlands::app::ServerPlugins;
 use wanderlands::app_state::AppState;
 use wanderlands::day_night::PlayTime;
 use wanderlands::difficulty::Difficulty;
+use wanderlands::messages::{Message, MessageLog};
 use wanderlands::multiplayer::visit::{Visit, VisitEnd};
 use wanderlands::player::local::LocalPlayer;
 use wanderlands::player::movement::Body;
@@ -101,6 +102,7 @@ fn start(folder: &Folder, settings: &str) -> Result<(App, SocketAddr), String> {
 }
 
 /// Runs frames until `done` gives something.
+#[track_caller]
 fn until<T>(apps: [&mut App; 2], mut done: impl FnMut([&mut App; 2]) -> Option<T>) -> T {
     let [one, other] = apps;
     let began = Instant::now();
@@ -116,6 +118,7 @@ fn until<T>(apps: [&mut App; 2], mut done: impl FnMut([&mut App; 2]) -> Option<T
 }
 
 /// Anna comes to the server with `password`. Gives why she could not join, if so.
+#[track_caller]
 fn visit(
     guest: &mut App,
     server: &mut App,
@@ -186,6 +189,94 @@ fn a_player_joins_a_server_that_rests_without_them_and_is_told_when_it_stops() {
     let (server, _) = start(&folder, settings).expect("it starts again");
     let known = &server.world().resource::<SavedPlayers>().0;
     assert!(known.contains_key("anna"), "{:?}", known.keys());
+}
+
+fn order(server: &mut App, line: &str) -> String {
+    server::console::obey(server.world_mut(), line)
+}
+
+// specification/SERVER.md: the owner sees who is there, sends a message, removes, bans and
+// unbans a player, and stops the server.
+#[test]
+fn the_owner_of_a_server_gives_orders() {
+    let _alone = crate::content_to_itself();
+    let folder = Folder::new("orders");
+    let (mut server, address) = start(&folder, OPEN).expect("it starts");
+    let own = Folder::new("orders-guest");
+    let mut guest = app(&own.0);
+    guest.update();
+    let told = |code| Some(VisitEnd::Told(code, String::new()));
+    let end = |guest: &mut App, server: &mut App| {
+        let end = until([guest, server], |[guest, _]| {
+            let mut ends = guest.world_mut().resource_mut::<Messages<VisitEnd>>();
+            ends.drain().next()
+        });
+        // Her game goes back to the main menu, from where she can come again.
+        (0..2).for_each(|_| guest.update());
+        end
+    };
+
+    assert_eq!(visit(&mut guest, &mut server, address, ""), None);
+    assert_eq!(order(&mut server, "players\n"), "1 here: Anna");
+    let reads = |app: &App, text: &str| {
+        let log = app.world().resource::<MessageLog>();
+        let says = |it: &Message| it.text.ends_with(text) && it.from.is_none();
+        log.messages().any(says).then_some(())
+    };
+    // Her game is in the world a moment before the server has heard of it.
+    until([&mut guest, &mut server], |[_, server]| {
+        reads(server, "Anna joined the world.")
+    });
+    order(&mut server, "say  Hello, all ");
+    until([&mut guest, &mut server], |[guest, _]| {
+        reads(guest, "Hello, all")
+    });
+    order(&mut server, "remove anna");
+    assert_eq!(Some(end(&mut guest, &mut server)), told(ErrorCode::Kicked));
+    assert_eq!(visit(&mut guest, &mut server, address, ""), None);
+    order(&mut server, "ban ANNA");
+    assert_eq!(Some(end(&mut guest, &mut server)), told(ErrorCode::Banned));
+
+    // A ban outlasts the server.
+    order(&mut server, "stop");
+    server.update();
+    assert_eq!(server.should_exit(), Some(AppExit::Success));
+    drop(server);
+    let (mut server, address) = start(&folder, OPEN).expect("it starts again");
+    let banned = visit(&mut guest, &mut server, address, "");
+    assert_eq!(banned, told(ErrorCode::Banned));
+    order(&mut server, "unban Anna");
+    assert_eq!(visit(&mut guest, &mut server, address, ""), None);
+
+    for nonsense in [
+        "",
+        "ban",
+        "ban \u{7}",
+        "remove Ben",
+        "unban Ben",
+        "say",
+        "fly",
+        "stop it",
+    ] {
+        assert!(!order(&mut server, nonsense).is_empty(), "{nonsense}");
+    }
+    server.update();
+    assert_eq!(server.should_exit(), None);
+}
+
+// AGENTS.md rule 28: nobody who is banned comes in because the list is damaged.
+#[test]
+fn a_server_with_a_damaged_list_of_bans_does_not_start() {
+    let folder = Folder::new("bans");
+    let file = folder.0.join("banned_players.json");
+    for damaged in ["[\"anna\"", "7", "[\"a\"]"] {
+        fs::write(&file, damaged).expect("it can be written");
+        let problem = start(&folder, OPEN).err().unwrap_or_default();
+        assert!(
+            problem.contains("banned_players.json"),
+            "{damaged}: {problem}"
+        );
+    }
 }
 
 // specification/SERVER.md: a crash loses at most what happened since the last save.
