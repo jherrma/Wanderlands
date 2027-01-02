@@ -73,6 +73,12 @@ impl Screens<'_, '_> {
         open.map_or(InGameOverlay::None, |(open, _)| open.screen)
     }
 
+    /// Whether what `player` does acts in the world, also once their screen has turned
+    /// as asked.
+    pub(crate) fn acts(&self, player: Entity) -> bool {
+        (self.players.get(player)).is_ok_and(|(open, _)| open.will_act())
+    }
+
     /// Opens `screen` for `player` in the next frame, in place of the one that is
     /// open; [`InGameOverlay::None`] closes it.
     pub fn open(&mut self, player: Entity, screen: InGameOverlay) {

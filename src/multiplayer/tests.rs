@@ -7,6 +7,7 @@ mod items;
 mod land;
 mod living;
 mod moving;
+mod own;
 mod seeing;
 mod sleeping;
 mod slots;
