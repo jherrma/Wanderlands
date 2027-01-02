@@ -7,7 +7,8 @@
 //!   speed of a controller's right stick, in degrees per second (issue #273),
 //!   and the button that opens the keys and buttons (issue #75).
 //! - Sound: a slider for the loudness of all sounds, in percent
-//!   (`game-mechanics/SOUND.md`, Loudness setting).
+//!   (`game-mechanics/SOUND.md`, Loudness setting), the game's music, on or
+//!   off, and a slider for the loudness of music, in percent (issue #1396).
 //! - Graphics: the colour scheme of the interface, a switch with the two
 //!   sides Light and Dark (issue #875), the window mode, a switch with the
 //!   sides Window and Full screen, sliders for the render resolution, in
@@ -95,6 +96,7 @@ pub const VIEW_DISTANCE_LABEL: &str = "View distance";
 pub const RENDER_RESOLUTION_LABEL: &str = "Render resolution";
 pub const FRAME_RATE_LIMIT_LABEL: &str = "Frame rate limit";
 pub const LOUDNESS_LABEL: &str = "Loudness";
+pub const MUSIC_LOUDNESS_LABEL: &str = "Music loudness";
 pub const MOUSE_SENSITIVITY_LABEL: &str = "Mouse sensitivity";
 pub const CONTROLLER_TURN_SPEED_LABEL: &str = "Controller turn speed";
 pub const FIELD_OF_VIEW_LABEL: &str = "Field of view";
@@ -109,6 +111,7 @@ const COLOUR_SCHEME_HINT: &str = "Light or dark interface.";
 const RENDER_RESOLUTION_HINT: &str = "How finely the world is drawn. Lower is faster.";
 const FRAME_RATE_LIMIT_HINT: &str = "Lower in menus and in the background.";
 const LOUDNESS_HINT: &str = "All sounds, from silent to full.";
+const MUSIC_LOUDNESS_HINT: &str = "All music, apart from the sounds.";
 const MOUSE_SENSITIVITY_HINT: &str = "How far the view turns for one movement of the mouse.";
 const CONTROLLER_TURN_SPEED_HINT: &str =
     "How fast the right stick turns the view when pushed all the way.";
@@ -166,7 +169,11 @@ impl SettingsSection {
                 SettingsAction::Slider(SliderKind::ControllerTurnSpeed),
                 SettingsAction::KeysAndButtons,
             ],
-            SettingsSection::Sound => vec![SettingsAction::Slider(SliderKind::Loudness)],
+            SettingsSection::Sound => vec![
+                SettingsAction::Slider(SliderKind::Loudness),
+                SettingsAction::Switch(Switch::GameMusic),
+                SettingsAction::Slider(SliderKind::MusicLoudness),
+            ],
             SettingsSection::Graphics => [
                 SettingsAction::ColourScheme,
                 SettingsAction::WindowMode,
@@ -195,6 +202,8 @@ pub enum Switch {
     /// Corner shading (issue #566). The name is recorded in
     /// `FEATURE-NAMES.md`.
     CornerShading,
+    /// The game's own music (issue #1396).
+    GameMusic,
     /// Whether a setting with quality steps is on.
     Ladder(Ladder),
 }
@@ -205,6 +214,7 @@ impl Switch {
         match self {
             Switch::Vsync => settings.vsync,
             Switch::CornerShading => settings.corner_shading,
+            Switch::GameMusic => settings.game_music,
             Switch::Ladder(ladder) => ladder.of(settings).on,
         }
     }
@@ -215,6 +225,7 @@ impl Switch {
         match self {
             Switch::Vsync => settings.vsync = !settings.vsync,
             Switch::CornerShading => settings.corner_shading = !settings.corner_shading,
+            Switch::GameMusic => settings.game_music = !settings.game_music,
             Switch::Ladder(ladder) => {
                 let setting = ladder.setting(settings);
                 setting.on = !setting.on;
@@ -226,6 +237,7 @@ impl Switch {
         match self {
             Switch::Vsync => "Vertical sync",
             Switch::CornerShading => "Corner shading",
+            Switch::GameMusic => "Game music",
             Switch::Ladder(ladder) => ladder.name(),
         }
     }
@@ -324,7 +336,7 @@ pub fn frame_rate_text(limit: Option<u32>) -> String {
     limit.map_or_else(|| "Unlimited".to_owned(), |limit| format!("{limit} FPS"))
 }
 
-/// The text beside the loudness slider, in percent.
+/// The text beside a loudness slider, in percent.
 pub fn loudness_text(percent: u32) -> String {
     format!("{percent}%")
 }
@@ -361,6 +373,8 @@ pub enum SliderKind {
     /// The view distance, which sets the simulation distance too.
     ViewDistance,
     Loudness,
+    /// The loudness of music (issue #1396).
+    MusicLoudness,
     MouseSensitivity,
     /// How fast a controller's right stick turns the view (issue #273).
     ControllerTurnSpeed,
@@ -378,7 +392,7 @@ pub enum SliderKind {
 /// [`DISTANCE_CHOICES`].
 const DISTANCE_LAST_STOP: usize = DISTANCE_CHOICES.len() - 1;
 
-/// The last stop of the loudness slider: one stop for each step from 0% to
+/// The last stop of the loudness sliders: one stop for each step from 0% to
 /// [`MAX_VOLUME`].
 const LOUDNESS_LAST_STOP: usize = (MAX_VOLUME / VOLUME_STEP) as usize;
 
@@ -407,9 +421,10 @@ fn distance_stop(chunks: u32) -> usize {
 
 impl SliderKind {
     /// Every kind, in the order of their declaration.
-    const ALL: [SliderKind; 8] = [
+    const ALL: [SliderKind; 9] = [
         SliderKind::ViewDistance,
         SliderKind::Loudness,
+        SliderKind::MusicLoudness,
         SliderKind::MouseSensitivity,
         SliderKind::ControllerTurnSpeed,
         SliderKind::FieldOfView,
@@ -422,7 +437,7 @@ impl SliderKind {
     fn last_stop(self) -> usize {
         match self {
             SliderKind::ViewDistance => DISTANCE_LAST_STOP,
-            SliderKind::Loudness => LOUDNESS_LAST_STOP,
+            SliderKind::Loudness | SliderKind::MusicLoudness => LOUDNESS_LAST_STOP,
             SliderKind::MouseSensitivity => SENSITIVITY_LAST_STOP,
             SliderKind::ControllerTurnSpeed => TURN_SPEED_LAST_STOP,
             SliderKind::FieldOfView => FIELD_OF_VIEW_LAST_STOP,
@@ -437,6 +452,9 @@ impl SliderKind {
         match self {
             SliderKind::ViewDistance => distance_stop(settings.view_distance),
             SliderKind::Loudness => (nearest_volume(settings.volume) / VOLUME_STEP) as usize,
+            SliderKind::MusicLoudness => {
+                (nearest_volume(settings.music_volume) / VOLUME_STEP) as usize
+            }
             SliderKind::MouseSensitivity => {
                 ((nearest_sensitivity(settings.mouse_sensitivity) - MIN_SENSITIVITY)
                     / SENSITIVITY_STEP) as usize
@@ -483,6 +501,7 @@ impl SliderKind {
                 }
             }
             SliderKind::Loudness => settings.set_volume(stop as u32 * VOLUME_STEP),
+            SliderKind::MusicLoudness => settings.set_music_volume(stop as u32 * VOLUME_STEP),
             SliderKind::MouseSensitivity => {
                 settings.set_mouse_sensitivity(MIN_SENSITIVITY + stop as u32 * SENSITIVITY_STEP)
             }
@@ -515,6 +534,7 @@ impl SliderKind {
         match self {
             SliderKind::ViewDistance => distance_text(settings.view_distance),
             SliderKind::Loudness => loudness_text(settings.volume),
+            SliderKind::MusicLoudness => loudness_text(settings.music_volume),
             SliderKind::MouseSensitivity => sensitivity_text(settings.mouse_sensitivity),
             SliderKind::ControllerTurnSpeed => turn_speed_text(settings.controller_turn_speed),
             SliderKind::FieldOfView => field_of_view_text(settings.field_of_view),
@@ -528,6 +548,7 @@ impl SliderKind {
     fn hint(self) -> &'static str {
         match self {
             SliderKind::Loudness => LOUDNESS_HINT,
+            SliderKind::MusicLoudness => MUSIC_LOUDNESS_HINT,
             SliderKind::MouseSensitivity => MOUSE_SENSITIVITY_HINT,
             SliderKind::ControllerTurnSpeed => CONTROLLER_TURN_SPEED_HINT,
             SliderKind::ScriptMemory => SCRIPT_MEMORY_HINT,
@@ -540,7 +561,7 @@ impl SliderKind {
     /// The room for the value at the right of the slider.
     fn value_width(self) -> f32 {
         match self {
-            SliderKind::Loudness | SliderKind::MouseSensitivity => 50.0,
+            SliderKind::Loudness | SliderKind::MusicLoudness | SliderKind::MouseSensitivity => 50.0,
             _ => 90.0,
         }
     }
@@ -549,6 +570,7 @@ impl SliderKind {
         match self {
             SliderKind::ViewDistance => VIEW_DISTANCE_LABEL,
             SliderKind::Loudness => LOUDNESS_LABEL,
+            SliderKind::MusicLoudness => MUSIC_LOUDNESS_LABEL,
             SliderKind::MouseSensitivity => MOUSE_SENSITIVITY_LABEL,
             SliderKind::ControllerTurnSpeed => CONTROLLER_TURN_SPEED_LABEL,
             SliderKind::FieldOfView => FIELD_OF_VIEW_LABEL,
@@ -2394,6 +2416,7 @@ mod tests {
                 !matches!(
                     kind,
                     SliderKind::Loudness
+                        | SliderKind::MusicLoudness
                         | SliderKind::MouseSensitivity
                         | SliderKind::ControllerTurnSpeed
                         | SliderKind::FieldOfView
@@ -2639,6 +2662,24 @@ mod tests {
     }
 
     #[test]
+    fn the_sound_section_switches_the_games_music_and_sets_the_loudness_of_music_alone() {
+        // specification/SOUND.md, Music, Settings; game-mechanics/SOUND.md,
+        // Music: steps of 5%.
+        let mut app = app_with_the_page_open(no_folder());
+        activate(&mut app, SettingsAction::Switch(Switch::GameMusic));
+        assert_eq!(shown_on(&mut app, Switch::GameMusic), Some(false));
+        slide(&mut app, SliderKind::MusicLoudness, 3.0);
+        assert!(texts(&mut app).contains(&"15%".to_string()));
+        let wanted = Settings {
+            game_music: false,
+            music_volume: 15,
+            ..Settings::default()
+        };
+        let settings = app.world().resource::<Settings>();
+        assert_eq!(*settings, wanted, "and nothing else");
+    }
+
+    #[test]
     fn back_goes_back_to_the_main_menu_column() {
         let mut app = app_with_the_page_open(no_folder());
         activate(&mut app, SettingsAction::Back);
@@ -2737,6 +2778,14 @@ mod tests {
             (
                 SettingsSection::Sound,
                 SettingsAction::Slider(SliderKind::Loudness),
+            ),
+            (
+                SettingsSection::Sound,
+                SettingsAction::Switch(Switch::GameMusic),
+            ),
+            (
+                SettingsSection::Sound,
+                SettingsAction::Slider(SliderKind::MusicLoudness),
             ),
         ]
         .into_iter()

@@ -262,7 +262,9 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
             .add_systems(
                 FixedUpdate,
                 (
-                    breaking::break_pointed::<G>.run_if(playing),
+                    breaking::break_pointed::<G>
+                        .after(PlayerMoves)
+                        .run_if(playing),
                     using::count_use_ticks.run_if(moves_on),
                 ),
             )
@@ -2025,11 +2027,20 @@ pub(crate) mod tests {
     /// broken with the scissors before any play time has passed.
     const SAPLING_PLACE: IVec3 = IVec3::new(1, 66, -2);
 
-    /// Turns the player to look at the middle of the block at `pos`, from
+    /// Turns the player to look at the middle of the block at `pos`, of its
+    /// own shape where it does not fill its square, from
     /// the eyes of the player standing at the start of `Yard`.
     fn look_at(app: &mut App, pos: IVec3) {
         let eyes = Vec3::new(0.5, 66.62, 0.5);
-        let to = pos.as_vec3() + Vec3::splat(0.5) - eyes;
+        let middle = match app.world().resource::<Yard>().shape(pos) {
+            // A door's panel and a bed reach into the next square.
+            crate::blocks::shape::Shape::Boxes(boxes) => {
+                let in_square = |at: Vec3| at.clamp(Vec3::ZERO, Vec3::ONE);
+                in_square(boxes[0].0).midpoint(in_square(boxes[0].1))
+            }
+            _ => Vec3::splat(0.5),
+        };
+        let to = pos.as_vec3() + middle - eyes;
         face(app, (-to.x).atan2(-to.z), to.y.atan2(to.x.hypot(to.z)));
     }
 
@@ -2109,6 +2120,41 @@ pub(crate) mod tests {
         look_down(&mut app);
         hold_left(&mut app, 1);
         assert_eq!(block(&app, UNDER_FEET), None);
+    }
+
+    /// The ticks a player holds the button to dig through three blocks of dirt ahead.
+    fn ticks_through_three_blocks(mode: GameMode) -> u32 {
+        let mut yard = Yard::default();
+        let wall = [1, 2, 3].map(|x| IVec3::new(x, 66, 0));
+        for block in wall {
+            yard.set(block, Some("wanderlands:block:dirt"));
+        }
+        let mut app = app_in_the_yard(mode, yard);
+        look_east(&mut app);
+        let ticks = (1..200).find(|_| {
+            hold_left(&mut app, 1);
+            wall.iter().all(|&at| block(&app, at).is_none())
+        });
+        ticks.unwrap_or_default()
+    }
+
+    // game-mechanics/BREAKING-TIMES.md, Pause and slowdown: 6 ticks before the next block
+    // begins to break, and none in creative mode. Dirt takes 15 ticks by hand.
+    #[test]
+    fn a_player_who_digs_on_pauses_after_each_block_but_not_in_creative_mode() {
+        assert_eq!(
+            ticks_through_three_blocks(GameMode::Survival),
+            3 * 15 + 2 * 6
+        );
+        assert_eq!(ticks_through_three_blocks(GameMode::Creative), 3);
+    }
+
+    // game-mechanics/BREAKING-TIMES.md, Pause and slowdown: 5 times 0.75 s.
+    #[test]
+    fn a_player_with_the_head_under_water_breaks_dirt_in_five_times_the_time() {
+        let yard = yard_with(IVec3::new(0, 66, 0), crate::blocks::breaking::WATER_ID);
+        let mut app = app_in_the_yard(GameMode::Survival, yard);
+        breaks_after(&mut app, 5 * 750);
     }
 
     #[test]
@@ -2337,7 +2383,9 @@ pub(crate) mod tests {
     /// `item` in hand, with a torch on the block's west side.
     fn break_with(mode: GameMode, item: ItemStack) -> App {
         let torch = UNDER_FEET - IVec3::X;
-        let mut yard = yard_with(UNDER_FEET, "wanderlands:block:high_grass");
+        let mut yard = yard_with(UNDER_FEET, crate::blocks::kinds::snow::SNOW_ID);
+        let whole = crate::blocks::kinds::snow::layer_states(8);
+        yard.states.insert(UNDER_FEET, whole);
         yard.set(torch, Some(crate::blocks::kinds::torch::ID));
         if let Ok(states) = BlockStates::new().with(crate::blocks::state::FACING, "west") {
             yard.states.insert(torch, states);
@@ -3739,6 +3787,7 @@ pub(crate) mod tests {
                 "{pos} open"
             );
         }
+        look_at(&mut app, DOOR);
         right_click(&mut app);
         for pos in [DOOR, DOOR + IVec3::Y] {
             assert!(

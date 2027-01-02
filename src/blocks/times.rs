@@ -23,6 +23,16 @@ impl Hardness {
     }
 }
 
+/// What makes breaking slower for a player (`game-mechanics/BREAKING-TIMES.md`, Pause and
+/// slowdown); by default nothing does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub struct Hindered {
+    /// Their feet are off the ground.
+    pub off_ground: bool,
+    /// Their head is under water.
+    pub under_water: bool,
+}
+
 /// How many crack stages a break shows, the same for every block kind and
 /// every breaker (`game-mechanics/BREAKING-TIMES.md`, Break progress:
 /// Stages).

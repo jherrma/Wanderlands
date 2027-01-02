@@ -8,7 +8,6 @@ mod chunk_light;
 pub mod clouds;
 pub mod cracks;
 pub mod creatures;
-pub mod crossed_faces;
 pub mod dropped;
 pub mod falling;
 mod field_of_view;

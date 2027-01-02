@@ -30,7 +30,8 @@
 -- drops      what a grown one leaves: { item, chance in percent, count }, with
 --            `cooked` what a line leaves instead of one that died burning
 -- calls      the sound it makes now and then: once in `every` ticks on average,
---            `loudness` decibels below the loudest sound
+--            `loudness` decibels below the loudest sound, and silent from `reach`
+--            blocks on; without that, as far as any other sound
 -- chitters   it chitters once in so many ticks on average while it hunts
 -- gait       how the named parts of its model move. `stride` is how far it gets
 --            while every part goes back and forth once, or `times` times;
@@ -259,7 +260,9 @@ define("cackler", {
 -- Birds. The game spec gives the health and the size of each; the rest of its
 -- sizes are those of its model, and a flying one takes no more room than a
 -- sitting one, as its wings give way. They beat both wings up and down together,
--- `wings` wide, and flick the tail, and look about as they sit.
+-- `wings` wide, and flick the tail, and look about as they sit. Their calls carry
+-- farther than other sounds (game-mechanics/SOUND.md, Reach and timing).
+local CALLS_REACH = 48
 local function bird(name, about)
   local width, height = about.size[1], about.size[2]
   local flying = form(name .. "_flying", width, height, about.flying)
@@ -267,7 +270,7 @@ local function bird(name, about)
   define(name, {
     nature = "bird", health = about.health or 2,
     grown = form(name, width, height, about.sitting), flies = flying,
-    calls = about.calls or { every = 160, loudness = -12 },
+    calls = about.calls or { every = 160, loudness = -12, reach = CALLS_REACH },
     gait = { stride = about.stride, motions = {
       move("wing_left", "roll", about.wings, 1, 0.0), move("wing_right", "roll", about.wings, 1, 0.5),
       move("tail", "swing", about.tail, about.flicks, 0.25),
@@ -289,6 +292,6 @@ bird("blue_tit", { size = { 0.19, 0.22 }, sitting = { 0.19, 0.25, 0.22 }, flying
                    stride = 0.55, wings = 0.6, tail = 0.1, flicks = 2, aside = 1.1 })
 -- The bird of the night: slow deep beats of broad wings, the tail held still but
 -- for a little. It turns its head almost to its back.
-bird("owl", { health = 4, by_night = true, calls = { every = 320, loudness = -10 },
+bird("owl", { health = 4, by_night = true, calls = { every = 320, loudness = -10, reach = CALLS_REACH },
               size = { 0.29, 0.5 }, sitting = { 0.29, 0.32, 0.5 }, flying = { 0.93, 0.62, 0.31 },
               stride = 2.0, wings = 0.6, tail = 0.05, aside = 2.6 })

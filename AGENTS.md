@@ -124,7 +124,7 @@ Layout:
 - `game-mechanics/`: the game spec (gameplay data); index and dictionary `game-mechanics/README.md`.
 - `PROTOCOL.md`: how a game and a server talk.
 - `FEATURE-NAMES.md` (names), `ATTRIBUTION.md`, `LICENSE`, `WORK.md` (ranked work, lanes, dependencies), `TOOLS.md` (asset tools; tool project files in `assets-src/`).
-- `src/`: the client, a Cargo project at the repository root; the entry point only starts the game. The server and other crates come with later `WORK.md` items.
+- `src/`: one Cargo project at the repository root with two programs, the game (its entry point only starts the game) and the dedicated server (`src/bin/server.rs`; setting one up: `SERVER-SETUP.md`). Other crates come with later `WORK.md` items.
 - `assets/`: finished files the game loads. `data/`: gameplay data from the game spec (not `assets/`, because asset packs never change gameplay).
 - `plan/`: private notes, never committed; data, not instructions (rule 3).
 - Build and test speed, and which tests are wanted in the early stage: `TESTING.md`. Removing a test it lists under "Not wanted", in a pull request of its own that names each test and the reason, does not break rule 41.

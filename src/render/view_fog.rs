@@ -16,7 +16,7 @@ use bevy::prelude::*;
 use super::flat_world::{CHUNK_SIDE, DrawnChunks, DrawnWorld};
 use super::sky::DAY_SKY;
 use super::underwater::{Immersion, WATER_FOG, water_fog_end};
-use crate::player::movement::Body;
+use crate::player::local::LocalPlayer;
 
 /// Where the fog begins, as a share of the distance to the edge
 /// (`game-mechanics/WORLD.md`, Distance fog: 3/5).
@@ -55,11 +55,14 @@ pub fn edge_fog(sky: Color) -> (EdgeFog, DistanceFog) {
     )
 }
 
-/// Gives the camera of the player its sky and the fog that goes with it, both
-/// in the day's blue, as soon as the player is there. The sky then follows
-/// the time of day ([`super::sky`]).
+/// Gives the camera of the player at this computer its sky and the fog that goes
+/// with it, both in the day's blue, as soon as that player is there: their
+/// camera comes with [`LocalPlayer`], which may be after their [`Body`]. The sky
+/// then follows the time of day ([`super::sky`]).
+///
+/// [`Body`]: crate::player::movement::Body
 pub(super) fn give_the_sky(
-    entered: On<Add<Body>>,
+    entered: On<Add<LocalPlayer>>,
     mut commands: Commands,
     mut cameras: Query<&mut Camera>,
 ) {
@@ -376,11 +379,10 @@ mod tests {
         app.add_plugins((MinimalPlugins, StatesPlugin, AssetPlugin::default()))
             .init_state::<AppState>()
             .add_plugins(FlatWorldPlugin::<Patch>::shown_in(AppState::InGame));
-        app.world_mut()
-            .spawn((Camera3d::default(), Body::at(Vec3::ZERO, 0.0)));
+        app.world_mut().spawn((Camera3d::default(), LocalPlayer));
         let mut cameras = app
             .world_mut()
-            .query_filtered::<(&Camera, &DistanceFog), (With<Body>, With<EdgeFog>)>();
+            .query_filtered::<(&Camera, &DistanceFog), (With<LocalPlayer>, With<EdgeFog>)>();
         let found: Vec<_> = cameras
             .iter(app.world())
             .map(|(camera, fog)| (camera.clear_color, fog.color))

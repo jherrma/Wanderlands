@@ -14,8 +14,12 @@ default-run = "wanderlands"
 # upgrade (AGENTS.md rule 25).
 # `libm`: the engine's sine, cosine and other float functions use the same software routines on
 # every target, so the same input gives the same movement everywhere (specification/PLAYER.md).
-bevy = { version = "=0.20.1", features = ["libm", "wav"] }
-# The operating system's random source, for a new world's random seed only.
+bevy = { version = "=0.20.1", features = ["libm", "vorbis", "wav"] }
+# Reads the music (src/assets/music.rs) without the crash of the engine's own reader on a file it
+# cannot read. It is the version and the build of rodio that the engine itself uses.
+rodio = { version = "0.22", default-features = false, features = ["lewton"] }
+# The operating system's random source, for a new world's random seed, a world's id and the order of
+# the music.
 getrandom = "0.4"
 # The engine's glyph renderer, which the asset lookup uses to check that an interface font draws
 # text (src/assets/lookup.rs). The engine already depends on it; this names it for the lookup.
@@ -73,11 +77,6 @@ sysinfo = { version = "0.39", default-features = false, features = ["system"] }
 block2 = "0.6.2"
 objc2 = "0.6.5"
 objc2-game-controller = { version = "0.3.2", default-features = false, features = ["std", "block2", "GCMouse", "GCMouseInput", "GCPhysicalInputProfile"] }
-
-# Builds the engine's audio sink in a test of the volume setting (src/sound/play.rs). It is
-# the version and the build of rodio that the engine itself uses.
-[dev-dependencies]
-rodio = { version = "0.22", default-features = false }
 
 # Unsafe code is denied everywhere except the module that reads the mouse on
 # macOS (src/player/mac_mouse.rs), whose system calls are all unsafe in Rust.

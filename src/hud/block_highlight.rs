@@ -3,8 +3,9 @@
 //! its faces, drawn only on the faces of the block that the player can see
 //! (`specification/CONTROLS.md`, Block highlight and crosshair;
 //! `specification/INTERFACE.md`, Crosshair and block highlight; issues #44 and
-//! #881). A creature the player points at gets the same around its box
-//! (`specification/MOBS.md`, Pointing at a creature; issue #46). A block
+//! #881). A creature the player points at gets the same close around the parts it
+//! is drawn with (`specification/MOBS.md`, Pointing at a creature; issues #46 and
+//! #1417; `creature_outline.rs`). A block
 //! that does not fill its square gets the highlight of its own shape
 //! ([`Shape`]; issues #857 and #937): a door's thin panel over its two blocks,
 //! a torch's stick, a plant's blades (`shape_outline.rs`). Nothing is drawn
@@ -19,30 +20,34 @@
 //! from where the camera is ([`View`]), so that they have the same width on
 //! screen at every distance and every angle.
 
+use std::cell::RefCell;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
 use bevy::asset::{AssetEventSystems, RenderAssetUsages};
 use bevy::camera::visibility::NoFrustumCulling;
+use bevy::ecs::system::SystemParam;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::math::ops;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
+use bevy::transform::TransformSystems;
 use bevy::window::PrimaryWindow;
 
 use crate::app_state::AppState;
-use crate::assets::lookup::AssetLookup;
+use crate::blocks::blades::{Blades, PlantPictures};
+use crate::blocks::crossed_faces::plant_faces;
 use crate::blocks::kinds::torch::{self, Mount};
 use crate::blocks::shape::Shape;
-use crate::creatures::body::{CreatureBody, HitBox};
+use crate::creatures::Creature;
 use crate::faces::FACES;
 use crate::player::ground::Ground;
 use crate::player::local::LocalPlayer;
 use crate::player::pointing::{Pointed, PointedAt};
-use crate::render::crossed_faces::plant_faces;
 
-use super::shape_outline::{Blades, blades_outline, boxes_faces};
+use super::creature_outline::{Piece, creature_outline, pieces};
+use super::shape_outline::{blades_outline, boxes_faces};
 
 /// The width of the light outline on screen, in interface units
 /// (`game-mechanics/INTERFACE.md`, Interface: HUD).
@@ -71,7 +76,7 @@ const WASH_NEARER: f32 = 0.005;
 /// the faces to lie flat side by side.
 const FLAT: f32 = 0.999;
 /// The nearest a line is drawn in front of the eye, in blocks.
-const NEAREST: f32 = 0.02;
+pub(super) const NEAREST: f32 = 0.02;
 
 /// Draws the highlight in the world `G`, whose blocks hide the faces they
 /// cover. The start adds it for the world it shows.
@@ -91,6 +96,8 @@ impl<G: Ground> Plugin for BlockHighlightPlugin<G> {
             PostUpdate,
             draw_highlight::<G>
                 .before(AssetEventSystems)
+                // The parts of a creature are where they are drawn.
+                .after(TransformSystems::Propagate)
                 .run_if(in_state(AppState::InGame)),
         );
     }
@@ -102,11 +109,57 @@ struct Highlight;
 
 /// Where the player looks from and how large one interface unit is there.
 #[derive(Debug, Clone, Copy)]
-struct View {
-    eye: Vec3,
-    forward: Vec3,
+pub(super) struct View {
+    pub(super) eye: Vec3,
+    pub(super) forward: Vec3,
     /// How long one interface unit is at a depth of 1 block, in blocks.
-    unit: f32,
+    pub(super) unit: f32,
+}
+
+/// The pieces of meshes.
+type KnownPieces = HashMap<AssetId<Mesh>, Arc<Vec<Piece>>>;
+
+/// The creatures as they are drawn: the parts that hang on them.
+#[derive(SystemParam)]
+struct DrawnCreatures<'w, 's> {
+    creatures: Query<'w, 's, (), With<Creature>>,
+    children: Query<'w, 's, &'static Children>,
+    parts: Query<'w, 's, (&'static Mesh3d, &'static GlobalTransform)>,
+    /// The pieces of the meshes seen so far, which creatures of a kind share and
+    /// which do not change.
+    known: Local<'s, RefCell<KnownPieces>>,
+}
+
+impl DrawnCreatures<'_, '_> {
+    /// The highlight of `creature`, seen as `view` says, close around the parts it
+    /// is drawn with.
+    fn outline(
+        &self,
+        creature: Entity,
+        meshes: &Assets<Mesh>,
+        view: View,
+    ) -> (Vec<Face>, Vec<Edge>) {
+        if !self.creatures.contains(creature) {
+            return default();
+        }
+        let mut known = self.known.borrow_mut();
+        let parts: Vec<_> = (self.children.iter_descendants(creature))
+            .filter_map(|part| self.parts.get(part).ok())
+            .filter_map(|(mesh, place)| {
+                let found = match known.get(&mesh.id()) {
+                    Some(found) => found.clone(),
+                    None => {
+                        let found = Arc::new(pieces(meshes.get(&mesh.0)?));
+                        known.insert(mesh.id(), found.clone());
+                        found
+                    }
+                };
+                Some((place.affine(), found))
+            })
+            .collect();
+        let all = (parts.iter()).flat_map(|(place, pieces)| pieces.iter().map(|it| (*place, it)));
+        creature_outline(all, view)
+    }
 }
 
 /// One face of the highlight: its corners, one after the other around it.
@@ -122,9 +175,8 @@ fn draw_highlight<G: Ground>(
     players: Query<(&Transform, &Projection, &PointedAt), With<LocalPlayer>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     ui_scale: Option<Res<UiScale>>,
-    creatures: Query<&CreatureBody>,
-    lookup: Option<Res<AssetLookup>>,
-    mut pictures: Local<HashMap<String, Arc<Blades>>>,
+    creatures: DrawnCreatures,
+    pictures: PlantPictures,
     highlights: Query<(Entity, &Mesh3d), With<Highlight>>,
     meshes: Option<ResMut<Assets<Mesh>>>,
     materials: Option<ResMut<Assets<StandardMaterial>>>,
@@ -142,26 +194,13 @@ fn draw_highlight<G: Ground>(
             forward: *place.forward(),
             unit: 2.0 * ops::tan(lens.fov / 2.0) / height.max(1.0),
         };
-        if lookup.as_ref().is_some_and(|lookup| lookup.is_changed()) {
-            pictures.clear();
-        }
         let (faces, edges) = highlight_outline(
             &pointed.0,
             view.eye,
             |pos| shown.is_solid(pos),
             |pos| shown.shape(pos),
-            |name| {
-                if let Some(known) = pictures.get(name) {
-                    return known.clone();
-                }
-                let blades = lookup
-                    .as_ref()
-                    .map_or_else(Blades::whole, |lookup| Blades::of(&lookup.texture(name)));
-                let blades = Arc::new(blades);
-                pictures.insert(name.to_owned(), blades.clone());
-                blades
-            },
-            |creature| creatures.get(*creature).ok().map(|body| body.hit_box()),
+            |name| pictures.blades(name),
+            |creature| creatures.outline(*creature, &meshes, view),
         );
         strips = highlight_strips(&faces, &edges, view);
     }
@@ -345,10 +384,10 @@ fn strip(edge: &Edge, view: View, sides: [f32; 2], longer: f32) -> Option<Face> 
 }
 
 /// What to highlight for what the player points at, seen from `eye`: the faces
-/// of the block's own shape or of the creature's hit box, and the edges around
+/// of the block's own shape or of the creature, and the edges around
 /// them; none when nothing is pointed at. `shape` gives the shape of a block;
 /// `blades` gives what the picture with a logical name shows of a plant;
-/// `creature_box` gives the hit box of a creature, or `None` for a creature that
+/// `creature` gives the faces and edges of a creature, none for a creature that
 /// is no longer there.
 fn highlight_outline<T>(
     pointed: &Pointed<T>,
@@ -356,7 +395,7 @@ fn highlight_outline<T>(
     solid: impl Fn(IVec3) -> bool,
     shape: impl Fn(IVec3) -> Shape,
     blades: impl FnOnce(&str) -> Arc<Blades>,
-    creature_box: impl Fn(&T) -> Option<HitBox>,
+    creature: impl FnOnce(&T) -> (Vec<Face>, Vec<Edge>),
 ) -> (Vec<Face>, Vec<Edge>) {
     let faces = match pointed {
         Pointed::Block(block) => match shape(*block) {
@@ -374,9 +413,7 @@ fn highlight_outline<T>(
                 return blades_outline(plant_faces(*block), &blades(&picture), eye);
             }
         },
-        Pointed::Creature(creature) => creature_box(creature)
-            .map(|area| creature_faces(area, eye))
-            .unwrap_or_default(),
+        Pointed::Creature(pointed) => return creature(pointed),
         Pointed::Nothing => Vec::new(),
     };
     let edges = edges(&faces);
@@ -388,12 +425,6 @@ fn highlight_outline<T>(
 fn block_faces(block: IVec3, eye: Vec3, solid: impl Fn(IVec3) -> bool) -> Vec<Face> {
     let min = block.as_vec3();
     box_faces(min, min + Vec3::ONE, eye, |face| !solid(block + face))
-}
-
-/// The faces of a creature's hit box that a player whose eyes are at `eye` can
-/// see, each just outside the box. No block covers a face of a creature's box.
-fn creature_faces(area: HitBox, eye: Vec3) -> Vec<Face> {
-    shape_faces(|unit| area.corner(unit), eye, |_| true)
 }
 
 /// The faces of the torch at `block`, set as `mount` says, that a player whose
@@ -469,13 +500,13 @@ mod tests {
     use bevy::ecs::system::RunSystemOnce;
 
     use super::*;
+    use crate::assets::lookup::AssetLookup;
     use crate::blocks::kinds::crops;
     use crate::blocks::kinds::plants::Plant;
     use crate::blocks::kinds::sapling::{SAPLING_ID, Sapling};
     use crate::blocks::kinds::snow;
     use crate::blocks::state::{BlockStates, tree_states};
     use crate::blocks::tree_type::TreeType;
-    use crate::creatures::body::CreatureBox;
     use crate::player::movement::Body;
     use crate::world::streaming::MadeWorld;
     use crate::worldgen::WorldSeed;
@@ -551,17 +582,8 @@ mod tests {
     }
 
     /// No creature is there.
-    fn no_creature(_: &u32) -> Option<HitBox> {
-        None
-    }
-
-    /// A creature's box east of `eye`, level with it, its near face
-    /// `distance` blocks away.
-    fn creature_east_of(eye: Vec3, distance: f32) -> HitBox {
-        HitBox::from(CreatureBox {
-            min: eye + Vec3::new(distance, -0.5, -0.45),
-            max: eye + Vec3::new(distance + 0.9, 0.4, 0.45),
-        })
+    fn no_creature(_: &u32) -> (Vec<Face>, Vec<Edge>) {
+        default()
     }
 
     /// A world of full blocks.
@@ -575,10 +597,10 @@ mod tests {
         eye: Vec3,
         solid: impl Fn(IVec3) -> bool,
         shape: impl Fn(IVec3) -> Shape,
-        creature_box: impl Fn(&u32) -> Option<HitBox>,
+        creature: impl FnOnce(&u32) -> (Vec<Face>, Vec<Edge>),
     ) -> (Vec<Face>, Vec<(Vec3, Vec3)>) {
         let whole = |_: &str| Arc::new(Blades::whole());
-        let (faces, edges) = highlight_outline(pointed, eye, solid, shape, whole, creature_box);
+        let (faces, edges) = highlight_outline(pointed, eye, solid, shape, whole, creature);
         let lines = edges.iter().map(|edge| (edge.start, edge.end)).collect();
         (faces, lines)
     }
@@ -807,38 +829,58 @@ mod tests {
         );
     }
 
+    /// Where the highlight is drawn of a creature with the hit box of a cow that is
+    /// drawn as one box with the size and place `looks`, if it has a look.
+    fn highlight_of_a_creature(looks: Option<(Vec3, Vec3)>) -> Vec<Vec3> {
+        use crate::creatures::{creature, kinds::COW};
+        let mut app = App::new();
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(31)))
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<StandardMaterial>>();
+        let world = app.world_mut();
+        let cow = world.spawn(creature(&COW, false, Vec3::ZERO, 0.0)).id();
+        if let Some((size, place)) = looks {
+            let mut meshes = world.resource_mut::<Assets<Mesh>>();
+            let mesh = Mesh3d(meshes.add(Cuboid::from_size(size)));
+            world.spawn((ChildOf(cow), mesh, GlobalTransform::from_translation(place)));
+        }
+        let lens = PerspectiveProjection::default();
+        world.spawn((
+            LocalPlayer,
+            Transform::from_xyz(0.0, 1.0, 3.0),
+            Projection::Perspective(lens),
+            PointedAt(Pointed::Creature(cow)),
+        ));
+        world.spawn((Window::default(), PrimaryWindow));
+        let drawn = world.run_system_once(draw_highlight::<MadeWorld>);
+        assert!(drawn.is_ok());
+        let highlights = world.query_filtered::<&Mesh3d, With<Highlight>>();
+        let mesh = { highlights }.iter(world).next().map(|mesh| mesh.id());
+        mesh.and_then(|mesh| world.resource::<Assets<Mesh>>().get(mesh))
+            .and_then(|mesh| mesh.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3())
+            .unwrap_or_default()
+            .iter()
+            .map(|at| Vec3::from(*at))
+            .collect()
+    }
+
+    // Issue #1417; specification/CONTROLS.md, Block highlight and crosshair: it lies
+    // close around the creature as it is seen, never as a box around it with empty
+    // room inside.
     #[test]
-    fn the_pointed_creature_is_drawn_with_the_border_of_its_box() {
-        // The same small highlight as a block (specification/CONTROLS.md).
-        let eye = Vec3::new(0.5, 2.62, 0.5);
-        let area = creature_east_of(eye, 2.0);
-        let (_, lines) = outlined(&Pointed::Creature(7_u32), eye, ground, full, |_| Some(area));
-        assert_eq!(lines, outline_of(&creature_faces(area, eye)));
-        assert!(!lines.is_empty(), "the creature's west face is seen");
-        let area = area.around();
-        let centre = (area.min + area.max) / 2.0;
-        let half = (area.max - area.min) / 2.0;
-        for (start, end) in lines {
-            for point in [start, end] {
-                assert!(
-                    ((point - centre).abs() - (half + Vec3::splat(BORDER_GAP)))
-                        .abs()
-                        .max_element()
-                        < 1.0e-4,
-                    "corner {point} is BORDER_GAP outside a corner of the creature's box"
-                );
-            }
+    fn the_highlight_of_a_creature_goes_around_what_is_drawn_of_it() {
+        let (size, place) = (Vec3::splat(0.4), Vec3::new(0.1, 0.6, 0.2));
+        let points = highlight_of_a_creature(Some((size, place)));
+        assert!(!points.is_empty());
+        for point in points {
+            let beyond = ((point - place).abs() - size / 2.0).max_element();
+            assert!(beyond < 0.05, "{point} is {beyond} away from it");
         }
     }
 
     #[test]
-    fn a_creature_that_is_no_longer_there_gets_no_border() {
-        let eye = Vec3::new(0.5, 2.62, 0.5);
-        assert!(
-            outlined(&Pointed::Creature(7_u32), eye, ground, full, no_creature)
-                .0
-                .is_empty()
-        );
+    fn a_creature_of_which_nothing_is_drawn_gets_no_highlight() {
+        assert_eq!(highlight_of_a_creature(None), Vec::<Vec3>::new());
     }
 
     #[test]
