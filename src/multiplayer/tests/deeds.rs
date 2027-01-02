@@ -8,6 +8,7 @@ use super::slots::{
 use super::*;
 use crate::app_state::InGameOverlay;
 use crate::blocks::kinds::chest::{CHEST_ID, ChestPlaces};
+use crate::blocks::kinds::door::panel_at;
 use crate::blocks::kinds::workbench::WORKBENCH_ID;
 use crate::controls::Action;
 use crate::inventory::Slot;
@@ -184,6 +185,12 @@ fn a_door_turns_once_while_a_guest_holds_the_button() {
     let opened = is_open(&party.visitor);
     assert_ne!(opened, closed);
     assert_eq!(opened, is_open(&party.app));
+    // Its panel stands elsewhere now that it is open.
+    let panel = panel_at(party.visitor.world().resource::<MadeWorld>(), door);
+    let Some((low, high)) = panel else {
+        unreachable!("the door stands");
+    };
+    look_at(&mut party.visitor, low.midpoint(high));
     hold_for(&mut party, Action::Use, 1);
     assert_eq!(
         is_open(&party.visitor),

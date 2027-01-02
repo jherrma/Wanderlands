@@ -13,6 +13,8 @@
 
 use bevy::prelude::*;
 
+use crate::faces::place_hash;
+
 /// How the faces of a drawn world are shaded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Shading {
@@ -113,22 +115,6 @@ pub fn quad_order(levels: [u8; 4]) -> [u32; 6] {
     } else {
         [0, 1, 2, 0, 2, 3]
     }
-}
-
-/// A number mixed from a block's place, the same for the same place on
-/// every target: integer arithmetic only, no generator and no clock.
-pub fn place_hash(pos: IVec3) -> u32 {
-    let mut h = (pos.x as u32).wrapping_mul(0x8DA6_B343)
-        ^ (pos.y as u32).wrapping_mul(0xD816_3841)
-        ^ (pos.z as u32).wrapping_mul(0xCB1A_B31F);
-    // Mix the bits (a common integer finaliser), so that neighbouring
-    // places give unrelated numbers.
-    h ^= h >> 16;
-    h = h.wrapping_mul(0x7FEB_352D);
-    h ^= h >> 15;
-    h = h.wrapping_mul(0x846C_A68B);
-    h ^= h >> 16;
-    h
 }
 
 /// The number of ways a grass top can be turned: four quarter turns, each

@@ -27,12 +27,12 @@ use bevy::camera::visibility::NoFrustumCulling;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::math::ops;
 use bevy::mesh::{Indices, PrimitiveTopology};
-use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use crate::app_state::AppState;
-use crate::assets::lookup::AssetLookup;
+use crate::blocks::blades::{Blades, PlantPictures};
+use crate::blocks::crossed_faces::plant_faces;
 use crate::blocks::kinds::torch::{self, Mount};
 use crate::blocks::shape::Shape;
 use crate::creatures::body::{CreatureBody, HitBox};
@@ -40,9 +40,8 @@ use crate::faces::FACES;
 use crate::player::ground::Ground;
 use crate::player::local::LocalPlayer;
 use crate::player::pointing::{Pointed, PointedAt};
-use crate::render::crossed_faces::plant_faces;
 
-use super::shape_outline::{Blades, blades_outline, boxes_faces};
+use super::shape_outline::{blades_outline, boxes_faces};
 
 /// The width of the light outline on screen, in interface units
 /// (`game-mechanics/INTERFACE.md`, Interface: HUD).
@@ -123,8 +122,7 @@ fn draw_highlight<G: Ground>(
     windows: Query<&Window, With<PrimaryWindow>>,
     ui_scale: Option<Res<UiScale>>,
     creatures: Query<&CreatureBody>,
-    lookup: Option<Res<AssetLookup>>,
-    mut pictures: Local<HashMap<String, Arc<Blades>>>,
+    pictures: PlantPictures,
     highlights: Query<(Entity, &Mesh3d), With<Highlight>>,
     meshes: Option<ResMut<Assets<Mesh>>>,
     materials: Option<ResMut<Assets<StandardMaterial>>>,
@@ -142,25 +140,12 @@ fn draw_highlight<G: Ground>(
             forward: *place.forward(),
             unit: 2.0 * ops::tan(lens.fov / 2.0) / height.max(1.0),
         };
-        if lookup.as_ref().is_some_and(|lookup| lookup.is_changed()) {
-            pictures.clear();
-        }
         let (faces, edges) = highlight_outline(
             &pointed.0,
             view.eye,
             |pos| shown.is_solid(pos),
             |pos| shown.shape(pos),
-            |name| {
-                if let Some(known) = pictures.get(name) {
-                    return known.clone();
-                }
-                let blades = lookup
-                    .as_ref()
-                    .map_or_else(Blades::whole, |lookup| Blades::of(&lookup.texture(name)));
-                let blades = Arc::new(blades);
-                pictures.insert(name.to_owned(), blades.clone());
-                blades
-            },
+            |name| pictures.blades(name),
             |creature| creatures.get(*creature).ok().map(|body| body.hit_box()),
         );
         strips = highlight_strips(&faces, &edges, view);
@@ -469,6 +454,7 @@ mod tests {
     use bevy::ecs::system::RunSystemOnce;
 
     use super::*;
+    use crate::assets::lookup::AssetLookup;
     use crate::blocks::kinds::crops;
     use crate::blocks::kinds::plants::Plant;
     use crate::blocks::kinds::sapling::{SAPLING_ID, Sapling};

@@ -1,9 +1,11 @@
 //! Block kinds.
 
 pub mod access;
+pub mod blades;
 pub mod breaking;
 pub mod contents;
 pub mod crop_growth;
+pub mod crossed_faces;
 pub mod def;
 pub mod drops;
 pub mod family;

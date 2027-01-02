@@ -335,8 +335,8 @@ fn a_door_reacts_once_for_each_press_however_long_it_is_held() {
     // right mouse button alike.
     for trigger in [true, false] {
         let (mut app, pad) = play(GameMode::Creative, door_yard(true));
-        look_at(&mut app, DOOR);
         for open in [true, false] {
+            look_at(&mut app, DOOR);
             set_use(&mut app, pad, trigger, true);
             for tick in 0..20 {
                 app.update();
